@@ -692,6 +692,198 @@ Void test_selected_schur_spectral_groups(PR precision) {
     }
 }
 
+//! \brief Malformed factor data and extreme matrices are rejected, not trusted.
+template<class PR>
+Void test_malformed_and_extreme_inputs(PR precision) {
+    using AX = FloatApproximation<PR>;
+    using Data = SchurDecompositionData<ApproximateTag, PR>;
+    const AX zero(0u, precision);
+    const AX one(1u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    // Entry checks of the solver itself.
+    SchurDecomposition<ApproximateTag, PR> solver(precision);
+    Matrix<AX> empty(0u, 0u, zero);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(empty).status == SchurStatus::UNSUPPORTED_DIMENSION);
+    Matrix<AX> rectangular(2u, 3u, zero);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)solver(rectangular));
+
+    // A valid tiny Schur form: T = diag(1, 3), Q = I, blocks {1, 1}.
+    Matrix<AX> T(2u, 2u, zero);
+    T[0u][0u] = one;
+    T[1u][1u] = AX(3u, precision);
+    const Data good{Matrix<AX>::identity(2u, precision), T, {1u, 1u}};
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, good.leading_invariant_subspace(1u, precision).has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, good.reorder_blocks({0u, 1u}, precision).has_value());
+
+    // leading_invariant_subspace rejects inconsistent shapes and partitions.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.leading_invariant_subspace(0u, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.leading_invariant_subspace(3u, precision));
+    { auto bad = good; bad.orthogonal = Matrix<AX>(2u, 3u, zero);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.leading_invariant_subspace(1u, precision)); }
+    { auto bad = good; bad.quasi_triangular = Matrix<AX>(3u, 2u, zero);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.leading_invariant_subspace(1u, precision)); }
+    { auto bad = good; bad.quasi_triangular = Matrix<AX>(2u, 3u, zero);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.leading_invariant_subspace(1u, precision)); }
+    { auto bad = good; bad.block_sizes = {3u};
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.leading_invariant_subspace(1u, precision)); }
+    { auto bad = good; bad.block_sizes = {1u, 1u, 1u};
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.leading_invariant_subspace(1u, precision)); }
+
+    // reorder_blocks rejects bad orders and malformed factors.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.reorder_blocks({0u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.reorder_blocks({0u, 0u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.reorder_blocks({0u, 5u}, precision));
+    { auto bad = good; bad.orthogonal = Matrix<AX>(2u, 3u, zero);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({0u, 1u}, precision)); }
+    { auto bad = good; bad.quasi_triangular = Matrix<AX>(3u, 2u, zero);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({0u, 1u}, precision)); }
+    { auto bad = good; bad.quasi_triangular = Matrix<AX>(2u, 3u, zero);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({0u, 1u}, precision)); }
+    { auto bad = good; bad.block_sizes = {};
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({}, precision)); }
+    { auto bad = good; bad.block_sizes = {1u, 3u};
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({0u, 1u}, precision)); }
+    { auto bad = good; bad.block_sizes = {2u};
+      bad.quasi_triangular[0u][1u] = one; bad.quasi_triangular[1u][0u] = one;
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({0u}, precision)); }
+    { auto bad = good; bad.quasi_triangular[0u][0u] = AX(AX::RawType::nan(precision));
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({0u, 1u}, precision)); }
+
+    // selected_invariant_subspace rejects empty, oversized and duplicate selections.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.selected_invariant_subspace({}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.selected_invariant_subspace({0u, 1u, 2u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.selected_invariant_subspace({1u, 1u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.selected_invariant_subspace({3u}, precision));
+
+    // invariant_subspace_in_real_disk validation.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        good.invariant_subspace_in_real_disk(one, AX(10u, precision), precision).has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !good.invariant_subspace_in_real_disk(AX(AX::RawType::nan(precision)), one, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !good.invariant_subspace_in_real_disk(one, AX(AX::RawType::nan(precision)), precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.invariant_subspace_in_real_disk(one, zero, precision));
+    { auto bad = good; bad.orthogonal = Matrix<AX>(2u, 3u, zero);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !bad.invariant_subspace_in_real_disk(one, AX(10u, precision), precision)); }
+    { auto bad = good; bad.block_sizes = {};
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !bad.invariant_subspace_in_real_disk(one, AX(10u, precision), precision)); }
+    { auto bad = good; bad.quasi_triangular[0u][0u] = AX(AX::RawType::nan(precision));
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !bad.invariant_subspace_in_real_disk(one, AX(10u, precision), precision)); }
+    { auto bad = good; bad.block_sizes = {3u};
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !bad.invariant_subspace_in_real_disk(one, AX(10u, precision), precision)); }
+    { auto bad = good; bad.block_sizes = {2u};
+      bad.quasi_triangular[0u][1u] = one; bad.quasi_triangular[1u][0u] = one;
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !bad.invariant_subspace_in_real_disk(one, AX(10u, precision), precision)); }
+    // A disk containing no eigenvalue selects nothing.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !good.invariant_subspace_in_real_disk(AX(100u, precision), one, precision));
+
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // Overflowing magnitudes make intermediate quantities non-finite.
+        const AX huge = pow(AX(2u, precision), 600);
+        const AX half_huge = pow(AX(2u, precision), 511);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            !good.invariant_subspace_in_real_disk(one, huge, precision));
+        // The squared distance of a far block overflows while the
+        // tolerance scale stays finite.
+        { auto bad = good; bad.quasi_triangular[1u][1u] = half_huge;
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+              !bad.invariant_subspace_in_real_disk(-half_huge, one, precision)); }
+        Matrix<AX> big(3u, 3u, zero);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            for (SizeType j = 0u; j != 3u; ++j) {
+                big[i][j] = huge;
+            }
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(big).status == SchurStatus::INCONCLUSIVE);
+        Matrix<AX> big4(4u, 4u, huge);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(big4).status == SchurStatus::INCONCLUSIVE);
+        // A column whose reflector norm overflows is inconclusive.
+        { Matrix<AX> A(3u, 3u, zero);
+          A[0u][0u] = one; A[0u][1u] = one; A[0u][2u] = one;
+          A[1u][0u] = AX(1e154, precision); A[1u][1u] = one; A[1u][2u] = one;
+          A[2u][1u] = one; A[2u][2u] = one;
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(A).status == SchurStatus::INCONCLUSIVE); }
+        // A reflector update that overflows T is inconclusive.
+        { Matrix<AX> A(3u, 3u, zero);
+          A[0u][0u] = one;
+          A[1u][1u] = AX(1e154, precision);
+          A[2u][0u] = AX(9.4e153, precision); A[2u][1u] = AX(1e154, precision); A[2u][2u] = one;
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(A).status == SchurStatus::INCONCLUSIVE); }
+        // An overflowing trailing discriminant is inconclusive.
+        { Matrix<AX> A(2u, 2u, zero);
+          A[0u][0u] = AX(9e153, precision); A[0u][1u] = one;
+          A[1u][0u] = AX(1e154, precision); A[1u][1u] = AX(-9e153, precision);
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(A).status == SchurStatus::INCONCLUSIVE); }
+        // An overflowing eigenvector norm in the 2x2 finish is inconclusive.
+        { Matrix<AX> A(2u, 2u, zero);
+          A[0u][0u] = one; A[0u][1u] = AX(1.5e154, precision);
+          A[1u][0u] = AX(1e141, precision); A[1u][1u] = one;
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(A).status == SchurStatus::INCONCLUSIVE); }
+        // An overflowing QR reflector on the shifted matrix is inconclusive.
+        { Matrix<AX> A(3u, 3u, zero);
+          A[0u][0u] = AX(1e154, precision);
+          A[1u][1u] = one; A[1u][2u] = one;
+          A[2u][1u] = AX(1e141, precision); A[2u][2u] = one;
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(A).status == SchurStatus::INCONCLUSIVE); }
+        // An overflowing Francis double-shift column is inconclusive.
+        { Matrix<AX> A(3u, 3u, zero);
+          A[0u][0u] = AX(1.5e154, precision);
+          A[1u][0u] = AX(1e141, precision); A[1u][1u] = one; A[1u][2u] = one;
+          A[2u][1u] = AX(-1e141, precision); A[2u][2u] = one;
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(A).status == SchurStatus::INCONCLUSIVE); }
+        { Matrix<AX> A(3u, 3u, zero);
+          A[0u][0u] = AX(1e154, precision); A[0u][1u] = AX(1e154, precision); A[0u][2u] = AX(1e154, precision);
+          A[1u][0u] = AX(1e141, precision); A[1u][1u] = AX(1e154, precision); A[1u][2u] = AX(1e154, precision);
+          A[2u][1u] = AX(-1e141, precision); A[2u][2u] = AX(1e154, precision);
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(A).status == SchurStatus::INCONCLUSIVE); }
+        // A matrix whose QR iteration does not converge is inconclusive.
+        Matrix<AX> cyclic(3u, 3u, zero);
+        cyclic[0u][0u] = AX(2u, precision); cyclic[0u][1u] = one;
+        cyclic[1u][1u] = AX(2u, precision); cyclic[1u][2u] = one;
+        cyclic[2u][0u] = one; cyclic[2u][2u] = AX(2u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(cyclic).status == SchurStatus::INCONCLUSIVE);
+        // Reordering factors whose orthogonal factor overflows in the
+        // swap, whose reconstruction overflows, or whose swapped 2x2
+        // block loses its negative discriminant is rejected.
+        { Matrix<AX> TT(3u, 3u, zero);
+          TT[0u][0u] = one; TT[0u][1u] = one; TT[0u][2u] = one;
+          TT[1u][1u] = one; TT[1u][2u] = one;
+          TT[2u][1u] = AX(-1.0, precision); TT[2u][2u] = one;
+          Matrix<AX> Q(3u, 3u, zero);
+          Q[0u][0u] = AX(1.5e308, precision); Q[0u][1u] = AX(1.5e308, precision); Q[0u][2u] = AX(1.5e308, precision);
+          Q[1u][1u] = one; Q[2u][2u] = one;
+          const Data bad{Matrix<AX>(Q), TT, {1u, 2u}};
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({1u, 0u}, precision)); }
+        { Matrix<AX> TT(2u, 2u, zero);
+          TT[0u][0u] = one; TT[1u][1u] = AX(3u, precision);
+          Matrix<AX> Q(2u, 2u, zero);
+          Q[0u][0u] = AX(1e308, precision); Q[0u][1u] = AX(1e308, precision);
+          Q[1u][0u] = one; Q[1u][1u] = one;
+          const Data bad{Matrix<AX>(Q), TT, {1u, 1u}};
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({1u, 0u}, precision)); }
+        { Matrix<AX> TT(3u, 3u, zero);
+          TT[0u][0u] = AX(5u, precision); TT[0u][1u] = one; TT[0u][2u] = AX(0.5, precision);
+          TT[1u][1u] = one; TT[1u][2u] = one;
+          TT[2u][1u] = AX(-1e-17, precision); TT[2u][2u] = one;
+          const Data bad{Matrix<AX>::identity(3u, precision), TT, {1u, 2u}};
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({1u, 0u}, precision)); }
+        // A huge coupling that stays finite still reorders successfully.
+        Matrix<AX> coupled(2u, 2u, zero);
+        coupled[0u][0u] = one;
+        coupled[1u][1u] = AX(3u, precision);
+        coupled[0u][1u] = huge;
+        const Data coupled_factors{Matrix<AX>::identity(2u, precision), coupled, {1u, 1u}};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, coupled_factors.reorder_blocks({1u, 0u}, precision).has_value());
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -720,5 +912,10 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                 test_selected_schur_spectral_groups(MultiplePrecision(80u)));
         });
+    suite.add("malformed factors and extreme inputs", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_malformed_and_extreme_inputs(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_malformed_and_extreme_inputs(MultiplePrecision(80u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
