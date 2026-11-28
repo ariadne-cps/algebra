@@ -153,6 +153,87 @@ Void test_nonlinear_problem(PR precision) {
         krawczyk[0u].upper_raw() >= radical.upper_raw());
 }
 
+//! \brief Rejections: dimension preconditions, empty problem, non-finite or
+//! non-containing inputs, and non-contractive defect or image.
+template<class PR>
+Void test_rejections(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+
+    Vector<X> center(1u, one);
+    Vector<X> residual(1u, one / two_value);
+    Vector<X> box(1u, X(0, 2, precision));
+    Matrix<X> jacobian(1u, 1u, X(2, 4, precision));
+    Matrix<X> preconditioner(1u, 1u, one / X(3u, precision));
+
+    // Every dimension precondition of the three entry points rejects mismatched sizes.
+    Vector<X> wrong_vector(2u, zero);
+    Matrix<X> wrong_matrix(2u, 2u, zero);
+    Matrix<X> wide_matrix(1u, 2u, zero);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)interval_newton_image(center, wrong_vector, jacobian));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)interval_newton_image(center, residual, wrong_matrix));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)interval_newton_image(center, residual, wide_matrix));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_image(center, wrong_vector, jacobian, box, preconditioner));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_image(center, residual, jacobian, wrong_vector, preconditioner));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_image(center, residual, wrong_matrix, box, preconditioner));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_image(center, residual, wide_matrix, box, preconditioner));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_image(center, residual, jacobian, box, wrong_matrix));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_image(center, residual, jacobian, box, wide_matrix));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_certifies_unique_root(center, wrong_vector, jacobian, box, preconditioner));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_certifies_unique_root(center, residual, jacobian, wrong_vector, preconditioner));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_certifies_unique_root(center, residual, wrong_matrix, box, preconditioner));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_certifies_unique_root(center, residual, wide_matrix, box, preconditioner));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_certifies_unique_root(center, residual, jacobian, box, wrong_matrix));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)krawczyk_certifies_unique_root(center, residual, jacobian, box, wide_matrix));
+
+    // The empty problem is inconclusive rather than an error.
+    Vector<X> empty_vector(0u, zero);
+    Matrix<X> empty_matrix(0u, 0u, zero);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(empty_vector, empty_vector, empty_matrix, empty_vector, empty_matrix));
+
+    // Non-finite center, box or residual entries are rejected.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(Vector<X>(1u, X(inf, inf, precision)), residual, jacobian, box, preconditioner));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(-inf, 2.0_x, precision)), preconditioner));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(0.0_x, inf, precision)), preconditioner));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(-inf, 0.0_x, precision)), jacobian, box, preconditioner));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(0.0_x, inf, precision)), jacobian, box, preconditioner));
+
+    // The box must strictly contain the singleton center.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(1, 2, precision)), preconditioner));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(0, 1, precision)), preconditioner));
+
+    // A non-finite defect matrix (I - C*J) is rejected.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, residual, Matrix<X>(1u, 1u, X(inf, inf, precision)), box, preconditioner));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, residual, Matrix<X>(1u, 1u, X(-inf, 0.0_x, precision)), box, preconditioner));
+
+    // A finite defect with row sum below one can still have an image outside the box.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(10u, precision)), jacobian, box, preconditioner));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(-10, precision)), jacobian, box, preconditioner));
+
+    // Overflow in the correction makes the image non-finite.
+    const X huge = pow(two_value, 1000);
+    Matrix<X> huge_preconditioner(1u, 1u, huge);
+    Matrix<X> tiny_jacobian(1u, 1u, rec(huge));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, Vector<X>(1u, huge), tiny_jacobian, box, huge_preconditioner));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(-huge, huge, precision)), tiny_jacobian, box, huge_preconditioner));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -163,6 +244,11 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_linear_problem(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonlinear_problem(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonlinear_problem(MultiplePrecision(80u)));
+    });
+    suite.add("rejections and edge cases", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_rejections(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_rejections(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
