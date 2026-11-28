@@ -121,6 +121,44 @@ Void test_derivative() {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), constant_derivative[0], 0);
 }
 
+Void test_factory_and_misc() {
+    X one(1u, dp);
+    X two(2u, dp);
+    D x = D::variable(2u, X(0u, dp));
+
+    auto zero = x.create_zero();
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.degree(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero[0u], X(0u, dp));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero[2u], X(0u, dp));
+
+    auto constant = x.create_constant(two);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), constant[0u], two);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), constant[1u], X(0u, dp));
+
+    auto variable = x.create_variable(one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), variable[0u], one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), variable[1u], one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), variable[2u], X(0u, dp));
+
+    D assigned(2u, X(9u, dp));
+    ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), assigned = two);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), assigned[0u], two);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), assigned[2u], X(0u, dp));
+
+    ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), assigned.clear());
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), assigned[0u], X(0u, dp));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), assigned[2u], X(0u, dp));
+
+    D reciprocal_source(2u, InitializerList<X>{two, one, X(0u, dp)});
+    auto reciprocal = reciprocal_source.apply(Rec());
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), reciprocal[0u], one / two);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), reciprocal[1u], -one / (two * two));
+
+    Series<X> exponential_series(Exp(), X(0u, dp));
+    Differential<X> multivariate = Differential<X>::variable(1u, 2u, X(0u, dp), 0u);
+    ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)D::_compose(exponential_series, multivariate));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -131,6 +169,7 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_data_access());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_inplace_and_calculus());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_derivative());
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_factory_and_misc());
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
