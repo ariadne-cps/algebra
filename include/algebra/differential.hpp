@@ -406,8 +406,6 @@ class Differential
     /** @brief Compose the outer object with the inner object. */
     static Vector<Differential<X>> _compose(const Vector<Differential<X>>&, const Vector<Differential<X>>&);
 
-    /** @brief Return the matrix of first partial derivatives. */
-    static Matrix<X> _jacobian(const Vector<Differential<X>>&);
     /** @brief Write the value to the output stream. */
     OutputStream& _write(OutputStream& os) const;
 };
