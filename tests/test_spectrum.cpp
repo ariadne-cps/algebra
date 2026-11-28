@@ -386,6 +386,138 @@ Void test_mixed_schur_components(PR precision) {
         validated(v).status == SpectralStatus::INCONCLUSIVE);
 }
 
+//! \brief Degenerate dimensions, definite/indefinite 2x2 discriminants,
+//! non-finite input and overflow paths of the exact small-matrix solver.
+template<class PR>
+Void test_small_and_degenerate_cases(PR precision) {
+    using AX = FloatApproximation<PR>;
+    using VX = FloatBounds<PR>;
+    using Status = SpectralStatus;
+    const AX azero(0u, precision);
+    const VX vzero(0u, precision);
+    const AX aone(1u, precision);
+    const VX vone(1u, precision);
+    Spectrum<ApproximateTag, PR> approximate(precision);
+    Spectrum<ValidatedTag, PR> validated(precision);
+    auto& ctx = AlgebraTesting::context();
+
+    // A non-square matrix violates the precondition.
+    Matrix<AX> rectangular(2u, 3u, azero);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)approximate(rectangular));
+
+    // The empty matrix has no spectrum; the 1x1 matrix has its entry.
+    Matrix<AX> empty(0u, 0u, azero);
+    Matrix<VX> empty_v(0u, 0u, vzero);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(empty).status == Status::UNSUPPORTED_DIMENSION);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, validated(empty_v).status == Status::UNSUPPORTED_DIMENSION);
+    Matrix<AX> single(1u, 1u, azero);
+    single[0u][0u] = AX(5, precision);
+    Matrix<VX> single_v(1u, 1u, vzero);
+    single_v[0u][0u] = VX(5, precision);
+    const auto sa = approximate(single);
+    const auto sv = validated(single_v);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, sa.status == Status::SUCCESS && sa.data->eigenvalues.size() == 1u);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, sv.status == Status::SUCCESS && sv.data->eigenvalues.size() == 1u);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, sa.data->eigenvalues[0u].real_part().get_d() == 5.0);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(sv.data->eigenvalues[0u].real_part(), 5, precision));
+
+    // Positive discriminant, positive trace: two distinct real roots.
+    Matrix<AX> diagonal(2u, 2u, azero);
+    diagonal[0u][0u] = AX(2u, precision);
+    diagonal[1u][1u] = AX(3u, precision);
+    Matrix<VX> diagonal_v(2u, 2u, vzero);
+    diagonal_v[0u][0u] = VX(2u, precision);
+    diagonal_v[1u][1u] = VX(3u, precision);
+    const auto da = approximate(diagonal);
+    const auto dv = validated(diagonal_v);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, da.status == Status::SUCCESS && dv.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(da.data->eigenvalues[0u].real_part().get_d() - 2.0) < 1e-10);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(da.data->eigenvalues[1u].real_part().get_d() - 3.0) < 1e-10);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(dv.data->eigenvalues[0u].real_part(), 2, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(dv.data->eigenvalues[1u].real_part(), 3, precision));
+
+    // Positive discriminant, negative trace.
+    Matrix<AX> negative_trace(2u, 2u, azero);
+    negative_trace[0u][0u] = AX(-2, precision);
+    negative_trace[1u][1u] = AX(-3, precision);
+    const auto na = approximate(negative_trace);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, na.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(na.data->eigenvalues[0u].real_part().get_d() + 3.0) < 1e-10);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(na.data->eigenvalues[1u].real_part().get_d() + 2.0) < 1e-10);
+
+    // Positive discriminant, zero trace.
+    Matrix<AX> zero_trace(2u, 2u, azero);
+    zero_trace[0u][1u] = aone;
+    zero_trace[1u][0u] = aone;
+    const auto za = approximate(zero_trace);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, za.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(za.data->eigenvalues[0u].real_part().get_d() + 1.0) < 1e-10);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(za.data->eigenvalues[1u].real_part().get_d() - 1.0) < 1e-10);
+
+    // Uncertain discriminant (interval straddling zero) is inconclusive.
+    Matrix<VX> uncertain(2u, 2u, vzero);
+    uncertain[0u][1u] = vone;
+    uncertain[1u][0u] = VX(-1, 1, precision) / VX(4u, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, validated(uncertain).status == Status::INCONCLUSIVE);
+
+    // Non-finite entries are inconclusive.
+    Matrix<AX> overflow(2u, 2u, azero);
+    overflow[0u][0u] = AX(AX::RawType::nan(precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow).status == Status::INCONCLUSIVE);
+    Matrix<VX> nonfinite_entry(1u, 1u, VX(0u, precision));
+    nonfinite_entry[0u][0u] = VX(-inf, 0.0_x, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, validated(nonfinite_entry).status == Status::INCONCLUSIVE);
+    Matrix<VX> nonfinite_entry2(1u, 1u, VX(0u, precision));
+    nonfinite_entry2[0u][0u] = VX(0.0_x, inf, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, validated(nonfinite_entry2).status == Status::INCONCLUSIVE);
+
+    // With double precision, finite entries can overflow the discriminant or
+    // the determinant, and the result is then inconclusive.
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        Matrix<AX> overflow_disc(2u, 2u, azero);
+        overflow_disc[0u][1u] = pow(AX(2u, precision), 600);
+        overflow_disc[1u][0u] = pow(AX(2u, precision), 600);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_disc).status == Status::INCONCLUSIVE);
+        Matrix<AX> overflow_det(2u, 2u, azero);
+        overflow_det[0u][0u] = pow(AX(2u, precision), 664);
+        overflow_det[1u][1u] = pow(AX(2u, precision), 664);
+        overflow_det[0u][1u] = aone;
+        overflow_det[1u][0u] = aone;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_det).status == Status::INCONCLUSIVE);
+    }
+
+    // A lower-triangular matrix is handled through the diagonal path.
+    Matrix<AX> lower(3u, 3u, azero);
+    lower[0u][0u] = AX(1u, precision);
+    lower[1u][0u] = aone;
+    lower[1u][1u] = AX(2u, precision);
+    lower[2u][1u] = aone;
+    lower[2u][2u] = AX(3u, precision);
+    const auto lo = approximate(lower);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, lo.status == Status::SUCCESS && lo.data->eigenvalues.size() == 3u);
+
+    // A reducible matrix whose 2x2 block has an uncertain discriminant
+    // cannot be certified.
+    Matrix<VX> reducible(3u, 3u, vzero);
+    reducible[0u][1u] = vone;
+    reducible[1u][0u] = VX(-1, 1, precision) / VX(4u, precision);
+    reducible[2u][2u] = VX(5, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, validated(reducible).status == Status::INCONCLUSIVE);
+
+    // An irreducible matrix whose Schur reduction does not converge is
+    // inconclusive for the approximate paradigm too.
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        Matrix<AX> cyclic(3u, 3u, azero);
+        cyclic[0u][0u] = AX(2u, precision);
+        cyclic[0u][1u] = aone;
+        cyclic[1u][1u] = AX(2u, precision);
+        cyclic[1u][2u] = aone;
+        cyclic[2u][0u] = aone;
+        cyclic[2u][2u] = AX(2u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(cyclic).status == Status::INCONCLUSIVE);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -406,5 +538,10 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                 test_mixed_schur_components(MultiplePrecision(80u)));
         });
+    suite.add("small and degenerate cases", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_small_and_degenerate_cases(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_small_and_degenerate_cases(MultiplePrecision(80u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
