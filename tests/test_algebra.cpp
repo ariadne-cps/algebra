@@ -139,6 +139,7 @@ class TestAlgebra {
         ARIADNE_TESTING_INSPECT_CTX(AlgebraTesting::context(), "validated_body", validated_body);
 
         TAX tax(dx);
+        ARIADNE_TESTING_INSPECT_CTX(AlgebraTesting::context(), "tax", tax);
         auto transcendental_zero = tax.reference()._create_zero();
         delete transcendental_zero;
         auto transcendental_constant = tax.reference()._create_constant(cx);

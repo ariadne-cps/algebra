@@ -29,6 +29,7 @@
 #include <sstream>
 
 #include "algebra/covector.hpp"
+#include "algebra/diagonal_matrix.hpp"
 #include "algebra/matrix.hpp"
 #include "algebra/matrix.tpl.hpp"
 #include "algebra/symmetric_matrix.hpp"
@@ -761,6 +762,31 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
 
         TestMatrix().test();
+    });
+    suite.add("diagonal matrix products and lazy expressions", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const DP pr;
+        using AX = FloatDPApproximation;
+        Matrix<AX> A(2u, 2u, AX(0.0_x, pr));
+        A[0u][0u] = AX(1.0_x, pr);
+        A[1u][1u] = AX(2.0_x, pr);
+        DiagonalMatrix<AX> D(2u, pr);
+        D[0u] = AX(3.0_x, pr);
+        D[1u] = AX(4.0_x, pr);
+        Matrix<AX> product = A * D;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, product[0u][0u] == AX(3.0_x, pr));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, product[1u][1u] == AX(8.0_x, pr));
+
+        // A diagonal factor whose size differs from the matrix column count is rejected.
+        Matrix<AX> wide(2u, 3u, AX(0.0_x, pr));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(wide * D));
+
+        // Streaming a lazy matrix expression converts it to a dense matrix first.
+        std::ostringstream oss;
+        oss << transpose(A);
+        std::ostringstream expected;
+        expected << A;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, oss.str() == expected.str());
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

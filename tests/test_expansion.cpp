@@ -298,6 +298,8 @@ Void TestExpansion<F>::test_helpers() {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)(first_zero == zero_only));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)(zero_first == zero_only));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)(zero_only == zero_first));
+        ARIADNE_ALGEBRA_DECIDED_REL_CTX(AlgebraTesting::context(), zero_only, !=, sorted);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), !decide(zero_only != first_zero));
 
         Expansion<UniIndex, F> univariate_embed(SizeOne(), prec);
         univariate_embed.append(UniIndex(0u), coefficient_one);
