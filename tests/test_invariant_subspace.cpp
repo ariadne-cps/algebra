@@ -806,6 +806,62 @@ Void test_automatic_schur_nearly_defective(PR precision) {
             matrix, {1u}, precision));
 }
 
+
+template<class PR>
+Void test_rejected_invariant_subspace_inputs(PR precision) {
+    using AX = FloatApproximation<PR>;
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    const AX approximate_zero(0u, precision);
+    const AX approximate_one(1u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    // An inverted interval in a coupling coefficient is rejected.
+    { Matrix<X> A(2u, 2u, zero);
+      A[0u][0u] = X(1u, precision); A[1u][1u] = X(2u, precision);
+      A[1u][0u] = X(1u, 0u, precision);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !certified_coordinate_invariant_subspace(A, {0u}, precision)); }
+
+    // Degenerate dimensions are rejected by the near-variant gate.
+    { Matrix<X> A(1u, 1u, zero); A[0u][0u] = X(1u, precision);
+      Matrix<X> C(1u, 1u, zero); Matrix<X> B(1u, 1u, zero); Matrix<X> P(1u, 1u, zero);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !certified_invariant_graph_near(A, C, B, P, precision)); }
+    { Matrix<X> A(3u, 3u, zero);
+      for (SizeType i = 0u; i != 3u; ++i) { A[i][i] = X(static_cast<unsigned>(i + 1u), precision); }
+      Matrix<X> C(2u, 0u, zero); Matrix<X> B(2u, 0u, zero); Matrix<X> P(0u, 0u, zero);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !certified_invariant_graph_near(A, C, B, P, precision)); }
+
+    // A directed 3-cycle makes the Schur stage inconclusive, so no
+    // approximate graph candidate exists.
+    { Matrix<AX> A(3u, 3u, approximate_zero);
+      A[0u][0u] = AX(2u, precision); A[0u][1u] = approximate_one;
+      A[1u][1u] = AX(2u, precision); A[1u][2u] = approximate_one;
+      A[2u][0u] = approximate_one; A[2u][2u] = AX(2u, precision);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !approximate_invariant_graph_from_schur(A, {0u}, precision)); }
+
+    // A graph box whose shape disagrees with the candidate is rejected.
+    { Matrix<X> A(2u, 2u, zero);
+      A[0u][0u] = X(1u, precision); A[1u][1u] = X(3u, precision);
+      Matrix<X> bad_box(2u, 2u, zero);
+      Matrix<X> P(1u, 1u, zero); P[0u][0u] = one;
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !certified_invariant_graph_from_schur(A, {0u}, bad_box, P, precision)); }
+
+    // Non-finite interval entries are rejected before any Schur call.
+    { Matrix<X> A(2u, 2u, zero);
+      A[0u][0u] = X(1u, precision); A[1u][1u] = X(3u, precision);
+      A[0u][1u] = X(X::RawType::nan(precision), precision);
+      Matrix<X> box(1u, 1u, zero);
+      Matrix<X> P(1u, 1u, zero); P[0u][0u] = one;
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !certified_invariant_graph_from_schur(A, {0u}, box, P, precision)); }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -841,6 +897,10 @@ int main(int argc, char** argv) {
                 test_automatic_schur_nearly_defective(dp));
             ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                 test_automatic_schur_nearly_defective(MultiplePrecision(80u)));
+            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                test_rejected_invariant_subspace_inputs(dp));
+            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                test_rejected_invariant_subspace_inputs(MultiplePrecision(80u)));
         });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
