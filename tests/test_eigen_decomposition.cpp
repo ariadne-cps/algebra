@@ -1491,6 +1491,79 @@ Void test_compatible_repeated_block_spectrum(PR precision) {
 
 //! \brief Nonfinite input must be rejected even by structural fast paths.
 template<class PR>
+Void test_degenerate_dense_nonsymmetric(PR precision) {
+    using X = FloatApproximation<PR>;
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    detail::RealEigenDecomposition<ApproximateTag, PR> solver(precision);
+    auto& ctx = AlgebraTesting::context();
+
+    // A directed 3-cycle defeats every structural shortcut; the QR
+    // iteration does not converge, so the Schur stage is inconclusive.
+    Matrix<X> cyclic(3u, 3u, zero);
+    cyclic[0u][0u] = X(2u, precision); cyclic[0u][1u] = one;
+    cyclic[1u][1u] = X(2u, precision); cyclic[1u][2u] = one;
+    cyclic[2u][0u] = one; cyclic[2u][2u] = X(2u, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(cyclic).status == Status::INCONCLUSIVE);
+
+    // Dense similarity of diag(1, 1+gap, 5): with gap below the solver
+    // separation threshold the triangular back-substitution of the
+    // Schur form is rejected as unresolvable.
+    Matrix<X> S(3u, 3u, zero);
+    S[0u][0u] = one; S[0u][1u] = one; S[0u][2u] = one;
+    S[1u][0u] = one; S[1u][1u] = X(2u, precision); S[1u][2u] = X(3u, precision);
+    S[2u][0u] = one; S[2u][1u] = X(4u, precision); S[2u][2u] = X(9u, precision);
+    Matrix<X> D(3u, 3u, zero);
+    D[0u][0u] = one;
+    D[1u][1u] = one + X(1e-12, precision);
+    D[2u][2u] = X(5u, precision);
+    const Matrix<X> close = S * D * inverse(S);
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(close).status == Status::INCONCLUSIVE);
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(close).status == Status::SUCCESS);
+    }
+
+    // Nearly parallel eigenvectors from an ill-conditioned similarity:
+    // the refined basis has a component larger than the unit pivot.
+    Matrix<X> T(3u, 3u, zero);
+    T[0u][0u] = one; T[0u][1u] = one; T[0u][2u] = one;
+    T[1u][0u] = one; T[1u][1u] = one + X(1e-7, precision); T[1u][2u] = X(3u, precision);
+    T[2u][0u] = one; T[2u][1u] = X(4u, precision); T[2u][2u] = X(9u, precision);
+    Matrix<X> E(3u, 3u, zero);
+    E[0u][0u] = X(2u, precision);
+    E[1u][1u] = X(2u, precision) + X(1e-10, precision);
+    E[2u][2u] = X(3u, precision);
+    const Matrix<X> near_defective = T * E * inverse(T);
+    const auto nd = solver(near_defective);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, nd.status == Status::SUCCESS);
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // In binary64 the refined basis has a component above the unit pivot.
+        bool has_large_component = false;
+        if (nd.data) {
+            for (SizeType row = 0u; row != 3u; ++row) {
+                for (SizeType col = 0u; col != 3u; ++col) {
+                    if (abs(nd.data->eigenvectors[row][col]).raw() > one.raw()) {
+                        has_large_component = true;
+                    }
+                }
+            }
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, has_large_component);
+    }
+
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // The analytic 2x2 path computes the second eigenvalue as the
+        // determinant quotient; with 1e300 diagonals the determinant
+        // overflows and the facade rejects the non-finite result.
+        Matrix<X> huge(2u, 2u, zero);
+        huge[0u][0u] = X(1e300, precision); huge[0u][1u] = X(2u, precision);
+        huge[1u][0u] = one; huge[1u][1u] = X(1e300, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(huge).status == Status::INCONCLUSIVE);
+    }
+}
+
+template<class PR>
 Void test_nonfinite_eigen_inputs(PR precision) {
     using AX = FloatApproximation<PR>;
     using VX = FloatBounds<PR>;
@@ -1969,6 +2042,8 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_diagnostics(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonsymmetric_approximate(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonsymmetric_approximate(MultiplePrecision(80u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_degenerate_dense_nonsymmetric(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_degenerate_dense_nonsymmetric(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_repeated_real_spectrum(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_repeated_real_spectrum(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_repeated_triangular_spectrum(dp));
