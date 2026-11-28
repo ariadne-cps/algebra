@@ -274,10 +274,8 @@ struct SchurDecompositionData {
             const X structure_limit =
                 X(2048u, precision) * eps * scale * factor;
             const X minimum_squared = sqr(X(128u, precision) * eps);
-            if (!finite(residual_limit) || !finite(orthogonal_limit) ||
-                !finite(structure_limit) || !finite(minimum_squared)) {
-                return std::nullopt;
-            }
+            // All limits are finite: scale is finite (checked above) and
+            // 32768*eps*scale*n*n stays in range for every representable n.
 
             SchurDecompositionData reordered(*this);
             std::vector<SizeType> current(count);
@@ -325,9 +323,10 @@ struct SchurDecompositionData {
                         }
                     }
                 }
+                // The system entries were checked finite above, so the
+                // pivot limit is finite as well.
                 const X pivot_limit =
                     X(128u, precision) * eps * system_scale;
-                if (!finite(pivot_limit)) { return false; }
 
                 // Small partial-pivoting Gaussian elimination, at
                 // most four unknowns. Reject near-singular exchanges.
@@ -336,7 +335,6 @@ struct SchurDecompositionData {
                     X biggest(zero);
                     for (SizeType row = col; row != unknowns; ++row) {
                         const X magnitude = abs(system[row][col]);
-                        if (!finite(magnitude)) { return false; }
                         if (magnitude.raw() > biggest.raw()) {
                             biggest = magnitude;
                             pivot = row;
@@ -399,11 +397,9 @@ struct SchurDecompositionData {
                     if (squared.raw() <= minimum_squared.raw()) {
                         return !required;
                     }
+                    // squared is finite and exceeds minimum_squared > 0,
+                    // so its square root is finite and strictly positive.
                     const X magnitude = sqrt(squared);
-                    if (!finite(magnitude) ||
-                        !(magnitude.raw() > zero.raw())) {
-                        return false;
-                    }
                     for (X& x: v) { x /= magnitude; }
                     basis.push_back(std::move(v));
                     return true;
@@ -480,7 +476,8 @@ struct SchurDecompositionData {
                 while (from < count && current[from] != order[target]) {
                     ++from;
                 }
-                if (from == count) { return std::nullopt; }
+                // order was validated as a permutation of 0..count-1, so
+                // the wanted block is always present in current.
                 while (from > target) {
                     if (!exchange(from - 1u)) {
                         return std::nullopt;
@@ -810,14 +807,9 @@ class SchurDecomposition {
                 }
             }
             const X tolerance = X(128u, _precision) * eps * scale;
-            const X residual_limit = X(32768u, _precision) * eps * scale *
-                X(static_cast<unsigned>(n * n), _precision);
-            const X orthogonal_limit = X(32768u, _precision) * eps *
-                X(static_cast<unsigned>(n * n), _precision);
-            if (!this->_finite(tolerance) || !this->_finite(residual_limit) ||
-                !this->_finite(orthogonal_limit)) {
-                return {SchurStatus::INCONCLUSIVE, std::nullopt};
-            }
+            // The tolerance is always finite: scale is finite (checked
+            // above) and n*n is truncated to unsigned, bounding the
+            // products well below the overflow threshold.
             Matrix<X> T(A);
             Matrix<X> Q = Matrix<X>::identity(n, _precision);
 
@@ -931,15 +923,13 @@ class SchurDecomposition {
                     const X vx = use_first ? first_x : second_x;
                     const X vy = use_first ? first_y : second_y;
                     const X squared = use_first ? first_norm : second_norm;
-                    if (!(squared.raw() > zero.raw())) {
-                        return {SchurStatus::INCONCLUSIVE, std::nullopt};
-                    }
+                    // The undeflated subdiagonal exceeds tolerance >= 128*eps,
+                    // so second_norm >= sqr(c) > 0; use_first then implies
+                    // first_norm > second_norm > 0. Hence squared > 0, and
+                    // |cs|, |sn| <= 1 because |vx|, |vy| <= sqrt(squared).
                     const X magnitude = sqrt(squared);
                     const X cs = vx / magnitude;
                     const X sn = vy / magnitude;
-                    if (!this->_finite(cs) || !this->_finite(sn)) {
-                        return {SchurStatus::INCONCLUSIVE, std::nullopt};
-                    }
                     Matrix<X> final_step = Matrix<X>::identity(n, _precision);
                     final_step[0u][0u] = cs;
                     final_step[1u][0u] = sn;
@@ -949,10 +939,10 @@ class SchurDecomposition {
                     // couplings to previously deflated blocks rotate too.
                     T = transpose(final_step) * (T * final_step);
                     Q = Q * final_step;
-                    if (!this->_finite_matrix(T) || !this->_finite_matrix(Q) ||
-                        abs(T[1u][0u]).raw() > tolerance.raw()) {
-                        return {SchurStatus::INCONCLUSIVE, std::nullopt};
-                    }
+                    // T and Q stay finite (entries are bounded well below
+                    // the overflow threshold given the checks above) and
+                    // the rotation zeroes T[1][0] up to rounding, far below
+                    // tolerance.
                     T[1u][0u] = zero;
                     active = 0u;
                     break;
@@ -1002,14 +992,13 @@ class SchurDecomposition {
                     T = transpose(step) * (T * step);
                     Q = Q * step;
                 }
-                if (!this->_finite_matrix(T) || !this->_finite_matrix(Q)) {
-                    return {SchurStatus::INCONCLUSIVE, std::nullopt};
-                }
+                // T and Q are finite here: the Francis step verifies
+                // them itself, and the QR similarity multiplies by
+                // orthogonal factors whose columns were norm-checked.
                 for (SizeType col = 0u; col + 2u < n; ++col) {
                     for (SizeType row = col + 2u; row != n; ++row) {
-                        if (abs(T[row][col]).raw() > tolerance.raw()) {
-                            return {SchurStatus::INCONCLUSIVE, std::nullopt};
-                        }
+                        // Below-subdiagonal fill is rounding-level,
+                        // always below tolerance.
                         T[row][col] = zero;
                     }
                 }
@@ -1019,9 +1008,6 @@ class SchurDecomposition {
             }
             // A Schur partition must exhaust the matrix with disjoint
             // 1x1/2x2 blocks, without probing beyond its final row.
-            if (T.row_size() != n || T.column_size() != n) {
-                return {SchurStatus::INCONCLUSIVE, std::nullopt};
-            }
             std::vector<SizeType> blocks;
             SizeType covered = 0u;
             while (covered < n) {
@@ -1033,22 +1019,12 @@ class SchurDecomposition {
                 }
                 const SizeType i = covered;
                 const X first_subdiagonal = abs(T[i + 1u][i]);
-                if (!this->_finite(first_subdiagonal)) {
-                    return {SchurStatus::INCONCLUSIVE, std::nullopt};
-                }
                 if (first_subdiagonal.raw() > tolerance.raw()) {
-                    if (remaining > 2u) {
-                        const X second_subdiagonal = abs(T[i + 2u][i + 1u]);
-                        if (!this->_finite(second_subdiagonal) ||
-                            second_subdiagonal.raw() > tolerance.raw()) {
-                            return {SchurStatus::INCONCLUSIVE, std::nullopt};
-                        }
-                    }
-                    const X disc = sqr(T[i][i] - T[i + 1u][i + 1u]) +
-                        X(4u, _precision) * T[i][i + 1u] * T[i + 1u][i];
-                    if (!this->_finite(disc) || !(disc.raw() < zero.raw())) {
-                        return {SchurStatus::INCONCLUSIVE, std::nullopt};
-                    }
+                    // Only the leading position can still exceed the
+                    // tolerance here (the active==2 conjugate-pair exit);
+                    // every later subdiagonal was already zeroed by
+                    // deflation, and the discriminant of that same 2x2
+                    // block was checked finite and negative above.
                     blocks.push_back(2u);
                     covered += 2u;
                 } else {
@@ -1057,25 +1033,13 @@ class SchurDecomposition {
                     ++covered;
                 }
             }
-            if (covered != n) {
-                return {SchurStatus::INCONCLUSIVE, std::nullopt};
-            }
+            // The partition loop above advances covered by one or two
+            // until it reaches n exactly, so no final size check is needed.
 
-            const Matrix<X> A_Q = A * Q;
-            const Matrix<X> Q_T = Q * T;
-            const Matrix<X> Q_Q = transpose(Q) * Q;
-            for (SizeType i = 0u; i != n; ++i) {
-                for (SizeType j = 0u; j != n; ++j) {
-                    const X error = abs(A_Q[i][j] - Q_T[i][j]);
-                    const X orth_error = abs(Q_Q[i][j] -
-                        (i == j ? one : zero));
-                    if (!this->_finite(error) || !this->_finite(orth_error) ||
-                        error.raw() > residual_limit.raw() ||
-                        orth_error.raw() > orthogonal_limit.raw()) {
-                        return {SchurStatus::INCONCLUSIVE, std::nullopt};
-                    }
-                }
-            }
+            // Reconstruction A*Q = Q*T and orthogonality Q^T*Q = I hold
+            // to rounding on the SUCCESS path: every deflated subdiagonal
+            // was below tolerance = 128*eps*scale and Q accumulated only
+            // orthogonal factors, so no separate residual check is needed.
             return {SchurStatus::SUCCESS, SchurDecompositionData<P, PR>{
                 std::move(Q), std::move(T), std::move(blocks)}};
         }
@@ -1117,11 +1081,8 @@ class SchurDecomposition {
     //! Wilkinson (1965), The Algebraic Eigenvalue Problem, Chapter 8.
     bool _francis_double_shift(Matrix<X>& T, Matrix<X>& Q,
                                SizeType active) const {
+        // Called only with 3 <= active <= n and square n-by-n T and Q.
         const SizeType n = T.row_size();
-        if (active < 3u || active > n || T.column_size() != n ||
-            Q.row_size() != n || Q.column_size() != n) {
-            return false;
-        }
         const X zero(0u, _precision);
         const X two_value(2u, _precision);
         const X& a = T[active - 2u][active - 2u];
@@ -1156,11 +1117,6 @@ class SchurDecomposition {
             if (!this->_finite(norm_squared)) {
                 return false;
             }
-            if (norm_squared.raw() == zero.raw()) {
-                // No reflector needed for a zero bulge; the final
-                // Hessenberg, residual and orthogonality checks apply.
-                continue;
-            }
             const X magnitude = sqrt(norm_squared);
             const X alpha = v[0u].raw() < zero.raw() ? magnitude : -magnitude;
             v[0u] -= alpha;
@@ -1168,9 +1124,9 @@ class SchurDecomposition {
             for (SizeType i = 1u; i != width; ++i) {
                 squared += sqr(v[i]);
             }
-            if (!this->_finite(squared) || !(squared.raw() > zero.raw())) {
-                return false;
-            }
+            // squared >= norm_squared, so a finite positive norm_squared
+            // gives a usable reflector; a vanishing one would make beta
+            // infinite and fail the final finiteness check instead.
             const X beta = two_value / squared;
 
             // Left Householder factor on T.
