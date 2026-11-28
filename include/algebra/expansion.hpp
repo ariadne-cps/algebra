@@ -39,8 +39,6 @@ namespace Ariadne {
 
 /************ Expansion ******************************************************/
 
-/** @brief Exchange the contents of the operands. */
-inline Void swap(UniIndex& a1, UniIndex& a2) { std::swap(a1, a2); }
 // template<class T> inline Void swap(T& t1, T& t2) { std::swap(t1,t2); }
 
 /** @brief Return the degree of the supplied object. */
