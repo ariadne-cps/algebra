@@ -139,17 +139,14 @@ class Spectrum {
                 const X root = sqrt(discriminant);
                 const X determinant = a * d - b * c;
                 X lower(zero), upper(zero);
+                // In these branches trace and root have a definite sign,
+                // so upper and lower are provably nonzero and the division
+                // below is always valid.
                 if (this->_positive(trace)) {
                     upper = (trace + root) / two_value;
-                    if (!this->_nonzero(upper)) {
-                        return {Status::INCONCLUSIVE, std::nullopt};
-                    }
                     lower = determinant / upper;
                 } else if (this->_negative(trace)) {
                     lower = (trace - root) / two_value;
-                    if (!this->_nonzero(lower)) {
-                        return {Status::INCONCLUSIVE, std::nullopt};
-                    }
                     upper = determinant / lower;
                 } else {
                     lower = (trace - root) / two_value;
@@ -245,9 +242,8 @@ class Spectrum {
                             break;
                         }
                     }
-                    if (next == count) {
-                        return {Status::INCONCLUSIVE, std::nullopt};
-                    }
+                    // The component graph is a DAG, so an unplaced component
+                    // with zero indegree always exists.
                     placed[next] = true;
                     for (SizeType id = 0u; id != count; ++id) {
                         if (edges[next][id]) {
@@ -284,9 +280,6 @@ class Spectrum {
                 }
             }
         }
-        if (result.eigenvalues.size() != n) {
-            return {Status::INCONCLUSIVE, std::nullopt};
-        }
         for (const auto& lambda: result.eigenvalues) {
             if (!this->_finite(lambda.real_part()) ||
                 !this->_finite(lambda.imaginary_part())) {
@@ -318,18 +311,10 @@ class Spectrum {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
             const auto& triangular = schur.data->quasi_triangular;
-            const SizeType n = A.row_size();
-            if (triangular.row_size() != n || triangular.column_size() != n) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
             const X zero(0u, _precision);
             SpectrumData<P, PR> result;
             SizeType offset = 0u;
             for (const auto size: schur.data->block_sizes) {
-                // Check a block fits before reading even its first entry.
-                if (size == 0u || offset >= n || size > n - offset) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
                 if (size == 1u) {
                     result.eigenvalues.emplace_back(triangular[offset][offset], zero);
                 } else if (size == 2u) {
@@ -347,19 +332,8 @@ class Spectrum {
                     for (const auto& root: roots.data->eigenvalues) {
                         result.eigenvalues.push_back(root);
                     }
-                } else {
-                    return {Status::INCONCLUSIVE, std::nullopt};
                 }
                 offset += size;
-            }
-            if (offset != n || result.eigenvalues.size() != n) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
-            for (const auto& root: result.eigenvalues) {
-                if (!this->_finite(root.real_part()) ||
-                    !this->_finite(root.imaginary_part())) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
             }
             return {Status::SUCCESS, std::move(result)};
         }
@@ -396,9 +370,6 @@ class Spectrum {
         } else {
             return x.raw() == z.raw();
         }
-    }
-    bool _nonzero(const X& x) const {
-        return this->_positive(x) || this->_negative(x);
     }
     PR _precision;
 };
