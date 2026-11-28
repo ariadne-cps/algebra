@@ -1563,6 +1563,63 @@ Void test_degenerate_dense_nonsymmetric(PR precision) {
     }
 }
 
+
+template<class PR>
+Void test_validated_krawczyk_certified_ordering(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    auto& ctx = AlgebraTesting::context();
+    detail::RealEigenDecomposition<ValidatedTag, PR> solver(precision);
+
+    // Dense similarity of diag(1, 1+1e-5, 5) by an ill-conditioned
+    // change of basis, widened into an interval family of width w.
+    // The Gershgorin and similarity certificates are too conservative
+    // here, so success can only come from the Krawczyk stage, whose
+    // certified boxes are then sorted into disjoint columns.
+    auto make_family = [&](double width) {
+        Matrix<X> S(3u, 3u, zero);
+        S[0u][0u] = one; S[0u][1u] = one; S[0u][2u] = one;
+        S[1u][0u] = one; S[1u][1u] = one + X(ExactDouble(1e-9), precision);
+        S[1u][2u] = X(3u, precision);
+        S[2u][0u] = one; S[2u][1u] = X(4u, precision); S[2u][2u] = X(9u, precision);
+        Matrix<X> D(3u, 3u, zero);
+        D[0u][0u] = one;
+        D[1u][1u] = one + X(ExactDouble(1e-5), precision);
+        D[2u][2u] = X(5u, precision);
+        Matrix<X> A = S * D * inverse(S);
+        for (SizeType row = 0u; row != 3u; ++row) {
+            for (SizeType col = 0u; col != 3u; ++col) {
+                A[row][col] = A[row][col] +
+                    X(ExactDouble(-width), ExactDouble(width), precision);
+            }
+        }
+        return A;
+    };
+
+    const auto certified = solver(make_family(1e-13));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, certified.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, certified.data.has_value());
+    if (certified.data) {
+        // The sorted certified boxes are pairwise disjoint and the
+        // middle one sits next to 1.
+        for (SizeType col = 1u; col != 3u; ++col) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                certified.data->eigenvalues[col].lower_raw() >
+                certified.data->eigenvalues[col - 1u].upper_raw());
+        }
+        const auto middle = (certified.data->eigenvalues[1u].lower_raw() +
+                             certified.data->eigenvalues[1u].upper_raw()) / 2;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, abs(middle - 1.0) < 1e-3);
+    }
+
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // A wider family breaks the Krawczyk certification.
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            solver(make_family(1e-11)).status == Status::INCONCLUSIVE);
+    }
+}
+
 template<class PR>
 Void test_nonfinite_eigen_inputs(PR precision) {
     using AX = FloatApproximation<PR>;
@@ -2044,6 +2101,8 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonsymmetric_approximate(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_degenerate_dense_nonsymmetric(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_degenerate_dense_nonsymmetric(MultiplePrecision(80u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_krawczyk_certified_ordering(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_krawczyk_certified_ordering(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_repeated_real_spectrum(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_repeated_real_spectrum(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_repeated_triangular_spectrum(dp));
