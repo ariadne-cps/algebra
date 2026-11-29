@@ -1043,6 +1043,127 @@ Void test_schur_graph_rejection_paths(PR precision) {
     }
 }
 
+//! Overflow guards on interval intermediates in binary64: each crafted
+//! family makes one intermediate computation non-finite, and every such
+//! guard rejects with no value.
+template<class PR>
+Void test_invariant_graph_overflow_guards(PR precision) {
+    using AX = FloatApproximation<PR>;
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    const AX approximate_zero(0u, precision);
+    auto& ctx = AlgebraTesting::context();
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        const X huge(ExactDouble(1e308), precision);
+        const X inf = X(ExactDouble(1e308), ExactDouble(1e308), precision) +
+                      X(ExactDouble(1e308), ExactDouble(1e308), precision);
+
+        // A huge top-right block times a moderate graph makes the
+        // restriction entry B=A11+A12*X overflow.
+        {
+            Matrix<X> A(3u, 3u, huge);
+            Matrix<X> G(2u, 1u, X(ExactDouble(10.0), precision));
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph(A, G, precision));
+        }
+
+        // A non-finite input entry is rejected before any computation.
+        {
+            Matrix<X> A(2u, 2u, one);
+            A[0u][0u] = inf;
+            Matrix<X> c(1u, 1u, zero);
+            Matrix<X> b(1u, 1u, X(ExactDouble(-1.0), ExactDouble(1.0), precision));
+            Matrix<X> P(1u, 1u, one);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !certified_invariant_graph_near(A, c, b, P, precision).has_value());
+        }
+
+        // A non-finite preconditioner entry is rejected as well.
+        {
+            Matrix<X> A(2u, 2u, one);
+            Matrix<X> c(1u, 1u, zero);
+            Matrix<X> b(1u, 1u, X(ExactDouble(-1.0), ExactDouble(1.0), precision));
+            Matrix<X> P(1u, 1u, inf);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !certified_invariant_graph_near(A, c, b, P, precision).has_value());
+        }
+
+        // Huge A12 with a moderate center overflows the base center/box.
+        {
+            Matrix<X> A(2u, 2u, huge);
+            Matrix<X> c(1u, 1u, X(ExactDouble(10.0), precision));
+            Matrix<X> b(1u, 1u, X(ExactDouble(9.0), ExactDouble(11.0), precision));
+            Matrix<X> P(1u, 1u, one);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !certified_invariant_graph_near(A, c, b, P, precision).has_value());
+        }
+
+        // Huge bottom rows overflow the Riccati residual F(X0).
+        {
+            Matrix<X> A(2u, 2u, one);
+            A[1u][0u] = huge;
+            A[1u][1u] = huge;
+            Matrix<X> c(1u, 1u, X(ExactDouble(10.0), precision));
+            Matrix<X> b(1u, 1u, X(ExactDouble(9.0), ExactDouble(11.0), precision));
+            Matrix<X> P(1u, 1u, one);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !certified_invariant_graph_near(A, c, b, P, precision).has_value());
+        }
+
+        // Degenerate shapes are rejected before any Schur call.
+        {
+            Matrix<AX> A(1u, 1u, AX(1u, precision));
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !approximate_invariant_graph_from_schur(A, {0u}, precision).has_value());
+            Matrix<AX> B(2u, 2u, AX(1u, precision));
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !approximate_invariant_graph_from_schur(B, {}, precision).has_value());
+        }
+
+        // A non-finite approximate entry is rejected up front.
+        {
+            Matrix<AX> A(2u, 2u, AX(1u, precision));
+            A[0u][0u] = AX(ExactDouble(1e308), precision) * AX(ExactDouble(10), precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !approximate_invariant_graph_from_schur(A, {0u}, precision).has_value());
+        }
+
+        // The 4-arg from_schur rejects n < 2 before touching the box.
+        {
+            Matrix<X> A(1u, 1u, one);
+            Matrix<X> b(1u, 1u, X(ExactDouble(-1.0), ExactDouble(1.0), precision));
+            Matrix<X> P(1u, 1u, one);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !certified_invariant_graph_from_schur(A, {0u}, b, P, precision).has_value());
+        }
+
+        // A non-finite input bound is rejected by the 3-arg from_schur.
+        {
+            Matrix<X> A(2u, 2u, one);
+            A[0u][0u] = inf;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
+        }
+
+        // Very wide off-diagonal intervals make the eighth trial radius
+        // overflow binary64 while every earlier intermediate stays finite.
+        {
+            const double w = 1e307;
+            Matrix<X> A(3u, 3u, zero);
+            A[0u][0u] = X(1u, precision);
+            A[1u][1u] = X(2u, precision);
+            A[2u][2u] = X(3u, precision);
+            A[0u][1u] = X(ExactDouble(1.0 - w), ExactDouble(1.0 + w), precision);
+            A[1u][0u] = X(ExactDouble(0.5 - w), ExactDouble(0.5 + w), precision);
+            A[1u][2u] = X(ExactDouble(1.0 - w), ExactDouble(1.0 + w), precision);
+            A[2u][1u] = X(ExactDouble(0.2 - w), ExactDouble(0.2 + w), precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
+        }
+    }
+    (void)approximate_zero;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1086,6 +1207,10 @@ int main(int argc, char** argv) {
                                                       test_schur_graph_rejection_paths(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_schur_graph_rejection_paths(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_invariant_graph_overflow_guards(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_invariant_graph_overflow_guards(MultiplePrecision(80u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
