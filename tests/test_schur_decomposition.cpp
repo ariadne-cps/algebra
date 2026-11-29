@@ -799,6 +799,30 @@ Void test_malformed_and_extreme_inputs(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
         !good.invariant_subspace_in_real_disk(AX(100u, precision), one, precision));
 
+    // Non-finite orthogonal or triangular entries are rejected by the
+    // subspace selectors, the reorder and the disk selection.
+    { auto bad = good; bad.orthogonal[0u][0u] = AX(AX::RawType::nan(precision));
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.selected_invariant_subspace({0u}, precision));
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({0u, 1u}, precision));
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !bad.invariant_subspace_in_real_disk(one, AX(10u, precision), precision)); }
+
+    // A trailing conjugate pair with an above-tolerance subdiagonal and
+    // a below-tolerance one above it takes the double-deflation arm.
+    // The tiny coupling is below the deflation tolerance at both
+    // supported precisions.
+    { Matrix<AX> A(3u, 3u, zero);
+      A[0u][0u] = AX(5u, precision); A[0u][1u] = one;
+      A[1u][0u] = AX(ExactDouble(1e-30), precision);
+      A[1u][2u] = one;
+      A[2u][1u] = -one;
+      const auto dd = solver(A);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, dd.status == SchurStatus::SUCCESS && dd.data.has_value());
+      if (dd.data) {
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, dd.data->block_sizes.size() == 2u &&
+              dd.data->block_sizes[0u] == 1u && dd.data->block_sizes[1u] == 2u);
+      } }
+
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
         // Overflowing magnitudes make intermediate quantities non-finite.
         const AX huge = pow(AX(2u, precision), 600);
