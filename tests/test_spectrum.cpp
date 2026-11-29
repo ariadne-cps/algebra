@@ -484,6 +484,12 @@ Void test_small_and_degenerate_cases(PR precision) {
         overflow_det[0u][1u] = aone;
         overflow_det[1u][0u] = aone;
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_det).status == Status::INCONCLUSIVE);
+        // A finite 2x2 whose trace overflows (but whose discriminant
+        // stays finite) is also inconclusive.
+        Matrix<AX> overflow_trace(2u, 2u, azero);
+        overflow_trace[0u][0u] = AX(ExactDouble(1.7e308), precision);
+        overflow_trace[1u][1u] = AX(ExactDouble(1.7e308), precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_trace).status == Status::INCONCLUSIVE);
     }
 
     // A lower-triangular matrix is handled through the diagonal path.

@@ -232,6 +232,20 @@ Void test_rejections(PR precision) {
         !krawczyk_certifies_unique_root(center, Vector<X>(1u, huge), tiny_jacobian, box, huge_preconditioner));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
         !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(-huge, huge, precision)), tiny_jacobian, box, huge_preconditioner));
+
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // In binary64 a finite residual times a finite preconditioner can
+        // still overflow the image to infinity while the defect I-C*J
+        // remains an exact contraction (here zero).
+        Vector<X> finite_center(1u, zero);
+        Vector<X> finite_residual(1u, X(ExactDouble(-1e308), ExactDouble(1e308), precision));
+        Vector<X> finite_box(1u, X(ExactDouble(-1e308), ExactDouble(1e308), precision));
+        Matrix<X> half_jacobian(1u, 1u, X(ExactDouble(0.5), precision));
+        Matrix<X> two_preconditioner(1u, 1u, two_value);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            !krawczyk_certifies_unique_root(
+                finite_center, finite_residual, half_jacobian, finite_box, two_preconditioner));
+    }
 }
 
 } // namespace
