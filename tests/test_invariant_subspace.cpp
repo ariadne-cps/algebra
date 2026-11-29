@@ -1056,8 +1056,8 @@ Void test_invariant_graph_overflow_guards(PR precision) {
     auto& ctx = AlgebraTesting::context();
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
         const X huge(ExactDouble(1e308), precision);
-        const X inf = X(ExactDouble(1e308), ExactDouble(1e308), precision) +
-                      X(ExactDouble(1e308), ExactDouble(1e308), precision);
+        const X inf_bound = X(ExactDouble(1e308), ExactDouble(1e308), precision) +
+                            X(ExactDouble(1e308), ExactDouble(1e308), precision);
 
         // A huge top-right block times a moderate graph makes the
         // restriction entry B=A11+A12*X overflow.
@@ -1070,7 +1070,7 @@ Void test_invariant_graph_overflow_guards(PR precision) {
         // A non-finite input entry is rejected before any computation.
         {
             Matrix<X> A(2u, 2u, one);
-            A[0u][0u] = inf;
+            A[0u][0u] = inf_bound;
             Matrix<X> c(1u, 1u, zero);
             Matrix<X> b(1u, 1u, X(ExactDouble(-1.0), ExactDouble(1.0), precision));
             Matrix<X> P(1u, 1u, one);
@@ -1083,7 +1083,7 @@ Void test_invariant_graph_overflow_guards(PR precision) {
             Matrix<X> A(2u, 2u, one);
             Matrix<X> c(1u, 1u, zero);
             Matrix<X> b(1u, 1u, X(ExactDouble(-1.0), ExactDouble(1.0), precision));
-            Matrix<X> P(1u, 1u, inf);
+            Matrix<X> P(1u, 1u, inf_bound);
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                               !certified_invariant_graph_near(A, c, b, P, precision).has_value());
         }
@@ -1140,7 +1140,7 @@ Void test_invariant_graph_overflow_guards(PR precision) {
         // A non-finite input bound is rejected by the 3-arg from_schur.
         {
             Matrix<X> A(2u, 2u, one);
-            A[0u][0u] = inf;
+            A[0u][0u] = inf_bound;
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                               !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
         }
