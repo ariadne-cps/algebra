@@ -123,7 +123,7 @@ Void test_derivative() {
 
 Void test_factory_and_misc() {
     X one(1u, dp);
-    X two(2u, dp);
+    X two_value(2u, dp);
     D x = D::variable(2u, X(0u, dp));
 
     auto zero = x.create_zero();
@@ -131,8 +131,8 @@ Void test_factory_and_misc() {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero[0u], X(0u, dp));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero[2u], X(0u, dp));
 
-    auto constant = x.create_constant(two);
-    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), constant[0u], two);
+    auto constant = x.create_constant(two_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), constant[0u], two_value);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), constant[1u], X(0u, dp));
 
     auto variable = x.create_variable(one);
@@ -141,18 +141,18 @@ Void test_factory_and_misc() {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), variable[2u], X(0u, dp));
 
     D assigned(2u, X(9u, dp));
-    ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), assigned = two);
-    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), assigned[0u], two);
+    ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), assigned = two_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), assigned[0u], two_value);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), assigned[2u], X(0u, dp));
 
     ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), assigned.clear());
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), assigned[0u], X(0u, dp));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), assigned[2u], X(0u, dp));
 
-    D reciprocal_source(2u, InitializerList<X>{two, one, X(0u, dp)});
+    D reciprocal_source(2u, InitializerList<X>{two_value, one, X(0u, dp)});
     auto reciprocal = reciprocal_source.apply(Rec());
-    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), reciprocal[0u], one / two);
-    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), reciprocal[1u], -one / (two * two));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), reciprocal[0u], one / two_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), reciprocal[1u], -one / (two_value * two_value));
 
     Series<X> exponential_series(Exp(), X(0u, dp));
     Differential<X> multivariate = Differential<X>::variable(1u, 2u, X(0u, dp), 0u);
