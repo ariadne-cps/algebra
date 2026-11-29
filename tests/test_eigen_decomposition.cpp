@@ -2081,6 +2081,53 @@ Void test_jacobi_multiprecision() {
     }
 }
 
+//! \brief Jacobi and 2x2-analytic overflow/inconclusive paths in binary64.
+Void test_eigen_jacobi_and_analytic_overflow() {
+    using AX = FloatApproximation<DoublePrecision>;
+    using VX = FloatBounds<DoublePrecision>;
+    const AX azero(0u, dp);
+    const VX vzero(0u, dp);
+    detail::RealEigenDecomposition<ApproximateTag, DoublePrecision> approximate(dp);
+    detail::RealEigenDecomposition<ValidatedTag, DoublePrecision> validated(dp);
+
+    // A 2x2 interval matrix whose off-diagonal entries are intervals
+    // containing zero has no provably nonzero normalization for the
+    // analytic eigenvector formula, even with a positive discriminant.
+    { Matrix<VX> v(2u, 2u, vzero);
+      v[0u][0u] = VX(4u, dp); v[1u][1u] = VX(1u, dp);
+      v[0u][1u] = VX(-1, 1, dp); v[1u][0u] = VX(-1, 1, dp);
+      const auto result = validated(v);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+          result.status == Status::INCONCLUSIVE && !result.data.has_value()); }
+
+    // A fully connected symmetric matrix with every entry near the
+    // binary64 overflow threshold makes Jacobi rotations produce a
+    // non-finite entry, so the sweep is inconclusive.
+    { Matrix<AX> a(3u, 3u, azero);
+      const AX huge(ExactDouble(1.7e308), dp);
+      for (SizeType row = 0u; row != 3u; ++row) {
+          for (SizeType col = 0u; col != 3u; ++col) {
+              a[row][col] = huge;
+          }
+      }
+      const auto result = approximate(a);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+          result.status == Status::INCONCLUSIVE && !result.data.has_value()); }
+
+    // Two equal maximal diagonal entries with only tiny couplings to the
+    // third coordinate: the Jacobi sweep converges, but a diagonal entry
+    // overflows to infinity during the rotation.
+    { Matrix<AX> a(3u, 3u, azero);
+      const AX huge(ExactDouble(1.7e308), dp);
+      const AX tiny(ExactDouble(1e-300), dp);
+      a[0u][0u] = huge; a[0u][1u] = huge; a[0u][2u] = tiny;
+      a[1u][0u] = huge; a[1u][1u] = huge; a[1u][2u] = tiny;
+      a[2u][0u] = tiny; a[2u][1u] = tiny; a[2u][2u] = AX(1u, dp);
+      const auto result = approximate(a);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+          result.status == Status::INCONCLUSIVE && !result.data.has_value()); }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2122,6 +2169,7 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonfinite_eigen_inputs(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonfinite_eigen_inputs(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_intermediate_overflow());
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_jacobi_and_analytic_overflow());
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

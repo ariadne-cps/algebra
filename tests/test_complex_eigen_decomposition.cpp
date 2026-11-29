@@ -550,6 +550,34 @@ Void test_cached_complex_schur_fallback(PR precision) {
         unified_real.real_data() != nullptr &&
         unified_real.complex_data() == nullptr);
 }
+//! \brief Nearly parallel real eigenvectors make the complex Schur eigenbasis
+//! ill-conditioned, so the inverse-basis identity check fails in binary64.
+Void test_complex_illconditioned_basis() {
+    using AX = FloatApproximation<DoublePrecision>;
+    using Status = detail::ComplexEigenDecompositionStatus;
+    const AX azero(0u, dp);
+    // Vandermonde eigenvector matrix for the clustered spectrum
+    // {1, 1.001, 1.002}: eigenvalues are separated, but the basis
+    // condition number is large enough that V*V^-1 misses the identity
+    // by more than the allowed tolerance.
+    Matrix<AX> Vm(3u, 3u, azero);
+    const double ls[3] = {1.0, 1.001, 1.002};
+    for (SizeType j = 0u; j != 3u; ++j) {
+        Vm[0u][j] = AX(ExactDouble(1.0), dp);
+        Vm[1u][j] = AX(ExactDouble(ls[j]), dp);
+        Vm[2u][j] = AX(ExactDouble(ls[j] * ls[j]), dp);
+    }
+    Matrix<AX> L(3u, 3u, azero);
+    L[0u][0u] = AX(ExactDouble(ls[0]), dp);
+    L[1u][1u] = AX(ExactDouble(ls[1]), dp);
+    L[2u][2u] = AX(ExactDouble(ls[2]), dp);
+    const Matrix<AX> A = Vm * L * inverse(Vm);
+    const detail::ComplexEigenDecomposition<ApproximateTag, DoublePrecision> solver(dp);
+    const auto result = solver(A);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        result.status == Status::INCONCLUSIVE && !result.data.has_value());
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -573,6 +601,8 @@ int main(int argc, char** argv) {
                 test_cached_complex_schur_fallback(dp));
             ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                 test_cached_complex_schur_fallback(MultiplePrecision(80u)));
+            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                test_complex_illconditioned_basis());
         });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

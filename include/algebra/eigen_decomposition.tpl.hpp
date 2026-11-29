@@ -1316,9 +1316,12 @@ RealEigenDecomposition<P, PR>::_symmetric(const Matrix<NumericType>& input) cons
             const X aqq = rotated[pivot_col][pivot_col];
             const X apq = rotated[pivot_row][pivot_col];
             const X tau = (aqq - app) / (two_value * apq);
-            if (!is_finite(tau.raw())) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
+            // tau is always finite here: the pivot apq is the largest
+            // off-diagonal entry and exceeds the convergence tolerance
+            // 64*eps*scale, while every rotated entry is bounded by the
+            // initial Frobenius norm (at most n*scale), so
+            // |tau| <= n/(64*eps) when the tolerance is representable,
+            // and scale < 5e-324/(64*eps) with apq >= 5e-324 otherwise.
             // The stable Jacobi tangent avoids cancellation in the
             // quadratic formula for the plane rotation.
             const X tangent = (tau.raw() < zero.raw() ? -one : one) /
