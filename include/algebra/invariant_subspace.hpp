@@ -51,8 +51,8 @@ namespace Ariadne {
 template<class PR>
 struct CertifiedCoordinateInvariantSubspaceData {
     using X = FloatBounds<PR>;
-    Matrix<X> basis;             //!< Exact n-by-k coordinate basis.
-    Matrix<X> restriction;       //!< Interval family of k-by-k restrictions.
+    Matrix<X> basis;                   //!< Exact n-by-k coordinate basis.
+    Matrix<X> restriction;             //!< Interval family of k-by-k restrictions.
     std::vector<SizeType> coordinates; //!< Basis-column coordinate indices.
 };
 
@@ -92,7 +92,7 @@ struct CertifiedCoordinateInvariantSubspaceData {
 //! rigorous spectral cluster projectors remain future work.
 template<class PR>
 std::optional<CertifiedCoordinateInvariantSubspaceData<PR>>
-certified_coordinate_invariant_subspace(
+    certified_coordinate_invariant_subspace(
         const Matrix<FloatBounds<PR>>& A,
         const std::vector<SizeType>& coordinates, PR precision) {
     using X = FloatBounds<PR>;
@@ -107,7 +107,9 @@ certified_coordinate_invariant_subspace(
     const X exact_one(1u, precision);
     std::vector<bool> included(n, false);
     for (const SizeType j: coordinates) {
-        if (j >= n || included[j]) { return std::nullopt; }
+        if (j >= n || included[j]) {
+            return std::nullopt;
+        }
         included[j] = true;
     }
 
@@ -154,9 +156,9 @@ certified_coordinate_invariant_subspace(
 template<class PR>
 struct CertifiedInvariantGraphData {
     using X = FloatBounds<PR>;
-    Matrix<X> basis;             //!< Exact fixed graph columns [I;X].
-    Matrix<X> restriction;       //!< Enclosure for B(A) for each A.
-    Matrix<X> graph;             //!< Fixed singleton (n-k)-by-k graph.
+    Matrix<X> basis;       //!< Exact fixed graph columns [I;X].
+    Matrix<X> restriction; //!< Enclosure for B(A) for each A.
+    Matrix<X> graph;       //!< Fixed singleton (n-k)-by-k graph.
 };
 
 //! \brief Certify that a prescribed non-coordinate graph is invariant.
@@ -207,9 +209,9 @@ struct CertifiedInvariantGraphData {
 //! combined with outward interval evaluation of its residual.
 template<class PR>
 std::optional<CertifiedInvariantGraphData<PR>>
-certified_invariant_graph(const Matrix<FloatBounds<PR>>& A,
-                          const Matrix<FloatBounds<PR>>& graph,
-                          PR precision) {
+    certified_invariant_graph(const Matrix<FloatBounds<PR>>& A,
+                              const Matrix<FloatBounds<PR>>& graph,
+                              PR precision) {
     using X = FloatBounds<PR>;
     ARIADNE_PRECONDITION(A.row_size() == A.column_size());
     const SizeType n = A.row_size();
@@ -253,7 +255,9 @@ certified_invariant_graph(const Matrix<FloatBounds<PR>>& A,
             for (SizeType j = 0u; j != m; ++j) {
                 entry += A[row][k + j] * graph[j][col];
             }
-            if (!valid_bounds(entry)) { return std::nullopt; }
+            if (!valid_bounds(entry)) {
+                return std::nullopt;
+            }
             restriction[row][col] = entry;
         }
     }
@@ -355,7 +359,7 @@ struct CertifiedInvariantGraphEnclosureData {
 //! on krawczyk_certifies_unique_root.
 template<class PR>
 std::optional<CertifiedInvariantGraphEnclosureData<PR>>
-certified_invariant_graph_near(
+    certified_invariant_graph_near(
         const Matrix<FloatBounds<PR>>& A,
         const Matrix<FloatBounds<PR>>& graph_center,
         const Matrix<FloatBounds<PR>>& graph_box,
@@ -381,17 +385,21 @@ certified_invariant_graph_near(
     const X one(1u, precision);
     const auto finite = [](const X& x) {
         return is_finite(x.lower_raw()) &&
-            is_finite(x.upper_raw()) &&
-            x.lower_raw() <= x.upper_raw();
+               is_finite(x.upper_raw()) &&
+               x.lower_raw() <= x.upper_raw();
     };
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
-            if (!finite(A[i][j])) { return std::nullopt; }
+            if (!finite(A[i][j])) {
+                return std::nullopt;
+            }
         }
     }
     for (SizeType i = 0u; i != count; ++i) {
         for (SizeType j = 0u; j != count; ++j) {
-            if (!finite(preconditioner[i][j])) { return std::nullopt; }
+            if (!finite(preconditioner[i][j])) {
+                return std::nullopt;
+            }
         }
     }
 
@@ -425,7 +433,9 @@ certified_invariant_graph_near(
                 c += A[i][k + a] * graph_center[a][j];
                 b += A[i][k + a] * graph_box[a][j];
             }
-            if (!finite(c) || !finite(b)) { return std::nullopt; }
+            if (!finite(c) || !finite(b)) {
+                return std::nullopt;
+            }
             base_center[i][j] = c;
             base_box[i][j] = b;
         }
@@ -443,7 +453,9 @@ certified_invariant_graph_near(
             for (SizeType b = 0u; b != k; ++b) {
                 value -= graph_center[i][b] * base_center[b][j];
             }
-            if (!finite(value)) { return std::nullopt; }
+            if (!finite(value)) {
+                return std::nullopt;
+            }
             residual[row] = value;
 
             // dF_ij / dX_ab =
@@ -460,7 +472,9 @@ certified_invariant_graph_near(
                     if (i == a) {
                         derivative -= base_box[b][j];
                     }
-                    if (!finite(derivative)) { return std::nullopt; }
+                    if (!finite(derivative)) {
+                        return std::nullopt;
+                    }
                     jacobian[row][a * k + b] = derivative;
                 }
             }
@@ -512,7 +526,7 @@ certified_invariant_graph_near(
 //! Sun, Matrix Perturbation Theory (1990), on invariant graph charts.
 template<class PR>
 std::optional<Matrix<FloatApproximation<PR>>>
-approximate_invariant_graph_from_schur(
+    approximate_invariant_graph_from_schur(
         const Matrix<FloatApproximation<PR>>& A,
         const std::vector<SizeType>& selected_blocks,
         PR precision) {
@@ -520,14 +534,18 @@ approximate_invariant_graph_from_schur(
     using Raw = typename AX::RawType;
     ARIADNE_PRECONDITION(A.row_size() == A.column_size());
     const SizeType n = A.row_size();
-    if (n < 2u || selected_blocks.empty()) { return std::nullopt; }
+    if (n < 2u || selected_blocks.empty()) {
+        return std::nullopt;
+    }
     const AX zero(0u, precision);
     const AX one(1u, precision);
     const auto finite = [](const AX& x) { return is_finite(x.raw()); };
     AX scale(one);
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
-            if (!finite(A[i][j])) { return std::nullopt; }
+            if (!finite(A[i][j])) {
+                return std::nullopt;
+            }
             if (abs(A[i][j]).raw() > scale.raw()) {
                 scale = abs(A[i][j]);
             }
@@ -539,7 +557,9 @@ approximate_invariant_graph_from_schur(
     }
     const auto subspace = schur.data->selected_invariant_subspace(
         selected_blocks, precision);
-    if (!subspace) { return std::nullopt; }
+    if (!subspace) {
+        return std::nullopt;
+    }
     const SizeType k = subspace->basis.column_size();
     if (k == 0u || k >= n || subspace->basis.row_size() != n) {
         return std::nullopt;
@@ -574,7 +594,8 @@ approximate_invariant_graph_from_schur(
             if (!finite(inverse_chart[i][j]) ||
                 !finite(identity_check[i][j]) ||
                 abs(identity_check[i][j] -
-                    (i == j ? one : zero)).raw() > chart_limit.raw()) {
+                    (i == j ? one : zero))
+                        .raw() > chart_limit.raw()) {
                 return std::nullopt;
             }
         }
@@ -583,7 +604,9 @@ approximate_invariant_graph_from_schur(
     AX graph_scale(one);
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            if (!finite(graph[i][j])) { return std::nullopt; }
+            if (!finite(graph[i][j])) {
+                return std::nullopt;
+            }
             if (abs(graph[i][j]).raw() > graph_scale.raw()) {
                 graph_scale = abs(graph[i][j]);
             }
@@ -604,14 +627,18 @@ approximate_invariant_graph_from_schur(
             for (SizeType a = 0u; a != m; ++a) {
                 value += A[i][k + a] * graph[a][j];
             }
-            if (!finite(value)) { return std::nullopt; }
+            if (!finite(value)) {
+                return std::nullopt;
+            }
             restriction[i][j] = value;
         }
     }
     const AX residual_limit =
         AX(8192u, precision) * eps * scale * graph_scale *
         AX(static_cast<unsigned>(n * n), precision);
-    if (!finite(residual_limit)) { return std::nullopt; }
+    if (!finite(residual_limit)) {
+        return std::nullopt;
+    }
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
             AX residual(A[k + i][j]);
@@ -653,7 +680,7 @@ approximate_invariant_graph_from_schur(
 //! Krawczyk's validated inclusion theorem (1969).
 template<class PR>
 std::optional<CertifiedInvariantGraphEnclosureData<PR>>
-certified_invariant_graph_from_schur(
+    certified_invariant_graph_from_schur(
         const Matrix<FloatBounds<PR>>& A,
         const std::vector<SizeType>& selected_blocks,
         const Matrix<FloatBounds<PR>>& graph_box,
@@ -663,7 +690,9 @@ certified_invariant_graph_from_schur(
     using VX = FloatBounds<PR>;
     ARIADNE_PRECONDITION(A.row_size() == A.column_size());
     const SizeType n = A.row_size();
-    if (n < 2u || selected_blocks.empty()) { return std::nullopt; }
+    if (n < 2u || selected_blocks.empty()) {
+        return std::nullopt;
+    }
     const AX zero(0u, precision);
     Matrix<AX> midpoint(n, n, zero);
     for (SizeType i = 0u; i != n; ++i) {
@@ -731,7 +760,7 @@ certified_invariant_graph_from_schur(
 //! Rigorous local existence: Krawczyk, Computing 4 (1969), 187-201.
 template<class PR>
 std::optional<CertifiedInvariantGraphEnclosureData<PR>>
-certified_invariant_graph_from_schur(
+    certified_invariant_graph_from_schur(
         const Matrix<FloatBounds<PR>>& A,
         const std::vector<SizeType>& selected_blocks, PR precision) {
     using AX = FloatApproximation<PR>;
@@ -739,20 +768,24 @@ certified_invariant_graph_from_schur(
     using Raw = typename AX::RawType;
     ARIADNE_PRECONDITION(A.row_size() == A.column_size());
     const SizeType n = A.row_size();
-    if (n < 2u || selected_blocks.empty()) { return std::nullopt; }
+    if (n < 2u || selected_blocks.empty()) {
+        return std::nullopt;
+    }
 
     const AX approximate_zero(0u, precision);
     const VX zero(0u, precision);
     const VX one(1u, precision);
     const auto finite = [](const VX& x) {
         return is_finite(x.lower_raw()) &&
-            is_finite(x.upper_raw()) &&
-            x.lower_raw() <= x.upper_raw();
+               is_finite(x.upper_raw()) &&
+               x.lower_raw() <= x.upper_raw();
     };
     Matrix<AX> midpoint(n, n, approximate_zero);
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
-            if (!finite(A[i][j])) { return std::nullopt; }
+            if (!finite(A[i][j])) {
+                return std::nullopt;
+            }
             midpoint[i][j] = AX(A[i][j]);
             if (!is_finite(midpoint[i][j].raw())) {
                 return std::nullopt;
@@ -761,7 +794,9 @@ certified_invariant_graph_from_schur(
     }
     const auto candidate = approximate_invariant_graph_from_schur(
         midpoint, selected_blocks, precision);
-    if (!candidate) { return std::nullopt; }
+    if (!candidate) {
+        return std::nullopt;
+    }
     const SizeType k = candidate->column_size();
     const SizeType m = candidate->row_size();
     // The candidate is built by approximate_invariant_graph_from_schur,
@@ -778,7 +813,9 @@ certified_invariant_graph_from_schur(
             for (SizeType a = 0u; a != m; ++a) {
                 value += midpoint[i][k + a] * (*candidate)[a][j];
             }
-            if (!is_finite(value.raw())) { return std::nullopt; }
+            if (!is_finite(value.raw())) {
+                return std::nullopt;
+            }
             base[i][j] = value;
         }
     }
@@ -792,10 +829,12 @@ certified_invariant_graph_from_schur(
                         value += midpoint[k + i][k + a];
                         for (SizeType c = 0u; c != k; ++c) {
                             value -= (*candidate)[i][c] *
-                                midpoint[c][k + a];
+                                     midpoint[c][k + a];
                         }
                     }
-                    if (i == a) { value -= base[b][j]; }
+                    if (i == a) {
+                        value -= base[b][j];
+                    }
                     if (!is_finite(value.raw())) {
                         return std::nullopt;
                     }
@@ -840,7 +879,9 @@ certified_invariant_graph_from_schur(
             for (SizeType a = 0u; a != m; ++a) {
                 value += A[i][k + a] * center[a][j];
             }
-            if (!finite(value)) { return std::nullopt; }
+            if (!finite(value)) {
+                return std::nullopt;
+            }
             restriction[i][j] = value;
         }
     }
@@ -854,14 +895,18 @@ certified_invariant_graph_from_schur(
             for (SizeType b = 0u; b != k; ++b) {
                 value -= center[i][b] * restriction[b][j];
             }
-            if (!finite(value)) { return std::nullopt; }
+            if (!finite(value)) {
+                return std::nullopt;
+            }
             residual[i * k + j] = value;
         }
     }
     const Vector<VX> correction = preconditioner * residual;
     const VX eps(Raw::eps(precision));
     const VX roundoff = VX(4096u, precision) * eps;
-    if (!finite(roundoff)) { return std::nullopt; }
+    if (!finite(roundoff)) {
+        return std::nullopt;
+    }
 
     Matrix<VX> base_radii(m, k, zero);
     for (SizeType i = 0u; i != m; ++i) {
@@ -871,7 +916,7 @@ certified_invariant_graph_from_schur(
                 magnitude.upper_raw() > one.upper_raw() ? magnitude : one;
             const VX predicted = abs(correction[i * k + j]);
             base_radii[i][j] = VX(4u, precision) * predicted +
-                roundoff * coordinate_scale;
+                               roundoff * coordinate_scale;
             if (!finite(base_radii[i][j]) ||
                 !(base_radii[i][j].upper_raw() > zero.upper_raw())) {
                 return std::nullopt;
@@ -888,7 +933,9 @@ certified_invariant_graph_from_schur(
         for (SizeType i = 0u; i != m; ++i) {
             for (SizeType j = 0u; j != k; ++j) {
                 const VX radius = multiplier * base_radii[i][j];
-                if (!finite(radius)) { return std::nullopt; }
+                if (!finite(radius)) {
+                    return std::nullopt;
+                }
                 // base_radii has a positive upper bound (checked above)
                 // and the multiplier is at least one, so a finite radius
                 // always has a positive upper bound.

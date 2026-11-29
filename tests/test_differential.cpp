@@ -132,7 +132,9 @@ class TestDifferential {
         });
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), xi, x);
         // An argument size inconsistent with the index size is rejected.
-        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), DifferentialType(3, 4, {{{0, 0}, X(1.0_x, pr)}}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), DifferentialType(3, 4, {
+                                                                                                   {{0, 0}, X(1.0_x, pr)}
+        }));
     }
 
     Void test_neg() {
@@ -371,7 +373,12 @@ class TestDifferential {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), DifferentialType::affine(0u, values, G));
         // Inconsistent value, gradient and argument counts are rejected.
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), DifferentialType::affine(3u, 2u, 1u, values, G));
-        Matrix<X> tall_G({{1.0_x, 0.0_x}, {0.0_x, 2.0_x}, {1.0_x, 1.0_x}}, pr);
+        Matrix<X> tall_G({
+                             {1.0_x, 0.0_x},
+                             {0.0_x, 2.0_x},
+                             {1.0_x, 1.0_x}
+        },
+                         pr);
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), DifferentialType::affine(2u, 2u, 1u, values, tall_G));
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), DifferentialType::affine(2u, 3u, 1u, values, G));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), DifferentialType::identity(2u, X(1u, pr)));

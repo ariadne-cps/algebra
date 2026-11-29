@@ -150,9 +150,15 @@ inline X next_series_coefficient(Cos, DegreeType d, const X& c, const X* y) {
 /** @brief Compute the next coefficient in the power series. */
 template<class X>
 inline X next_series_coefficient(Tan, DegreeType d, const X& c, const X* y) {
-    if (d == 0) { return tan(c); }
-    if (d == 1) { return 1 + sqr(y[0]); }
-    if (d == 2) { return y[0] * y[1]; }
+    if (d == 0) {
+        return tan(c);
+    }
+    if (d == 1) {
+        return 1 + sqr(y[0]);
+    }
+    if (d == 2) {
+        return y[0] * y[1];
+    }
     X r = y[0] * y[d - 1];
     for (DegreeType i = 1; i != d; ++i) {
         r += y[i] * y[d - 1 - i];

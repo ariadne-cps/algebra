@@ -76,29 +76,29 @@ Void test_linear_problem(PR precision) {
     const bool uniquely_solved = krawczyk_certifies_unique_root(
         center, residual, jacobian, domain, preconditioner);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                     uniquely_solved);
+                                      uniquely_solved);
 
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                     encloses_integer(newton[0u], 1, precision));
+                                      encloses_integer(newton[0u], 1, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                     encloses_integer(newton[1u], 2, precision));
+                                      encloses_integer(newton[1u], 2, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                     encloses_integer(krawczyk[0u], 1, precision));
+                                      encloses_integer(krawczyk[0u], 1, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                     encloses_integer(krawczyk[1u], 2, precision));
+                                      encloses_integer(krawczyk[1u], 2, precision));
 
     // The Krawczyk map, unlike interval Newton, accepts an arbitrary
     // preconditioner. C=0 cannot prove a root: its image is the input box.
     Matrix<X> ineffective(2u, 2u, zero);
     const Vector<X> trivial_image = krawczyk_image(center, residual, jacobian,
-                                                  domain, ineffective);
+                                                   domain, ineffective);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(
-            center, residual, jacobian, domain, ineffective));
+                                      !krawczyk_certifies_unique_root(
+                                          center, residual, jacobian, domain, ineffective));
     for (SizeType i = 0u; i != 2u; ++i) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            trivial_image[i].lower_raw() <= domain[i].lower_raw() &&
-            trivial_image[i].upper_raw() >= domain[i].upper_raw());
+                                          trivial_image[i].lower_raw() <= domain[i].lower_raw() &&
+                                              trivial_image[i].upper_raw() >= domain[i].upper_raw());
     }
 }
 
@@ -124,10 +124,10 @@ Void test_nonlinear_problem(PR precision) {
 
     const auto newton = interval_newton_image(center, residual, jacobian);
     const auto krawczyk = krawczyk_image(center, residual, jacobian,
-                                          box, preconditioner);
+                                         box, preconditioner);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        krawczyk_certifies_unique_root(
-            center, residual, jacobian, box, preconditioner));
+                                      krawczyk_certifies_unique_root(
+                                          center, residual, jacobian, box, preconditioner));
 
     // A box including a critical point of f'(x)=2*x cannot establish a
     // contraction using the same coarse preconditioner.
@@ -135,22 +135,22 @@ Void test_nonlinear_problem(PR precision) {
     Matrix<X> wide_jacobian(1u, 1u, zero);
     wide_jacobian[0u][0u] = X(0, 6, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(
-            center, residual, wide_jacobian, wide, preconditioner));
+                                      !krawczyk_certifies_unique_root(
+                                          center, residual, wide_jacobian, wide, preconditioner));
 
     // The center argument must be a singleton point in the interior.
     Vector<X> nonpoint_center(1u, X(1, 2, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(
-            nonpoint_center, residual, jacobian, box, preconditioner));
+                                      !krawczyk_certifies_unique_root(
+                                          nonpoint_center, residual, jacobian, box, preconditioner));
 
     const X radical = sqrt(two_value);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        newton[0u].lower_raw() <= radical.lower_raw() &&
-        newton[0u].upper_raw() >= radical.upper_raw());
+                                      newton[0u].lower_raw() <= radical.lower_raw() &&
+                                          newton[0u].upper_raw() >= radical.upper_raw());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        krawczyk[0u].lower_raw() <= radical.lower_raw() &&
-        krawczyk[0u].upper_raw() >= radical.upper_raw());
+                                      krawczyk[0u].lower_raw() <= radical.lower_raw() &&
+                                          krawczyk[0u].upper_raw() >= radical.upper_raw());
 }
 
 //! \brief Rejections: dimension preconditions, empty problem, non-finite or
@@ -192,46 +192,46 @@ Void test_rejections(PR precision) {
     Vector<X> empty_vector(0u, zero);
     Matrix<X> empty_matrix(0u, 0u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(empty_vector, empty_vector, empty_matrix, empty_vector, empty_matrix));
+                                      !krawczyk_certifies_unique_root(empty_vector, empty_vector, empty_matrix, empty_vector, empty_matrix));
 
     // Non-finite center, box or residual entries are rejected.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(Vector<X>(1u, X(inf, inf, precision)), residual, jacobian, box, preconditioner));
+                                      !krawczyk_certifies_unique_root(Vector<X>(1u, X(inf, inf, precision)), residual, jacobian, box, preconditioner));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(-inf, 2.0_x, precision)), preconditioner));
+                                      !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(-inf, 2.0_x, precision)), preconditioner));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(0.0_x, inf, precision)), preconditioner));
+                                      !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(0.0_x, inf, precision)), preconditioner));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(-inf, 0.0_x, precision)), jacobian, box, preconditioner));
+                                      !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(-inf, 0.0_x, precision)), jacobian, box, preconditioner));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(0.0_x, inf, precision)), jacobian, box, preconditioner));
+                                      !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(0.0_x, inf, precision)), jacobian, box, preconditioner));
 
     // The box must strictly contain the singleton center.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(1, 2, precision)), preconditioner));
+                                      !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(1, 2, precision)), preconditioner));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(0, 1, precision)), preconditioner));
+                                      !krawczyk_certifies_unique_root(center, residual, jacobian, Vector<X>(1u, X(0, 1, precision)), preconditioner));
 
     // A non-finite defect matrix (I - C*J) is rejected.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, residual, Matrix<X>(1u, 1u, X(inf, inf, precision)), box, preconditioner));
+                                      !krawczyk_certifies_unique_root(center, residual, Matrix<X>(1u, 1u, X(inf, inf, precision)), box, preconditioner));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, residual, Matrix<X>(1u, 1u, X(-inf, 0.0_x, precision)), box, preconditioner));
+                                      !krawczyk_certifies_unique_root(center, residual, Matrix<X>(1u, 1u, X(-inf, 0.0_x, precision)), box, preconditioner));
 
     // A finite defect with row sum below one can still have an image outside the box.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(10u, precision)), jacobian, box, preconditioner));
+                                      !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(10u, precision)), jacobian, box, preconditioner));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(-10, precision)), jacobian, box, preconditioner));
+                                      !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(-10, precision)), jacobian, box, preconditioner));
 
     // Overflow in the correction makes the image non-finite.
     const X huge = pow(two_value, 1000);
     Matrix<X> huge_preconditioner(1u, 1u, huge);
     Matrix<X> tiny_jacobian(1u, 1u, rec(huge));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, Vector<X>(1u, huge), tiny_jacobian, box, huge_preconditioner));
+                                      !krawczyk_certifies_unique_root(center, Vector<X>(1u, huge), tiny_jacobian, box, huge_preconditioner));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(-huge, huge, precision)), tiny_jacobian, box, huge_preconditioner));
+                                      !krawczyk_certifies_unique_root(center, Vector<X>(1u, X(-huge, huge, precision)), tiny_jacobian, box, huge_preconditioner));
 
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
         // In binary64 a finite residual times a finite preconditioner can
@@ -243,8 +243,8 @@ Void test_rejections(PR precision) {
         Matrix<X> half_jacobian(1u, 1u, X(ExactDouble(0.5), precision));
         Matrix<X> two_preconditioner(1u, 1u, two_value);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            !krawczyk_certifies_unique_root(
-                finite_center, finite_residual, half_jacobian, finite_box, two_preconditioner));
+                                          !krawczyk_certifies_unique_root(
+                                              finite_center, finite_residual, half_jacobian, finite_box, two_preconditioner));
     }
 }
 

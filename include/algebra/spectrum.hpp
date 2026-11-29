@@ -30,8 +30,8 @@
 
 #include <optional>
 #include <type_traits>
-#include <vector>
 #include <utility>
+#include <vector>
 
 #include "algebra/matrix.hpp"
 #include "algebra/schur_decomposition.hpp"
@@ -41,8 +41,8 @@ namespace Ariadne {
 
 //! \brief Whether a complete spectrum was obtained.
 enum class SpectralStatus {
-    SUCCESS, //!< All eigenvalues, counted with algebraic multiplicity.
-    INCONCLUSIVE, //!< No complete spectrum established, not a nonexistence proof.
+    SUCCESS,              //!< All eigenvalues, counted with algebraic multiplicity.
+    INCONCLUSIVE,         //!< No complete spectrum established, not a nonexistence proof.
     UNSUPPORTED_DIMENSION //!< Zero-order matrix.
 };
 
@@ -165,8 +165,12 @@ class Spectrum {
             bool upper = true, lower = true;
             for (SizeType i = 0u; i != n; ++i) {
                 for (SizeType j = 0u; j != n; ++j) {
-                    if (i > j && !this->_zero(A[i][j])) { upper = false; }
-                    if (i < j && !this->_zero(A[i][j])) { lower = false; }
+                    if (i > j && !this->_zero(A[i][j])) {
+                        upper = false;
+                    }
+                    if (i < j && !this->_zero(A[i][j])) {
+                        lower = false;
+                    }
                 }
             }
             if (upper || lower) {
@@ -268,7 +272,8 @@ class Spectrum {
                         // ValidatedTag deliberately refuses to certify
                         // an approximate Schur result.
                         const auto solved = block_order == 2u
-                            ? (*this)(block) : this->_schur_spectrum(block);
+                                              ? (*this)(block)
+                                              : this->_schur_spectrum(block);
                         if (solved.status != Status::SUCCESS || !solved.data ||
                             solved.data->eigenvalues.size() != block_order) {
                             return {Status::INCONCLUSIVE, std::nullopt};

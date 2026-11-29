@@ -62,31 +62,31 @@ Void test_spectrum(PR precision) {
     const auto a = approximate(rotation);
     const auto v = validated(rotation_v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        a.status == Status::SUCCESS && a.data.has_value());
+                                      a.status == Status::SUCCESS && a.data.has_value());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        v.status == Status::SUCCESS && v.data.has_value());
+                                      v.status == Status::SUCCESS && v.data.has_value());
     if (a.data && v.data) {
         const Int signs[2] = {-1, 1};
         for (SizeType k = 0u; k != 2u; ++k) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                std::abs(a.data->eigenvalues[k].imaginary_part().get_d() -
-                    static_cast<double>(signs[k])) < 1e-10);
+                                              std::abs(a.data->eigenvalues[k].imaginary_part().get_d() -
+                                                       static_cast<double>(signs[k])) < 1e-10);
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                encloses(v.data->eigenvalues[k].real_part(), 0, precision) &&
-                encloses(v.data->eigenvalues[k].imaginary_part(),
-                         signs[k], precision));
+                                              encloses(v.data->eigenvalues[k].real_part(), 0, precision) &&
+                                                  encloses(v.data->eigenvalues[k].imaginary_part(),
+                                                           signs[k], precision));
         }
     }
     // Certified complex conjugate pair across an interval family.
     rotation_v[0u][1u] -= VX(0, 1, precision) / VX(1024u, precision);
     const auto family = validated(rotation_v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        family.status == Status::SUCCESS && family.data.has_value());
+                                      family.status == Status::SUCCESS && family.data.has_value());
     if (family.data) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            encloses(family.data->eigenvalues[0u].imaginary_part(), -1, precision));
+                                          encloses(family.data->eigenvalues[0u].imaginary_part(), -1, precision));
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            encloses(family.data->eigenvalues[1u].imaginary_part(), 1, precision));
+                                          encloses(family.data->eigenvalues[1u].imaginary_part(), 1, precision));
     }
 
     // Defective 2x2 Jordan block: two eigenvalues, only one eigenvector.
@@ -101,19 +101,19 @@ Void test_spectrum(PR precision) {
     const auto ja = approximate(jordan);
     const auto jv = validated(jordan_v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        ja.status == Status::SUCCESS && ja.data.has_value());
+                                      ja.status == Status::SUCCESS && ja.data.has_value());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        jv.status == Status::SUCCESS && jv.data.has_value());
+                                      jv.status == Status::SUCCESS && jv.data.has_value());
     if (ja.data && jv.data) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            ja.data->eigenvalues.size() == 2u &&
-            jv.data->eigenvalues.size() == 2u);
+                                          ja.data->eigenvalues.size() == 2u &&
+                                              jv.data->eigenvalues.size() == 2u);
         for (SizeType k = 0u; k != 2u; ++k) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                std::abs(ja.data->eigenvalues[k].real_part().get_d()-2.0) < 1e-10);
+                                              std::abs(ja.data->eigenvalues[k].real_part().get_d() - 2.0) < 1e-10);
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                encloses(jv.data->eigenvalues[k].real_part(), 2, precision) &&
-                encloses(jv.data->eigenvalues[k].imaginary_part(), 0, precision));
+                                              encloses(jv.data->eigenvalues[k].real_part(), 2, precision) &&
+                                                  encloses(jv.data->eigenvalues[k].imaginary_part(), 0, precision));
         }
     }
 
@@ -132,21 +132,21 @@ Void test_spectrum(PR precision) {
     const auto tri = approximate(triangular);
     const auto tri_v = validated(triangular_v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        tri.status == Status::SUCCESS && tri.data.has_value());
+                                      tri.status == Status::SUCCESS && tri.data.has_value());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        tri_v.status == Status::SUCCESS && tri_v.data.has_value());
+                                      tri_v.status == Status::SUCCESS && tri_v.data.has_value());
     if (tri.data && tri_v.data) {
         const Int expected[3] = {2, 2, 5};
         for (SizeType i = 0u; i != 3u; ++i) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                encloses(tri_v.data->eigenvalues[i].real_part(),
-                         expected[i], precision));
+                                              encloses(tri_v.data->eigenvalues[i].real_part(),
+                                                       expected[i], precision));
         }
     }
     // Diagonal intervals may cross; coordinate ordering remains valid.
     triangular_v[1u][1u] += VX(0, 1, precision) / VX(64u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        validated(triangular_v).status == Status::SUCCESS);
+                                      validated(triangular_v).status == Status::SUCCESS);
 
     // Closing the 3x3 cycle produces a dense, non-triangular real
     // matrix with characteristic polynomial
@@ -158,7 +158,7 @@ Void test_spectrum(PR precision) {
     triangular_v[2u][0u] = VX(1u, precision);
     const auto dense = approximate(triangular);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        dense.status == Status::SUCCESS && dense.data.has_value());
+                                      dense.status == Status::SUCCESS && dense.data.has_value());
     if (dense.data) {
         const double expected_real = 5.10380340273554;
         const double expected_pair_real = 1.94809829863223;
@@ -181,14 +181,13 @@ Void test_spectrum(PR precision) {
             }
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            dense.data->eigenvalues.size() == 3u &&
-            real_count == 1u && negative_count == 1u && positive_count == 1u);
+                                          dense.data->eigenvalues.size() == 3u &&
+                                              real_count == 1u && negative_count == 1u && positive_count == 1u);
     }
     // The interval family has no general complex certification yet.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        validated(triangular_v).status == Status::INCONCLUSIVE);
+                                      validated(triangular_v).status == Status::INCONCLUSIVE);
 }
-
 
 //! \brief Complex spectra of coupled, interleaved 2x2 structural blocks.
 template<class PR>
@@ -207,9 +206,9 @@ Void test_structural_complex_spectrum(PR precision) {
     // its stored order; nevertheless its spectrum is complete.
     const Int entries[4][4] = {
         {0, 1, -1, 0},
-        {0, 3, 0, 1},
-        {1, 1, 0, 0},
-        {0, 0, 0, 5}
+        {0, 3,  0, 1},
+        {1, 1,  0, 0},
+        {0, 0,  0, 5}
     };
     Matrix<AX> a(4u, 4u, azero);
     Matrix<VX> v(4u, 4u, vzero);
@@ -221,44 +220,44 @@ Void test_structural_complex_spectrum(PR precision) {
     }
     const auto point = approximate(a);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        point.status == SpectralStatus::SUCCESS && point.data.has_value());
+                                      point.status == SpectralStatus::SUCCESS && point.data.has_value());
     const auto check = [&](const Matrix<VX>& family) {
         const auto certified = validated(family);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            certified.status == SpectralStatus::SUCCESS &&
-            certified.data.has_value());
+                                          certified.status == SpectralStatus::SUCCESS &&
+                                              certified.data.has_value());
         if (certified.data) {
             const auto& eigenvalues = certified.data->eigenvalues;
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                eigenvalues.size() == 4u);
+                                              eigenvalues.size() == 4u);
             const Int imaginary[2] = {-1, 1};
             for (SizeType k = 0u; k != 2u; ++k) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    encloses(eigenvalues[k].real_part(), 0, precision) &&
-                    encloses(eigenvalues[k].imaginary_part(),
-                             imaginary[k], precision));
+                                                  encloses(eigenvalues[k].real_part(), 0, precision) &&
+                                                      encloses(eigenvalues[k].imaginary_part(),
+                                                               imaginary[k], precision));
             }
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                encloses(eigenvalues[2u].real_part(), 3, precision) &&
-                encloses(eigenvalues[2u].imaginary_part(), 0, precision) &&
-                encloses(eigenvalues[3u].real_part(), 5, precision));
+                                              encloses(eigenvalues[2u].real_part(), 3, precision) &&
+                                                  encloses(eigenvalues[2u].imaginary_part(), 0, precision) &&
+                                                  encloses(eigenvalues[3u].real_part(), 5, precision));
         }
     };
     check(v);
     if (point.data) {
         const auto& eigenvalues = point.data->eigenvalues;
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            eigenvalues.size() == 4u);
+                                          eigenvalues.size() == 4u);
         const Int imaginary[2] = {-1, 1};
         for (SizeType k = 0u; k != 2u; ++k) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                std::abs(eigenvalues[k].real_part().get_d()) < 1e-12 &&
-                std::abs(eigenvalues[k].imaginary_part().get_d() -
-                    static_cast<double>(imaginary[k])) < 1e-12);
+                                              std::abs(eigenvalues[k].real_part().get_d()) < 1e-12 &&
+                                                  std::abs(eigenvalues[k].imaginary_part().get_d() -
+                                                           static_cast<double>(imaginary[k])) < 1e-12);
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            std::abs(eigenvalues[2u].real_part().get_d() - 3.0) < 1e-12 &&
-            std::abs(eigenvalues[3u].real_part().get_d() - 5.0) < 1e-12);
+                                          std::abs(eigenvalues[2u].real_part().get_d() - 3.0) < 1e-12 &&
+                                              std::abs(eigenvalues[3u].real_part().get_d() - 5.0) < 1e-12);
     }
 
     // Independent family uncertainty in a cross-block edge and scalar
@@ -276,7 +275,7 @@ Void test_structural_complex_spectrum(PR precision) {
     v[3u][0u] = VX(1u, precision);
     const auto dense = approximate(a);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        dense.status == SpectralStatus::SUCCESS && dense.data.has_value());
+                                      dense.status == SpectralStatus::SUCCESS && dense.data.has_value());
     if (dense.data) {
         const double expected_real[2] = {2.90371299040682, 5.07346898592983};
         const double pair_real = 0.0114090118316761;
@@ -298,12 +297,12 @@ Void test_structural_complex_spectrum(PR precision) {
             }
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            dense.data->eigenvalues.size() == 4u &&
-            real_count == 2u && negative_count == 1u && positive_count == 1u);
+                                          dense.data->eigenvalues.size() == 4u &&
+                                              real_count == 2u && negative_count == 1u && positive_count == 1u);
     }
     // The full interval-family complex spectrum is not certified.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        validated(v).status == SpectralStatus::INCONCLUSIVE);
+                                      validated(v).status == SpectralStatus::INCONCLUSIVE);
 }
 
 //! \brief Mixed SCCs: an irreducible 3x3, a 2x2, and a scalar.
@@ -321,12 +320,12 @@ Void test_mixed_schur_components(PR precision) {
     // Directed cross-block edges {0,2,5}->{1,4}->{3} do not
     // alter the determinant of lambda*I-A.
     const Int coefficients[6][6] = {
-        { 4,  2,  5,  0,  0,  0},
-        { 0,  0,  0,  3, -1,  0},
-        { 3,  0,  4, -2,  0, -4},
-        { 0,  0,  0,  7,  0,  0},
-        { 0,  1,  0,  0,  0,  0},
-        {-4,  0,  0,  0, -1,  1}
+        { 4, 2, 5,  0,  0,  0},
+        { 0, 0, 0,  3, -1,  0},
+        { 3, 0, 4, -2,  0, -4},
+        { 0, 0, 0,  7,  0,  0},
+        { 0, 1, 0,  0,  0,  0},
+        {-4, 0, 0,  0, -1,  1}
     };
     for (SizeType i = 0u; i != 6u; ++i) {
         for (SizeType j = 0u; j != 6u; ++j) {
@@ -337,12 +336,12 @@ Void test_mixed_schur_components(PR precision) {
 
     const auto approximate = Spectrum<ApproximateTag, PR>(precision)(a);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        approximate.status == SpectralStatus::SUCCESS &&
-        approximate.data.has_value());
+                                      approximate.status == SpectralStatus::SUCCESS &&
+                                          approximate.data.has_value());
     if (approximate.data) {
         const auto& eigenvalues = approximate.data->eigenvalues;
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            eigenvalues.size() == 6u);
+                                          eigenvalues.size() == 6u);
         const double expected_real[2] = {7.0, 9.0};
         const double expected_imag[4] = {-3.0, -1.0, 1.0, 3.0};
         SizeType real_hits[2] = {0u, 0u};
@@ -365,11 +364,11 @@ Void test_mixed_schur_components(PR precision) {
         }
         for (SizeType k = 0u; k != 2u; ++k) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                real_hits[k] == 1u);
+                                              real_hits[k] == 1u);
         }
         for (SizeType k = 0u; k != 4u; ++k) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                imaginary_hits[k] == 1u);
+                                              imaginary_hits[k] == 1u);
         }
     }
 
@@ -377,13 +376,13 @@ Void test_mixed_schur_components(PR precision) {
     // enclosure for the corresponding interval matrix family.
     const Spectrum<ValidatedTag, PR> validated(precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        validated(v).status == SpectralStatus::INCONCLUSIVE);
+                                      validated(v).status == SpectralStatus::INCONCLUSIVE);
 
     // An uncertain cross-block coefficient may include zero but
     // must never create a reverse directed edge in SCC analysis.
     v[0u][1u] += VX(-1, 1, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        validated(v).status == SpectralStatus::INCONCLUSIVE);
+                                      validated(v).status == SpectralStatus::INCONCLUSIVE);
 }
 
 //! \brief Degenerate dimensions, definite/indefinite 2x2 discriminants,
@@ -529,21 +528,21 @@ Void test_small_and_degenerate_cases(PR precision) {
 int main(int argc, char** argv) {
     Ariadne::Testing::Suite suite("spectrum");
     suite.add("complex, defective, and triangular spectra",
-        [](Ariadne::Testing::Context& ctx) {
-            AlgebraTesting::CaseScope capture(ctx);
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_spectrum(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_spectrum(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_structural_complex_spectrum(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_structural_complex_spectrum(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_mixed_schur_components(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_mixed_schur_components(MultiplePrecision(80u)));
-        });
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectrum(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectrum(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_structural_complex_spectrum(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_structural_complex_spectrum(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_mixed_schur_components(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_mixed_schur_components(MultiplePrecision(80u)));
+              });
     suite.add("small and degenerate cases", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_small_and_degenerate_cases(dp));

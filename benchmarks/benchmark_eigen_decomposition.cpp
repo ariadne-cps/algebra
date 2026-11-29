@@ -38,6 +38,7 @@
 
 #include "algebra/eigen_decomposition.hpp"
 #include "numeric/numeric.hpp"
+
 #include "ariadne-benchmarking.hpp"
 
 namespace {
@@ -58,19 +59,19 @@ struct Selection {
 std::vector<unsigned> parse_values(const String& input, unsigned minimum,
                                    const char* dimension) {
     const std::string text(input);
-    if(text.empty() || text.front() == ',' || text.back() == ',')
+    if (text.empty() || text.front() == ',' || text.back() == ',')
         throw std::invalid_argument(std::string("invalid ") + dimension + " list");
     std::istringstream stream(text);
     std::string token;
     std::vector<unsigned> values;
-    while(std::getline(stream, token, ',')) {
+    while (std::getline(stream, token, ',')) {
         const unsigned value = Bench::parse_unsigned<unsigned>(String(token));
-        if(value < minimum ||
-           std::find(values.begin(), values.end(), value) != values.end())
+        if (value < minimum ||
+            std::find(values.begin(), values.end(), value) != values.end())
             throw std::invalid_argument(std::string("invalid or duplicate ") + dimension);
         values.push_back(value);
     }
-    if(values.empty())
+    if (values.empty())
         throw std::invalid_argument("empty configuration list");
     return values;
 }
@@ -82,14 +83,15 @@ List<ArgumentParser> arguments(Selection& selection) {
         "i", "iterations", "Complete calls per sample, positive",
         [&selection](const String& input) -> VoidFunction {
             const unsigned value = Bench::parse_unsigned<unsigned>(input);
-            if(value == 0u) throw std::invalid_argument("iterations must be positive");
+            if (value == 0u)
+                throw std::invalid_argument("iterations must be positive");
             return [&selection, value] { selection.iterations = value; };
         }));
     parsers.append(make_valued_argument_parser(
         "n", "samples", "Odd samples, at least three",
         [&selection](const String& input) -> VoidFunction {
             const unsigned value = Bench::parse_unsigned<unsigned>(input);
-            if(value < 3u || value % 2u == 0u)
+            if (value < 3u || value % 2u == 0u)
                 throw std::invalid_argument("samples must be odd and at least three");
             return [&selection, value] { selection.samples = value; };
         }));
@@ -97,8 +99,8 @@ List<ArgumentParser> arguments(Selection& selection) {
         "z", "sizes", "Distinct matrix orders between 3 and 64",
         [&selection](const String& input) -> VoidFunction {
             auto values = parse_values(input, 3u, "size");
-            if(std::any_of(values.begin(), values.end(),
-                           [](unsigned v) { return v > 64u; }))
+            if (std::any_of(values.begin(), values.end(),
+                            [](unsigned v) { return v > 64u; }))
                 throw std::invalid_argument("matrix size must not exceed 64");
             return [&selection, values] { selection.sizes = values; };
         }));
@@ -118,20 +120,36 @@ List<ArgumentParser> arguments(Selection& selection) {
 }
 
 /** @brief Workloads select different currently implemented algorithmic paths. */
-enum class Workload { Dense2, Triangular, Separated, Rotated, Nonnormal4, NonnormalInterval4, ComplexMixed3, ComplexPairs4 };
+enum class Workload { Dense2,
+                      Triangular,
+                      Separated,
+                      Rotated,
+                      Nonnormal4,
+                      NonnormalInterval4,
+                      ComplexMixed3,
+                      ComplexPairs4 };
 
 /** @brief Stable workload labels for cross-commit comparisons. */
 const char* label(Workload w) {
-    switch(w) {
-        case Workload::Dense2: return "dense_2x2";
-        case Workload::Triangular: return "upper_triangular";
-        case Workload::Separated: return "dense_separated";
-        case Workload::Rotated: return "dense_rotated";
-        case Workload::Nonnormal4: return "dense_nonnormal_4x4";
-        case Workload::NonnormalInterval4: return "dense_nonnormal_interval_4x4";
-        case Workload::ComplexMixed3: return "dense_complex_mixed_3x3";
-        case Workload::ComplexPairs4: return "dense_complex_pairs_4x4";
-        default: throw std::invalid_argument("unknown workload");
+    switch (w) {
+        case Workload::Dense2:
+            return "dense_2x2";
+        case Workload::Triangular:
+            return "upper_triangular";
+        case Workload::Separated:
+            return "dense_separated";
+        case Workload::Rotated:
+            return "dense_rotated";
+        case Workload::Nonnormal4:
+            return "dense_nonnormal_4x4";
+        case Workload::NonnormalInterval4:
+            return "dense_nonnormal_interval_4x4";
+        case Workload::ComplexMixed3:
+            return "dense_complex_mixed_3x3";
+        case Workload::ComplexPairs4:
+            return "dense_complex_pairs_4x4";
+        default:
+            throw std::invalid_argument("unknown workload");
     }
 }
 
@@ -143,51 +161,55 @@ Matrix<X> matrix_for(Workload w, unsigned n, PR precision) {
     const X zero(0u, precision);
     const X one(1u, precision);
     Matrix<X> A(n, n, zero);
-    if(w == Workload::ComplexMixed3 || w == Workload::ComplexPairs4) {
+    if (w == Workload::ComplexMixed3 || w == Workload::ComplexPairs4) {
         // Exact, fully coupled inputs from the DP/MP complex
         // eigendecomposition regressions. No random fast paths.
-        if(w == Workload::ComplexMixed3) {
-            if(n != 3u)
+        if (w == Workload::ComplexMixed3) {
+            if (n != 3u)
                 throw std::invalid_argument("complex mixed workload has order three");
             // Characteristic polynomial: (lambda-9)(lambda^2+9).
             const Int coefficients[3][3] = {
-                {4, 5, 0}, {3, 4, -4}, {-4, 0, 1}
+                { 4, 5,  0},
+                { 3, 4, -4},
+                {-4, 0,  1}
             };
-            for(unsigned i = 0u; i != 3u; ++i)
-                for(unsigned j = 0u; j != 3u; ++j)
+            for (unsigned i = 0u; i != 3u; ++i)
+                for (unsigned j = 0u; j != 3u; ++j)
                     A[i][j] = X(coefficients[i][j], precision);
         } else {
-            if(n != 4u)
+            if (n != 4u)
                 throw std::invalid_argument("complex pair workload has order four");
             // Characteristic polynomial: (lambda^2+1)(lambda^2+9).
             const Int coefficients[4][4] = {
-                {0, 0, -1, 2}, {0, 0, -2, 1},
-                {1, 2, 0, 0}, {-2, -1, 0, 0}
+                { 0,  0, -1, 2},
+                { 0,  0, -2, 1},
+                { 1,  2,  0, 0},
+                {-2, -1,  0, 0}
             };
-            for(unsigned i = 0u; i != 4u; ++i)
-                for(unsigned j = 0u; j != 4u; ++j)
+            for (unsigned i = 0u; i != 4u; ++i)
+                for (unsigned j = 0u; j != 4u; ++j)
                     A[i][j] = X(coefficients[i][j], precision);
         }
         return A;
     }
-    if(w == Workload::Nonnormal4 || w == Workload::NonnormalInterval4) {
-        if(n != 4u)
+    if (w == Workload::Nonnormal4 || w == Workload::NonnormalInterval4) {
+        if (n != 4u)
             throw std::invalid_argument("nonnormal workload has fixed order four");
         // Genuinely cyclic nonnormal problem; QR/dense validation
         // rather than permutation-triangular substitution. This is
         // S*(H*diag(1,3,5,7)*H^T/4)*S^{-1}, with H Hadamard and
         // S=I+E_01 unimodular. Match the functional regression.
         const Int coefficients[4][4] = {
-            {3, 0, -2, -2},
-            {-1, 5, 0, -2},
-            {-2, 2, 4, -1},
-            {0, -2, -1, 4}
+            { 3,  0, -2, -2},
+            {-1,  5,  0, -2},
+            {-2,  2,  4, -1},
+            { 0, -2, -1,  4}
         };
-        for(unsigned i = 0u; i != 4u; ++i)
-            for(unsigned j = 0u; j != 4u; ++j)
+        for (unsigned i = 0u; i != 4u; ++i)
+            for (unsigned j = 0u; j != 4u; ++j)
                 A[i][j] = X(coefficients[i][j], precision);
-        if(w == Workload::NonnormalInterval4) {
-            if constexpr(std::is_same_v<typename X::Paradigm, ValidatedTag>) {
+        if (w == Workload::NonnormalInterval4) {
+            if constexpr (std::is_same_v<typename X::Paradigm, ValidatedTag>) {
                 A[0u][0u] += X(0, 1, precision) / X(1048576u, precision);
             } else {
                 throw std::invalid_argument("interval workload requires ValidatedTag");
@@ -195,35 +217,35 @@ Matrix<X> matrix_for(Workload w, unsigned n, PR precision) {
         }
         return A;
     }
-    if(w == Workload::Dense2) {
+    if (w == Workload::Dense2) {
         A[0u][0u] = X(2u, precision);
         A[0u][1u] = one;
         A[1u][0u] = one;
         A[1u][1u] = X(2u, precision);
         return A;
     }
-    if(w == Workload::Triangular) {
+    if (w == Workload::Triangular) {
         const X off = one / X(32u * n, precision);
-        for(unsigned i = 0u; i != n; ++i) {
+        for (unsigned i = 0u; i != n; ++i) {
             A[i][i] = X(4u * i + 1u, precision);
-            for(unsigned j = i + 1u; j != n; ++j)
+            for (unsigned j = i + 1u; j != n; ++j)
                 A[i][j] = off;
         }
-    } else if(w == Workload::Separated) {
+    } else if (w == Workload::Separated) {
         const X off = one / X(32u * n, precision);
-        for(unsigned i = 0u; i != n; ++i)
-            for(unsigned j = 0u; j != n; ++j)
+        for (unsigned i = 0u; i != n; ++i)
+            for (unsigned j = 0u; j != n; ++j)
                 A[i][j] = i == j ? X(4u * i + 1u, precision) : off;
-    } else if(w == Workload::Rotated) {
+    } else if (w == Workload::Rotated) {
         const X off = one / X(512u * n, precision);
-        for(unsigned i = 0u; i != n; ++i) {
+        for (unsigned i = 0u; i != n; ++i) {
             A[i][i] = X(4u * (i / 2u) + 3u, precision);
-            for(unsigned j = i + 1u; j != n; ++j) {
+            for (unsigned j = i + 1u; j != n; ++j) {
                 A[i][j] = off;
                 A[j][i] = off;
             }
         }
-        for(unsigned i = 0u; i + 1u < n; i += 2u) {
+        for (unsigned i = 0u; i + 1u < n; i += 2u) {
             A[i][i + 1u] = one;
             A[i + 1u][i] = one;
         }
@@ -248,28 +270,43 @@ struct Datum {
 
 /** @brief Human-readable outcome. */
 const char* status_name(EigenDecompositionStatus status) {
-    switch(status) {
-        case EigenDecompositionStatus::SUCCESS: return "SUCCESS";
-        case EigenDecompositionStatus::INCONCLUSIVE: return "INCONCLUSIVE";
-        case EigenDecompositionStatus::UNSUPPORTED_DIMENSION: return "UNSUPPORTED";
-        default: return "INVALID";
+    switch (status) {
+        case EigenDecompositionStatus::SUCCESS:
+            return "SUCCESS";
+        case EigenDecompositionStatus::INCONCLUSIVE:
+            return "INCONCLUSIVE";
+        case EigenDecompositionStatus::UNSUPPORTED_DIMENSION:
+            return "UNSUPPORTED";
+        default:
+            return "INVALID";
     }
 }
 
 /** @brief Name the *actual* last attempted or successful algorithm. */
 const char* strategy_name(EigenDecompositionStrategy strategy) {
-    switch(strategy) {
-        case EigenDecompositionStrategy::NONE: return "none";
-        case EigenDecompositionStrategy::ANALYTIC: return "analytic";
-        case EigenDecompositionStrategy::TRIANGULAR: return "triangular";
-        case EigenDecompositionStrategy::BLOCK_DIAGONAL: return "block_diagonal";
-        case EigenDecompositionStrategy::BLOCK_TRIANGULAR: return "block_triangular";
-        case EigenDecompositionStrategy::JACOBI: return "jacobi";
-        case EigenDecompositionStrategy::GERSHGORIN: return "gershgorin";
-        case EigenDecompositionStrategy::SIMILARITY: return "similarity";
-        case EigenDecompositionStrategy::KRAWCZYK: return "krawczyk";
-        case EigenDecompositionStrategy::COMPLEX_SCHUR: return "complex_schur";
-        default: return "invalid";
+    switch (strategy) {
+        case EigenDecompositionStrategy::NONE:
+            return "none";
+        case EigenDecompositionStrategy::ANALYTIC:
+            return "analytic";
+        case EigenDecompositionStrategy::TRIANGULAR:
+            return "triangular";
+        case EigenDecompositionStrategy::BLOCK_DIAGONAL:
+            return "block_diagonal";
+        case EigenDecompositionStrategy::BLOCK_TRIANGULAR:
+            return "block_triangular";
+        case EigenDecompositionStrategy::JACOBI:
+            return "jacobi";
+        case EigenDecompositionStrategy::GERSHGORIN:
+            return "gershgorin";
+        case EigenDecompositionStrategy::SIMILARITY:
+            return "similarity";
+        case EigenDecompositionStrategy::KRAWCZYK:
+            return "krawczyk";
+        case EigenDecompositionStrategy::COMPLEX_SCHUR:
+            return "complex_schur";
+        default:
+            return "invalid";
     }
 }
 
@@ -284,16 +321,16 @@ void measure(const char* backend, unsigned bits, PR precision,
     const EigenDecomposition<P, PR> solve(precision);
     EigenDecompositionDiagnostics pilot_diagnostics;
     const auto pilot = options.profile
-        ? solve(input, &pilot_diagnostics)
-        : solve(input);
+                         ? solve(input, &pilot_diagnostics)
+                         : solve(input);
     const Status expected = pilot.status;
 
     // An inconclusive result in the rotated case is a genuine outcome.
     // Nonnormal regression cases require successful validated certification,
     // so a failure is never silently measured as a "speedup".
-    if(expected == Status::UNSUPPORTED_DIMENSION ||
-       (workload != Workload::Rotated && expected != Status::SUCCESS) ||
-       (expected == Status::SUCCESS && !pilot.data)) {
+    if (expected == Status::UNSUPPORTED_DIMENSION ||
+        (workload != Workload::Rotated && expected != Status::SUCCESS) ||
+        (expected == Status::SUCCESS && !pilot.data)) {
         throw std::runtime_error(std::string("unexpected outcome for ") +
                                  backend + "/" + label(workload));
     }
@@ -304,10 +341,10 @@ void measure(const char* backend, unsigned bits, PR precision,
     const bool expect_complex =
         workload == Workload::ComplexMixed3 ||
         workload == Workload::ComplexPairs4;
-    if(expected == Status::SUCCESS &&
-       (expect_complex
-            ? (pilot.complex_data() == nullptr || pilot.real_data() != nullptr)
-            : (pilot.real_data() == nullptr || pilot.complex_data() != nullptr))) {
+    if (expected == Status::SUCCESS &&
+        (expect_complex
+             ? (pilot.complex_data() == nullptr || pilot.real_data() != nullptr)
+             : (pilot.real_data() == nullptr || pilot.complex_data() != nullptr))) {
         throw std::runtime_error(std::string("wrong scalar representation for ") +
                                  backend + "/" + label(workload));
     }
@@ -322,8 +359,7 @@ void measure(const char* backend, unsigned bits, PR precision,
     unsigned completed_rounds = 0u;
     const auto samples = runner.run(name, options.samples, [&] {
             round_candidate = 0.0;
-            round_verification = 0.0;
-        }, [&] {
+            round_verification = 0.0; }, [&] {
             for(unsigned i = 0u; i != options.iterations; ++i) {
                 EigenDecompositionDiagnostics diagnostic;
                 const auto output = options.profile
@@ -339,8 +375,7 @@ void measure(const char* backend, unsigned bits, PR precision,
                         diagnostic.verification_time.count());
                 }
                 Bench::keep_alive(output);
-            }
-        }, [&] {
+            } }, [&] {
             if(observed != expected)
                 throw std::runtime_error("inconsistent benchmark status: " + name);
             // The Runner validates warm-ups as well, but reports samples
@@ -349,17 +384,16 @@ void measure(const char* backend, unsigned bits, PR precision,
                 candidate_samples.add(round_candidate / options.iterations);
                 verification_samples.add(round_verification / options.iterations);
             }
-            ++completed_rounds;
-        }, static_cast<double>(options.iterations));
+            ++completed_rounds; }, static_cast<double>(options.iterations));
 
     auto statistics = Bench::summarize(samples);
-    if(!std::isfinite(statistics.median) || statistics.median <= 0.0)
+    if (!std::isfinite(statistics.median) || statistics.median <= 0.0)
         throw std::runtime_error("invalid benchmark duration: " + name);
     double candidate_median = 0.0;
     double verification_median = 0.0;
-    if(options.profile) {
-        if(candidate_samples.size() != options.samples ||
-           verification_samples.size() != options.samples)
+    if (options.profile) {
+        if (candidate_samples.size() != options.samples ||
+            verification_samples.size() != options.samples)
             throw std::runtime_error("incomplete profiling samples: " + name);
         candidate_median = Bench::summarize(candidate_samples).median;
         verification_median = Bench::summarize(verification_samples).median;
@@ -376,7 +410,7 @@ void measure_backend(const char* backend, unsigned bits, PR precision,
                      std::vector<Datum>& results) {
     measure<P>(backend, bits, precision, Workload::Dense2, 2u,
                selection, runner, results);
-    for(unsigned size: selection.sizes) {
+    for (unsigned size: selection.sizes) {
         measure<P>(backend, bits, precision, Workload::Triangular, size,
                    selection, runner, results);
         measure<P>(backend, bits, precision, Workload::Separated, size,
@@ -387,11 +421,11 @@ void measure_backend(const char* backend, unsigned bits, PR precision,
     // Compare the same non-normal point matrix in both paradigms.
     measure<P>(backend, bits, precision, Workload::Nonnormal4, 4u,
                selection, runner, results);
-    if constexpr(std::is_same_v<P, ValidatedTag>) {
+    if constexpr (std::is_same_v<P, ValidatedTag>) {
         measure<P>(backend, bits, precision, Workload::NonnormalInterval4, 4u,
                    selection, runner, results);
     }
-    if constexpr(std::is_same_v<P, ApproximateTag>) {
+    if constexpr (std::is_same_v<P, ApproximateTag>) {
         // Measure successful complex factors, not unsupported
         // validated-complex INCONCLUSIVE as a fake speedup.
         measure<P>(backend, bits, precision, Workload::ComplexMixed3, 3u,
@@ -407,7 +441,7 @@ void measure_backend(const char* backend, unsigned bits, PR precision,
  */
 std::string integer_statistic(const Bench::Statistics& result,
                               Bench::SummaryField field) {
-    switch(field) {
+    switch (field) {
         case Bench::SummaryField::Minimum:
             return Bench::Table::number(result.minimum, 0u);
         case Bench::SummaryField::Maximum:
@@ -434,13 +468,13 @@ std::string integer_statistic(const Bench::Statistics& result,
 /** @brief Render a tabular or CSV result matrix. */
 void report(const std::vector<Datum>& rows, const Selection& options,
             const Bench::SummaryFields& fields) {
-    if(options.csv) {
-        if(options.profile) {
+    if (options.csv) {
+        if (options.profile) {
             LOGGING_PRINTLN("backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns,strategy,candidate_median_ns,verification_median_ns")
         } else {
             LOGGING_PRINTLN("backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns")
         }
-        for(const auto& row: rows) {
+        for (const auto& row: rows) {
             const auto& s = row.stats;
             std::ostringstream record;
             record << std::fixed << std::setprecision(0)
@@ -448,7 +482,7 @@ void report(const std::vector<Datum>& rows, const Selection& options,
                    << row.n << ',' << row.bits << ',' << status_name(row.status) << ','
                    << s.median << ',' << s.mad << ',' << s.minimum << ','
                    << s.maximum << ',' << s.p95;
-            if(options.profile) {
+            if (options.profile) {
                 record << ',' << strategy_name(row.strategy) << ','
                        << row.candidate_median_ns << ','
                        << row.verification_median_ns;
@@ -457,34 +491,34 @@ void report(const std::vector<Datum>& rows, const Selection& options,
         }
     } else {
         std::vector<Bench::TableColumn> columns = {
-            {"Backend"}, {"Workload"},
+            {"Backend"},
+            {"Workload"},
             {"n", 0u, Bench::TableAlignment::Right},
             {"Bits", 0u, Bench::TableAlignment::Right},
             {"Outcome"}
         };
-        if(options.profile) {
+        if (options.profile) {
             columns.push_back({"Strategy"});
             columns.push_back({"Candidate ns", 0u, Bench::TableAlignment::Right});
             columns.push_back({"Verify ns", 0u, Bench::TableAlignment::Right});
         }
-        for(Bench::SummaryField field: fields) {
+        for (Bench::SummaryField field: fields) {
             columns.push_back({std::string(Bench::summary_field_heading(field)),
                                0u, Bench::TableAlignment::Right});
         }
         auto style = Bench::TableOptions::ruled();
         style.group_columns = {0u, 1u};
         Bench::Table table(std::move(columns), style);
-        for(const auto& row: rows) {
+        for (const auto& row: rows) {
             std::vector<std::string> cells = {
                 row.backend, row.workload, std::to_string(row.n),
-                std::to_string(row.bits), status_name(row.status)
-            };
-            if(options.profile) {
+                std::to_string(row.bits), status_name(row.status)};
+            if (options.profile) {
                 cells.push_back(strategy_name(row.strategy));
                 cells.push_back(Bench::Table::number(row.candidate_median_ns, 0u));
                 cells.push_back(Bench::Table::number(row.verification_median_ns, 0u));
             }
-            for(Bench::SummaryField field: fields) {
+            for (Bench::SummaryField field: fields) {
                 cells.push_back(integer_statistic(row.stats, field));
             }
             table.add_row(std::move(cells));
@@ -492,9 +526,9 @@ void report(const std::vector<Datum>& rows, const Selection& options,
         LOGGING_PRINTLN("End-to-end eigenvalue + eigenvector decomposition; "
                         "matrix construction excluded.")
         LOGGING_PRINTLN("iterations=" << options.iterations
-                                    << ", samples=" << options.samples
-                                    << " (warm-ups via --warmups).")
-        if(options.profile) {
+                                      << ", samples=" << options.samples
+                                      << " (warm-ups via --warmups).")
+        if (options.profile) {
             LOGGING_PRINTLN("Profiling adds timer overhead; candidate and verification times "
                             "exclude dispatch/bookkeeping and need not sum to total.")
         }
@@ -510,8 +544,8 @@ int main(int argc, const char* argv[]) {
         Selection selection;
         Bench::CommandLine command_line;
         command_line.add(CommandLineContribution("algebra-eigen-benchmark",
-                                                  arguments(selection)));
-        if(!command_line.acquire(argc, argv))
+                                                 arguments(selection)));
+        if (!command_line.acquire(argc, argv))
             return 0;
 
         const std::size_t configurations =
@@ -526,18 +560,18 @@ int main(int argc, const char* argv[]) {
                                         selection, runner, results);
         measure_backend<ValidatedTag>("dp/validated", 53u, dp,
                                       selection, runner, results);
-        for(unsigned bits: selection.bits) {
+        for (unsigned bits: selection.bits) {
             const MultiplePrecision precision(bits);
             measure_backend<ApproximateTag>("mp/approx", bits, precision,
                                             selection, runner, results);
             measure_backend<ValidatedTag>("mp/validated", bits, precision,
                                           selection, runner, results);
         }
-        if(results.size() != configurations)
+        if (results.size() != configurations)
             throw std::runtime_error("missing benchmark configurations");
         report(results, selection, command_line.summary_fields());
         return 0;
-    } catch(const std::exception& error) {
+    } catch (const std::exception& error) {
         LOGGING_PRINTLN("benchmark_eigen_decomposition: " << error.what())
         return 1;
     }

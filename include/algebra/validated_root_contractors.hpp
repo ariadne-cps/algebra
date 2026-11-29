@@ -29,9 +29,10 @@
 #ifndef ARIADNE_VALIDATED_ROOT_CONTRACTORS_HPP
 #define ARIADNE_VALIDATED_ROOT_CONTRACTORS_HPP
 
+#include <type_traits>
+
 #include "algebra/matrix.hpp"
 #include "algebra/vector.hpp"
-#include <type_traits>
 
 namespace Ariadne {
 
@@ -105,10 +106,10 @@ Vector<X> krawczyk_image(const Vector<X>& center,
 //! \warning Failure returns false (inconclusive), not proof of no root.
 template<class X>
 bool krawczyk_certifies_unique_root(const Vector<X>& center,
-                                   const Vector<X>& residual_at_center,
-                                   const Matrix<X>& jacobian,
-                                   const Vector<X>& box,
-                                   const Matrix<X>& preconditioner) {
+                                    const Vector<X>& residual_at_center,
+                                    const Matrix<X>& jacobian,
+                                    const Vector<X>& box,
+                                    const Matrix<X>& preconditioner) {
     static_assert(std::is_same_v<typename X::Paradigm, ValidatedTag>,
                   "Krawczyk root certification requires validated interval arithmetic");
     const SizeType n = center.size();

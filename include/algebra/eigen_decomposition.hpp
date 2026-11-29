@@ -41,8 +41,8 @@
 #include "algebra/schur_decomposition.hpp"
 #include "algebra/spectrum.hpp"
 #include "foundation/paradigm.hpp"
-#include "numeric/float.decl.hpp"
 #include "numeric/complex.hpp"
+#include "numeric/float.decl.hpp"
 
 namespace Ariadne {
 
@@ -55,17 +55,17 @@ enum class EigenDecompositionStatus {
 
 //! \brief Algorithm attempted or successfully used by a decomposition.
 enum class EigenDecompositionStrategy {
-    NONE,          //!< No strategy attempted.
-    ANALYTIC,      //!< 1x1/2x2 closed form.
-    TRIANGULAR,    //!< Triangular eigenvector substitution.
-    BLOCK_DIAGONAL, //!< Eigenbasis assembled from independent blocks.
+    NONE,             //!< No strategy attempted.
+    ANALYTIC,         //!< 1x1/2x2 closed form.
+    TRIANGULAR,       //!< Triangular eigenvector substitution.
+    BLOCK_DIAGONAL,   //!< Eigenbasis assembled from independent blocks.
     BLOCK_TRIANGULAR, //!< Eigenvectors lifted from coupled triangular blocks.
-    JACOBI,        //!< Approximate symmetric Jacobi rotations.
-    SHIFTED_QR,    //!< Approximate nonsymmetric real Schur QR and Newton refinement.
-    COMPLEX_SCHUR, //!< Approximate complex eigenvectors from real Schur blocks.
-    GERSHGORIN,    //!< Direct validated disk separation.
-    SIMILARITY,    //!< Verified similarity plus disk separation.
-    KRAWCZYK      //!< Verified eigenpair root inclusion.
+    JACOBI,           //!< Approximate symmetric Jacobi rotations.
+    SHIFTED_QR,       //!< Approximate nonsymmetric real Schur QR and Newton refinement.
+    COMPLEX_SCHUR,    //!< Approximate complex eigenvectors from real Schur blocks.
+    GERSHGORIN,       //!< Direct validated disk separation.
+    SIMILARITY,       //!< Verified similarity plus disk separation.
+    KRAWCZYK          //!< Verified eigenpair root inclusion.
 };
 
 //! \brief Optional per-call performance diagnostics for benchmark analysis.
@@ -231,11 +231,10 @@ class ComplexEigenDecomposition {
     //! below the precision-relative threshold is inconclusive.
     //! The caller also verifies both inverse residuals.
     std::optional<ComplexMatrix<X>> _inverse(const ComplexMatrix<X>& V,
-                                       const X& pivot_limit) const;
+                                             const X& pivot_limit) const;
 
     PR _precision;
 };
-
 
 //! \brief Eigenvalues (in ascending order) and eigenvectors stored by columns.
 //! \details For validated coefficients, each entry encloses the corresponding
@@ -247,7 +246,7 @@ class ComplexEigenDecomposition {
 template<class P, class PR>
 struct EigenDecompositionData {
     using NumericType = FloatType<P, PR>;
-    Vector<NumericType> eigenvalues; //!< Real eigenvalue approximations or enclosures.
+    Vector<NumericType> eigenvalues;  //!< Real eigenvalue approximations or enclosures.
     Matrix<NumericType> eigenvectors; //!< Corresponding eigenvectors as columns.
 
     //! \brief Construct the diagonal eigenvalue matrix D in A*V=V*D.
@@ -285,7 +284,7 @@ struct EigenDecompositionData {
 //! asserts nonexistence of a real eigenbasis.
 template<class P, class PR>
 struct EigenDecompositionResult {
-    EigenDecompositionStatus status; //!< Success, inconclusive, or unsupported dimension.
+    EigenDecompositionStatus status;                   //!< Success, inconclusive, or unsupported dimension.
     std::optional<EigenDecompositionData<P, PR>> data; //!< Present on successful decomposition.
 };
 
@@ -446,7 +445,7 @@ class RealEigenDecomposition {
     //! Fehlerschranken", Computing 4, 187-201 (1969).
     //! Uncertified candidates remain INCONCLUSIVE.
     ResultType _krawczyk(const Matrix<NumericType>& A,
-                          EigenDecompositionDiagnostics* diagnostics) const;
+                         EigenDecompositionDiagnostics* diagnostics) const;
 
     PR _precision;
 };
@@ -556,7 +555,8 @@ class EigenDecomposition {
             if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
                 using Clock = std::chrono::steady_clock;
                 const auto start = diagnostics
-                    ? Clock::now() : Clock::time_point{};
+                                     ? Clock::now()
+                                     : Clock::time_point{};
                 if (!complex_candidate) {
                     // Structural or analytic real paths might not
                     // reach nonsymmetric QR, so detect complex blocks

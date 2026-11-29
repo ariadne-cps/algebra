@@ -36,7 +36,7 @@ namespace {
 
 template<class PR>
 Void check_complex_factorization(const Matrix<FloatApproximation<PR>>& A,
-                                  PR precision) {
+                                 PR precision) {
     using X = FloatApproximation<PR>;
     using CX = Complex<X>;
     const SizeType n = A.row_size();
@@ -46,25 +46,25 @@ Void check_complex_factorization(const Matrix<FloatApproximation<PR>>& A,
     // bypass the original-input residual and inverse-basis checks.
     const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(A);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        schur.status == SchurStatus::SUCCESS && schur.data.has_value());
+                                      schur.status == SchurStatus::SUCCESS && schur.data.has_value());
     const auto result = solver(A);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        result.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
-        result.data.has_value());
+                                      result.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
+                                          result.data.has_value());
     if (schur.data) {
         const auto reused = solver(A, *schur.data);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            reused.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
-            reused.data.has_value());
+                                          reused.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
+                                              reused.data.has_value());
         if (reused.data && result.data) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                reused.data->eigenvalues.size() == result.data->eigenvalues.size());
+                                              reused.data->eigenvalues.size() == result.data->eigenvalues.size());
             for (SizeType k = 0u; k != result.data->eigenvalues.size(); ++k) {
                 const auto& first = reused.data->eigenvalues[k];
                 const auto& second = result.data->eigenvalues[k];
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    std::abs((first.real_part() - second.real_part()).get_d()) < 1e-8 &&
-                    std::abs((first.imaginary_part() - second.imaginary_part()).get_d()) < 1e-8);
+                                                  std::abs((first.real_part() - second.real_part()).get_d()) < 1e-8 &&
+                                                      std::abs((first.imaginary_part() - second.imaginary_part()).get_d()) < 1e-8);
             }
         }
     }
@@ -73,11 +73,11 @@ Void check_complex_factorization(const Matrix<FloatApproximation<PR>>& A,
     }
     const auto& data = *result.data;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        data.eigenvalues.size() == n &&
-        data.eigenvectors.row_size() == n &&
-        data.eigenvectors.column_size() == n &&
-        data.inverse_eigenvectors.row_size() == n &&
-        data.inverse_eigenvectors.column_size() == n);
+                                      data.eigenvalues.size() == n &&
+                                          data.eigenvectors.row_size() == n &&
+                                          data.eigenvectors.column_size() == n &&
+                                          data.inverse_eigenvectors.row_size() == n &&
+                                          data.inverse_eigenvectors.column_size() == n);
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
             CX action(X(0u, precision), X(0u, precision));
@@ -86,12 +86,12 @@ Void check_complex_factorization(const Matrix<FloatApproximation<PR>>& A,
             for (SizeType k = 0u; k != n; ++k) {
                 action += CX(A[i][k]) * data.eigenvectors[k][j];
                 inverse_left += data.eigenvectors[i][k] *
-                    data.inverse_eigenvectors[k][j];
+                                data.inverse_eigenvectors[k][j];
                 inverse_right += data.inverse_eigenvectors[i][k] *
-                    data.eigenvectors[k][j];
+                                 data.eigenvectors[k][j];
             }
             const CX residual = action -
-                data.eigenvalues[j] * data.eigenvectors[i][j];
+                                data.eigenvalues[j] * data.eigenvectors[i][j];
             const double re = residual.real_part().get_d();
             const double im = residual.imaginary_part().get_d();
             const double left_real = inverse_left.real_part().get_d();
@@ -99,11 +99,11 @@ Void check_complex_factorization(const Matrix<FloatApproximation<PR>>& A,
             const double right_real = inverse_right.real_part().get_d();
             const double right_imaginary = inverse_right.imaginary_part().get_d();
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                std::abs(re) < 1e-8 && std::abs(im) < 1e-8 &&
-                std::abs(left_real - (i == j ? 1.0 : 0.0)) < 1e-8 &&
-                std::abs(left_imaginary) < 1e-8 &&
-                std::abs(right_real - (i == j ? 1.0 : 0.0)) < 1e-8 &&
-                std::abs(right_imaginary) < 1e-8);
+                                              std::abs(re) < 1e-8 && std::abs(im) < 1e-8 &&
+                                                  std::abs(left_real - (i == j ? 1.0 : 0.0)) < 1e-8 &&
+                                                  std::abs(left_imaginary) < 1e-8 &&
+                                                  std::abs(right_real - (i == j ? 1.0 : 0.0)) < 1e-8 &&
+                                                  std::abs(right_imaginary) < 1e-8);
         }
     }
 }
@@ -129,20 +129,24 @@ Void test_complex_diagonalization(PR precision) {
     if (rotation_result.data) {
         const auto& eigenvalues = rotation_result.data->eigenvalues;
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            eigenvalues.size() == 2u);
+                                          eigenvalues.size() == 2u);
         if (eigenvalues.size() == 2u) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                std::abs(eigenvalues[0u].real_part().get_d()) < 1e-8 &&
-                std::abs(eigenvalues[1u].real_part().get_d()) < 1e-8 &&
-                std::abs(eigenvalues[0u].imaginary_part().get_d() + 1.0) < 1e-8 &&
-                std::abs(eigenvalues[1u].imaginary_part().get_d() - 1.0) < 1e-8);
+                                              std::abs(eigenvalues[0u].real_part().get_d()) < 1e-8 &&
+                                                  std::abs(eigenvalues[1u].real_part().get_d()) < 1e-8 &&
+                                                  std::abs(eigenvalues[0u].imaginary_part().get_d() + 1.0) < 1e-8 &&
+                                                  std::abs(eigenvalues[1u].imaginary_part().get_d() - 1.0) < 1e-8);
         }
     }
 
     // Fully connected, nonsymmetric real matrix with one real root
     // and a complex conjugate pair. Exact characteristic polynomial
     // is (lambda-9)(lambda^2+9).
-    const Int three[3][3] = {{4, 5, 0}, {3, 4, -4}, {-4, 0, 1}};
+    const Int three[3][3] = {
+        { 4, 5,  0},
+        { 3, 4, -4},
+        {-4, 0,  1}
+    };
     Matrix<X> a3(3u, 3u, zero);
     for (SizeType i = 0u; i != 3u; ++i) {
         for (SizeType j = 0u; j != 3u; ++j) {
@@ -165,14 +169,16 @@ Void test_complex_diagonalization(PR precision) {
             }
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            real_hits == 1u && negative_hits == 1u && positive_hits == 1u);
+                                          real_hits == 1u && negative_hits == 1u && positive_hits == 1u);
     }
 
     // Two complex pairs in one fully connected real 4x4 matrix.
     // Exact characteristic polynomial (lambda^2+1)(lambda^2+9).
     const Int four[4][4] = {
-        {0, 0, -1, 2}, {0, 0, -2, 1},
-        {1, 2, 0, 0}, {-2, -1, 0, 0}
+        { 0,  0, -1, 2},
+        { 0,  0, -2, 1},
+        { 1,  2,  0, 0},
+        {-2, -1,  0, 0}
     };
     Matrix<X> a4(4u, 4u, zero);
     for (SizeType i = 0u; i != 4u; ++i) {
@@ -184,7 +190,11 @@ Void test_complex_diagonalization(PR precision) {
 
     // A dense nonsymmetric system with a simple REAL spectrum
     // also belongs to the complex-diagonalization domain.
-    const Int real_entries[3][3] = {{6, 1, 0}, {1, 3, 1}, {0, 1, 0}};
+    const Int real_entries[3][3] = {
+        {6, 1, 0},
+        {1, 3, 1},
+        {0, 1, 0}
+    };
     Matrix<X> a_real(3u, 3u, zero);
     for (SizeType i = 0u; i != 3u; ++i) {
         for (SizeType j = 0u; j != 3u; ++j) {
@@ -203,8 +213,8 @@ Void test_complex_diagonalization(PR precision) {
     jordan[1u][2u] = X(1u, precision);
     const auto defective = solver(jordan);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        defective.status == Status::INCONCLUSIVE &&
-        !defective.data.has_value());
+                                      defective.status == Status::INCONCLUSIVE &&
+                                          !defective.data.has_value());
 
     // ValidatedTag is not allowed to reuse a floating inverse as proof.
     Matrix<VX> validated_rotation(2u, 2u, VX(0u, precision));
@@ -213,12 +223,12 @@ Void test_complex_diagonalization(PR precision) {
     const detail::ComplexEigenDecomposition<ValidatedTag, PR> validated(precision);
     const auto uncertified = validated(validated_rotation);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        uncertified.status == Status::INCONCLUSIVE &&
-        !uncertified.data.has_value());
+                                      uncertified.status == Status::INCONCLUSIVE &&
+                                          !uncertified.data.has_value());
 
     Matrix<X> empty(0u, 0u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        solver(empty).status == Status::UNSUPPORTED_DIMENSION);
+                                      solver(empty).status == Status::UNSUPPORTED_DIMENSION);
 }
 
 //! \brief Reject malformed Schur metadata without manufacturing an eigenbasis.
@@ -232,13 +242,15 @@ Void test_invalid_complex_schur_factors(PR precision) {
     rotation[1u][0u] = X(1u, precision);
     const auto original = SchurDecomposition<ApproximateTag, PR>(precision)(rotation);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        original.status == SchurStatus::SUCCESS && original.data.has_value());
-    if (!original.data) { return; }
+                                      original.status == SchurStatus::SUCCESS && original.data.has_value());
+    if (!original.data) {
+        return;
+    }
     const detail::ComplexEigenDecomposition<ApproximateTag, PR> solver(precision);
     auto reject = [&](const auto& factors) {
         const auto result = solver(rotation, factors);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            result.status == Status::INCONCLUSIVE && !result.data.has_value());
+                                          result.status == Status::INCONCLUSIVE && !result.data.has_value());
     };
     auto invalid_T = *original.data;
     invalid_T.quasi_triangular = Matrix<X>(1u, 1u, X(0u, precision));
@@ -264,33 +276,35 @@ Void test_invalid_complex_schur_factors(PR precision) {
     Matrix<X> zero_order(0u, 0u, X(0u, precision));
     SchurDecompositionData<ApproximateTag, PR> empty_factors{
         Matrix<X>(0u, 0u, X(0u, precision)),
-        Matrix<X>(0u, 0u, X(0u, precision)), {}};
+        Matrix<X>(0u, 0u, X(0u, precision)),
+        {}};
     const auto unsupported = solver(zero_order, empty_factors);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        unsupported.status == Status::UNSUPPORTED_DIMENSION &&
-        !unsupported.data.has_value());
+                                      unsupported.status == Status::UNSUPPORTED_DIMENSION &&
+                                          !unsupported.data.has_value());
 
     Matrix<X> nonfinite_input(rotation);
     nonfinite_input[0u][0u] = X(Raw::nan(precision));
     const auto rejected_input = solver(nonfinite_input, *original.data);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        rejected_input.status == Status::INCONCLUSIVE &&
-        !rejected_input.data.has_value());
+                                      rejected_input.status == Status::INCONCLUSIVE &&
+                                          !rejected_input.data.has_value());
     const auto rejected_direct = solver(nonfinite_input);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        rejected_direct.status == Status::INCONCLUSIVE &&
-        !rejected_direct.data.has_value());
+                                      rejected_direct.status == Status::INCONCLUSIVE &&
+                                          !rejected_direct.data.has_value());
 
     // Nonfinite roots and subblocks are distinct malformed-metadata cases.
     Matrix<X> scalar(1u, 1u, X(0u, precision));
     scalar[0u][0u] = X(1u, precision);
     SchurDecompositionData<ApproximateTag, PR> nonfinite_root{
         Matrix<X>::identity(1u, precision),
-        Matrix<X>(1u, 1u, X(Raw::inf(precision))), {1u}};
+        Matrix<X>(1u, 1u, X(Raw::inf(precision))),
+        {1u}};
     const auto rejected_root = solver(scalar, nonfinite_root);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        rejected_root.status == Status::INCONCLUSIVE &&
-        !rejected_root.data.has_value());
+                                      rejected_root.status == Status::INCONCLUSIVE &&
+                                          !rejected_root.data.has_value());
 
     auto nonfinite_pair = *original.data;
     nonfinite_pair.quasi_triangular[0u][0u] = X(Raw::nan(precision));
@@ -318,11 +332,12 @@ Void test_invalid_complex_schur_factors(PR precision) {
     near_jordan[0u][1u] = X(1u, precision);
     near_jordan[1u][1u] = X(1u, precision) + narrow_gap;
     SchurDecompositionData<ApproximateTag, PR> ill_conditioned{
-        Matrix<X>::identity(2u, precision), near_jordan, {1u, 1u}};
+        Matrix<X>::identity(2u, precision), near_jordan, {1u, 1u}
+    };
     const auto rejected_basis = solver(near_jordan, ill_conditioned);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        rejected_basis.status == Status::INCONCLUSIVE &&
-        !rejected_basis.data.has_value());
+                                      rejected_basis.status == Status::INCONCLUSIVE &&
+                                          !rejected_basis.data.has_value());
 }
 
 //! \brief Verify automatic real/complex dispatch through one public API.
@@ -346,11 +361,11 @@ Void test_unified_eigen_decomposition(PR precision) {
     EigenDecompositionDiagnostics diagnostics;
     const auto real_result = solver(real_symmetric, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        real_result.status == Status::SUCCESS &&
-        real_result.real_data() != nullptr &&
-        real_result.complex_data() == nullptr);
+                                      real_result.status == Status::SUCCESS &&
+                                          real_result.real_data() != nullptr &&
+                                          real_result.complex_data() == nullptr);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        diagnostics.strategy != EigenDecompositionStrategy::COMPLEX_SCHUR);
+                                      diagnostics.strategy != EigenDecompositionStrategy::COMPLEX_SCHUR);
 
     // The same class is also used for matrices with nonreal
     // eigenvalues. These require complex vectors and inverse.
@@ -359,38 +374,40 @@ Void test_unified_eigen_decomposition(PR precision) {
     rotation[1u][0u] = AX(1u, precision);
     const auto complex_result = solver(rotation, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        complex_result.status == Status::SUCCESS &&
-        complex_result.real_data() == nullptr &&
-        complex_result.complex_data() != nullptr);
+                                      complex_result.status == Status::SUCCESS &&
+                                          complex_result.real_data() == nullptr &&
+                                          complex_result.complex_data() != nullptr);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        diagnostics.strategy == EigenDecompositionStrategy::COMPLEX_SCHUR);
+                                      diagnostics.strategy == EigenDecompositionStrategy::COMPLEX_SCHUR);
 
     // Default overload: complex factorization succeeds without a
     // diagnostics pointer, with the same ordered Schur eigenvalues.
     const auto without_diagnostics = solver(rotation);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        without_diagnostics.status == Status::SUCCESS &&
-        without_diagnostics.complex_data() != nullptr &&
-        without_diagnostics.real_data() == nullptr);
+                                      without_diagnostics.status == Status::SUCCESS &&
+                                          without_diagnostics.complex_data() != nullptr &&
+                                          without_diagnostics.real_data() == nullptr);
     if (without_diagnostics.complex_data() && complex_result.complex_data()) {
         const auto& first = without_diagnostics.complex_data()->eigenvalues;
         const auto& second = complex_result.complex_data()->eigenvalues;
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            first.size() == second.size());
+                                          first.size() == second.size());
         if (first.size() == second.size()) {
             for (SizeType i = 0u; i != first.size(); ++i) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    std::abs((first[i].real_part() -
-                              second[i].real_part()).get_d()) < 1e-8 &&
-                    std::abs((first[i].imaginary_part() -
-                              second[i].imaginary_part()).get_d()) < 1e-8);
+                                                  std::abs((first[i].real_part() -
+                                                            second[i].real_part())
+                                                               .get_d()) < 1e-8 &&
+                                                      std::abs((first[i].imaginary_part() -
+                                                                second[i].imaginary_part())
+                                                                   .get_d()) < 1e-8);
             }
         }
     }
     if (complex_result.complex_data()) {
         const auto& data = *complex_result.complex_data();
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            data.eigenvalues.size() == 2u);
+                                          data.eigenvalues.size() == 2u);
         for (SizeType i = 0u; i != 2u; ++i) {
             for (SizeType j = 0u; j != 2u; ++j) {
                 Complex<AX> action(AX(0u, precision), AX(0u, precision));
@@ -398,10 +415,10 @@ Void test_unified_eigen_decomposition(PR precision) {
                     action += Complex<AX>(AX(rotation[i][k])) * data.eigenvectors[k][j];
                 }
                 const auto residual = action - data.eigenvalues[j] *
-                    data.eigenvectors[i][j];
+                                                   data.eigenvectors[i][j];
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    std::abs(residual.real_part().get_d()) < 1e-8 &&
-                    std::abs(residual.imaginary_part().get_d()) < 1e-8);
+                                                  std::abs(residual.real_part().get_d()) < 1e-8 &&
+                                                      std::abs(residual.imaginary_part().get_d()) < 1e-8);
             }
         }
     }
@@ -414,11 +431,11 @@ Void test_unified_eigen_decomposition(PR precision) {
     jordan[1u][1u] = AX(2u, precision);
     const auto defective = solver(jordan, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        defective.status == Status::INCONCLUSIVE &&
-        !defective.data.has_value() &&
-        defective.real_data() == nullptr &&
-        defective.complex_data() == nullptr &&
-        diagnostics.strategy != EigenDecompositionStrategy::COMPLEX_SCHUR);
+                                      defective.status == Status::INCONCLUSIVE &&
+                                          !defective.data.has_value() &&
+                                          defective.real_data() == nullptr &&
+                                          defective.complex_data() == nullptr &&
+                                          diagnostics.strategy != EigenDecompositionStrategy::COMPLEX_SCHUR);
 
     // Two independent identical conjugate pairs have a mathematically
     // complete complex eigenbasis, but the current complex back-solver
@@ -430,21 +447,21 @@ Void test_unified_eigen_decomposition(PR precision) {
     repeated_pairs[3u][2u] = AX(1u, precision);
     const auto repeated = solver(repeated_pairs, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        repeated.status == Status::INCONCLUSIVE &&
-        !repeated.data.has_value() &&
-        repeated.real_data() == nullptr &&
-        repeated.complex_data() == nullptr &&
-        diagnostics.strategy == EigenDecompositionStrategy::COMPLEX_SCHUR);
+                                      repeated.status == Status::INCONCLUSIVE &&
+                                          !repeated.data.has_value() &&
+                                          repeated.real_data() == nullptr &&
+                                          repeated.complex_data() == nullptr &&
+                                          diagnostics.strategy == EigenDecompositionStrategy::COMPLEX_SCHUR);
 
     // Order zero has its own unsupported status; querying either
     // absent representation must remain safe.
     Matrix<AX> empty(0u, 0u, zero);
     const auto unsupported = solver(empty, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        unsupported.status == Status::UNSUPPORTED_DIMENSION &&
-        !unsupported.data.has_value() &&
-        unsupported.real_data() == nullptr &&
-        unsupported.complex_data() == nullptr);
+                                      unsupported.status == Status::UNSUPPORTED_DIMENSION &&
+                                          !unsupported.data.has_value() &&
+                                          unsupported.real_data() == nullptr &&
+                                          unsupported.complex_data() == nullptr);
 
     // Preserve validated real-basis certificates as real data.
     Matrix<VX> certified(2u, 2u, VX(0u, precision));
@@ -453,19 +470,19 @@ Void test_unified_eigen_decomposition(PR precision) {
     const EigenDecomposition<ValidatedTag, PR> validated(precision);
     const auto valid_result = validated(certified);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        valid_result.status == Status::SUCCESS &&
-        valid_result.real_data() != nullptr &&
-        valid_result.complex_data() == nullptr);
+                                      valid_result.status == Status::SUCCESS &&
+                                          valid_result.real_data() != nullptr &&
+                                          valid_result.complex_data() == nullptr);
 
     Matrix<VX> validated_rotation(2u, 2u, VX(0u, precision));
     validated_rotation[0u][1u] = VX(-1, precision);
     validated_rotation[1u][0u] = VX(1u, precision);
     const auto unverified = validated(validated_rotation);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        unverified.status == Status::INCONCLUSIVE &&
-        !unverified.data.has_value() &&
-        unverified.real_data() == nullptr &&
-        unverified.complex_data() == nullptr);
+                                      unverified.status == Status::INCONCLUSIVE &&
+                                          !unverified.data.has_value() &&
+                                          unverified.real_data() == nullptr &&
+                                          unverified.complex_data() == nullptr);
 
     // If both real and Schur attempts reject a nonfinite input, the facade
     // must preserve INCONCLUSIVE with and without optional diagnostics.
@@ -473,12 +490,11 @@ Void test_unified_eigen_decomposition(PR precision) {
     const auto rejected_plain = solver(nonfinite);
     const auto rejected_instrumented = solver(nonfinite, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        rejected_plain.status == Status::INCONCLUSIVE &&
-        !rejected_plain.data.has_value() &&
-        rejected_instrumented.status == Status::INCONCLUSIVE &&
-        !rejected_instrumented.data.has_value());
+                                      rejected_plain.status == Status::INCONCLUSIVE &&
+                                          !rejected_plain.data.has_value() &&
+                                          rejected_instrumented.status == Status::INCONCLUSIVE &&
+                                          !rejected_instrumented.data.has_value());
 }
-
 
 //! \brief Reuse real nonsymmetric Schur factors on complex fallback.
 template<class PR>
@@ -487,7 +503,11 @@ Void test_cached_complex_schur_fallback(PR precision) {
     using Status = EigenDecompositionStatus;
     // A strongly connected nonsymmetric 3x3 with spectrum
     // {9,-3i,+3i}; the real QR path reaches Schur's 2x2 block.
-    const Int entries[3][3] = {{4, 5, 0}, {3, 4, -4}, {-4, 0, 1}};
+    const Int entries[3][3] = {
+        { 4, 5,  0},
+        { 3, 4, -4},
+        {-4, 0,  1}
+    };
     Matrix<AX> A(3u, 3u, AX(0u, precision));
     for (SizeType i = 0u; i != 3u; ++i) {
         for (SizeType j = 0u; j != 3u; ++j) {
@@ -498,40 +518,44 @@ Void test_cached_complex_schur_fallback(PR precision) {
     const detail::RealEigenDecomposition<ApproximateTag, PR> real(precision);
     const auto real_result = real(A, nullptr, &cached);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        real_result.status == Status::INCONCLUSIVE &&
-        !real_result.data.has_value() && cached.has_value());
+                                      real_result.status == Status::INCONCLUSIVE &&
+                                          !real_result.data.has_value() && cached.has_value());
     if (cached) {
         SizeType covered = 0u, pairs = 0u;
         for (const auto width: cached->block_sizes) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                width > 0u && width <= 3u - covered);
+                                              width > 0u && width <= 3u - covered);
             covered += width;
-            if (width == 2u) { ++pairs; }
+            if (width == 2u) {
+                ++pairs;
+            }
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            covered == 3u && pairs == 1u);
+                                          covered == 3u && pairs == 1u);
         const auto extracted =
             detail::ComplexEigenDecomposition<ApproximateTag, PR>(precision)(
                 A, *cached);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            extracted.status ==
-                detail::ComplexEigenDecompositionStatus::SUCCESS &&
-            extracted.data.has_value());
+                                          extracted.status ==
+                                                  detail::ComplexEigenDecompositionStatus::SUCCESS &&
+                                              extracted.data.has_value());
     }
 
     EigenDecompositionDiagnostics diagnostics;
     const auto unified = EigenDecomposition<ApproximateTag, PR>(precision)(
         A, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        unified.status == Status::SUCCESS &&
-        unified.real_data() == nullptr &&
-        unified.complex_data() != nullptr &&
-        diagnostics.strategy == EigenDecompositionStrategy::COMPLEX_SCHUR);
+                                      unified.status == Status::SUCCESS &&
+                                          unified.real_data() == nullptr &&
+                                          unified.complex_data() != nullptr &&
+                                          diagnostics.strategy == EigenDecompositionStrategy::COMPLEX_SCHUR);
 
     // The cache is cleared by the next invocation and is NOT
     // populated by a real success (here a symmetric example).
     const Int real_entries[3][3] = {
-        {6, 1, 0}, {1, 3, 1}, {0, 1, 0}
+        {6, 1, 0},
+        {1, 3, 1},
+        {0, 1, 0}
     };
     Matrix<AX> real_matrix(3u, 3u, AX(0u, precision));
     for (SizeType i = 0u; i != 3u; ++i) {
@@ -541,14 +565,14 @@ Void test_cached_complex_schur_fallback(PR precision) {
     }
     const auto real_success = real(real_matrix, nullptr, &cached);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        real_success.status == Status::SUCCESS &&
-        real_success.data.has_value() && !cached.has_value());
+                                      real_success.status == Status::SUCCESS &&
+                                          real_success.data.has_value() && !cached.has_value());
     const auto unified_real =
         EigenDecomposition<ApproximateTag, PR>(precision)(real_matrix);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        unified_real.status == Status::SUCCESS &&
-        unified_real.real_data() != nullptr &&
-        unified_real.complex_data() == nullptr);
+                                      unified_real.status == Status::SUCCESS &&
+                                          unified_real.real_data() != nullptr &&
+                                          unified_real.complex_data() == nullptr);
 }
 //! \brief Nearly parallel real eigenvectors make the complex Schur eigenbasis
 //! ill-conditioned, so the inverse-basis identity check fails in binary64.
@@ -575,7 +599,7 @@ Void test_complex_illconditioned_basis() {
     const detail::ComplexEigenDecomposition<ApproximateTag, DoublePrecision> solver(dp);
     const auto result = solver(A);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        result.status == Status::INCONCLUSIVE && !result.data.has_value());
+                                      result.status == Status::INCONCLUSIVE && !result.data.has_value());
 }
 
 } // namespace
@@ -583,26 +607,26 @@ Void test_complex_illconditioned_basis() {
 int main(int argc, char** argv) {
     Ariadne::Testing::Suite suite("complex_eigen_decomposition");
     suite.add("complex Schur eigenvectors and inverse bases",
-        [](Ariadne::Testing::Context& ctx) {
-            AlgebraTesting::CaseScope capture(ctx);
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_complex_diagonalization(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_complex_diagonalization(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_unified_eigen_decomposition(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_unified_eigen_decomposition(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_invalid_complex_schur_factors(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_invalid_complex_schur_factors(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_cached_complex_schur_fallback(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_cached_complex_schur_fallback(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_complex_illconditioned_basis());
-        });
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_complex_diagonalization(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_complex_diagonalization(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_unified_eigen_decomposition(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_unified_eigen_decomposition(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_invalid_complex_schur_factors(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_invalid_complex_schur_factors(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_cached_complex_schur_fallback(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_cached_complex_schur_fallback(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_complex_illconditioned_basis());
+              });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

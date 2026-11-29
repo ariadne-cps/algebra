@@ -37,7 +37,7 @@ namespace Ariadne {
 template<class X>
 X determinant(const Matrix<X>& A) {
     static_assert(std::is_same_v<typename X::Paradigm, ApproximateTag> ||
-                  std::is_same_v<typename X::Paradigm, ValidatedTag>,
+                      std::is_same_v<typename X::Paradigm, ValidatedTag>,
                   "determinant currently accepts approximate and validated floating-point matrices");
     ARIADNE_PRECONDITION(A.row_size() == A.column_size());
 

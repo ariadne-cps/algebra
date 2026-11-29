@@ -54,7 +54,7 @@ Void test_determinants(PR precision) {
     Matrix<VX> validated_empty(0u, 0u, VX(0u, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), determinant(empty).get_d() == 1.0);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                     contains_integer(determinant(validated_empty), 1, precision));
+                                      contains_integer(determinant(validated_empty), 1, precision));
 
     // A non-square matrix violates the determinant precondition.
     Matrix<AX> rectangular(2u, 3u, AX(0u, precision));
@@ -66,7 +66,11 @@ Void test_determinants(PR precision) {
 
     Matrix<AX> nonsymmetric(3u, 3u, AX(0u, precision));
     Matrix<VX> interval(3u, 3u, VX(0u, precision));
-    const Int entries[3][3] = {{1, 2, 3}, {4, 5, 6}, {7, 8, 10}};
+    const Int entries[3][3] = {
+        {1, 2,  3},
+        {4, 5,  6},
+        {7, 8, 10}
+    };
     for (SizeType i = 0u; i != 3u; ++i) {
         for (SizeType j = 0u; j != 3u; ++j) {
             nonsymmetric[i][j] = AX(entries[i][j], precision);
@@ -74,9 +78,9 @@ Void test_determinants(PR precision) {
         }
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                     std::abs(determinant(nonsymmetric).get_d() + 3.0) < 1e-10);
+                                      std::abs(determinant(nonsymmetric).get_d() + 3.0) < 1e-10);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                     contains_integer(determinant(interval), -3, precision));
+                                      contains_integer(determinant(interval), -3, precision));
 
     // A row transposition changes the determinant's sign.
     Matrix<AX> permutation(4u, 4u, AX(0u, precision));
@@ -88,7 +92,7 @@ Void test_determinants(PR precision) {
     permutation[0u][1u] = AX(1u, precision);
     permutation[1u][0u] = AX(1u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                     determinant(permutation).get_d() == -1.0);
+                                      determinant(permutation).get_d() == -1.0);
 
     // Singular inputs must yield an enclosure containing zero.
     for (SizeType j = 0u; j != 3u; ++j) {
@@ -97,7 +101,7 @@ Void test_determinants(PR precision) {
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), determinant(nonsymmetric).get_d() == 0.0);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                     contains_integer(determinant(interval), 0, precision));
+                                      contains_integer(determinant(interval), 0, precision));
 
     // Interval input denotes a whole family, not a single midpoint matrix.
     Matrix<VX> family(2u, 2u, VX(0u, precision));
@@ -116,7 +120,7 @@ Void test_determinants(PR precision) {
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), determinant(diagonal).get_d() == 720.0);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                     contains_integer(determinant(validated_diagonal), 720, precision));
+                                      contains_integer(determinant(validated_diagonal), 720, precision));
 }
 
 } // namespace

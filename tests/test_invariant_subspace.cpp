@@ -44,10 +44,10 @@ Void check_certificate(const Matrix<FloatBounds<PR>>& A,
     const SizeType n = A.row_size();
     const SizeType k = certificate.coordinates.size();
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        k > 0u && certificate.basis.row_size() == n &&
-        certificate.basis.column_size() == k &&
-        certificate.restriction.row_size() == k &&
-        certificate.restriction.column_size() == k);
+                                      k > 0u && certificate.basis.row_size() == n &&
+                                          certificate.basis.column_size() == k &&
+                                          certificate.restriction.row_size() == k &&
+                                          certificate.restriction.column_size() == k);
     // U is a point coordinate basis, so the interval product A*U
     // equals U*B entrywise for the entire matrix family.
     const Matrix<X> action = A * certificate.basis;
@@ -60,14 +60,14 @@ Void check_certificate(const Matrix<FloatBounds<PR>>& A,
             const X lhs = action[row][col];
             const X rhs = represented[row][col];
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                lhs.lower_raw() <= rhs.upper_raw() &&
-                rhs.lower_raw() <= lhs.upper_raw());
+                                              lhs.lower_raw() <= rhs.upper_raw() &&
+                                                  rhs.lower_raw() <= lhs.upper_raw());
             const X expected_basis =
                 certificate.coordinates[col] == row ? exact_one : exact_zero;
             const X observed = certificate.basis[row][col];
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                observed.lower_raw() == expected_basis.lower_raw() &&
-                observed.upper_raw() == expected_basis.upper_raw());
+                                              observed.lower_raw() == expected_basis.lower_raw() &&
+                                                  observed.upper_raw() == expected_basis.upper_raw());
         }
     }
     for (SizeType row = 0u; row != k; ++row) {
@@ -76,8 +76,8 @@ Void check_certificate(const Matrix<FloatBounds<PR>>& A,
                 A[certificate.coordinates[row]][certificate.coordinates[col]];
             const X restricted = certificate.restriction[row][col];
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                original.lower_raw() == restricted.lower_raw() &&
-                original.upper_raw() == restricted.upper_raw());
+                                              original.lower_raw() == restricted.lower_raw() &&
+                                                  original.upper_raw() == restricted.upper_raw());
         }
     }
 }
@@ -106,12 +106,12 @@ Void test_coordinate_certificates(PR precision) {
     const auto certificate = certified_coordinate_invariant_subspace(
         A, selected, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        certificate.has_value());
+                                      certificate.has_value());
     if (certificate) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            certificate->coordinates.size() == 2u &&
-            certificate->coordinates[0u] == 2u &&
-            certificate->coordinates[1u] == 0u);
+                                          certificate->coordinates.size() == 2u &&
+                                              certificate->coordinates[0u] == 2u &&
+                                              certificate->coordinates[1u] == 0u);
         check_certificate(A, *certificate, precision);
     }
 
@@ -119,13 +119,13 @@ Void test_coordinate_certificates(PR precision) {
     auto uncertain = A;
     uncertain[1u][2u] = X(-1, 1, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_coordinate_invariant_subspace(
-            uncertain, selected, precision));
+                                      !certified_coordinate_invariant_subspace(
+                                          uncertain, selected, precision));
     // A certain NONZERO cross-block entry also destroys invariance.
     uncertain[1u][2u] = one;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_coordinate_invariant_subspace(
-            uncertain, selected, precision));
+                                      !certified_coordinate_invariant_subspace(
+                                          uncertain, selected, precision));
 
     // Other couplings may be uncertain: they only influence the
     // restriction and do not invalidate the structural certificate.
@@ -133,24 +133,28 @@ Void test_coordinate_certificates(PR precision) {
     const auto coupled = certified_coordinate_invariant_subspace(
         A, selected, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        coupled.has_value());
-    if (coupled) { check_certificate(A, *coupled, precision); }
+                                      coupled.has_value());
+    if (coupled) {
+        check_certificate(A, *coupled, precision);
+    }
 
     const std::vector<SizeType> duplicate{0u, 0u};
     const std::vector<SizeType> nonexistent{0u, 4u};
     const std::vector<SizeType> none;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_coordinate_invariant_subspace(A, duplicate, precision) &&
-        !certified_coordinate_invariant_subspace(A, nonexistent, precision) &&
-        !certified_coordinate_invariant_subspace(A, none, precision));
+                                      !certified_coordinate_invariant_subspace(A, duplicate, precision) &&
+                                          !certified_coordinate_invariant_subspace(A, nonexistent, precision) &&
+                                          !certified_coordinate_invariant_subspace(A, none, precision));
 
     // All coordinates always span an invariant space for finite A.
     const std::vector<SizeType> everything{3u, 1u, 0u, 2u};
     const auto whole = certified_coordinate_invariant_subspace(
         A, everything, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        whole.has_value());
-    if (whole) { check_certificate(A, *whole, precision); }
+                                      whole.has_value());
+    if (whole) {
+        check_certificate(A, *whole, precision);
+    }
 
     // Defective Jordan 3x3: span(e0,e1) is invariant even though
     // no complete eigenvector basis exists.
@@ -163,11 +167,13 @@ Void test_coordinate_certificates(PR precision) {
     const auto defective = certified_coordinate_invariant_subspace(
         jordan, {0u, 1u}, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        defective.has_value());
-    if (defective) { check_certificate(jordan, *defective, precision); }
+                                      defective.has_value());
+    if (defective) {
+        check_certificate(jordan, *defective, precision);
+    }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_coordinate_invariant_subspace(
-            jordan, {1u, 2u}, precision));
+                                      !certified_coordinate_invariant_subspace(
+                                          jordan, {1u, 2u}, precision));
 
     // Rotation has a nonreal conjugate pair but its full real plane
     // remains invariant with an exact real basis.
@@ -177,21 +183,21 @@ Void test_coordinate_certificates(PR precision) {
     const auto full_rotation = certified_coordinate_invariant_subspace(
         rotation, {0u, 1u}, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        full_rotation.has_value());
+                                      full_rotation.has_value());
     if (full_rotation) {
         check_certificate(rotation, *full_rotation, precision);
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_coordinate_invariant_subspace(
-            rotation, {0u}, precision));
+                                      !certified_coordinate_invariant_subspace(
+                                          rotation, {0u}, precision));
 
     // Nonfinite inputs cannot be certified even when their
     // problematic coefficient lies outside the requested blocks.
     // Test zero order, too: there is no nonempty coordinate basis.
     Matrix<X> empty(0u, 0u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_coordinate_invariant_subspace(
-            empty, {0u}, precision));
+                                      !certified_coordinate_invariant_subspace(
+                                          empty, {0u}, precision));
 }
 
 //! \brief Test exact fixed invariant graphs for entire interval families.
@@ -214,28 +220,28 @@ Void test_invariant_graph_certificates(PR precision) {
     Matrix<X> graph(1u, 1u, one);
     const auto line = certified_invariant_graph(A, graph, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        line.has_value());
+                                      line.has_value());
     if (line) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            line->basis.row_size() == 2u &&
-            line->basis.column_size() == 1u &&
-            line->restriction.row_size() == 1u &&
-            line->restriction.column_size() == 1u);
+                                          line->basis.row_size() == 2u &&
+                                              line->basis.column_size() == 1u &&
+                                              line->restriction.row_size() == 1u &&
+                                              line->restriction.column_size() == 1u);
         const Matrix<X> action = A * line->basis;
         const Matrix<X> represented =
             line->basis * line->restriction;
         for (SizeType i = 0u; i != 2u; ++i) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                action[i][0u].lower_raw() <=
-                    represented[i][0u].upper_raw() &&
-                represented[i][0u].lower_raw() <=
-                    action[i][0u].upper_raw());
+                                              action[i][0u].lower_raw() <=
+                                                      represented[i][0u].upper_raw() &&
+                                                  represented[i][0u].lower_raw() <=
+                                                      action[i][0u].upper_raw());
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            line->restriction[0u][0u].lower_raw() ==
-                three_value.lower_raw() &&
-            line->restriction[0u][0u].upper_raw() ==
-                three_value.upper_raw());
+                                          line->restriction[0u][0u].lower_raw() ==
+                                                  three_value.lower_raw() &&
+                                              line->restriction[0u][0u].upper_raw() ==
+                                                  three_value.upper_raw());
     }
 
     // Exact zero residual is essential. Perturbing the exterior
@@ -244,13 +250,13 @@ Void test_invariant_graph_certificates(PR precision) {
     Matrix<X> perturbed(A);
     perturbed[1u][0u] = one;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph(perturbed, graph, precision));
+                                      !certified_invariant_graph(perturbed, graph, precision));
     Matrix<X> uncertain_graph(1u, 1u, X(0, 1, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph(A, uncertain_graph, precision));
+                                      !certified_invariant_graph(A, uncertain_graph, precision));
     const Matrix<X> wrong_graph(2u, 1u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph(A, wrong_graph, precision));
+                                      !certified_invariant_graph(A, wrong_graph, precision));
 
     // A noncoordinate TWO-dimensional invariant graph even for a
     // defective Jordan matrix. The restriction remains defective:
@@ -266,26 +272,26 @@ Void test_invariant_graph_certificates(PR precision) {
     const auto plane = certified_invariant_graph(
         jordan, plane_graph, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        plane.has_value());
+                                      plane.has_value());
     if (plane) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            plane->basis.row_size() == 3u &&
-            plane->basis.column_size() == 2u &&
-            plane->restriction.row_size() == 2u &&
-            plane->restriction.column_size() == 2u &&
-            plane->basis[2u][1u].lower_raw() == one.lower_raw() &&
-            plane->restriction[0u][1u].lower_raw() ==
-                one.lower_raw());
+                                          plane->basis.row_size() == 3u &&
+                                              plane->basis.column_size() == 2u &&
+                                              plane->restriction.row_size() == 2u &&
+                                              plane->restriction.column_size() == 2u &&
+                                              plane->basis[2u][1u].lower_raw() == one.lower_raw() &&
+                                              plane->restriction[0u][1u].lower_raw() ==
+                                                  one.lower_raw());
         const Matrix<X> action = jordan * plane->basis;
         const Matrix<X> represented =
             plane->basis * plane->restriction;
         for (SizeType i = 0u; i != 3u; ++i) {
             for (SizeType j = 0u; j != 2u; ++j) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    action[i][j].lower_raw() <=
-                        represented[i][j].upper_raw() &&
-                    represented[i][j].lower_raw() <=
-                        action[i][j].upper_raw());
+                                                  action[i][j].lower_raw() <=
+                                                          represented[i][j].upper_raw() &&
+                                                      represented[i][j].lower_raw() <=
+                                                          action[i][j].upper_raw());
             }
         }
     }
@@ -299,23 +305,23 @@ Void test_invariant_graph_certificates(PR precision) {
     const auto uniform = certified_invariant_graph(
         family, plane_graph, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        uniform.has_value());
+                                      uniform.has_value());
     if (uniform) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            uniform->restriction[0u][1u].lower_raw() <=
-                X(2u, precision).lower_raw() &&
-            uniform->restriction[0u][1u].upper_raw() >=
-                X(3u, precision).upper_raw());
+                                          uniform->restriction[0u][1u].lower_raw() <=
+                                                  X(2u, precision).lower_raw() &&
+                                              uniform->restriction[0u][1u].upper_raw() >=
+                                                  X(3u, precision).upper_raw());
     }
     // But an uncertain cross-graph block with a genuine effect
     // cannot be certified merely because its interval includes 0.
     family[2u][0u] = X(-1, 1, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph(family, plane_graph, precision));
+                                      !certified_invariant_graph(family, plane_graph, precision));
 
     Matrix<X> empty(0u, 0u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph(empty, graph, precision));
+                                      !certified_invariant_graph(empty, graph, precision));
 }
 
 //! \brief Check a Krawczyk-certified graph family, not merely midpoint.
@@ -343,19 +349,19 @@ Void test_certified_invariant_graph_near(PR precision) {
     const auto exact = certified_invariant_graph_near(
         A, center, box, inverse_jacobian, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        exact.has_value());
+                                      exact.has_value());
     if (exact) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            exact->basis_enclosure.row_size() == 2u &&
-            exact->basis_enclosure.column_size() == 1u &&
-            exact->graph_enclosure.row_size() == 1u &&
-            exact->graph_enclosure.column_size() == 1u &&
-            exact->graph_enclosure[0u][0u].lower_raw() <
-                one.lower_raw() &&
-            one.upper_raw() <
-                exact->graph_enclosure[0u][0u].upper_raw() &&
-            exact->restriction_enclosure.row_size() == 1u &&
-            exact->restriction_enclosure.column_size() == 1u);
+                                          exact->basis_enclosure.row_size() == 2u &&
+                                              exact->basis_enclosure.column_size() == 1u &&
+                                              exact->graph_enclosure.row_size() == 1u &&
+                                              exact->graph_enclosure.column_size() == 1u &&
+                                              exact->graph_enclosure[0u][0u].lower_raw() <
+                                                  one.lower_raw() &&
+                                              one.upper_raw() <
+                                                  exact->graph_enclosure[0u][0u].upper_raw() &&
+                                              exact->restriction_enclosure.row_size() == 1u &&
+                                              exact->restriction_enclosure.column_size() == 1u);
     }
 
     // A whole input family changes A21 independently. The graph
@@ -365,9 +371,9 @@ Void test_certified_invariant_graph_near(PR precision) {
     const auto family = certified_invariant_graph_near(
         A, center, box, inverse_jacobian, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        family.has_value());
+                                      family.has_value());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph(A, center, precision));
+                                      !certified_invariant_graph(A, center, precision));
 
     // A false numerical seed must never be accepted without
     // strictly interior Krawczyk inclusion; no result on a box
@@ -375,16 +381,16 @@ Void test_certified_invariant_graph_near(PR precision) {
     Matrix<X> wrong_center(1u, 1u, X(4u, precision));
     Matrix<X> wrong_box(1u, 1u, X(4u, precision) + radius);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_near(
-            A, wrong_center, wrong_box, inverse_jacobian, precision));
+                                      !certified_invariant_graph_near(
+                                          A, wrong_center, wrong_box, inverse_jacobian, precision));
     Matrix<X> uncertain_center(1u, 1u, one + radius);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_near(
-            A, uncertain_center, box, inverse_jacobian, precision));
+                                      !certified_invariant_graph_near(
+                                          A, uncertain_center, box, inverse_jacobian, precision));
     Matrix<X> flat_box(1u, 1u, one);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_near(
-            A, center, flat_box, inverse_jacobian, precision));
+                                      !certified_invariant_graph_near(
+                                          A, center, flat_box, inverse_jacobian, precision));
 
     // Two coupled unknown graph coefficients. The graph is
     // X=[1,1], A11=diag(2,3), A12=[1,0]^T,
@@ -406,19 +412,20 @@ Void test_certified_invariant_graph_near(PR precision) {
         coupled, pair_center, pair_box, pair_preconditioner,
         precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        two_variables.has_value());
+                                      two_variables.has_value());
     if (two_variables) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            two_variables->basis_enclosure.row_size() == 3u &&
-            two_variables->basis_enclosure.column_size() == 2u &&
-            two_variables->restriction_enclosure.row_size() == 2u &&
-            two_variables->restriction_enclosure.column_size() == 2u);
+                                          two_variables->basis_enclosure.row_size() == 3u &&
+                                              two_variables->basis_enclosure.column_size() == 2u &&
+                                              two_variables->restriction_enclosure.row_size() == 2u &&
+                                              two_variables->restriction_enclosure.column_size() == 2u);
     }
     coupled[2u][0u] += small;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        certified_invariant_graph_near(
-            coupled, pair_center, pair_box, pair_preconditioner,
-            precision).has_value());
+                                      certified_invariant_graph_near(
+                                          coupled, pair_center, pair_box, pair_preconditioner,
+                                          precision)
+                                          .has_value());
 
     // Four unknown graph entries (m=k=2), with a genuinely
     // coupled 4-by-4 Jacobian. This tests row-major indexing
@@ -444,38 +451,39 @@ Void test_certified_invariant_graph_near(PR precision) {
         four_unknowns, square_center, square_box,
         square_preconditioner, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        four_variables.has_value());
+                                      four_variables.has_value());
     if (four_variables) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            four_variables->graph_enclosure.row_size() == 2u &&
-            four_variables->graph_enclosure.column_size() == 2u &&
-            four_variables->basis_enclosure.row_size() == 4u &&
-            four_variables->basis_enclosure.column_size() == 2u &&
-            four_variables->restriction_enclosure.row_size() == 2u &&
-            four_variables->restriction_enclosure.column_size() == 2u);
+                                          four_variables->graph_enclosure.row_size() == 2u &&
+                                              four_variables->graph_enclosure.column_size() == 2u &&
+                                              four_variables->basis_enclosure.row_size() == 4u &&
+                                              four_variables->basis_enclosure.column_size() == 2u &&
+                                              four_variables->restriction_enclosure.row_size() == 2u &&
+                                              four_variables->restriction_enclosure.column_size() == 2u);
     }
     four_unknowns[2u][0u] += small;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        certified_invariant_graph_near(
-            four_unknowns, square_center, square_box,
-            square_preconditioner, precision).has_value());
+                                      certified_invariant_graph_near(
+                                          four_unknowns, square_center, square_box,
+                                          square_preconditioner, precision)
+                                          .has_value());
 
     // C=0 makes the Krawczyk defect I, which has norm exactly
     // one. A center with zero residual MUST NOT be accepted
     // without the independent strict contraction predicate.
     const Matrix<X> zero_preconditioner(4u, 4u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_near(
-            four_unknowns, square_center, square_box,
-            zero_preconditioner, precision));
+                                      !certified_invariant_graph_near(
+                                          four_unknowns, square_center, square_box,
+                                          zero_preconditioner, precision));
 
     // Wrong dimensions: the preconditioner is in graph-variable
     // space, not in the n-by-n original matrix space.
     Matrix<X> wrong_preconditioner(3u, 3u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_near(
-            coupled, pair_center, pair_box, wrong_preconditioner,
-            precision));
+                                      !certified_invariant_graph_near(
+                                          coupled, pair_center, pair_box, wrong_preconditioner,
+                                          precision));
 }
 
 //! \brief From numerical Schur graphs to rigorous family certification.
@@ -500,12 +508,12 @@ Void test_schur_graph_candidates(PR precision) {
     const auto candidate = approximate_invariant_graph_from_schur(
         A, {1u}, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        candidate.has_value());
+                                      candidate.has_value());
     if (candidate) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            candidate->row_size() == 1u &&
-            candidate->column_size() == 1u &&
-            std::abs(((*candidate)[0u][0u] - aone).get_d()) < 1e-8);
+                                          candidate->row_size() == 1u &&
+                                              candidate->column_size() == 1u &&
+                                              std::abs(((*candidate)[0u][0u] - aone).get_d()) < 1e-8);
     }
 
     // The same center is generated from the midpoint of a
@@ -519,21 +527,20 @@ Void test_schur_graph_candidates(PR precision) {
     family[1u][1u] = VX(3u, precision);
     family[1u][0u] =
         VX(-1, 1, precision) / VX(1024u, precision);
-    Matrix<VX> box(1u, 1u, vone +
-        VX(-1, 1, precision) / VX(16u, precision));
+    Matrix<VX> box(1u, 1u, vone + VX(-1, 1, precision) / VX(16u, precision));
     const Matrix<VX> preconditioner(1u, 1u, VX(-1, precision));
     const auto certified = certified_invariant_graph_from_schur(
         family, {1u}, box, preconditioner, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        certified.has_value());
+                                      certified.has_value());
     if (certified) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            certified->graph_enclosure.row_size() == 1u &&
-            certified->graph_enclosure.column_size() == 1u &&
-            certified->graph_enclosure[0u][0u].lower_raw() <
-                vone.lower_raw() &&
-            vone.upper_raw() <
-                certified->graph_enclosure[0u][0u].upper_raw());
+                                          certified->graph_enclosure.row_size() == 1u &&
+                                              certified->graph_enclosure.column_size() == 1u &&
+                                              certified->graph_enclosure[0u][0u].lower_raw() <
+                                                  vone.lower_raw() &&
+                                              vone.upper_raw() <
+                                                  certified->graph_enclosure[0u][0u].upper_raw());
     }
 
     // A candidate alone cannot certify an uncertain family.
@@ -542,16 +549,16 @@ Void test_schur_graph_candidates(PR precision) {
     const Matrix<VX> narrow_box(
         1u, 1u, vone + VX(-1, 1, precision) / VX(8192u, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_from_schur(
-            family, {1u}, narrow_box, preconditioner, precision));
+                                      !certified_invariant_graph_from_schur(
+                                          family, {1u}, narrow_box, preconditioner, precision));
 
     // Invalid permutations, missing spectral blocks and a
     // singular graph chart are numerical INCONCLUSIVE outcomes.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !approximate_invariant_graph_from_schur(
-            A, {0u, 1u}, precision) &&
-        !approximate_invariant_graph_from_schur(
-            A, {2u}, precision));
+                                      !approximate_invariant_graph_from_schur(
+                                          A, {0u, 1u}, precision) &&
+                                          !approximate_invariant_graph_from_schur(
+                                              A, {2u}, precision));
 
     // The repeated-eigenvalue Jordan case cannot swap its
     // coincident 1x1 Schur blocks via a singular Sylvester
@@ -559,8 +566,8 @@ Void test_schur_graph_candidates(PR precision) {
     Matrix<AX> jordan(A);
     jordan[1u][1u] = AX(2u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !approximate_invariant_graph_from_schur(
-            jordan, {1u}, precision));
+                                      !approximate_invariant_graph_from_schur(
+                                          jordan, {1u}, precision));
 
     // A pure complex pair occupies one indivisible real
     // 2x2 Schur block. There is no proper real invariant
@@ -569,8 +576,8 @@ Void test_schur_graph_candidates(PR precision) {
     rotation[0u][1u] = AX(-1, precision);
     rotation[1u][0u] = aone;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !approximate_invariant_graph_from_schur(
-            rotation, {0u}, precision));
+                                      !approximate_invariant_graph_from_schur(
+                                          rotation, {0u}, precision));
 }
 
 //! \brief Fully automatic Schur candidate and Krawczyk box for a cluster.
@@ -592,15 +599,15 @@ Void test_automatic_schur_graph_certificate(PR precision) {
     const auto exact = certified_invariant_graph_from_schur(
         A, {1u}, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        exact.has_value());
+                                      exact.has_value());
     if (exact) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            exact->graph_enclosure.row_size() == 1u &&
-            exact->graph_enclosure.column_size() == 1u &&
-            exact->graph_enclosure[0u][0u].lower_raw() <
-                one.lower_raw() &&
-            exact->graph_enclosure[0u][0u].upper_raw() >
-                one.upper_raw());
+                                          exact->graph_enclosure.row_size() == 1u &&
+                                              exact->graph_enclosure.column_size() == 1u &&
+                                              exact->graph_enclosure[0u][0u].lower_raw() <
+                                                  one.lower_raw() &&
+                                              exact->graph_enclosure[0u][0u].upper_raw() >
+                                                  one.upper_raw());
     }
 
     // An actual interval family with varying A21 has different
@@ -611,23 +618,23 @@ Void test_automatic_schur_graph_certificate(PR precision) {
     const auto family = certified_invariant_graph_from_schur(
         A, {1u}, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        family.has_value());
+                                      family.has_value());
     if (family) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            family->graph_enclosure[0u][0u].lower_raw() <
-                one.lower_raw() &&
-            family->graph_enclosure[0u][0u].upper_raw() >
-                one.upper_raw() &&
-            family->basis_enclosure.row_size() == 2u);
+                                          family->graph_enclosure[0u][0u].lower_raw() <
+                                                  one.lower_raw() &&
+                                              family->graph_enclosure[0u][0u].upper_raw() >
+                                                  one.upper_raw() &&
+                                              family->basis_enclosure.row_size() == 2u);
     }
     const auto lower_root = certified_invariant_graph_from_schur(
         A, {0u}, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        lower_root.has_value());
+                                      lower_root.has_value());
     if (lower_root) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            lower_root->graph_enclosure[0u][0u].lower_raw() < zero.lower_raw() &&
-            lower_root->graph_enclosure[0u][0u].upper_raw() > zero.upper_raw());
+                                          lower_root->graph_enclosure[0u][0u].lower_raw() < zero.lower_raw() &&
+                                              lower_root->graph_enclosure[0u][0u].upper_raw() > zero.upper_raw());
     }
 
     // Repeat with two graph coordinates (m=2, k=1), testing the
@@ -640,34 +647,34 @@ Void test_automatic_schur_graph_certificate(PR precision) {
     const auto higher = certified_invariant_graph_from_schur(
         three_by_three, {1u}, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        higher.has_value());
+                                      higher.has_value());
     if (higher) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            higher->graph_enclosure.row_size() == 2u &&
-            higher->graph_enclosure.column_size() == 1u &&
-            higher->basis_enclosure.row_size() == 3u &&
-            higher->restriction_enclosure.row_size() == 1u);
+                                          higher->graph_enclosure.row_size() == 2u &&
+                                              higher->graph_enclosure.column_size() == 1u &&
+                                              higher->basis_enclosure.row_size() == 3u &&
+                                              higher->restriction_enclosure.row_size() == 1u);
     }
     three_by_three[1u][0u] = small;
     const auto higher_family = certified_invariant_graph_from_schur(
         three_by_three, {1u}, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        higher_family.has_value());
+                                      higher_family.has_value());
 
     // The interval family now contains point matrices for
     // which a real invariant line with eigenvalue near 3
     // does not exist. The proof must REFUSE the family.
     A[1u][0u] = VX(-1, 1, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_from_schur(A, {1u}, precision));
+                                      !certified_invariant_graph_from_schur(A, {1u}, precision));
 
     // Zero-order, absent blocks, and a full Schur selection
     // cannot yield a proper real graph chart.
     const Matrix<VX> empty(0u, 0u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_from_schur(empty, {0u}, precision) &&
-        !certified_invariant_graph_from_schur(A, {}, precision) &&
-        !certified_invariant_graph_from_schur(A, {0u, 1u}, precision));
+                                      !certified_invariant_graph_from_schur(empty, {0u}, precision) &&
+                                          !certified_invariant_graph_from_schur(A, {}, precision) &&
+                                          !certified_invariant_graph_from_schur(A, {0u, 1u}, precision));
 
     // A defective Jordan block is not a simple isolated graph
     // chart for its repeated second scalar Schur block.
@@ -676,8 +683,8 @@ Void test_automatic_schur_graph_certificate(PR precision) {
     jordan[0u][1u] = one;
     jordan[1u][1u] = VX(2u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_from_schur(
-            jordan, {1u}, precision));
+                                      !certified_invariant_graph_from_schur(
+                                          jordan, {1u}, precision));
 
     // The conjugate pair of a real rotation is a single
     // indivisible 2x2 Schur block, not a real invariant line.
@@ -685,8 +692,8 @@ Void test_automatic_schur_graph_certificate(PR precision) {
     rotation[0u][1u] = VX(-1, precision);
     rotation[1u][0u] = one;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_from_schur(
-            rotation, {0u}, precision));
+                                      !certified_invariant_graph_from_schur(
+                                          rotation, {0u}, precision));
 }
 
 //! \brief Certify the REAL invariant plane of a conjugate Schur pair.
@@ -712,17 +719,17 @@ Void test_automatic_schur_conjugate_plane(PR precision) {
     const auto real_plane = certified_invariant_graph_from_schur(
         matrix, {1u}, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        real_plane.has_value());
+                                      real_plane.has_value());
     if (real_plane) {
         const auto& graph = real_plane->graph_enclosure;
         const auto& basis = real_plane->basis_enclosure;
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            graph.row_size() == 1u && graph.column_size() == 2u &&
-            basis.row_size() == 3u && basis.column_size() == 2u &&
-            graph[0u][0u].lower_raw() < one.lower_raw() &&
-            graph[0u][0u].upper_raw() > one.upper_raw() &&
-            graph[0u][1u].lower_raw() < zero.lower_raw() &&
-            graph[0u][1u].upper_raw() > zero.upper_raw());
+                                          graph.row_size() == 1u && graph.column_size() == 2u &&
+                                              basis.row_size() == 3u && basis.column_size() == 2u &&
+                                              graph[0u][0u].lower_raw() < one.lower_raw() &&
+                                              graph[0u][0u].upper_raw() > one.upper_raw() &&
+                                              graph[0u][1u].lower_raw() < zero.lower_raw() &&
+                                              graph[0u][1u].upper_raw() > zero.upper_raw());
     }
 
     // Perturb an UPPER coupling independently in the original
@@ -733,21 +740,21 @@ Void test_automatic_schur_conjugate_plane(PR precision) {
     const auto family = certified_invariant_graph_from_schur(
         matrix, {1u}, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        family.has_value());
+                                      family.has_value());
     if (family) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            family->graph_enclosure.row_size() == 1u &&
-            family->graph_enclosure.column_size() == 2u &&
-            family->graph_enclosure[0u][0u].lower_raw() < one.lower_raw() &&
-            family->graph_enclosure[0u][0u].upper_raw() > one.upper_raw());
+                                          family->graph_enclosure.row_size() == 1u &&
+                                              family->graph_enclosure.column_size() == 2u &&
+                                              family->graph_enclosure[0u][0u].lower_raw() < one.lower_raw() &&
+                                              family->graph_enclosure[0u][0u].upper_raw() > one.upper_raw());
     }
 
     // Selecting the scalar block describes another subspace,
     // not the requested conjugate plane. Reject a whole-space
     // selection as an inappropriate graph chart.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_from_schur(
-            matrix, {0u, 1u}, precision));
+                                      !certified_invariant_graph_from_schur(
+                                          matrix, {0u, 1u}, precision));
 }
 
 //! \brief Distinguish isolated near-Jordan roots from an uncertain
@@ -773,18 +780,19 @@ Void test_automatic_schur_nearly_defective(PR precision) {
     const auto isolated = certified_invariant_graph_from_schur(
         matrix, {1u}, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        isolated.has_value());
+                                      isolated.has_value());
     if (isolated) {
         const X& graph = isolated->graph_enclosure[0u][0u];
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            graph.lower_raw() < separation.lower_raw() &&
-            graph.upper_raw() > separation.upper_raw());
+                                          graph.lower_raw() < separation.lower_raw() &&
+                                              graph.upper_raw() > separation.upper_raw());
     }
     matrix[1u][0u] =
         X(-1, 1, precision) / X(4194304u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        certified_invariant_graph_from_schur(
-            matrix, {1u}, precision).has_value());
+                                      certified_invariant_graph_from_schur(
+                                          matrix, {1u}, precision)
+                                          .has_value());
 
     // With delta=1/1024 and an independent A21 interval
     // [-delta^2,delta^2], the characteristic discriminant
@@ -796,18 +804,17 @@ Void test_automatic_schur_nearly_defective(PR precision) {
     matrix[1u][0u] =
         X(-1, 1, precision) / X(1048576u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_from_schur(
-            matrix, {1u}, precision));
+                                      !certified_invariant_graph_from_schur(
+                                          matrix, {1u}, precision));
 
     // Exactly coalesced Jordan roots remain INCONCLUSIVE for
     // the nonleading Schur-block swap, not SUCCESS by tolerance.
     matrix[1u][1u] = two_value;
     matrix[1u][0u] = zero;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !certified_invariant_graph_from_schur(
-            matrix, {1u}, precision));
+                                      !certified_invariant_graph_from_schur(
+                                          matrix, {1u}, precision));
 }
-
 
 template<class PR>
 Void test_rejected_invariant_subspace_inputs(PR precision) {
@@ -820,82 +827,121 @@ Void test_rejected_invariant_subspace_inputs(PR precision) {
     auto& ctx = AlgebraTesting::context();
 
     // An inverted interval in a coupling coefficient is rejected.
-    { Matrix<X> A(2u, 2u, zero);
-      A[0u][0u] = X(1u, precision); A[1u][1u] = X(2u, precision);
-      A[1u][0u] = X(1u, 0u, precision);
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !certified_coordinate_invariant_subspace(A, {0u}, precision)); }
+    {
+        Matrix<X> A(2u, 2u, zero);
+        A[0u][0u] = X(1u, precision);
+        A[1u][1u] = X(2u, precision);
+        A[1u][0u] = X(1u, 0u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_coordinate_invariant_subspace(A, {0u}, precision));
+    }
 
     // Degenerate dimensions are rejected by the near-variant gate.
-    { Matrix<X> A(1u, 1u, zero); A[0u][0u] = X(1u, precision);
-      Matrix<X> C(1u, 1u, zero); Matrix<X> B(1u, 1u, zero); Matrix<X> P(1u, 1u, zero);
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !certified_invariant_graph_near(A, C, B, P, precision)); }
-    { Matrix<X> A(3u, 3u, zero);
-      for (SizeType i = 0u; i != 3u; ++i) { A[i][i] = X(static_cast<unsigned>(i + 1u), precision); }
-      Matrix<X> C(2u, 0u, zero); Matrix<X> B(2u, 0u, zero); Matrix<X> P(0u, 0u, zero);
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !certified_invariant_graph_near(A, C, B, P, precision)); }
+    {
+        Matrix<X> A(1u, 1u, zero);
+        A[0u][0u] = X(1u, precision);
+        Matrix<X> C(1u, 1u, zero);
+        Matrix<X> B(1u, 1u, zero);
+        Matrix<X> P(1u, 1u, zero);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_near(A, C, B, P, precision));
+    }
+    {
+        Matrix<X> A(3u, 3u, zero);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            A[i][i] = X(static_cast<unsigned>(i + 1u), precision);
+        }
+        Matrix<X> C(2u, 0u, zero);
+        Matrix<X> B(2u, 0u, zero);
+        Matrix<X> P(0u, 0u, zero);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_near(A, C, B, P, precision));
+    }
 
     // A directed 3-cycle makes the Schur stage inconclusive, so no
     // approximate graph candidate exists.
-    { Matrix<AX> A(3u, 3u, approximate_zero);
-      A[0u][0u] = AX(2u, precision); A[0u][1u] = approximate_one;
-      A[1u][1u] = AX(2u, precision); A[1u][2u] = approximate_one;
-      A[2u][0u] = approximate_one; A[2u][2u] = AX(2u, precision);
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !approximate_invariant_graph_from_schur(A, {0u}, precision)); }
+    {
+        Matrix<AX> A(3u, 3u, approximate_zero);
+        A[0u][0u] = AX(2u, precision);
+        A[0u][1u] = approximate_one;
+        A[1u][1u] = AX(2u, precision);
+        A[1u][2u] = approximate_one;
+        A[2u][0u] = approximate_one;
+        A[2u][2u] = AX(2u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !approximate_invariant_graph_from_schur(A, {0u}, precision));
+    }
 
     // A graph box whose shape disagrees with the candidate is rejected.
-    { Matrix<X> A(2u, 2u, zero);
-      A[0u][0u] = X(1u, precision); A[1u][1u] = X(3u, precision);
-      Matrix<X> bad_box(2u, 2u, zero);
-      Matrix<X> P(1u, 1u, zero); P[0u][0u] = one;
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !certified_invariant_graph_from_schur(A, {0u}, bad_box, P, precision)); }
+    {
+        Matrix<X> A(2u, 2u, zero);
+        A[0u][0u] = X(1u, precision);
+        A[1u][1u] = X(3u, precision);
+        Matrix<X> bad_box(2u, 2u, zero);
+        Matrix<X> P(1u, 1u, zero);
+        P[0u][0u] = one;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_from_schur(A, {0u}, bad_box, P, precision));
+    }
 
     // An inverted interval entry is rejected by the graph certificate
     // when the graph itself has the expected shape.
-    { Matrix<X> A(3u, 3u, zero);
-      A[0u][0u] = X(1u, precision); A[1u][1u] = X(2u, precision); A[2u][2u] = X(3u, precision);
-      A[0u][1u] = X(2u, 1u, precision);
-      Matrix<X> G(2u, 1u, zero);
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph(A, G, precision)); }
+    {
+        Matrix<X> A(3u, 3u, zero);
+        A[0u][0u] = X(1u, precision);
+        A[1u][1u] = X(2u, precision);
+        A[2u][2u] = X(3u, precision);
+        A[0u][1u] = X(2u, 1u, precision);
+        Matrix<X> G(2u, 1u, zero);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph(A, G, precision));
+    }
 
     // Interval entries whose midpoint overflows binary64 are rejected
     // by both from_schur overloads.
-    { Matrix<X> A(2u, 2u, zero);
-      A[0u][0u] = X(1u, precision); A[1u][1u] = X(3u, precision);
-      A[0u][1u] = X(ExactDouble(1.7e308), ExactDouble(1.79e308), precision);
-      Matrix<X> box(1u, 1u, zero);
-      Matrix<X> P(1u, 1u, zero); P[0u][0u] = one;
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !certified_invariant_graph_from_schur(A, {0u}, box, P, precision));
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !certified_invariant_graph_from_schur(A, {0u}, precision)); }
+    {
+        Matrix<X> A(2u, 2u, zero);
+        A[0u][0u] = X(1u, precision);
+        A[1u][1u] = X(3u, precision);
+        A[0u][1u] = X(ExactDouble(1.7e308), ExactDouble(1.79e308), precision);
+        Matrix<X> box(1u, 1u, zero);
+        Matrix<X> P(1u, 1u, zero);
+        P[0u][0u] = one;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_from_schur(A, {0u}, box, P, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_from_schur(A, {0u}, precision));
+    }
 
     // A selection whose leading basis block is numerically vertical is
     // rejected by the chart scale limit (binary64 only: multiple
     // precision does not overflow here).
-    { Matrix<AX> A(3u, 3u, approximate_zero);
-      A[0u][0u] = AX(1u, precision);
-      A[1u][1u] = AX(2u, precision); A[1u][2u] = AX(1u, precision);
-      A[2u][0u] = AX(1u, precision); A[2u][2u] = AX(3u, precision);
-      const auto rejected = approximate_invariant_graph_from_schur(A, {0u}, precision);
-      const auto accepted = approximate_invariant_graph_from_schur(A, {0u, 1u}, precision);
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, accepted.has_value());
-      if constexpr (std::is_same_v<PR, DoublePrecision>) {
-          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !rejected.has_value());
-      } }
+    {
+        Matrix<AX> A(3u, 3u, approximate_zero);
+        A[0u][0u] = AX(1u, precision);
+        A[1u][1u] = AX(2u, precision);
+        A[1u][2u] = AX(1u, precision);
+        A[2u][0u] = AX(1u, precision);
+        A[2u][2u] = AX(3u, precision);
+        const auto rejected = approximate_invariant_graph_from_schur(A, {0u}, precision);
+        const auto accepted = approximate_invariant_graph_from_schur(A, {0u, 1u}, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, accepted.has_value());
+        if constexpr (std::is_same_v<PR, DoublePrecision>) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !rejected.has_value());
+        }
+    }
 
     // Non-finite interval entries are rejected before any Schur call.
-    { Matrix<X> A(2u, 2u, zero);
-      A[0u][0u] = X(1u, precision); A[1u][1u] = X(3u, precision);
-      A[0u][1u] = X(X::RawType::nan(precision), precision);
-      Matrix<X> box(1u, 1u, zero);
-      Matrix<X> P(1u, 1u, zero); P[0u][0u] = one;
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !certified_invariant_graph_from_schur(A, {0u}, box, P, precision)); }
+    {
+        Matrix<X> A(2u, 2u, zero);
+        A[0u][0u] = X(1u, precision);
+        A[1u][1u] = X(3u, precision);
+        A[0u][1u] = X(X::RawType::nan(precision), precision);
+        Matrix<X> box(1u, 1u, zero);
+        Matrix<X> P(1u, 1u, zero);
+        P[0u][0u] = one;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_from_schur(A, {0u}, box, P, precision));
+    }
 }
 
 //! Rejection paths inside the Schur-based graph machinery: a singular or
@@ -913,66 +959,87 @@ Void test_schur_graph_rejection_paths(PR precision) {
     // Selecting the lone real eigenvalue of a rotation-plus-scalar matrix
     // gives the vertical basis vector e3, so the leading 1x1 chart block
     // is exactly zero and its inverse is undefined.
-    { Matrix<AX> A(3u, 3u, approximate_zero);
-      A[0u][1u] = approximate_one; A[1u][0u] = -approximate_one;
-      A[2u][2u] = AX(5u, precision);
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !approximate_invariant_graph_from_schur(A, {1u}, precision).has_value()); }
+    {
+        Matrix<AX> A(3u, 3u, approximate_zero);
+        A[0u][1u] = approximate_one;
+        A[1u][0u] = -approximate_one;
+        A[2u][2u] = AX(5u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !approximate_invariant_graph_from_schur(A, {1u}, precision).has_value());
+    }
 
     // Selecting the two trailing diagonal blocks gives leading block
     // [[0,0],[1,0]], which is singular.
-    { Matrix<AX> A(3u, 3u, approximate_zero);
-      A[0u][0u] = AX(5u, precision); A[1u][1u] = AX(1u, precision);
-      A[2u][2u] = AX(2u, precision);
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !approximate_invariant_graph_from_schur(A, {1u, 2u}, precision).has_value()); }
+    {
+        Matrix<AX> A(3u, 3u, approximate_zero);
+        A[0u][0u] = AX(5u, precision);
+        A[1u][1u] = AX(1u, precision);
+        A[2u][2u] = AX(2u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !approximate_invariant_graph_from_schur(A, {1u, 2u}, precision).has_value());
+    }
 
     // Two eigenvectors whose top two coordinates are nearly proportional
     // make the leading 2x2 chart block invertible but so ill-conditioned
     // that leading*inverse(leading) misses the identity by far more than
     // the chart tolerance.
-    { const double delta = 4.2e-8;
-      double u[3] = {1/std::sqrt(3.0), 1/std::sqrt(3.0), 1/std::sqrt(3.0)};
-      double v[3] = {1.0, 1.0 + delta, -2.0 - delta};
-      const double nn = std::sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
-      for (int i = 0; i != 3; ++i) { v[i] /= nn; }
-      double w[3] = {u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]};
-      Matrix<AX> Q(3u, 3u, approximate_zero);
-      for (SizeType i = 0u; i != 3u; ++i) {
-          Q[i][0] = AX(ExactDouble(u[i]), precision);
-          Q[i][1] = AX(ExactDouble(v[i]), precision);
-          Q[i][2] = AX(ExactDouble(w[i]), precision);
-      }
-      Matrix<AX> D(3u, 3u, approximate_zero);
-      D[0u][0u] = AX(1u, precision); D[1u][1u] = AX(2u, precision); D[2u][2u] = AX(3u, precision);
-      Matrix<AX> A = Q * D * transpose(Q);
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !approximate_invariant_graph_from_schur(A, {1u, 2u}, precision).has_value()); }
+    {
+        const double delta = 4.2e-8;
+        double u[3] = {1 / std::sqrt(3.0), 1 / std::sqrt(3.0), 1 / std::sqrt(3.0)};
+        double v[3] = {1.0, 1.0 + delta, -2.0 - delta};
+        const double nn = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        for (int i = 0; i != 3; ++i) {
+            v[i] /= nn;
+        }
+        double w[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+        Matrix<AX> Q(3u, 3u, approximate_zero);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            Q[i][0] = AX(ExactDouble(u[i]), precision);
+            Q[i][1] = AX(ExactDouble(v[i]), precision);
+            Q[i][2] = AX(ExactDouble(w[i]), precision);
+        }
+        Matrix<AX> D(3u, 3u, approximate_zero);
+        D[0u][0u] = AX(1u, precision);
+        D[1u][1u] = AX(2u, precision);
+        D[2u][2u] = AX(3u, precision);
+        Matrix<AX> A = Q * D * transpose(Q);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !approximate_invariant_graph_from_schur(A, {1u, 2u}, precision).has_value());
+    }
 
     // A repeated eigenvalue across the selected/trailing split makes the
     // midpoint Riccati Jacobian exactly singular, so its numerical
     // inverse is undefined.
-    { Matrix<X> A(3u, 3u, zero);
-      A[0u][0u] = X(1u, precision); A[1u][1u] = X(1u, precision); A[2u][2u] = X(2u, precision);
-      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-          !certified_invariant_graph_from_schur(A, {0u}, precision).has_value()); }
+    {
+        Matrix<X> A(3u, 3u, zero);
+        A[0u][0u] = X(1u, precision);
+        A[1u][1u] = X(1u, precision);
+        A[2u][2u] = X(2u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
+    }
 
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
         // A denormal Jacobian pivot in binary64 makes the reciprocal
         // overflow to infinity even though no exception is raised
         // (the 1x1 case has no second elimination stage).
-        { Matrix<X> A(2u, 2u, zero);
-          A[1u][1u] = X(ExactDouble(5e-324), precision);
-          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value()); }
+        {
+            Matrix<X> A(2u, 2u, zero);
+            A[1u][1u] = X(ExactDouble(5e-324), precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
+        }
 
         // A huge A21 interval makes the predicted Newton correction
         // overflow the binary64 radius computation.
-        { Matrix<X> A(3u, 3u, zero);
-          A[1u][0u] = X(ExactDouble(-1e308), ExactDouble(1e308), precision);
-          A[1u][1u] = X(1u, precision); A[2u][2u] = X(2u, precision);
-          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value()); }
+        {
+            Matrix<X> A(3u, 3u, zero);
+            A[1u][0u] = X(ExactDouble(-1e308), ExactDouble(1e308), precision);
+            A[1u][1u] = X(1u, precision);
+            A[2u][2u] = X(2u, precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
+        }
     }
 }
 
@@ -981,44 +1048,44 @@ Void test_schur_graph_rejection_paths(PR precision) {
 int main(int argc, char** argv) {
     Ariadne::Testing::Suite suite("invariant_subspace");
     suite.add("exact interval-family coordinate invariant subspaces",
-        [](Ariadne::Testing::Context& ctx) {
-            AlgebraTesting::CaseScope capture(ctx);
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_coordinate_certificates(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_coordinate_certificates(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_invariant_graph_certificates(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_invariant_graph_certificates(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_certified_invariant_graph_near(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_certified_invariant_graph_near(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_schur_graph_candidates(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_schur_graph_candidates(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_automatic_schur_graph_certificate(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_automatic_schur_graph_certificate(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_automatic_schur_conjugate_plane(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_automatic_schur_conjugate_plane(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_automatic_schur_nearly_defective(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_automatic_schur_nearly_defective(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_rejected_invariant_subspace_inputs(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_rejected_invariant_subspace_inputs(MultiplePrecision(80u)));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_schur_graph_rejection_paths(dp));
-            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                test_schur_graph_rejection_paths(MultiplePrecision(80u)));
-        });
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_coordinate_certificates(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_coordinate_certificates(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_invariant_graph_certificates(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_invariant_graph_certificates(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_certified_invariant_graph_near(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_certified_invariant_graph_near(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_candidates(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_candidates(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_automatic_schur_graph_certificate(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_automatic_schur_graph_certificate(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_automatic_schur_conjugate_plane(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_automatic_schur_conjugate_plane(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_automatic_schur_nearly_defective(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_automatic_schur_nearly_defective(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_rejected_invariant_subspace_inputs(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_rejected_invariant_subspace_inputs(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_rejection_paths(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_rejection_paths(MultiplePrecision(80u)));
+              });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

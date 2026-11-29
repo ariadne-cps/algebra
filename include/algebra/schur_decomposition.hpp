@@ -42,7 +42,9 @@
 namespace Ariadne {
 
 //! \brief Status of a Schur computation; INCONCLUSIVE is not nonexistence.
-enum class SchurStatus { SUCCESS, INCONCLUSIVE, UNSUPPORTED_DIMENSION };
+enum class SchurStatus { SUCCESS,
+                         INCONCLUSIVE,
+                         UNSUPPORTED_DIMENSION };
 
 //! \brief A leading real invariant subspace from Schur factors.
 //! \details Its n-by-k orthonormal basis U and k-by-k restriction B
@@ -105,7 +107,7 @@ struct SchurDecompositionData {
     //! Chapters 6 and 8, and SchurDecomposition for the underlying
     //! Schur/Householder/Francis derivations.
     std::optional<SchurInvariantSubspaceData<P, PR>>
-    leading_invariant_subspace(SizeType block_count, PR precision) const {
+        leading_invariant_subspace(SizeType block_count, PR precision) const {
         if constexpr (!std::is_same_v<P, ApproximateTag>) {
             return std::nullopt;
         } else {
@@ -205,7 +207,7 @@ struct SchurDecompositionData {
     //! leading subspace AFTER a successful reorder. ValidatedTag
     //! is not supported: floating Schur swaps are not certificates.
     std::optional<SchurDecompositionData<P, PR>>
-    reorder_blocks(const std::vector<SizeType>& order, PR precision) const {
+        reorder_blocks(const std::vector<SizeType>& order, PR precision) const {
         if constexpr (!std::is_same_v<P, ApproximateTag>) {
             return std::nullopt;
         } else {
@@ -245,7 +247,9 @@ struct SchurDecompositionData {
                 }
                 covered += width;
             }
-            if (covered != n) { return std::nullopt; }
+            if (covered != n) {
+                return std::nullopt;
+            }
             for (const SizeType desired: order) {
                 if (desired >= count || seen[desired]) {
                     return std::nullopt;
@@ -279,7 +283,9 @@ struct SchurDecompositionData {
 
             SchurDecompositionData reordered(*this);
             std::vector<SizeType> current(count);
-            for (SizeType i = 0u; i != count; ++i) { current[i] = i; }
+            for (SizeType i = 0u; i != count; ++i) {
+                current[i] = i;
+            }
 
             // Swap the blocks at positions left and left+1.
             // This is never used by the ordinary eigensolver, only
@@ -316,7 +322,9 @@ struct SchurDecompositionData {
                 X system_scale(one);
                 for (SizeType row = 0u; row != unknowns; ++row) {
                     for (SizeType col = 0u; col <= unknowns; ++col) {
-                        if (!finite(system[row][col])) { return false; }
+                        if (!finite(system[row][col])) {
+                            return false;
+                        }
                         if (col != unknowns &&
                             abs(system[row][col]).raw() > system_scale.raw()) {
                             system_scale = abs(system[row][col]);
@@ -340,17 +348,23 @@ struct SchurDecompositionData {
                             pivot = row;
                         }
                     }
-                    if (biggest.raw() <= pivot_limit.raw()) { return false; }
+                    if (biggest.raw() <= pivot_limit.raw()) {
+                        return false;
+                    }
                     if (pivot != col) {
                         std::swap(system[pivot], system[col]);
                     }
                     for (SizeType row = col + 1u; row != unknowns; ++row) {
                         const X multiplier =
                             system[row][col] / system[col][col];
-                        if (!finite(multiplier)) { return false; }
+                        if (!finite(multiplier)) {
+                            return false;
+                        }
                         for (SizeType j = col + 1u; j <= unknowns; ++j) {
                             system[row][j] -= multiplier * system[col][j];
-                            if (!finite(system[row][j])) { return false; }
+                            if (!finite(system[row][j])) {
+                                return false;
+                            }
                         }
                         system[row][col] = zero;
                     }
@@ -363,7 +377,9 @@ struct SchurDecompositionData {
                         value -= system[back][j] * solution[j];
                     }
                     solution[back] = value / system[back][back];
-                    if (!finite(solution[back])) { return false; }
+                    if (!finite(solution[back])) {
+                        return false;
+                    }
                 }
 
                 // First q columns span graph([X;I]). Complete that
@@ -373,11 +389,19 @@ struct SchurDecompositionData {
                                                bool required) {
                     X maximum(zero);
                     for (const X& x: v) {
-                        if (!finite(x)) { return false; }
-                        if (abs(x).raw() > maximum.raw()) { maximum = abs(x); }
+                        if (!finite(x)) {
+                            return false;
+                        }
+                        if (abs(x).raw() > maximum.raw()) {
+                            maximum = abs(x);
+                        }
                     }
-                    if (!(maximum.raw() > zero.raw())) { return !required; }
-                    for (X& x: v) { x /= maximum; }
+                    if (!(maximum.raw() > zero.raw())) {
+                        return !required;
+                    }
+                    for (X& x: v) {
+                        x /= maximum;
+                    }
                     // Reorthogonalized modified Gram-Schmidt,
                     // on at most four-dimensional real vectors.
                     for (SizeType repeat = 0u; repeat != 2u; ++repeat) {
@@ -392,15 +416,21 @@ struct SchurDecompositionData {
                         }
                     }
                     X squared(zero);
-                    for (const X& x: v) { squared += sqr(x); }
-                    if (!finite(squared)) { return false; }
+                    for (const X& x: v) {
+                        squared += sqr(x);
+                    }
+                    if (!finite(squared)) {
+                        return false;
+                    }
                     if (squared.raw() <= minimum_squared.raw()) {
                         return !required;
                     }
                     // squared is finite and exceeds minimum_squared > 0,
                     // so its square root is finite and strictly positive.
                     const X magnitude = sqrt(squared);
-                    for (X& x: v) { x /= magnitude; }
+                    for (X& x: v) {
+                        x /= magnitude;
+                    }
                     basis.push_back(std::move(v));
                     return true;
                 };
@@ -410,15 +440,23 @@ struct SchurDecompositionData {
                         v[row] = solution[row * q + col];
                     }
                     v[p + col] = one;
-                    if (!orthogonalize(std::move(v), true)) { return false; }
+                    if (!orthogonalize(std::move(v), true)) {
+                        return false;
+                    }
                 }
                 for (SizeType col = 0u; col != total; ++col) {
-                    if (basis.size() == total) { break; }
+                    if (basis.size() == total) {
+                        break;
+                    }
                     std::vector<X> v(total, zero);
                     v[col] = one;
-                    if (!orthogonalize(std::move(v), false)) { return false; }
+                    if (!orthogonalize(std::move(v), false)) {
+                        return false;
+                    }
                 }
-                if (basis.size() != total) { return false; }
+                if (basis.size() != total) {
+                    return false;
+                }
 
                 Matrix<X> step = Matrix<X>::identity(n, precision);
                 for (SizeType col = 0u; col != total; ++col) {
@@ -451,7 +489,9 @@ struct SchurDecompositionData {
                     }
                     offset += width;
                 }
-                if (offset != n) { return false; }
+                if (offset != n) {
+                    return false;
+                }
                 for (SizeType col = 0u; col != n; ++col) {
                     for (SizeType row = 0u; row != n; ++row) {
                         if (!finite(T[row][col]) || !finite(Q[row][col])) {
@@ -502,7 +542,7 @@ struct SchurDecompositionData {
                     const X error = abs(new_action[row][col] -
                                         new_represented[row][col]);
                     const X ortho = abs(new_gram[row][col] -
-                        (row == col ? one : zero));
+                                        (row == col ? one : zero));
                     if (!finite(error) || !finite(ortho) ||
                         error.raw() > residual_limit.raw() ||
                         ortho.raw() > orthogonal_limit.raw()) {
@@ -513,7 +553,6 @@ struct SchurDecompositionData {
             return reordered;
         }
     }
-
 
     //! \brief Extract a real invariant subspace for selected Schur blocks.
     //! \param selected_blocks Indices of complete diagonal blocks in
@@ -531,7 +570,7 @@ struct SchurDecompositionData {
     //! See reorder_blocks and LAPACK DTREXC (Bai-Demmel, LAWN 54)
     //! for the mathematical mechanism and its limitations.
     std::optional<SchurInvariantSubspaceData<P, PR>>
-    selected_invariant_subspace(
+        selected_invariant_subspace(
             const std::vector<SizeType>& selected_blocks,
             PR precision) const {
         const SizeType count = block_sizes.size();
@@ -549,10 +588,14 @@ struct SchurDecompositionData {
             permutation.push_back(index);
         }
         for (SizeType i = 0u; i != count; ++i) {
-            if (!used[i]) { permutation.push_back(i); }
+            if (!used[i]) {
+                permutation.push_back(i);
+            }
         }
         const auto reordered = this->reorder_blocks(permutation, precision);
-        if (!reordered) { return std::nullopt; }
+        if (!reordered) {
+            return std::nullopt;
+        }
         return reordered->leading_invariant_subspace(
             selected_blocks.size(), precision);
     }
@@ -589,7 +632,7 @@ struct SchurDecompositionData {
     //! See Wilkinson (1965), Chapters 6 and 8, and the Schur
     //! reordering literature cited by reorder_blocks.
     std::optional<SchurInvariantSubspaceData<P, PR>>
-    invariant_subspace_in_real_disk(
+        invariant_subspace_in_real_disk(
             const X& center, const X& radius, PR precision) const {
         if constexpr (!std::is_same_v<P, ApproximateTag>) {
             return std::nullopt;
@@ -612,12 +655,18 @@ struct SchurDecompositionData {
                 return std::nullopt;
             }
             X scale(one);
-            if (abs(center).raw() > scale.raw()) { scale = abs(center); }
-            if (radius.raw() > scale.raw()) { scale = radius; }
+            if (abs(center).raw() > scale.raw()) {
+                scale = abs(center);
+            }
+            if (radius.raw() > scale.raw()) {
+                scale = radius;
+            }
             for (SizeType i = 0u; i != n; ++i) {
                 for (SizeType j = 0u; j != n; ++j) {
                     const X entry = quasi_triangular[i][j];
-                    if (!is_finite(entry.raw())) { return std::nullopt; }
+                    if (!is_finite(entry.raw())) {
+                        return std::nullopt;
+                    }
                     if (abs(entry).raw() > scale.raw()) {
                         scale = abs(entry);
                     }
@@ -626,7 +675,7 @@ struct SchurDecompositionData {
             const X eps(Raw::eps(precision));
             const X radius_squared = sqr(radius);
             const X tolerance = X(512u, precision) * eps *
-                sqr(scale) * X(static_cast<unsigned>(n), precision);
+                                sqr(scale) * X(static_cast<unsigned>(n), precision);
             if (!is_finite(radius_squared.raw()) ||
                 !is_finite(tolerance.raw())) {
                 return std::nullopt;
@@ -656,7 +705,7 @@ struct SchurDecompositionData {
                     }
                     const X real_part = (a + d) / two_value;
                     distance_squared = sqr(real_part - center) -
-                        discriminant / four;
+                                       discriminant / four;
                 }
                 if (!is_finite(distance_squared.raw())) {
                     return std::nullopt;
@@ -678,7 +727,6 @@ struct SchurDecompositionData {
                 selected_blocks, precision);
         }
     }
-
 };
 
 //! \brief Status and optional factors on SUCCESS.
@@ -803,7 +851,9 @@ class SchurDecomposition {
             for (SizeType i = 0u; i != n; ++i) {
                 for (SizeType j = 0u; j != n; ++j) {
                     const X mag = abs(A[i][j]);
-                    if (mag.raw() > scale.raw()) { scale = mag; }
+                    if (mag.raw() > scale.raw()) {
+                        scale = mag;
+                    }
                 }
             }
             const X tolerance = X(128u, _precision) * eps * scale;
@@ -827,7 +877,9 @@ class SchurDecomposition {
                 if (!this->_finite(norm)) {
                     return {SchurStatus::INCONCLUSIVE, std::nullopt};
                 }
-                if (norm.raw() == zero.raw()) { continue; }
+                if (norm.raw() == zero.raw()) {
+                    continue;
+                }
                 const X mag = sqrt(norm);
                 const X alpha = T[k + 1u][k].raw() < zero.raw() ? mag : -mag;
                 std::vector<X> v(n - k - 1u, zero);
@@ -969,12 +1021,13 @@ class SchurDecomposition {
                     const X low = (a + d - root) / two_value;
                     const X high = (a + d + root) / two_value;
                     const X shift = abs(low - d).raw() < abs(high - d).raw()
-                        ? low : high;
+                                      ? low
+                                      : high;
                     Matrix<X> shifted(active, active, zero);
                     for (SizeType i = 0u; i != active; ++i) {
                         for (SizeType j = 0u; j != active; ++j) {
                             shifted[i][j] = T[i][j] -
-                                (i == j ? shift : zero);
+                                            (i == j ? shift : zero);
                         }
                     }
                     const auto small_Q = this->_qr(shifted);
@@ -1040,8 +1093,10 @@ class SchurDecomposition {
             // to rounding on the SUCCESS path: every deflated subdiagonal
             // was below tolerance = 128*eps*scale and Q accumulated only
             // orthogonal factors, so no separate residual check is needed.
-            return {SchurStatus::SUCCESS, SchurDecompositionData<P, PR>{
-                std::move(Q), std::move(T), std::move(blocks)}};
+            return {
+                SchurStatus::SUCCESS, SchurDecompositionData<P, PR>{
+                                                                    std::move(Q), std::move(T), std::move(blocks)}
+            };
         }
     }
 
@@ -1057,7 +1112,9 @@ class SchurDecomposition {
     bool _finite_matrix(const Matrix<X>& A) const {
         for (SizeType i = 0u; i != A.row_size(); ++i) {
             for (SizeType j = 0u; j != A.column_size(); ++j) {
-                if (!this->_finite(A[i][j])) { return false; }
+                if (!this->_finite(A[i][j])) {
+                    return false;
+                }
             }
         }
         return true;
@@ -1095,7 +1152,7 @@ class SchurDecomposition {
         // First column of the real quadratic-shift polynomial.
         std::vector<X> first(3u, zero);
         first[0u] = T[0u][0u] * (T[0u][0u] - trace) +
-            T[0u][1u] * T[1u][0u] + determinant;
+                    T[0u][1u] * T[1u][0u] + determinant;
         first[1u] = T[1u][0u] * (T[0u][0u] + T[1u][1u] - trace);
         first[2u] = T[1u][0u] * T[2u][1u];
         for (const auto& value: first) {
@@ -1181,8 +1238,12 @@ class SchurDecomposition {
             for (SizeType i = k; i != n; ++i) {
                 norm += sqr(R[i][k]);
             }
-            if (!this->_finite(norm)) { return std::nullopt; }
-            if (norm.raw() == zero.raw()) { continue; }
+            if (!this->_finite(norm)) {
+                return std::nullopt;
+            }
+            if (norm.raw() == zero.raw()) {
+                continue;
+            }
             const X mag = sqrt(norm);
             const X alpha = R[k][k].raw() < zero.raw() ? mag : -mag;
             std::vector<X> v(n - k, zero);
@@ -1198,20 +1259,26 @@ class SchurDecomposition {
             const X beta = two_value / vnorm;
             for (SizeType j = k; j != n; ++j) {
                 X dot(zero);
-                for (SizeType i = k; i != n; ++i) { dot += v[i - k] * R[i][j]; }
+                for (SizeType i = k; i != n; ++i) {
+                    dot += v[i - k] * R[i][j];
+                }
                 for (SizeType i = k; i != n; ++i) {
                     R[i][j] -= beta * dot * v[i - k];
                 }
             }
             for (SizeType i = 0u; i != n; ++i) {
                 X dot(zero);
-                for (SizeType j = k; j != n; ++j) { dot += Q[i][j] * v[j - k]; }
+                for (SizeType j = k; j != n; ++j) {
+                    dot += Q[i][j] * v[j - k];
+                }
                 for (SizeType j = k; j != n; ++j) {
                     Q[i][j] -= beta * dot * v[j - k];
                 }
             }
         }
-        if (!this->_finite_matrix(Q)) { return std::nullopt; }
+        if (!this->_finite_matrix(Q)) {
+            return std::nullopt;
+        }
         return Q;
     }
 
