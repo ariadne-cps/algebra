@@ -852,6 +852,40 @@ Void test_rejected_invariant_subspace_inputs(PR precision) {
       ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
           !certified_invariant_graph_from_schur(A, {0u}, bad_box, P, precision)); }
 
+    // An inverted interval entry is rejected by the graph certificate
+    // when the graph itself has the expected shape.
+    { Matrix<X> A(3u, 3u, zero);
+      A[0u][0u] = X(1u, precision); A[1u][1u] = X(2u, precision); A[2u][2u] = X(3u, precision);
+      A[0u][1u] = X(2u, 1u, precision);
+      Matrix<X> G(2u, 1u, zero);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph(A, G, precision)); }
+
+    // Interval entries whose midpoint overflows binary64 are rejected
+    // by both from_schur overloads.
+    { Matrix<X> A(2u, 2u, zero);
+      A[0u][0u] = X(1u, precision); A[1u][1u] = X(3u, precision);
+      A[0u][1u] = X(ExactDouble(1.7e308), ExactDouble(1.79e308), precision);
+      Matrix<X> box(1u, 1u, zero);
+      Matrix<X> P(1u, 1u, zero); P[0u][0u] = one;
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !certified_invariant_graph_from_schur(A, {0u}, box, P, precision));
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !certified_invariant_graph_from_schur(A, {0u}, precision)); }
+
+    // A selection whose leading basis block is numerically vertical is
+    // rejected by the chart scale limit (binary64 only: multiple
+    // precision does not overflow here).
+    { Matrix<AX> A(3u, 3u, approximate_zero);
+      A[0u][0u] = AX(1u, precision);
+      A[1u][1u] = AX(2u, precision); A[1u][2u] = AX(1u, precision);
+      A[2u][0u] = AX(1u, precision); A[2u][2u] = AX(3u, precision);
+      const auto rejected = approximate_invariant_graph_from_schur(A, {0u}, precision);
+      const auto accepted = approximate_invariant_graph_from_schur(A, {0u, 1u}, precision);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, accepted.has_value());
+      if constexpr (std::is_same_v<PR, DoublePrecision>) {
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !rejected.has_value());
+      } }
+
     // Non-finite interval entries are rejected before any Schur call.
     { Matrix<X> A(2u, 2u, zero);
       A[0u][0u] = X(1u, precision); A[1u][1u] = X(3u, precision);
