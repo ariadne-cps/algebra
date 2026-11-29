@@ -705,6 +705,21 @@ Void test_malformed_and_extreme_inputs(PR precision) {
     SchurDecomposition<ApproximateTag, PR> solver(precision);
     Matrix<AX> empty(0u, 0u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(empty).status == SchurStatus::UNSUPPORTED_DIMENSION);
+    // Zero-order factor data is rejected by every accessor.
+    { const Data empty_factors{Matrix<AX>(0u, 0u, zero), Matrix<AX>(0u, 0u, zero), {}};
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !empty_factors.leading_invariant_subspace(1u, precision));
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !empty_factors.reorder_blocks({}, precision));
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !empty_factors.selected_invariant_subspace({0u}, precision));
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !empty_factors.invariant_subspace_in_real_disk(one, one, precision)); }
+    // A block wider than the remaining rows, and a partition that does
+    // not exhaust the matrix, are rejected by reorder and disk selection.
+    { const Data wide{Matrix<AX>::identity(2u, precision), Matrix<AX>(2u, 2u, zero), {1u, 2u}};
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !wide.reorder_blocks({0u, 1u}, precision));
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !wide.invariant_subspace_in_real_disk(one, AX(10u, precision), precision)); }
+    { const Data short_partition{Matrix<AX>::identity(2u, precision), Matrix<AX>(2u, 2u, zero), {1u}};
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !short_partition.reorder_blocks({0u}, precision)); }
     Matrix<AX> rectangular(2u, 3u, zero);
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)solver(rectangular));
 
