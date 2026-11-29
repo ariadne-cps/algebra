@@ -2128,6 +2128,106 @@ Void test_eigen_jacobi_and_analytic_overflow() {
           result.status == Status::INCONCLUSIVE && !result.data.has_value()); }
 }
 
+//! \brief Stage-specific rejection paths of the dense solvers in binary64.
+Void test_stage_rejection_paths() {
+    using AX = FloatApproximation<DoublePrecision>;
+    using VX = FloatBounds<DoublePrecision>;
+    const AX azero(0u, dp);
+    const VX vzero(0u, dp);
+    detail::RealEigenDecomposition<ApproximateTag, DoublePrecision> approximate(dp);
+    detail::RealEigenDecomposition<ValidatedTag, DoublePrecision> validated(dp);
+
+    // Block-triangular family: the certified eigenvalues of the 2x2 block
+    // are wider than the true spectrum, so the singleton block eigenvalue
+    // overlaps one of them and the global ascending ordering is rejected.
+    { Matrix<VX> m(3u, 3u, vzero);
+      m[0u][0u] = VX(ExactDouble(0.0), ExactDouble(1.0), dp);
+      m[1u][1u] = VX(ExactDouble(9.0), ExactDouble(10.0), dp);
+      m[0u][1u] = VX(ExactDouble(1.0), ExactDouble(3.0), dp);
+      m[1u][0u] = VX(ExactDouble(1.0), ExactDouble(3.0), dp);
+      m[2u][2u] = VX(ExactDouble(-1.04), ExactDouble(-0.95), dp);
+      m[0u][2u] = VX(ExactDouble(1.0), dp);
+      const auto result = validated(m);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+          result.status == Status::INCONCLUSIVE && !result.data.has_value()); }
+
+    // Block-triangular family: the leading 2x2 block has a binary64-singular
+    // eigenvector basis and its shifted inverse is inconclusive, so the
+    // lifting rejects without a usable inverse basis.
+    { Matrix<VX> m(3u, 3u, vzero);
+      m[0u][0u] = VX(ExactDouble(1.0), dp);
+      m[1u][1u] = VX(ExactDouble(1.0), dp);
+      m[0u][1u] = VX(ExactDouble(1.0), dp);
+      m[1u][0u] = VX(ExactDouble(1e-300), dp);
+      m[2u][2u] = VX(ExactDouble(1.0 - 1e-150), ExactDouble(1.0 + 1e-150), dp);
+      m[0u][2u] = VX(ExactDouble(1.0), dp);
+      const auto result = validated(m);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+          result.status == Status::INCONCLUSIVE && !result.data.has_value()); }
+
+    // Every entry just below half the binary64 maximum, slightly
+    // nonsymmetric: the midpoint stays finite, but the symmetrized Jacobi
+    // seed overflows, so both the similarity and the Krawczyk candidate
+    // stages are rejected.
+    { Matrix<VX> m(3u, 3u, VX(ExactDouble(8.9e307), dp));
+      m[1u][0u] = VX(ExactDouble(8.8e307), dp);
+      const auto result = validated(m);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+          result.status == Status::INCONCLUSIVE && !result.data.has_value()); }
+
+    // Gershgorin disks strictly separated, but an eigenvector column is not
+    // strictly diagonally dominant, so the Neumann-series basis certificate
+    // is rejected before the similarity stage can succeed.
+    { Matrix<VX> m(4u, 4u, vzero);
+      m[0u][0u] = VX(ExactDouble(0.0), dp);
+      m[0u][1u] = VX(ExactDouble(-1.6), ExactDouble(-0.089436166653124982), dp);
+      m[0u][2u] = VX(ExactDouble(-1.6), ExactDouble(1.6), dp);
+      m[0u][3u] = VX(ExactDouble(1.5816579269663074), ExactDouble(1.6), dp);
+      m[1u][0u] = VX(ExactDouble(1.5461826615677674), ExactDouble(1.5637620870114668), dp);
+      m[1u][1u] = VX(ExactDouble(10.0), dp);
+      m[1u][2u] = VX(ExactDouble(-1.6), ExactDouble(1.6), dp);
+      m[1u][3u] = VX(ExactDouble(-1.6), ExactDouble(-0.31011489562411648), dp);
+      m[2u][0u] = VX(ExactDouble(0.20732744288759619), ExactDouble(1.6), dp);
+      m[2u][1u] = VX(ExactDouble(-1.4411779799255058), ExactDouble(1.6), dp);
+      m[2u][2u] = VX(ExactDouble(20.0), dp);
+      m[2u][3u] = VX(ExactDouble(-1.6), ExactDouble(1.6), dp);
+      m[3u][0u] = VX(ExactDouble(1.2936639888204995), ExactDouble(1.6), dp);
+      m[3u][1u] = VX(ExactDouble(0.13360750659076431), ExactDouble(1.6), dp);
+      m[3u][2u] = VX(ExactDouble(-1.6), ExactDouble(1.6), dp);
+      m[3u][3u] = VX(ExactDouble(30.0), dp);
+      const auto result = validated(m);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+          result.status == Status::SUCCESS && result.data.has_value()); }
+
+    // Denormal symmetric matrix: the Jacobi convergence tolerance and the
+    // residual budget both underflow to zero, so the quality check rejects.
+    { Matrix<AX> a(3u, 3u, AX(ExactDouble(1e-320), dp));
+      const auto result = approximate(a);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+          result.status == Status::INCONCLUSIVE && !result.data.has_value()); }
+
+    // Near-defective approximate matrix: the refined eigenvalues are closer
+    // than the required separation, so the sorted gap check rejects.
+    { Matrix<AX> vm(3u, 3u, azero);
+      vm[0u][0u] = AX(ExactDouble(1.0), dp);
+      vm[0u][1u] = AX(ExactDouble(1.105506967716442), dp);
+      vm[0u][2u] = AX(ExactDouble(-0.40758606550602894), dp);
+      vm[1u][0u] = AX(ExactDouble(-4.182155921027879e-09), dp);
+      vm[1u][1u] = AX(ExactDouble(1.0), dp);
+      vm[1u][2u] = AX(ExactDouble(-0.69843673561391117), dp);
+      vm[2u][0u] = AX(ExactDouble(0.66519931991837833), dp);
+      vm[2u][1u] = AX(ExactDouble(0.80709103180100517), dp);
+      vm[2u][2u] = AX(ExactDouble(1.0), dp);
+      Matrix<AX> l(3u, 3u, azero);
+      l[0u][0u] = AX(ExactDouble(1.0), dp);
+      l[1u][1u] = AX(ExactDouble(1.0 + 8.0328523250616519e-14), dp);
+      l[2u][2u] = AX(ExactDouble(2.0), dp);
+      const Matrix<AX> m = vm * l * inverse(vm);
+      const auto result = approximate(m);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+          result.status == Status::INCONCLUSIVE && !result.data.has_value()); }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2170,6 +2270,7 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonfinite_eigen_inputs(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_intermediate_overflow());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_jacobi_and_analytic_overflow());
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_stage_rejection_paths());
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

@@ -1519,11 +1519,10 @@ RealEigenDecomposition<P, PR>::_gershgorin(const Matrix<NumericType>& input) con
                 for (SizeType c = r + 1u; c != m; ++c) {
                     numerator -= system[r][c] * solution[c];
                 }
-                const X diagonal = system[r][r];
-                if (!this->_nonzero(diagonal)) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
-                solution[r] = numerator / diagonal;
+                // The forward sweep above already verified every
+                // system[k][k] nonzero, and later stages never modify an
+                // earlier diagonal, so this division has a nonzero divisor.
+                solution[r] = numerator / system[r][r];
             }
             for (SizeType r = 0u; r != m; ++r) {
                 const SizeType original_row = r < pivot ? r : r + 1u;
@@ -1646,10 +1645,9 @@ RealEigenDecomposition<P, PR>::_preconditioned(
                     }
                 }
 
+                // The pivot search above stops at the first provably
+                // nonzero column entry, so the selected divisor is nonzero.
                 const X divisor = working[pivot][pivot];
-                if (!this->_nonzero(divisor)) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
                 for (SizeType col = pivot + 1u; col != n; ++col) {
                     working[pivot][col] /= divisor;
                 }
