@@ -1032,6 +1032,23 @@ Void test_malformed_and_extreme_inputs(PR precision) {
             A[2u][2u] = AX(1e154, precision);
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(A).status == SchurStatus::INCONCLUSIVE);
         }
+        // A dense matrix near the reflector overflow threshold keeps the
+        // Hessenberg reduction finite, but the single-shift QR step forms a
+        // shifted column whose squared norm overflows in the QR reflector.
+        {
+            const AX s(ExactDouble(5e153), precision);
+            Matrix<AX> A(3u, 3u, zero);
+            A[0u][0u] = s;
+            A[0u][1u] = s / AX(2u, precision);
+            A[0u][2u] = s / AX(4u, precision);
+            A[1u][0u] = s / AX(2u, precision);
+            A[1u][1u] = s * AX(3u, precision) / AX(4u, precision);
+            A[1u][2u] = s / AX(2u, precision);
+            A[2u][0u] = s / AX(4u, precision);
+            A[2u][1u] = s / AX(2u, precision);
+            A[2u][2u] = s * AX(3u, precision) / AX(2u, precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(A).status == SchurStatus::INCONCLUSIVE);
+        }
         // A matrix whose QR iteration does not converge is inconclusive.
         Matrix<AX> cyclic(3u, 3u, zero);
         cyclic[0u][0u] = AX(2u, precision);
