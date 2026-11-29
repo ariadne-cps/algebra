@@ -25,6 +25,8 @@
 /** @file tests/test_invariant_subspace.cpp
  *  @brief Exact interval-family coordinate invariant-subspace certificates.
  */
+#include <cmath>
+
 #include "algebra/invariant_subspace.hpp"
 #include "algebra_testing_context.hpp"
 
@@ -896,6 +898,84 @@ Void test_rejected_invariant_subspace_inputs(PR precision) {
           !certified_invariant_graph_from_schur(A, {0u}, box, P, precision)); }
 }
 
+//! Rejection paths inside the Schur-based graph machinery: a singular or
+//! ill-conditioned leading basis block, a singular or denormal-pivot
+//! Riccati Jacobian, and heuristic radii that overflow binary64.
+template<class PR>
+Void test_schur_graph_rejection_paths(PR precision) {
+    using AX = FloatApproximation<PR>;
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision);
+    const AX approximate_zero(0u, precision);
+    const AX approximate_one(1u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    // Selecting the lone real eigenvalue of a rotation-plus-scalar matrix
+    // gives the vertical basis vector e3, so the leading 1x1 chart block
+    // is exactly zero and its inverse is undefined.
+    { Matrix<AX> A(3u, 3u, approximate_zero);
+      A[0u][1u] = approximate_one; A[1u][0u] = -approximate_one;
+      A[2u][2u] = AX(5u, precision);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !approximate_invariant_graph_from_schur(A, {1u}, precision).has_value()); }
+
+    // Selecting the two trailing diagonal blocks gives leading block
+    // [[0,0],[1,0]], which is singular.
+    { Matrix<AX> A(3u, 3u, approximate_zero);
+      A[0u][0u] = AX(5u, precision); A[1u][1u] = AX(1u, precision);
+      A[2u][2u] = AX(2u, precision);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !approximate_invariant_graph_from_schur(A, {1u, 2u}, precision).has_value()); }
+
+    // Two eigenvectors whose top two coordinates are nearly proportional
+    // make the leading 2x2 chart block invertible but so ill-conditioned
+    // that leading*inverse(leading) misses the identity by far more than
+    // the chart tolerance.
+    { const double delta = 4.2e-8;
+      double u[3] = {1/std::sqrt(3.0), 1/std::sqrt(3.0), 1/std::sqrt(3.0)};
+      double v[3] = {1.0, 1.0 + delta, -2.0 - delta};
+      const double nn = std::sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+      for (int i = 0; i != 3; ++i) { v[i] /= nn; }
+      double w[3] = {u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]};
+      Matrix<AX> Q(3u, 3u, approximate_zero);
+      for (SizeType i = 0u; i != 3u; ++i) {
+          Q[i][0] = AX(ExactDouble(u[i]), precision);
+          Q[i][1] = AX(ExactDouble(v[i]), precision);
+          Q[i][2] = AX(ExactDouble(w[i]), precision);
+      }
+      Matrix<AX> D(3u, 3u, approximate_zero);
+      D[0u][0u] = AX(1u, precision); D[1u][1u] = AX(2u, precision); D[2u][2u] = AX(3u, precision);
+      Matrix<AX> A = Q * D * transpose(Q);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !approximate_invariant_graph_from_schur(A, {1u, 2u}, precision).has_value()); }
+
+    // A repeated eigenvalue across the selected/trailing split makes the
+    // midpoint Riccati Jacobian exactly singular, so its numerical
+    // inverse is undefined.
+    { Matrix<X> A(3u, 3u, zero);
+      A[0u][0u] = X(1u, precision); A[1u][1u] = X(1u, precision); A[2u][2u] = X(2u, precision);
+      ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+          !certified_invariant_graph_from_schur(A, {0u}, precision).has_value()); }
+
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // A denormal Jacobian pivot in binary64 makes the reciprocal
+        // overflow to infinity even though no exception is raised
+        // (the 1x1 case has no second elimination stage).
+        { Matrix<X> A(2u, 2u, zero);
+          A[1u][1u] = X(ExactDouble(5e-324), precision);
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value()); }
+
+        // A huge A21 interval makes the predicted Newton correction
+        // overflow the binary64 radius computation.
+        { Matrix<X> A(3u, 3u, zero);
+          A[1u][0u] = X(ExactDouble(-1e308), ExactDouble(1e308), precision);
+          A[1u][1u] = X(1u, precision); A[2u][2u] = X(2u, precision);
+          ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value()); }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -935,6 +1015,10 @@ int main(int argc, char** argv) {
                 test_rejected_invariant_subspace_inputs(dp));
             ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                 test_rejected_invariant_subspace_inputs(MultiplePrecision(80u)));
+            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                test_schur_graph_rejection_paths(dp));
+            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                test_schur_graph_rejection_paths(MultiplePrecision(80u)));
         });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

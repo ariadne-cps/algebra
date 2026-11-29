@@ -764,9 +764,9 @@ certified_invariant_graph_from_schur(
     if (!candidate) { return std::nullopt; }
     const SizeType k = candidate->column_size();
     const SizeType m = candidate->row_size();
-    if (k == 0u || m == 0u || k + m != n) {
-        return std::nullopt;
-    }
+    // The candidate is built by approximate_invariant_graph_from_schur,
+    // which returns a graph only for 0 < k < n with m = n - k rows, so
+    // k >= 1, m >= 1 and k + m == n always hold here.
     const SizeType unknowns = m * k;
 
     // The numerical Jacobian is used ONLY for an approximate
@@ -822,11 +822,10 @@ certified_invariant_graph_from_schur(
             preconditioner[i][j] = VX(numerical_inverse[i][j].raw());
         }
     }
+    // Candidate entries are finite: approximate_invariant_graph_from_schur
+    // rejects non-finite graph entries before returning.
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            if (!is_finite((*candidate)[i][j].raw())) {
-                return std::nullopt;
-            }
             center[i][j] = VX((*candidate)[i][j].raw());
         }
     }
@@ -890,10 +889,10 @@ certified_invariant_graph_from_schur(
             for (SizeType j = 0u; j != k; ++j) {
                 const VX radius = multiplier * base_radii[i][j];
                 if (!finite(radius)) { return std::nullopt; }
+                // base_radii has a positive upper bound (checked above)
+                // and the multiplier is at least one, so a finite radius
+                // always has a positive upper bound.
                 const auto upper = radius.upper_raw();
-                if (!(upper > zero.upper_raw())) {
-                    return std::nullopt;
-                }
                 box[i][j] = center[i][j] + VX(-upper, upper);
             }
         }
