@@ -159,9 +159,19 @@ bool krawczyk_certifies_unique_root(const Vector<X>& center,
     const Vector<X> image =
         krawczyk_image(center, residual_at_center, jacobian, box, preconditioner);
     for (SizeType i = 0u; i != n; ++i) {
-        if (!is_finite(image[i].lower_raw()) ||
-            !is_finite(image[i].upper_raw()) ||
-            !(box[i].lower_raw() < image[i].lower_raw() &&
+        // Native FloatMP arithmetic with finite operands returns finite values
+        // or throws on exponent overflow. The checks above ensure that the
+        // center, residual and box are finite; a nonfinite Jacobian or
+        // preconditioner cannot pass the finite-defect test. Thus a returned
+        // MP image is finite. Binary64 arithmetic can instead overflow to
+        // infinity and still return an image, so retain its checks.
+        if constexpr (!std::is_same_v<X, FloatBounds<MultiplePrecision>>) {
+            if (!is_finite(image[i].lower_raw()) ||
+                !is_finite(image[i].upper_raw())) {
+                return false;
+            }
+        }
+        if (!(box[i].lower_raw() < image[i].lower_raw() &&
               image[i].upper_raw() < box[i].upper_raw())) {
             return false;
         }
