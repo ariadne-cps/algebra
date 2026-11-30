@@ -245,6 +245,19 @@ Void test_rejections(PR precision) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           !krawczyk_certifies_unique_root(
                                               finite_center, finite_residual, half_jacobian, finite_box, two_preconditioner));
+
+        // A one-sided negative residual leaves the lower image endpoint
+        // finite while overflowing the upper endpoint. Distinguish this
+        // from the two-sided overflow covered above.
+        Vector<X> negative_residual(1u, X(ExactDouble(-1e308), ExactDouble(0.0), precision));
+        const Vector<X> upper_overflow_image = krawczyk_image(
+            finite_center, negative_residual, half_jacobian, finite_box, two_preconditioner);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          is_finite(upper_overflow_image[0u].lower_raw()) &&
+                                              !is_finite(upper_overflow_image[0u].upper_raw()));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          !krawczyk_certifies_unique_root(
+                                              finite_center, negative_residual, half_jacobian, finite_box, two_preconditioner));
     }
 }
 
