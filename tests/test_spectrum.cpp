@@ -451,15 +451,12 @@ Void test_small_and_degenerate_cases(PR precision) {
     negative_trace_v[0u][0u] = VX(-2, precision);
     negative_trace_v[1u][1u] = VX(-3, precision);
     const auto nv = validated(negative_trace_v);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                      nv.status == Status::SUCCESS && nv.data.has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, nv.status == Status::SUCCESS && nv.data.has_value());
     if (nv.data) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, nv.data->eigenvalues.size() == 2u);
         if (nv.data->eigenvalues.size() == 2u) {
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(nv.data->eigenvalues[0u].real_part(), -3, precision) &&
-                                                  encloses(nv.data->eigenvalues[0u].imaginary_part(), 0, precision));
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(nv.data->eigenvalues[1u].real_part(), -2, precision) &&
-                                                  encloses(nv.data->eigenvalues[1u].imaginary_part(), 0, precision));
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(nv.data->eigenvalues[0u].real_part(), -3, precision) && encloses(nv.data->eigenvalues[0u].imaginary_part(), 0, precision));
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(nv.data->eigenvalues[1u].real_part(), -2, precision) && encloses(nv.data->eigenvalues[1u].imaginary_part(), 0, precision));
         }
     }
 
@@ -519,6 +516,28 @@ Void test_small_and_degenerate_cases(PR precision) {
     lower[2u][2u] = AX(3u, precision);
     const auto lo = approximate(lower);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, lo.status == Status::SUCCESS && lo.data->eigenvalues.size() == 3u);
+
+    // A triangular interval family has an exactly known complete spectrum
+    // even with nonzero subdiagonal coupling. This exercises the structural
+    // triangular path in both validated precision instantiations.
+    Matrix<VX> lower_v(3u, 3u, vzero);
+    lower_v[0u][0u] = VX(1u, precision);
+    lower_v[1u][0u] = vone;
+    lower_v[1u][1u] = VX(2u, precision);
+    lower_v[2u][1u] = vone;
+    lower_v[2u][2u] = VX(3u, precision);
+    const auto lv = validated(lower_v);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, lv.status == Status::SUCCESS && lv.data.has_value());
+    if (lv.data) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, lv.data->eigenvalues.size() == 3u);
+        if (lv.data->eigenvalues.size() == 3u) {
+            for (SizeType i = 0u; i != 3u; ++i) {
+                const auto& eigenvalue = lv.data->eigenvalues[i];
+                const bool valid_root = encloses(eigenvalue.real_part(), static_cast<Int>(i + 1u), precision) && encloses(eigenvalue.imaginary_part(), 0, precision);
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, valid_root);
+            }
+        }
+    }
 
     // A reducible matrix whose 2x2 block has an uncertain discriminant
     // cannot be certified.
