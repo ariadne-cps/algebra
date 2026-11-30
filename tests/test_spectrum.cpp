@@ -444,6 +444,25 @@ Void test_small_and_degenerate_cases(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(na.data->eigenvalues[0u].real_part().get_d() + 3.0) < 1e-10);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(na.data->eigenvalues[1u].real_part().get_d() + 2.0) < 1e-10);
 
+    // The validated quadratic formula must also take the stable
+    // negative-trace branch. These exact interval entries enclose the
+    // distinct eigenvalues -3 and -2 without a Schur approximation.
+    Matrix<VX> negative_trace_v(2u, 2u, vzero);
+    negative_trace_v[0u][0u] = VX(-2, precision);
+    negative_trace_v[1u][1u] = VX(-3, precision);
+    const auto nv = validated(negative_trace_v);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      nv.status == Status::SUCCESS && nv.data.has_value());
+    if (nv.data) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, nv.data->eigenvalues.size() == 2u);
+        if (nv.data->eigenvalues.size() == 2u) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(nv.data->eigenvalues[0u].real_part(), -3, precision) &&
+                                                  encloses(nv.data->eigenvalues[0u].imaginary_part(), 0, precision));
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(nv.data->eigenvalues[1u].real_part(), -2, precision) &&
+                                                  encloses(nv.data->eigenvalues[1u].imaginary_part(), 0, precision));
+        }
+    }
+
     // Positive discriminant, zero trace.
     Matrix<AX> zero_trace(2u, 2u, azero);
     zero_trace[0u][1u] = aone;
