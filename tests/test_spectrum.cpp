@@ -522,6 +522,28 @@ Void test_small_and_degenerate_cases(PR precision) {
         overflow_trace[0u][0u] = AX(ExactDouble(1.7e308), precision);
         overflow_trace[1u][1u] = AX(ExactDouble(1.7e308), precision);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_trace).status == Status::INCONCLUSIVE);
+
+        // A 3x3 strongly connected matrix can have a successful real
+        // Schur factorization whose trailing conjugate 2x2 block has
+        // finite discriminant but an overflowing binary64 trace.
+        // Spectrum must reject that block instead of returning Inf roots.
+        Matrix<AX> schur_pair_overflow(3u, 3u, azero);
+        const AX large(ExactDouble(1e308), precision);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            schur_pair_overflow[i][i] = large;
+        }
+        // 0 -> 2 -> 1 -> 0 forms a single SCC; the tiny closing edge
+        // is negligible at Schur's scale but nonzero structurally.
+        schur_pair_overflow[0u][2u] = AX(1u, precision);
+        schur_pair_overflow[1u][0u] = AX(ExactDouble(1e-200), precision);
+        schur_pair_overflow[1u][2u] = AX(-1e10, precision);
+        schur_pair_overflow[2u][1u] = AX(ExactDouble(1e295), precision);
+        const auto schur_pair = SchurDecomposition<ApproximateTag, PR>(precision)(schur_pair_overflow);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, schur_pair.status == SchurStatus::SUCCESS && schur_pair.data.has_value());
+        if (schur_pair.data) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, schur_pair.data->block_sizes.size() == 2u && schur_pair.data->block_sizes[0u] == 1u && schur_pair.data->block_sizes[1u] == 2u);
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(schur_pair_overflow).status == Status::INCONCLUSIVE);
     }
 
     // A lower-triangular matrix is handled through the diagonal path.
