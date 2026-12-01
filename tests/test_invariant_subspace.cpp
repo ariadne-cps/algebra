@@ -1098,6 +1098,24 @@ Void test_invariant_graph_overflow_guards(PR precision) {
                                               !certified_invariant_graph_near(A, c, b, P, precision).has_value());
         }
 
+        // The Riccati base is finite for a zero center and a box
+        // [-1,1], but the Jacobian subtracts two finite intervals of
+        // radius 1e308 and thus overflows binary64. The family must
+        // be rejected before the Krawczyk certification step.
+        {
+            Matrix<X> A(2u, 2u, zero);
+            A[0u][1u] = huge;
+            Matrix<X> center(1u, 1u, zero);
+            Matrix<X> box(
+                1u, 1u, X(ExactDouble(-1.0), ExactDouble(1.0), precision));
+            Matrix<X> preconditioner(1u, 1u, one);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(
+                ctx,
+                !certified_invariant_graph_near(
+                     A, center, box, preconditioner, precision)
+                     .has_value());
+        }
+
         // Huge bottom rows overflow the Riccati residual F(X0).
         {
             Matrix<X> A(2u, 2u, one);
