@@ -1109,6 +1109,41 @@ Void test_malformed_and_extreme_inputs(PR precision) {
             };
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({1u, 0u}, precision));
         }
+        // A finite diagonal Schur pair can overflow while assembling
+        // the Sylvester coefficient A-B. The swap must be inconclusive.
+        {
+            Matrix<AX> T(2u, 2u, zero);
+            T[0u][0u] = AX(ExactDouble(1e308), precision);
+            T[1u][1u] = AX(ExactDouble(-1e308), precision);
+            const Data factors{Matrix<AX>::identity(2u, precision), T, {1u, 1u}};
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !factors.reorder_blocks({1u, 0u}, precision));
+        }
+
+        // Two separate real Schur blocks have a finite, nonsingular
+        // Sylvester coefficient, but its solution exceeds binary64.
+        {
+            Matrix<AX> T(2u, 2u, zero);
+            T[0u][0u] = one;
+            T[0u][1u] = AX(ExactDouble(1e308), precision);
+            T[1u][1u] = AX(ExactDouble(1.125), precision);
+            const Data factors{Matrix<AX>::identity(2u, precision), T, {1u, 1u}};
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !factors.reorder_blocks({1u, 0u}, precision));
+        }
+
+        // In the 2x2--1x1 exchange, Gaussian elimination can overflow
+        // the right-hand side even though all starting coefficients,
+        // multipliers and pivots are finite and nonzero.
+        {
+            Matrix<AX> T(3u, 3u, zero);
+            T[0u][1u] = -one;
+            T[1u][0u] = one;
+            T[2u][2u] = one;
+            T[0u][2u] = AX(ExactDouble(1e308), precision);
+            T[1u][2u] = AX(ExactDouble(1e308), precision);
+            const Data factors{Matrix<AX>::identity(3u, precision), T, {2u, 1u}};
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !factors.reorder_blocks({1u, 0u}, precision));
+        }
+
         // A huge coupling that stays finite still reorders successfully.
         Matrix<AX> coupled(2u, 2u, zero);
         coupled[0u][0u] = one;
