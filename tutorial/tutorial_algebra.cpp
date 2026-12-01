@@ -72,12 +72,10 @@ int main() {
         real_matrix[1u][0u] = AX(1u, precision);
         real_matrix[1u][1u] = AX(2u, precision);
 
-        const auto approximate =
-            EigenDecomposition<ApproximateTag, PR>(precision)(real_matrix);
+        const auto approximate = EigenDecomposition<ApproximateTag, PR>(precision)(real_matrix);
         if (const auto* factors = approximate.real_data()) {
             std::cout << "approximate eigenvalues = " << factors->eigenvalues << "\n";
-            std::cout << "approximate eigenvectors (columns) = "
-                      << factors->eigenvectors << "\n";
+            std::cout << "approximate eigenvectors (columns) = " << factors->eigenvectors << "\n";
             std::cout << "diagonal matrix = " << factors->diagonal_matrix() << "\n";
         } else {
             std::cout << "approximate real eigendecomposition inconclusive\n";
@@ -88,8 +86,7 @@ int main() {
         validated_matrix[0u][1u] = VX(1u, precision);
         validated_matrix[1u][0u] = VX(1u, precision);
         validated_matrix[1u][1u] = VX(2u, precision);
-        const auto validated =
-            EigenDecomposition<ValidatedTag, PR>(precision)(validated_matrix);
+        const auto validated = EigenDecomposition<ValidatedTag, PR>(precision)(validated_matrix);
         if (const auto* certificate = validated.real_data()) {
             std::cout << "validated eigenvalues = " << certificate->eigenvalues << "\n";
             std::cout << "validated eigenvectors = " << certificate->eigenvectors << "\n";
@@ -106,11 +103,8 @@ int main() {
         const auto complex = EigenDecomposition<ApproximateTag, PR>(precision)(rotation);
         if (const auto* factors = complex.complex_data()) {
             for (SizeType i = 0u; i != factors->eigenvalues.size(); ++i) {
-                std::cout << "complex eigenvalue " << i << " = "
-                          << factors->eigenvalues[i] << "\n";
-                std::cout << "complex eigenvector " << i << " = ("
-                          << factors->eigenvectors[0u][i] << ", "
-                          << factors->eigenvectors[1u][i] << ")\n";
+                std::cout << "complex eigenvalue " << i << " = " << factors->eigenvalues[i] << "\n";
+                std::cout << "complex eigenvector " << i << " = (" << factors->eigenvectors[0u][i] << ", " << factors->eigenvectors[1u][i] << ")\n";
             }
         } else {
             std::cout << "complex eigendecomposition inconclusive\n";

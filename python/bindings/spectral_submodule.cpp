@@ -26,10 +26,10 @@
  *  @brief Python access to the C++ spectrum and real/complex eigenbasis APIs.
  */
 
+#include <pybind11/stl.h>
 #include <sstream>
 #include <string>
 #include <utility>
-#include <pybind11/stl.h>
 
 #include "algebra/eigen_decomposition.hpp"
 #include "algebra/spectrum.hpp"
@@ -116,10 +116,8 @@ void export_spectral_solver(pybind11::module& module, const std::string& prefix)
             }
             return pybind11::none();
         })
-        .def("real_data", &ER::real_data,
-             pybind11::return_value_policy::reference_internal)
-        .def("complex_data", &ER::complex_data,
-             pybind11::return_value_policy::reference_internal);
+        .def("real_data", &ER::real_data, pybind11::return_value_policy::reference_internal)
+        .def("complex_data", &ER::complex_data, pybind11::return_value_policy::reference_internal);
 
     pybind11::class_<ES>(module, (prefix + "EigenDecomposition").c_str())
         .def(pybind11::init<PR>())
@@ -147,12 +145,8 @@ void spectral_submodule(pybind11::module& module) {
     export_complex<FloatMPApproximation>(module, "FloatMPApproximation");
     export_complex<FloatMPBounds>(module, "FloatMPBounds");
 
-    export_spectral_solver<ApproximateTag, DoublePrecision>(
-        module, "FloatDPApproximation");
-    export_spectral_solver<ValidatedTag, DoublePrecision>(
-        module, "FloatDPBounds");
-    export_spectral_solver<ApproximateTag, MultiplePrecision>(
-        module, "FloatMPApproximation");
-    export_spectral_solver<ValidatedTag, MultiplePrecision>(
-        module, "FloatMPBounds");
+    export_spectral_solver<ApproximateTag, DoublePrecision>(module, "FloatDPApproximation");
+    export_spectral_solver<ValidatedTag, DoublePrecision>(module, "FloatDPBounds");
+    export_spectral_solver<ApproximateTag, MultiplePrecision>(module, "FloatMPApproximation");
+    export_spectral_solver<ValidatedTag, MultiplePrecision>(module, "FloatMPBounds");
 }
