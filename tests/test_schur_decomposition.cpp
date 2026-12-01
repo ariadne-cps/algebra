@@ -1049,6 +1049,23 @@ Void test_malformed_and_extreme_inputs(PR precision) {
                                                   SchurStatus::INCONCLUSIVE);
         }
 
+        // The trailing [[2,2],[1,1]] block has real eigenvalues
+        // 0 and 3, with the Wilkinson shift selecting exactly zero.
+        // The shifted first column is a positive binary64 subnormal
+        // norm: it survives the zero-norm check, but its Householder
+        // beta = 2/vnorm overflows and makes the accumulated Q
+        // nonfinite. Schur must reject that QR factorization.
+        {
+            Matrix<AX> subnormal_qr(3u, 3u, zero);
+            subnormal_qr[0u][0u] = AX(ExactDouble(1e-155), precision);
+            subnormal_qr[1u][1u] = AX(2u, precision);
+            subnormal_qr[1u][2u] = AX(2u, precision);
+            subnormal_qr[2u][1u] = one;
+            subnormal_qr[2u][2u] = one;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(
+                ctx, solver(subnormal_qr).status == SchurStatus::INCONCLUSIVE);
+        }
+
         // An overflowing QR reflector on the shifted matrix is inconclusive.
         {
             Matrix<AX> A(3u, 3u, zero);
