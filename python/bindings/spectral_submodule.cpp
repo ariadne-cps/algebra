@@ -26,10 +26,11 @@
  *  @brief Python access to the C++ spectrum and real/complex eigenbasis APIs.
  */
 
-#include <pybind11/stl.h>
 #include <sstream>
 #include <string>
 #include <utility>
+
+#include <pybind11/stl.h>
 
 #include "algebra/eigen_decomposition.hpp"
 #include "algebra/spectrum.hpp"
