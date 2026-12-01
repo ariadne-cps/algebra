@@ -1163,6 +1163,64 @@ Void test_invariant_graph_overflow_guards(PR precision) {
                                               !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
         }
 
+        // Schur can provide a well-conditioned graph X=2 for the
+        // midpoint [[3,0],[1,2.5]]. Widening only A12 preserves that
+        // midpoint but makes the original-family restriction
+        // B(A)=A11+A12*X nonfinite. It cannot be certified.
+        {
+            Matrix<AX> midpoint(2u, 2u, approximate_zero);
+            midpoint[0u][0u] = AX(3u, precision);
+            midpoint[1u][0u] = AX(1u, precision);
+            midpoint[1u][1u] = AX(ExactDouble(2.5), precision);
+            const auto candidate = approximate_invariant_graph_from_schur(
+                midpoint, {0u}, precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, candidate.has_value());
+            if (candidate) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(
+                    ctx, std::abs(((*candidate)[0u][0u] - AX(2u, precision)).get_d()) <
+                             1e-8);
+            }
+
+            Matrix<X> family(2u, 2u, zero);
+            family[0u][0u] = X(3u, precision);
+            family[0u][1u] =
+                X(ExactDouble(-1e308), ExactDouble(1e308), precision);
+            family[1u][0u] = one;
+            family[1u][1u] = X(ExactDouble(2.5), precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(
+                ctx, !certified_invariant_graph_from_schur(
+                          family, {0u}, precision)
+                          .has_value());
+        }
+
+        // The midpoint [[0.25,0],[1,0]] similarly has a finite graph
+        // X=4 for its leading eigenvalue. An uncertain A22 does not
+        // affect the restriction, but overflows the original-family
+        // Riccati residual A21+A22*X-X*B(A).
+        {
+            Matrix<AX> midpoint(2u, 2u, approximate_zero);
+            midpoint[0u][0u] = AX(ExactDouble(0.25), precision);
+            midpoint[1u][0u] = AX(1u, precision);
+            const auto candidate = approximate_invariant_graph_from_schur(
+                midpoint, {0u}, precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, candidate.has_value());
+            if (candidate) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(
+                    ctx, std::abs(((*candidate)[0u][0u] - AX(4u, precision)).get_d()) <
+                             1e-8);
+            }
+
+            Matrix<X> family(2u, 2u, zero);
+            family[0u][0u] = X(ExactDouble(0.25), precision);
+            family[1u][0u] = one;
+            family[1u][1u] =
+                X(ExactDouble(-1e308), ExactDouble(1e308), precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(
+                ctx, !certified_invariant_graph_from_schur(
+                          family, {0u}, precision)
+                          .has_value());
+        }
+
         // Very wide off-diagonal intervals make the eighth trial radius
         // overflow binary64 while every earlier intermediate stays finite.
         {
