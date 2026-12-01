@@ -516,6 +516,16 @@ Void test_small_and_degenerate_cases(PR precision) {
         overflow_det[0u][1u] = aone;
         overflow_det[1u][0u] = aone;
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_det).status == Status::INCONCLUSIVE);
+        // Validated binary64 arithmetic must also reject a computed
+        // nonfinite real root, despite finite inputs, trace and
+        // discriminant. The determinant overflows to infinity.
+        Matrix<VX> validated_overflow_det(2u, 2u, vzero);
+        const VX finite_large(ExactDouble(1e200), precision);
+        validated_overflow_det[0u][0u] = finite_large;
+        validated_overflow_det[1u][1u] = finite_large;
+        validated_overflow_det[0u][1u] = vone;
+        validated_overflow_det[1u][0u] = vone;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, validated(validated_overflow_det).status == Status::INCONCLUSIVE);
         // A finite 2x2 whose trace overflows (but whose discriminant
         // stays finite) is also inconclusive.
         Matrix<AX> overflow_trace(2u, 2u, azero);
