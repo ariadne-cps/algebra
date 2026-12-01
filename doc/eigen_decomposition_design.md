@@ -226,7 +226,7 @@ No API should infer the existence of an eigenbasis merely from a complete spectr
 - No complete general-purpose eigendecomposition for every diagonalizable matrix: repeated, clustered, defective, poorly conditioned, or nonfinite cases can be inconclusive.
 - No rigorous global invariant-subspace/spectral-cluster projector or contour-integral eigenvalue-count certificate. Schur disk selection is a numerical, conjugation-closed selection operation.
 - Graph certificates are local and chart-dependent. A successful family certificate can describe different graphs for different members of the interval family; it does not imply a single fixed subspace.
-- The underlying spectral solvers are C++ templates. The current Algebra Python bindings do not expose these spectral solver classes.
+- The C++ spectral templates are exposed in Python for double and multiple precision, both approximate and validated, through the typed `*Spectrum` and `*EigenDecomposition` classes. Python exposes statuses, optional result data and both real/complex factor types. A complex eigendecomposition remains approximate-only; no validated complex eigenbasis is claimed.
 - The implementation is independent of PDE assumptions and contains no specialized integration with downstream evolution algorithms.
 
 ## Mathematical references

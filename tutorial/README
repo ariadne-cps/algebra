@@ -6,3 +6,12 @@ Build after installing ariadne-algebra:
     cmake .. -DCMAKE_PREFIX_PATH=/path/to/install
     cmake --build .
     ./tutorial_algebra
+
+The Python version uses the installed pyariadne_algebra module:
+
+    python3 tutorial_algebra.py
+
+Both versions demonstrate real approximate and validated eigenpairs at
+DoublePrecision and MultiplePrecision, plus approximate complex eigenpairs
+for a rotation. Eigenvector columns correspond to the returned eigenvalues.
+Validated complex eigendecomposition is currently unsupported.

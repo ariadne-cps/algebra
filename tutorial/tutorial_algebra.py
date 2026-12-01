@@ -27,6 +27,56 @@ def tutorial_algebra():
     # result which encloses rounding error.
     show("A*v", A*v)
 
+    section("Eigenvalues and eigenvectors")
+
+    # The same two matrices and both arithmetic paradigms as in C++.
+    # Columns of the returned eigenvector matrix match the eigenvalues.
+    for precision, prefix in (
+        (DoublePrecision(), "FloatDP"),
+        (MultiplePrecision(80), "FloatMP"),
+    ):
+        approximate_matrix = globals()[prefix + "ApproximationMatrix"](
+            [[2, 1], [1, 2]], precision
+        )
+        approximate_solver = globals()[prefix + "ApproximationEigenDecomposition"](
+            precision
+        )
+        approximate = approximate_solver(approximate_matrix)
+        if approximate.status == EigenDecompositionStatus.SUCCESS:
+            factors = approximate.real_data()
+            if factors is not None:
+                show("approximate eigenvalues", factors.eigenvalues)
+                show("approximate eigenvectors (columns)", factors.eigenvectors)
+                show("diagonal matrix", factors.diagonal_matrix())
+
+        validated_matrix = globals()[prefix + "BoundsMatrix"](
+            [[2, 1], [1, 2]], precision
+        )
+        validated_solver = globals()[prefix + "BoundsEigenDecomposition"](precision)
+        validated = validated_solver(validated_matrix)
+        if validated.status == EigenDecompositionStatus.SUCCESS:
+            certificate = validated.real_data()
+            if certificate is not None:
+                show("validated eigenvalues", certificate.eigenvalues)
+                show("validated eigenvectors", certificate.eigenvectors)
+
+        rotation = globals()[prefix + "ApproximationMatrix"](
+            [[0, -1], [1, 0]], precision
+        )
+        complex_result = approximate_solver(rotation)
+        if complex_result.status == EigenDecompositionStatus.SUCCESS:
+            factors = complex_result.complex_data()
+            if factors is not None:
+                for index, value in enumerate(factors.eigenvalues):
+                    show(f"complex eigenvalue {index}", value)
+                    show(
+                        f"complex eigenvector {index}",
+                        (
+                            factors.eigenvectors[0, index],
+                            factors.eigenvectors[1, index],
+                        ),
+                    )
+
     section("Multi-indices and sparse expansions")
 
     # alpha=(2,1) represents x_0^2*x_1 and has total degree three.
