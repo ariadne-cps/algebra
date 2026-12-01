@@ -469,6 +469,23 @@ Void test_small_and_degenerate_cases(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(za.data->eigenvalues[0u].real_part().get_d() + 1.0) < 1e-10);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(za.data->eigenvalues[1u].real_part().get_d() - 1.0) < 1e-10);
 
+    // A validated 2x2 matrix with positive discriminant and zero trace
+    // exercises the nonpositive, nonnegative trace alternative in the
+    // cancellation-resistant quadratic formula. Both roots are exact.
+    Matrix<VX> zero_trace_v(2u, 2u, vzero);
+    zero_trace_v[0u][1u] = vone;
+    zero_trace_v[1u][0u] = vone;
+    const auto zv = validated(zero_trace_v);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, zv.status == Status::SUCCESS && zv.data.has_value());
+    if (zv.data) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, zv.data->eigenvalues.size() == 2u);
+        if (zv.data->eigenvalues.size() == 2u) {
+            const bool negative_root = encloses(zv.data->eigenvalues[0u].real_part(), -1, precision) && encloses(zv.data->eigenvalues[0u].imaginary_part(), 0, precision);
+            const bool positive_root = encloses(zv.data->eigenvalues[1u].real_part(), 1, precision) && encloses(zv.data->eigenvalues[1u].imaginary_part(), 0, precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, negative_root && positive_root);
+        }
+    }
+
     // Uncertain discriminant (interval straddling zero) is inconclusive.
     Matrix<VX> uncertain(2u, 2u, vzero);
     uncertain[0u][1u] = vone;
