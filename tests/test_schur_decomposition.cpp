@@ -1112,21 +1112,25 @@ Void test_malformed_and_extreme_inputs(PR precision) {
         // A finite diagonal Schur pair can overflow while assembling
         // the Sylvester coefficient A-B. The swap must be inconclusive.
         {
-            Matrix<AX> T(2u, 2u, zero);
-            T[0u][0u] = AX(ExactDouble(1e308), precision);
-            T[1u][1u] = AX(ExactDouble(-1e308), precision);
-            const Data factors{Matrix<AX>::identity(2u, precision), T, {1u, 1u}};
+            Matrix<AX> overflow_pair(2u, 2u, zero);
+            overflow_pair[0u][0u] = AX(ExactDouble(1e308), precision);
+            overflow_pair[1u][1u] = AX(ExactDouble(-1e308), precision);
+            const Data factors{
+                Matrix<AX>::identity(2u, precision), overflow_pair, {1u, 1u}
+            };
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !factors.reorder_blocks({1u, 0u}, precision));
         }
 
         // Two separate real Schur blocks have a finite, nonsingular
         // Sylvester coefficient, but its solution exceeds binary64.
         {
-            Matrix<AX> T(2u, 2u, zero);
-            T[0u][0u] = one;
-            T[0u][1u] = AX(ExactDouble(1e308), precision);
-            T[1u][1u] = AX(ExactDouble(1.125), precision);
-            const Data factors{Matrix<AX>::identity(2u, precision), T, {1u, 1u}};
+            Matrix<AX> overflow_solution(2u, 2u, zero);
+            overflow_solution[0u][0u] = one;
+            overflow_solution[0u][1u] = AX(ExactDouble(1e308), precision);
+            overflow_solution[1u][1u] = AX(ExactDouble(1.125), precision);
+            const Data factors{
+                Matrix<AX>::identity(2u, precision), overflow_solution, {1u, 1u}
+            };
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !factors.reorder_blocks({1u, 0u}, precision));
         }
 
@@ -1134,13 +1138,15 @@ Void test_malformed_and_extreme_inputs(PR precision) {
         // the right-hand side even though all starting coefficients,
         // multipliers and pivots are finite and nonzero.
         {
-            Matrix<AX> T(3u, 3u, zero);
-            T[0u][1u] = -one;
-            T[1u][0u] = one;
-            T[2u][2u] = one;
-            T[0u][2u] = AX(ExactDouble(1e308), precision);
-            T[1u][2u] = AX(ExactDouble(1e308), precision);
-            const Data factors{Matrix<AX>::identity(3u, precision), T, {2u, 1u}};
+            Matrix<AX> overflow_elimination(3u, 3u, zero);
+            overflow_elimination[0u][1u] = -one;
+            overflow_elimination[1u][0u] = one;
+            overflow_elimination[2u][2u] = one;
+            overflow_elimination[0u][2u] = AX(ExactDouble(1e308), precision);
+            overflow_elimination[1u][2u] = AX(ExactDouble(1e308), precision);
+            const Data factors{
+                Matrix<AX>::identity(3u, precision), overflow_elimination, {2u, 1u}
+            };
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !factors.reorder_blocks({1u, 0u}, precision));
         }
 
