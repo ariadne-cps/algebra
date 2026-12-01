@@ -539,6 +539,40 @@ Void test_small_and_degenerate_cases(PR precision) {
         }
     }
 
+    // The dependency graph 2 -> 0 -> 1 is acyclic, but its stored
+    // matrix is neither upper nor lower triangular. Topological ordering
+    // must skip positive-indegree components before choosing component 2.
+    Matrix<AX> acyclic(3u, 3u, azero);
+    Matrix<VX> acyclic_v(3u, 3u, vzero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        acyclic[i][i] = AX(static_cast<Int>(i + 1u), precision);
+        acyclic_v[i][i] = VX(static_cast<Int>(i + 1u), precision);
+    }
+    acyclic[0u][1u] = aone;
+    acyclic[2u][0u] = aone;
+    // [0,1] is not structurally zero even though its lower endpoint is 0.
+    // Every point matrix in this interval family still has eigenvalues
+    // 1, 2 and 3, with a consistent topological block ordering.
+    acyclic_v[0u][1u] = VX(0, 1, precision);
+    acyclic_v[2u][0u] = vone;
+    const auto aa = approximate(acyclic);
+    const auto av = validated(acyclic_v);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, aa.status == Status::SUCCESS && aa.data.has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, av.status == Status::SUCCESS && av.data.has_value());
+    if (aa.data && av.data) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, aa.data->eigenvalues.size() == 3u && av.data->eigenvalues.size() == 3u);
+        if (aa.data->eigenvalues.size() == 3u && av.data->eigenvalues.size() == 3u) {
+            const Int expected[3] = {3, 1, 2};
+            for (SizeType i = 0u; i != 3u; ++i) {
+                const auto& approximate_root = aa.data->eigenvalues[i];
+                const auto& validated_root = av.data->eigenvalues[i];
+                const bool approximate_ok = std::abs(approximate_root.real_part().get_d() - static_cast<double>(expected[i])) < 1e-10 && std::abs(approximate_root.imaginary_part().get_d()) < 1e-10;
+                const bool validated_ok = encloses(validated_root.real_part(), expected[i], precision) && encloses(validated_root.imaginary_part(), 0, precision);
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate_ok && validated_ok);
+            }
+        }
+    }
+
     // A reducible matrix whose 2x2 block has an uncertain discriminant
     // cannot be certified.
     Matrix<VX> reducible(3u, 3u, vzero);
