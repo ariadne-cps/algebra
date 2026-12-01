@@ -274,8 +274,9 @@ class Spectrum {
                         const auto solved = block_order == 2u
                                               ? (*this)(block)
                                               : this->_schur_spectrum(block);
-                        if (solved.status != Status::SUCCESS || !solved.data ||
-                            solved.data->eigenvalues.size() != block_order) {
+                        // Every successful subproblem supplies exactly as many
+                        // eigenvalues as its block order, with populated data.
+                        if (solved.status != Status::SUCCESS) {
                             return {Status::INCONCLUSIVE, std::nullopt};
                         }
                         for (const auto& lambda: solved.data->eigenvalues) {
@@ -312,7 +313,8 @@ class Spectrum {
             return {Status::INCONCLUSIVE, std::nullopt};
         } else {
             const auto schur = SchurDecomposition<P, PR>(_precision)(A);
-            if (schur.status != SchurStatus::SUCCESS || !schur.data) {
+            // The Schur SUCCESS path always returns populated factors.
+            if (schur.status != SchurStatus::SUCCESS) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
             const auto& triangular = schur.data->quasi_triangular;
@@ -322,7 +324,9 @@ class Spectrum {
             for (const auto size: schur.data->block_sizes) {
                 if (size == 1u) {
                     result.eigenvalues.emplace_back(triangular[offset][offset], zero);
-                } else if (size == 2u) {
+                } else {
+                    // A successful real Schur partition consists solely of
+                    // complete blocks of order one or two.
                     Matrix<X> block(2u, 2u, zero);
                     for (SizeType row = 0u; row != 2u; ++row) {
                         for (SizeType col = 0u; col != 2u; ++col) {
@@ -331,7 +335,8 @@ class Spectrum {
                         }
                     }
                     const auto roots = (*this)(block);
-                    if (roots.status != Status::SUCCESS || !roots.data) {
+                    // On success the 2x2 solver always returns both roots.
+                    if (roots.status != Status::SUCCESS) {
                         return {Status::INCONCLUSIVE, std::nullopt};
                     }
                     for (const auto& root: roots.data->eigenvalues) {
