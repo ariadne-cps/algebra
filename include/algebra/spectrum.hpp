@@ -29,6 +29,7 @@
 #define ARIADNE_SPECTRUM_HPP
 
 #include <optional>
+#include <set>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -237,21 +238,25 @@ class Spectrum {
                         }
                     }
                 }
-                std::vector<bool> placed(count, false);
-                for (SizeType k = 0u; k != count; ++k) {
-                    SizeType next = count;
-                    for (SizeType id = 0u; id != count; ++id) {
-                        if (!placed[id] && indegree[id] == 0u) {
-                            next = id;
-                            break;
-                        }
+                // Kahn's algorithm on the condensation DAG. The ordered
+                // ready set preserves the previous smallest-id tie break
+                // while avoiding repeated searches through placed nodes.
+                std::set<SizeType> ready;
+                for (SizeType id = 0u; id != count; ++id) {
+                    if (indegree[id] == 0u) {
+                        ready.insert(id);
                     }
-                    // The component graph is a DAG, so an unplaced component
-                    // with zero indegree always exists.
-                    placed[next] = true;
+                }
+                for (SizeType k = 0u; k != count; ++k) {
+                    // A finite DAG always has a zero-indegree vertex.
+                    const SizeType next = *ready.begin();
+                    ready.erase(ready.begin());
                     for (SizeType id = 0u; id != count; ++id) {
                         if (edges[next][id]) {
                             --indegree[id];
+                            if (indegree[id] == 0u) {
+                                ready.insert(id);
+                            }
                         }
                     }
                     const auto& indices = components[next];
