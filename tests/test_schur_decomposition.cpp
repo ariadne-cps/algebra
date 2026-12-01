@@ -916,6 +916,42 @@ Void test_malformed_and_extreme_inputs(PR precision) {
                                           !bad.invariant_subspace_in_real_disk(one, AX(10u, precision), precision));
     }
 
+    // The trailing real pair has eigenvalues -1 and 1. Wilkinson's
+    // selected shift is exactly 1, equal to the leading scalar block.
+    // The first shifted QR column is therefore identically zero:
+    // skipping that rank-deficient Householder column must preserve
+    // the complete Schur factorization.
+    {
+        Matrix<AX> rank_deficient_shift(3u, 3u, zero);
+        rank_deficient_shift[0u][0u] = one;
+        rank_deficient_shift[1u][2u] = one;
+        rank_deficient_shift[2u][1u] = one;
+        const auto rank_deficient_result = solver(rank_deficient_shift);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          rank_deficient_result.status == SchurStatus::SUCCESS &&
+                                              rank_deficient_result.data.has_value());
+        if (rank_deficient_result.data) {
+            const auto& data = *rank_deficient_result.data;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              data.block_sizes.size() == 3u &&
+                                                  data.block_sizes[0u] == 1u &&
+                                                  data.block_sizes[1u] == 1u &&
+                                                  data.block_sizes[2u] == 1u);
+            const Matrix<AX> aq = rank_deficient_shift * data.orthogonal;
+            const Matrix<AX> qt = data.orthogonal * data.quasi_triangular;
+            const Matrix<AX> gram = transpose(data.orthogonal) * data.orthogonal;
+            for (SizeType i = 0u; i != 3u; ++i) {
+                for (SizeType j = 0u; j != 3u; ++j) {
+                    const double defect = std::abs((aq[i][j] - qt[i][j]).get_d());
+                    const double orthogonality =
+                        std::abs(gram[i][j].get_d() - (i == j ? 1.0 : 0.0));
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                      defect < 1e-8 && orthogonality < 1e-8);
+                }
+            }
+        }
+    }
+
     // A trailing conjugate pair with an above-tolerance subdiagonal and
     // a below-tolerance one above it takes the double-deflation arm.
     // The tiny coupling is below the deflation tolerance at both
@@ -999,6 +1035,20 @@ Void test_malformed_and_extreme_inputs(PR precision) {
             A[1u][1u] = one;
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(A).status == SchurStatus::INCONCLUSIVE);
         }
+        // The trailing 2x2 block has finite real eigenvalues and an
+        // above-tolerance subdiagonal. Its Wilkinson shift is O(1e145),
+        // while the first shifted QR column is O(1e155): squaring this
+        // finite column overflows binary64 and must be rejected.
+        {
+            Matrix<AX> shifted_qr_overflow(3u, 3u, zero);
+            shifted_qr_overflow[0u][0u] = AX(ExactDouble(1e155), precision);
+            shifted_qr_overflow[1u][2u] = AX(ExactDouble(1e145), precision);
+            shifted_qr_overflow[2u][1u] = AX(ExactDouble(1e145), precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              solver(shifted_qr_overflow).status ==
+                                                  SchurStatus::INCONCLUSIVE);
+        }
+
         // An overflowing QR reflector on the shifted matrix is inconclusive.
         {
             Matrix<AX> A(3u, 3u, zero);
