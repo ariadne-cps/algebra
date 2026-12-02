@@ -84,8 +84,10 @@ struct SpectrumResult {
 //! treated as absent. ValidatedTag uses outward complex enclosures
 //! for scalar and 2x2 blocks. For larger blocks, midpoint Schur roots
 //! are only candidate centers; interval characteristic polynomial
-//! coefficients and Rouche's theorem certify n distinct roots in
-//! disjoint disks. Failure to establish all counts is INCONCLUSIVE.
+//! coefficients and Rouche's theorem certify root multiplicities in
+//! disjoint disks. A cluster with k roots supplies k copies of its
+//! rectangular enclosure; this does not assert equal eigenvalues.
+//! Failure to establish all counts is INCONCLUSIVE.
 //! Inconclusive never proves that the spectrum or an eigenbasis is absent.
 //!
 //! \par Mathematical and algorithmic sources
@@ -390,6 +392,34 @@ class Spectrum {
                dominant.lower_raw() > remainder.upper_raw();
     }
 
+    //! \brief Enclose magnitudes of coefficients of p(center+w).
+    std::optional<std::vector<X>> _shifted_magnitudes(
+        const std::vector<X>& coefficients, const Complex<X>& center) const {
+        using CX = Complex<X>;
+        const X zero(0u, _precision);
+        const SizeType n = coefficients.size() - 1u;
+        std::vector<CX> shifted{CX(coefficients[n], zero)};
+        for (SizeType j = n; j != 0u; --j) {
+            std::vector<CX> next(shifted.size() + 1u, CX(zero, zero));
+            next[0u] = shifted[0u] * center + CX(coefficients[j - 1u], zero);
+            for (SizeType k = 1u; k != shifted.size(); ++k) {
+                next[k] = shifted[k - 1u] + shifted[k] * center;
+            }
+            next.back() = shifted.back();
+            shifted = std::move(next);
+        }
+        std::vector<X> magnitudes;
+        magnitudes.reserve(shifted.size());
+        for (const CX& coefficient: shifted) {
+            const X magnitude = this->_magnitude(coefficient);
+            if (!this->_finite(magnitude)) {
+                return std::nullopt;
+            }
+            magnitudes.push_back(magnitude);
+        }
+        return magnitudes;
+    }
+
     //! \brief Certify a complete separated spectrum of a dense real family.
     //! \details Use midpoint Schur only to seed disk centers. The
     //! characteristic polynomial is enclosed independently on A.
@@ -398,41 +428,14 @@ class Spectrum {
     //! so the disks are disjoint. n one-root certificates establish
     //! completeness, without requiring an eigenvector basis.
     //! Wide coefficient intervals or unresolved clusters are inconclusive.
-    ResultType _validated_dense_spectrum(const Matrix<X>& A) const {
+    ResultType _validated_separated_spectrum(const std::vector<X>& coefficients,
+                                             const std::vector<Complex<X>>& centers) const {
         using Status = SpectralStatus;
         using AX = FloatApproximation<PR>;
         using Raw = typename AX::RawType;
         using CX = Complex<X>;
-        const SizeType n = A.row_size();
+        const SizeType n = centers.size();
         const X zero(0u, _precision), one(1u, _precision);
-        const AX approximate_zero(0u, _precision);
-        Matrix<AX> midpoint(n, n, approximate_zero);
-        for (SizeType i = 0u; i != n; ++i) {
-            for (SizeType j = 0u; j != n; ++j) {
-                midpoint[i][j] = AX(A[i][j]);
-                if (!is_finite(midpoint[i][j].raw())) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
-            }
-        }
-        const auto seeds = Spectrum<ApproximateTag, PR>(_precision)(midpoint);
-        if (seeds.status != Status::SUCCESS || !seeds.data ||
-            seeds.data->eigenvalues.size() != n) {
-            return {Status::INCONCLUSIVE, std::nullopt};
-        }
-        const auto coefficients = detail::characteristic_polynomial_coefficients(A);
-        for (const X& coefficient: coefficients) {
-            if (!this->_finite(coefficient)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
-        }
-        std::vector<CX> centers;
-        centers.reserve(n);
-        for (const auto& seed: seeds.data->eigenvalues) {
-            centers.emplace_back(X(seed.real_part().raw()),
-                                 X(seed.imaginary_part().raw()));
-        }
-
         SpectrumData<P, PR> result;
         result.eigenvalues.reserve(n);
         for (SizeType i = 0u; i != n; ++i) {
@@ -452,28 +455,11 @@ class Spectrum {
                 }
             }
 
-            // Horner Taylor shift: multiply by (center+w), then add
-            // the next coefficient of the original monic polynomial.
-            std::vector<CX> shifted{CX(coefficients[n], zero)};
-            for (SizeType j = n; j != 0u; --j) {
-                std::vector<CX> next(shifted.size() + 1u, CX(zero, zero));
-                next[0u] = shifted[0u] * center + CX(coefficients[j - 1u], zero);
-                for (SizeType k = 1u; k != shifted.size(); ++k) {
-                    next[k] = shifted[k - 1u] + shifted[k] * center;
-                }
-                next.back() = shifted.back();
-                shifted = std::move(next);
+            const auto magnitudes = this->_shifted_magnitudes(coefficients, center);
+            if (!magnitudes) {
+                return {Status::INCONCLUSIVE, std::nullopt};
             }
-            std::vector<X> magnitudes;
-            magnitudes.reserve(shifted.size());
-            for (const CX& coefficient: shifted) {
-                const X magnitude = this->_magnitude(coefficient);
-                if (!this->_finite(magnitude)) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
-                magnitudes.push_back(magnitude);
-            }
-            if (!this->_positive(magnitudes[1u])) {
+            if (!this->_positive((*magnitudes)[1u])) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
 
@@ -483,7 +469,7 @@ class Spectrum {
             const X scale = one + abs(center.real_part()) + abs(center.imaginary_part());
             const X slack = X(4096u, _precision) * X(Raw::eps(_precision)) * scale;
             const X estimate = (X(9u, _precision) / X(8u, _precision)) *
-                               (magnitudes[0u] / magnitudes[1u]);
+                               ((*magnitudes)[0u] / (*magnitudes)[1u]);
             if (!this->_finite(slack) || !this->_finite(estimate)) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
@@ -497,7 +483,7 @@ class Spectrum {
                 if (!this->_positive(radius)) {
                     break;
                 }
-                if (this->_certifies_disk_count(magnitudes, radius, 1u)) {
+                if (this->_certifies_disk_count(*magnitudes, radius, 1u)) {
                     certified = true;
                     break;
                 }
@@ -521,6 +507,227 @@ class Spectrum {
                     ? zero : center.imaginary_part() + displacement);
         }
         return {Status::SUCCESS, std::move(result)};
+    }
+
+    //! \brief Search bounded radii for a uniform k-root disk certificate.
+    //! \details Seed spread and precision slack only guide the search.
+    //! A candidate need not contain the approximate roots: the strict
+    //! Rouche inequality alone establishes the count for the family.
+    std::optional<X> _cluster_radius(const std::vector<X>& coefficients,
+                                     const Complex<X>& center, SizeType count,
+                                     const X& spread, const X& limit) const {
+        using AX = FloatApproximation<PR>;
+        using Raw = typename AX::RawType;
+        const X one(1u, _precision);
+        if (!this->_finite(limit) || !this->_positive(limit)) {
+            return std::nullopt;
+        }
+        const auto magnitudes = this->_shifted_magnitudes(coefficients, center);
+        if (!magnitudes || !this->_positive((*magnitudes)[count])) {
+            return std::nullopt;
+        }
+        const X scale = one + abs(center.real_part()) + abs(center.imaginary_part());
+        const X slack = X(4096u, _precision) * X(Raw::eps(_precision)) * scale;
+        if (!this->_finite(slack) || !this->_finite(spread)) {
+            return std::nullopt;
+        }
+        X radius(slack.upper_raw() > spread.upper_raw()
+                     ? slack.upper_raw() : spread.upper_raw());
+        if (radius.upper_raw() > limit.upper_raw()) {
+            radius = limit;
+        }
+        for (SizeType attempt = 0u; attempt != 128u && this->_positive(radius); ++attempt) {
+            if (this->_certifies_disk_count(*magnitudes, radius, count)) {
+                return radius;
+            }
+            if (radius.upper_raw() == limit.upper_raw()) {
+                return std::nullopt;
+            }
+            const X grown = radius * X(3u, _precision) / X(2u, _precision);
+            if (!this->_finite(grown) || grown.upper_raw() >= limit.upper_raw() ||
+                grown.upper_raw() <= radius.upper_raw()) {
+                radius = limit;
+            } else {
+                radius = X(grown.upper_raw());
+            }
+        }
+        if (this->_certifies_disk_count(*magnitudes, limit, count)) {
+            return limit;
+        }
+        return std::nullopt;
+    }
+
+    //! \brief Append k root labels sharing the certified disk's rectangular hull.
+    //! \details Only a single-root disk centered on the real axis implies
+    //! a real root by conjugation symmetry. A multiple-root disk may
+    //! contain nonreal conjugate pairs even when its center is real.
+    void _append_cluster(SpectrumData<P, PR>& result, const Complex<X>& center,
+                         const X& radius, SizeType count) const {
+        const X zero(0u, _precision);
+        const X displacement(-radius.upper_raw(), radius.upper_raw());
+        const X re = center.real_part() + displacement;
+        const X im = count == 1u && this->_zero(center.imaginary_part())
+                         ? zero : center.imaginary_part() + displacement;
+        for (SizeType k = 0u; k != count; ++k) {
+            result.eigenvalues.emplace_back(re, im);
+        }
+    }
+
+    //! \brief Attempt a localized disk containing the entire spectrum.
+    //! \details The trace coefficient supplies a center even if QR fails.
+    //! Limit the radius to a quarter of the center's scale: this fallback
+    //! is intended for unresolved nearby roots, not an arbitrarily large
+    //! enclosure of every spectrum. The limit is a heuristic, not a proof.
+    ResultType _single_cluster(const std::vector<X>& coefficients) const {
+        using Status = SpectralStatus;
+        using AX = FloatApproximation<PR>;
+        using CX = Complex<X>;
+        const SizeType n = coefficients.size() - 1u;
+        const X zero(0u, _precision), one(1u, _precision);
+        const AX candidate(-coefficients[n - 1u] / X(static_cast<unsigned>(n), _precision));
+        if (!is_finite(candidate.raw())) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        const CX center(X(candidate.raw()), zero);
+        const X bound = (one + abs(center.real_part())) / X(4u, _precision);
+        if (!this->_finite(bound)) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        const auto radius = this->_cluster_radius(coefficients, center, n, zero, X(bound.lower_raw()));
+        if (!radius) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        SpectrumData<P, PR> result;
+        this->_append_cluster(result, center, *radius, n);
+        return {Status::SUCCESS, std::move(result)};
+    }
+
+    //! \brief Merge unresolved nearby seeds and certify disjoint root counts.
+    //! \details Candidate partitions are heuristic. Each group has a
+    //! singleton mean center and a radius at most one quarter of every
+    //! inter-center distance. Successful counts sum to n. If a group
+    //! cannot be certified, merge it with its nearest other group and
+    //! retry the entire partition. At most n-1 merges are performed.
+    ResultType _validated_cluster_spectrum(const std::vector<X>& coefficients,
+                                           const std::vector<Complex<X>>& seeds) const {
+        using Status = SpectralStatus;
+        using AX = FloatApproximation<PR>;
+        using CX = Complex<X>;
+        const SizeType n = seeds.size();
+        const X zero(0u, _precision);
+        std::vector<std::vector<SizeType>> groups;
+        groups.reserve(n);
+        for (SizeType i = 0u; i != n; ++i) {
+            groups.push_back({i});
+        }
+        while (groups.size() > 1u) {
+            std::vector<CX> centers;
+            centers.reserve(groups.size());
+            for (const auto& group: groups) {
+                X re(zero), im(zero);
+                const X divisor(static_cast<unsigned>(group.size()), _precision);
+                for (const SizeType i: group) {
+                    re += seeds[i].real_part() / divisor;
+                    im += seeds[i].imaginary_part() / divisor;
+                }
+                if (!this->_finite(re) || !this->_finite(im)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                const AX ar(re), ai(im);
+                if (!is_finite(ar.raw()) || !is_finite(ai.raw())) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                centers.emplace_back(X(ar.raw()), X(ai.raw()));
+            }
+
+            SpectrumData<P, PR> result;
+            result.eigenvalues.reserve(n);
+            SizeType failed = groups.size();
+            SizeType neighbor = groups.size();
+            for (SizeType i = 0u; i != groups.size(); ++i) {
+                X limit(zero), nearest_gap(zero);
+                SizeType nearest = groups.size();
+                for (SizeType j = 0u; j != groups.size(); ++j) {
+                    if (i == j) {
+                        continue;
+                    }
+                    const X gap = this->_magnitude(centers[i] - centers[j]);
+                    if (!this->_finite(gap)) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    if (nearest == groups.size() || gap.lower_raw() < nearest_gap.lower_raw()) {
+                        nearest = j;
+                        nearest_gap = gap;
+                    }
+                }
+                const X bound = nearest_gap / X(4u, _precision);
+                limit = X(bound.lower_raw());
+                X spread(zero);
+                for (const SizeType index: groups[i]) {
+                    const X distance = this->_magnitude(seeds[index] - centers[i]);
+                    if (!this->_finite(distance)) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    if (distance.upper_raw() > spread.upper_raw()) {
+                        spread = X(distance.upper_raw());
+                    }
+                }
+                const auto radius = this->_cluster_radius(
+                    coefficients, centers[i], groups[i].size(),
+                    spread * X(5u, _precision) / X(4u, _precision), limit);
+                if (!radius) {
+                    failed = i;
+                    neighbor = nearest;
+                    break;
+                }
+                this->_append_cluster(result, centers[i], *radius, groups[i].size());
+            }
+            if (failed == groups.size()) {
+                return {Status::SUCCESS, std::move(result)};
+            }
+            groups[failed].insert(groups[failed].end(),
+                                  groups[neighbor].begin(), groups[neighbor].end());
+            groups.erase(groups.begin() + neighbor);
+        }
+        return this->_single_cluster(coefficients);
+    }
+
+    //! \brief Certify dense spectra without requiring diagonalizability.
+    ResultType _validated_dense_spectrum(const Matrix<X>& A) const {
+        using Status = SpectralStatus;
+        using AX = FloatApproximation<PR>;
+        using CX = Complex<X>;
+        const SizeType n = A.row_size();
+        const auto coefficients = detail::characteristic_polynomial_coefficients(A);
+        for (const X& coefficient: coefficients) {
+            if (!this->_finite(coefficient)) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+        Matrix<AX> midpoint(n, n, AX(0u, _precision));
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                midpoint[i][j] = AX(A[i][j]);
+                if (!is_finite(midpoint[i][j].raw())) {
+                    return this->_single_cluster(coefficients);
+                }
+            }
+        }
+        const auto approximate = Spectrum<ApproximateTag, PR>(_precision)(midpoint);
+        if (approximate.status != Status::SUCCESS || !approximate.data ||
+            approximate.data->eigenvalues.size() != n) {
+            return this->_single_cluster(coefficients);
+        }
+        std::vector<CX> seeds;
+        seeds.reserve(n);
+        for (const auto& root: approximate.data->eigenvalues) {
+            seeds.emplace_back(X(root.real_part().raw()), X(root.imaginary_part().raw()));
+        }
+        auto separated = this->_validated_separated_spectrum(coefficients, seeds);
+        if (separated.status == Status::SUCCESS) {
+            return separated;
+        }
+        return this->_validated_cluster_spectrum(coefficients, seeds);
     }
 
     bool _finite(const X& x) const {

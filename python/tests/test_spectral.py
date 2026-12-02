@@ -135,3 +135,21 @@ def test_spectral_real_and_complex():
         )
         assert repeated.status == EigenDecompositionStatus.INCONCLUSIVE
         assert repeated.data is None
+
+        # Dense clusters retain algebraic multiplicity without implying a basis.
+        for entries, roots in (
+            ([[2, 1, 1], [1, 2, 1], [1, 1, 2]], [(1, 0, 2), (4, 0, 1)]),
+            ([[1, 1, -2], [1, 1, -2], [1, 1, -2]], [(0, 0, 3)]),
+            ([[0, 0, 0, -1], [3, 1, -2, -1], [1, 1, -1, -2], [1, 0, 0, 0]],
+             [(0, -1, 2), (0, 1, 2)]),
+        ):
+            cluster_result = validated_spectrum(precision)(validated_matrix(entries, precision))
+            assert cluster_result.status == SpectralStatus.SUCCESS
+            assert len(cluster_result.data.eigenvalues) == len(entries)
+            for real, imaginary, multiplicity in roots:
+                hits = [
+                    z for z in cluster_result.data.eigenvalues
+                    if refines(type(z.real_part())(real, precision), z.real_part())
+                    and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
+                ]
+                assert len(hits) == multiplicity
