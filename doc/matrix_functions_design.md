@@ -628,3 +628,19 @@ tests with coarse numerical checks; the C++ validated tests and
 mathematical proof obligations remain authoritative. No new
 numerical algorithm or formatting/coverage policy change is intended.
 Compilation and execution of these new bindings remain to be verified.
+
+
+### 2026-12-02 — Python raw-vector construction correction
+
+The macOS Python suite passed the two matrix-function cases and the
+DP logarithmic-norm case. The MP logarithmic-norm case failed before
+invoking weighted_log_norm: FloatMPVector does not expose a
+(list, precision) constructor. The existing bindings do expose
+(size, precision), element assignment, and FloatMP construction
+from an exact scalar and precision. Construct the raw weight vector
+using these supported operations, preserving the exact weights (4,1)
+and the requested precision in both DP and MP. Reuse this vector for
+both approximate and validated measures and the semigroup test.
+This corrects the test setup, not the numerical algorithm or expected
+results. A broader raw-vector constructor API change is outside the
+scope of this correction. CI after this change remains to be verified.

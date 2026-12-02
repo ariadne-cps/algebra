@@ -73,12 +73,18 @@ def test_logarithmic_norms_and_semigroup(precision, prefix):
     bounds = getattr(ar, prefix + "Bounds")
     upper_bound = getattr(ar, prefix + "UpperBound")
     vector = getattr(ar, prefix + "Vector")
+    scalar = getattr(ar, prefix)
+    # Raw FloatMPVector has no list-plus-precision constructor.
+    # Construct at the requested precision and assign exact point weights.
+    weights = vector(2, precision)
+    weights[0] = scalar(ar.exact(4.0), precision)
+    weights[1] = scalar(ar.exact(1.0), precision)
     for paradigm in ("Approximation", "Bounds"):
         matrix = getattr(ar, prefix + paradigm + "Matrix")
         argument = matrix([[-2, 4], [0, -3]], precision)
         assert ar.log_norm(argument).raw().get_d() == 2
         assert ar.log_norm_1(argument).raw().get_d() == 1
-        weighted = ar.weighted_log_norm(argument, vector([4, 1], precision))
+        weighted = ar.weighted_log_norm(argument, weights)
         assert weighted.raw().get_d() == -1
 
     matrix = getattr(ar, prefix + "BoundsMatrix")
@@ -90,7 +96,7 @@ def test_logarithmic_norms_and_semigroup(precision, prefix):
     assert -0.4384765625 < refined.raw().get_d() < -0.4375
 
     # The norm and the kernel integral decrease and saturate, respectively.
-    mu = ar.weighted_log_norm(argument, vector([4, 1], precision))
+    mu = ar.weighted_log_norm(argument, weights)
     horizon = bounds(ar.exact(2.0), precision)
     endpoint = ar.semigroup_bound(mu, horizon)
     integral = ar.semigroup_integral_bound(mu, horizon)
