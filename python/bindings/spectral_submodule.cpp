@@ -134,7 +134,8 @@ void export_certified_spectral_subspace(pybind11::module& module, const std::str
     using D = CertifiedSpectralSubspaceData<PR>;
     pybind11::class_<D>(module, (prefix + "CertifiedSpectralSubspaceData").c_str())
         .def_property_readonly("graph_enclosure", [](const D& data) { return data.graph.graph_enclosure; })
-        .def_property_readonly("basis_enclosure", [](const D& data) { return data.graph.basis_enclosure; })
+        .def_readonly("coordinate_order", &D::coordinate_order)
+        .def_readonly("basis_enclosure", &D::basis_enclosure)
         .def_property_readonly("restriction_enclosure", [](const D& data) { return data.graph.restriction_enclosure; })
         .def_readonly("quotient_enclosure", &D::quotient_enclosure)
         .def_readonly("inside_eigenvalues", &D::inside_eigenvalues)

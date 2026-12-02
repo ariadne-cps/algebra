@@ -527,10 +527,10 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
 //! Sun, Matrix Perturbation Theory (1990), on invariant graph charts.
 template<class PR>
 std::optional<Matrix<FloatApproximation<PR>>>
-    approximate_invariant_graph_from_schur(
+    approximate_invariant_graph_from_schur_impl(
         const Matrix<FloatApproximation<PR>>& A,
         const std::vector<SizeType>& selected_blocks,
-        PR precision) {
+        PR precision, std::vector<SizeType>* coordinate_order) {
     using AX = FloatApproximation<PR>;
     using Raw = typename AX::RawType;
     ARIADNE_PRECONDITION(A.row_size() == A.column_size());
@@ -566,16 +566,76 @@ std::optional<Matrix<FloatApproximation<PR>>>
         return std::nullopt;
     }
     const SizeType m = n - k;
+    std::vector<SizeType> order(n);
+    for (SizeType i = 0u; i != n; ++i) {
+        order[i] = i;
+    }
+    if (coordinate_order) {
+        // Complete-pivot elimination on Q1 selects k independent rows.
+        // This is only a numerical heuristic; the verified graph and
+        // spectral separation gates below remain mandatory.
+        Matrix<AX> work(subspace->basis);
+        std::vector<SizeType> columns(k);
+        for (SizeType j = 0u; j != k; ++j) {
+            columns[j] = j;
+        }
+        for (SizeType p = 0u; p != k; ++p) {
+            SizeType pivot_row = p, pivot_column = p;
+            AX best(zero);
+            for (SizeType i = p; i != n; ++i) {
+                for (SizeType j = p; j != k; ++j) {
+                    const AX magnitude = abs(work[order[i]][columns[j]]);
+                    if (!finite(magnitude)) {
+                        return std::nullopt;
+                    }
+                    if (magnitude.raw() > best.raw()) {
+                        best = magnitude;
+                        pivot_row = i;
+                        pivot_column = j;
+                    }
+                }
+            }
+            if (!(best.raw() > zero.raw())) {
+                return std::nullopt;
+            }
+            std::swap(order[p], order[pivot_row]);
+            std::swap(columns[p], columns[pivot_column]);
+            for (SizeType i = p + 1u; i != n; ++i) {
+                const AX factor = work[order[i]][columns[p]] /
+                                  work[order[p]][columns[p]];
+                for (SizeType j = p + 1u; j != k; ++j) {
+                    work[order[i]][columns[j]] -=
+                        factor * work[order[p]][columns[j]];
+                }
+            }
+        }
+        // Keep the relative original coordinate order within both blocks.
+        // This also avoids gratuitous permutations of coordinate subspaces.
+        for (SizeType i = 0u; i != k; ++i) {
+            for (SizeType j = i + 1u; j != k; ++j) {
+                if (order[j] < order[i]) {
+                    std::swap(order[i], order[j]);
+                }
+            }
+        }
+        for (SizeType i = k; i != n; ++i) {
+            for (SizeType j = i + 1u; j != n; ++j) {
+                if (order[j] < order[i]) {
+                    std::swap(order[i], order[j]);
+                }
+            }
+        }
+    }
     Matrix<AX> leading(k, k, zero);
     Matrix<AX> trailing(m, k, zero);
     for (SizeType i = 0u; i != k; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            leading[i][j] = subspace->basis[i][j];
+            leading[i][j] = subspace->basis[order[i]][j];
         }
     }
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            trailing[i][j] = subspace->basis[k + i][j];
+            trailing[i][j] = subspace->basis[order[k + i]][j];
         }
     }
 
@@ -624,9 +684,9 @@ std::optional<Matrix<FloatApproximation<PR>>>
     Matrix<AX> restriction(k, k, zero);
     for (SizeType i = 0u; i != k; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            AX value(A[i][j]);
+            AX value(A[order[i]][order[j]]);
             for (SizeType a = 0u; a != m; ++a) {
-                value += A[i][k + a] * graph[a][j];
+                value += A[order[i]][order[k + a]] * graph[a][j];
             }
             if (!finite(value)) {
                 return std::nullopt;
@@ -642,9 +702,9 @@ std::optional<Matrix<FloatApproximation<PR>>>
     }
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            AX residual(A[k + i][j]);
+            AX residual(A[order[k + i]][order[j]]);
             for (SizeType a = 0u; a != m; ++a) {
-                residual += A[k + i][k + a] * graph[a][j];
+                residual += A[order[k + i]][order[k + a]] * graph[a][j];
             }
             for (SizeType b = 0u; b != k; ++b) {
                 residual -= graph[i][b] * restriction[b][j];
@@ -655,7 +715,20 @@ std::optional<Matrix<FloatApproximation<PR>>>
             }
         }
     }
+    if (coordinate_order) {
+        *coordinate_order = std::move(order);
+    }
     return graph;
+}
+
+//! \brief Approximate the graph in the original first-k coordinate chart.
+template<class PR>
+std::optional<Matrix<FloatApproximation<PR>>>
+    approximate_invariant_graph_from_schur(
+        const Matrix<FloatApproximation<PR>>& A,
+        const std::vector<SizeType>& selected_blocks, PR precision) {
+    return approximate_invariant_graph_from_schur_impl(
+        A, selected_blocks, precision, nullptr);
 }
 
 //! \brief Generate a real Schur graph candidate and certify its enclosure.
@@ -761,14 +834,15 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
 //! Rigorous local existence: Krawczyk, Computing 4 (1969), 187-201.
 template<class PR>
 std::optional<CertifiedInvariantGraphEnclosureData<PR>>
-    certified_invariant_graph_from_schur(
-        const Matrix<FloatBounds<PR>>& A,
-        const std::vector<SizeType>& selected_blocks, PR precision) {
+    certified_invariant_graph_from_schur_impl(
+        const Matrix<FloatBounds<PR>>& input,
+        const std::vector<SizeType>& selected_blocks, PR precision,
+        std::vector<SizeType>* coordinate_order) {
     using AX = FloatApproximation<PR>;
     using VX = FloatBounds<PR>;
     using Raw = typename AX::RawType;
-    ARIADNE_PRECONDITION(A.row_size() == A.column_size());
-    const SizeType n = A.row_size();
+    ARIADNE_PRECONDITION(input.row_size() == input.column_size());
+    const SizeType n = input.row_size();
     if (n < 2u || selected_blocks.empty()) {
         return std::nullopt;
     }
@@ -784,19 +858,31 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
     Matrix<AX> midpoint(n, n, approximate_zero);
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
-            if (!finite(A[i][j])) {
+            if (!finite(input[i][j])) {
                 return std::nullopt;
             }
-            midpoint[i][j] = AX(A[i][j]);
+            midpoint[i][j] = AX(input[i][j]);
             if (!is_finite(midpoint[i][j].raw())) {
                 return std::nullopt;
             }
         }
     }
-    const auto candidate = approximate_invariant_graph_from_schur(
-        midpoint, selected_blocks, precision);
+    std::vector<SizeType> order;
+    const auto candidate = approximate_invariant_graph_from_schur_impl(
+        midpoint, selected_blocks, precision, coordinate_order ? &order : nullptr);
     if (!candidate) {
         return std::nullopt;
+    }
+    Matrix<VX> A(input);
+    if (coordinate_order) {
+        Matrix<AX> permuted_midpoint(midpoint);
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                A[i][j] = input[order[i]][order[j]];
+                permuted_midpoint[i][j] = midpoint[order[i]][order[j]];
+            }
+        }
+        midpoint = std::move(permuted_midpoint);
     }
     const SizeType k = candidate->column_size();
     const SizeType m = candidate->row_size();
@@ -946,21 +1032,37 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
         }
         if (auto result = certified_invariant_graph_near(
                 A, center, box, preconditioner, precision)) {
+            if (coordinate_order) {
+                *coordinate_order = std::move(order);
+            }
             return result;
         }
     }
     return std::nullopt;
 }
 
+//! \brief Discover and certify an invariant graph in the first-k coordinate chart.
+template<class PR>
+std::optional<CertifiedInvariantGraphEnclosureData<PR>>
+    certified_invariant_graph_from_schur(
+        const Matrix<FloatBounds<PR>>& A,
+        const std::vector<SizeType>& selected_blocks, PR precision) {
+    return certified_invariant_graph_from_schur_impl(
+        A, selected_blocks, precision, nullptr);
+}
+
 //! \brief Uniformly certified proper spectral subspace inside a real-centered disk.
-//! \details The graph certificate encloses a coherent invariant basis U=[I;G]
-//! and restriction R for each input matrix. The quotient enclosure describes
+//! \details The graph certificate uses permuted coordinates with U=[I;G].
+//! basis_enclosure restores the original coordinate order; restriction R
+//! is unchanged. The quotient enclosure describes
 //! the remaining eigenvalues with algebraic multiplicity, not a second
 //! invariant basis. The disk boundary is free of eigenvalues for every A.
 template<class PR>
 struct CertifiedSpectralSubspaceData {
     using X = FloatBounds<PR>;
-    CertifiedInvariantGraphEnclosureData<PR> graph;
+    CertifiedInvariantGraphEnclosureData<PR> graph; //!< Graph in chart coordinates.
+    std::vector<SizeType> coordinate_order; //!< Original row index of each chart coordinate.
+    Matrix<X> basis_enclosure; //!< Invariant basis in original coordinates.
     Matrix<X> quotient_enclosure;
     std::vector<Complex<X>> inside_eigenvalues;
     std::vector<Complex<X>> outside_eigenvalues;
@@ -983,7 +1085,9 @@ struct CertifiedSpectralSubspaceData {
 //! The proof does not require either block to be diagonalizable. The
 //! enclosing restriction and quotient can be overestimated independently;
 //! failure to establish separation is inconclusive, never a proof of
-//! nonexistence. The graph chart uses the first k coordinate rows.
+//! nonexistence. Complete-pivot elimination on the selected Schur basis
+//! chooses a coordinate chart; coordinate_order maps chart rows to
+//! original rows. The returned basis_enclosure uses original rows.
 template<class PR>
 std::optional<CertifiedSpectralSubspaceData<PR>>
 certified_spectral_subspace_from_schur(
@@ -1008,7 +1112,9 @@ certified_spectral_subspace_from_schur(
         !(radius_squared.lower_raw() > zero.upper_raw())) {
         return std::nullopt;
     }
-    auto graph = certified_invariant_graph_from_schur(A, selected_blocks, precision);
+    std::vector<SizeType> order;
+    auto graph = certified_invariant_graph_from_schur_impl(
+        A, selected_blocks, precision, &order);
     if (!graph) {
         return std::nullopt;
     }
@@ -1017,9 +1123,9 @@ certified_spectral_subspace_from_schur(
     Matrix<X> quotient(m, m, zero);
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != m; ++j) {
-            X value(A[k + i][k + j]);
+            X value(A[order[k + i]][order[k + j]]);
             for (SizeType a = 0u; a != k; ++a) {
-                value -= graph->graph_enclosure[i][a] * A[a][k + j];
+                value -= graph->graph_enclosure[i][a] * A[order[a]][order[k + j]];
             }
             if (!finite(value)) {
                 return std::nullopt;
@@ -1050,8 +1156,14 @@ certified_spectral_subspace_from_schur(
             return std::nullopt;
         }
     }
+    Matrix<X> basis(A.row_size(), k, zero);
+    for (SizeType i = 0u; i != A.row_size(); ++i) {
+        for (SizeType j = 0u; j != k; ++j) {
+            basis[order[i]][j] = graph->basis_enclosure[i][j];
+        }
+    }
     return CertifiedSpectralSubspaceData<PR>{
-        std::move(*graph), std::move(quotient),
+        std::move(*graph), std::move(order), std::move(basis), std::move(quotient),
         std::move(inside.data->eigenvalues),
         std::move(outside.data->eigenvalues)};
 }

@@ -214,3 +214,19 @@ def test_certified_spectral_subspaces():
         assert certified_spectral_subspace_from_schur(
             matrix, [0, 1], center, scalar(3, precision), precision
         ) is None
+
+        vertical = matrix_type([[5, 0, 0], [0, 2, 1], [0, 0, 2]], precision)
+        result = certified_spectral_subspace_from_schur(
+            vertical, [1, 2], center, radius, precision
+        )
+        assert result is not None
+        assert result.coordinate_order == [1, 2, 0]
+        for j in range(2):
+            assert refines(scalar(0, precision), result.basis_enclosure[0, j])
+            for i in range(2):
+                expected = scalar(int(i == j), precision)
+                value = result.basis_enclosure[i + 1, j]
+                assert refines(expected, value) and refines(value, expected)
+        assert len(result.inside_eigenvalues) == 2
+        assert len(result.outside_eigenvalues) == 1
+        assert refines(scalar(5, precision), result.quotient_enclosure[0, 0])

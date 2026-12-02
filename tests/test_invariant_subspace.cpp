@@ -1290,6 +1290,50 @@ Void test_certified_spectral_subspace(PR precision) {
     jordan[2u][0u] = X(-1, 1, precision) / X(1024u, precision);
     check_jordan(jordan);
 
+    // A vertical Jordan subspace: the first two coordinate rows are
+    // singular, but rows 1 and 2 give a valid graph chart.
+    Matrix<X> vertical(3u, 3u, zero);
+    vertical[0u][0u] = five;
+    vertical[1u][1u] = two_value;
+    vertical[1u][2u] = one;
+    vertical[2u][2u] = two_value;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_invariant_graph_from_schur(vertical, {1u, 2u}, precision));
+    const auto check_vertical = [&](const Matrix<X>& A) {
+        const auto result = certified_spectral_subspace_from_schur(
+            A, {1u, 2u}, two_value, half, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+        if (!result) {
+            return;
+        }
+        const std::vector<SizeType> expected_order{1u, 2u, 0u};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            result->coordinate_order == expected_order &&
+            result->inside_eigenvalues.size() == 2u &&
+            result->outside_eigenvalues.size() == 1u &&
+            encloses(result->quotient_enclosure[0u][0u], five) &&
+            encloses(result->graph.restriction_enclosure[0u][1u], one));
+        for (SizeType j = 0u; j != 2u; ++j) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                encloses(result->basis_enclosure[0u][j], zero));
+            for (SizeType i = 0u; i != 2u; ++i) {
+                const X expected = i == j ? one : zero;
+                const X& value = result->basis_enclosure[i + 1u][j];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    value.lower_raw() == expected.lower_raw() &&
+                    value.upper_raw() == expected.upper_raw());
+            }
+        }
+        for (const auto& root: result->inside_eigenvalues) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                encloses(root.real_part(), two_value) &&
+                encloses(root.imaginary_part(), zero));
+        }
+    };
+    check_vertical(vertical);
+    vertical[0u][1u] = X(-1, 1, precision) / X(1024u, precision);
+    check_vertical(vertical);
+
     // Non-coordinate real conjugate plane, with interval coupling.
     Matrix<X> rotation(3u, 3u, zero);
     rotation[0u][0u] = two_value;

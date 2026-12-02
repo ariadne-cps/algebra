@@ -10,7 +10,7 @@ contracts. This roadmap records development status and outstanding verification.
 | 1. Validated complex eigenpairs | Functional tests passed; Format and performance measurements pending | DP/MP realified Krawczyk certificates, original-family validation, distinct roots, inverse enclosures; 2x2 interval family and dense 3x3/4x4; C++/Python tests and tutorials |
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
 | 3. Multiple eigenvalues | Approximate repeated-complex basis passed CI; quadratic certificate submitted | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
-| 4. Certified spectral subspaces | First disk-selected graph certificate submitted; CI pending | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
+| 4. Certified spectral subspaces | Automatic chart selection submitted; CI pending | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
 | 5. Numerical robustness | Ongoing across phases | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
 
@@ -92,8 +92,18 @@ contracts. This roadmap records development status and outstanding verification.
 - Added DP/MP C++ tests for a defective double root with moving graph,
   non-coordinate conjugate plane, boundary/wrong-disk rejection, and
   invalid parameters. Added typed Python exposure and parity tests.
-- CI pending. Automatic chart selection, full complementary invariant
-  bases and block-diagonal decompositions remain to be implemented.
+- The first disk-selected graph certificate at `430ac74` passed the
+  Sanitizers workflow; other workflows were not yet reported.
+- Select chart rows by complete-pivot elimination on the original
+  Schur-selected basis. Verify the exactly permuted interval family,
+  use that permutation consistently for the quotient, and restore
+  the returned basis to original coordinates. Expose chart order in
+  Python. The standalone fixed-chart graph interfaces are unchanged.
+- Added DP/MP C++ and Python regressions for a vertical defective
+  spectral subspace, including an interval-family C++ case and
+  original-coordinate basis checks. CI pending.
+- Full complementary invariant bases and block-diagonal decompositions
+  remain to be implemented.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
