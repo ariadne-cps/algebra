@@ -687,7 +687,7 @@ class Spectrum {
             }
             groups[failed].insert(groups[failed].end(),
                                   groups[neighbor].begin(), groups[neighbor].end());
-            groups.erase(groups.begin() + neighbor);
+            groups.erase(groups.begin() + static_cast<typename decltype(groups)::difference_type>(neighbor));
         }
         return this->_single_cluster(coefficients);
     }
