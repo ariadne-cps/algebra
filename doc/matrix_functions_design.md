@@ -288,3 +288,78 @@ the highest requested order. No performance results are asserted yet.
 Status: implementation prepared from source inspection. Compilation,
 CTest, benchmark execution and formatting of this change remain to be
 verified. Python bindings remain deferred until the C++ APIs stabilize.
+
+
+### 2026-12-02 — Direct phi backend
+
+The augmented-reference commit a5ca3e8 passed Ubuntu, macOS, Windows,
+Sanitizers and Coverage workflows. Format failed; this change does not
+claim a clean formatting check or alter the formatting tooling.
+
+Add MatrixPhiFunctionsMethod::{AUGMENTED,DIRECT}, selected in the solver
+constructor. Existing calls keep the AUGMENTED default until measurements
+justify changing it. Both methods return the same result contract;
+order zero still delegates to MatrixExponential. The direct backend
+shares the exponential's precision-aware finite, structural and norm
+helpers through friendship, with no change to the original exponential
+algorithm.
+
+For B=A/2^s with r >= ||B||_inf and r <= 1/2, compute T_j=B^j/j!
+once per degree, starting at I, and multiply by the recursively generated
+scalar j!/(j+k)! to obtain the terms for each phi_k. The initial term
+is I/k!, formed by divisions rather than an integer factorial.
+
+At degree m, the common exponential tail is at most
+2*r^(m+1)/(m+1)!. For order k, divide this upper bound by
+(m+2)...(m+1+k) to get the corresponding tighter certified tail.
+In validated arithmetic all these scalar operations, matrix products,
+entrywise sums and symmetric tail inflations are outward-rounded.
+The shared stopping criterion is epsilon/16 for the exponential tail
+at the scaled argument; it is not a final tolerance guarantee.
+
+For k>=1, use
+
+    phi_k(B) = integral_0^1 exp((1-theta)B) theta^(k-1)/(k-1)! dtheta.
+
+Split the integral for phi_k(2B) at theta=1/2. Substitute
+theta=u/2 in the first half, and theta=(1+u)/2 in the second.
+The binomial expansion of (1+u)^(k-1) then gives
+
+    phi_k(2B) = 2^(-k) [ phi_0(B) phi_k(B)
+                         + sum_(j=1)^k phi_j(B)/(k-j)! ].
+    phi_0(2B) = phi_0(B)^2.
+
+Update orders from p down to 1, then order 0. This preserves the
+old-scale arguments required by every identity and avoids a second
+vector of matrices. Outward arithmetic proves enclosure by induction
+even when dependencies between phi functions are lost. Preserve
+triangular structural zeros in all orders and restore the exact
+scalar exponential diagonal of phi_0 at every scale. A triangular
+zero diagonal maps to 1/k!, also restored for higher orders.
+
+For m Taylor terms and s squarings, the direct backend uses m+s(p+1)
+matrix products of order n (up to the convention for m), with
+O((mp+sp^2)n^2) additional scalar/matrix-entry work and O((p+1)n^2)
+storage. The augmented backend uses products of order (p+1)n. This
+is a complexity comparison, not a measured speedup. Interval
+dependency, nonnormality, very large order and precision still
+require empirical evaluation; direct results are not promised to
+be tighter than augmented results.
+
+Reference for the integral representation and exponential integrators:
+M. Hochbruck and A. Ostermann, "Exponential integrators",
+Acta Numerica 19, 209-286 (2010),
+https://doi.org/10.1017/S0962492910000048. The specific doubling
+formula is derived explicitly above.
+
+All previous analytic phi tests now run both methods at DP and MP80,
+without changing their expected results. A dense nonnormal 3x3
+similarity example compares both validated outputs for overlap and
+approximate outputs for agreement for orders 0 through 5. Overlap
+is a consistency check, not an independent proof of inclusion.
+The benchmark compares both methods for the same workloads,
+orders and precisions (64 configurations).
+
+No build, CTest, format application or benchmark measurements for
+this new change have been executed in the assistant environment.
+Select the production default only after the comparison is measured.

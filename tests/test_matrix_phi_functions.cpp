@@ -45,15 +45,15 @@ bool encloses(const FloatBounds<PR>& outer, const FloatBounds<PR>& inner) {
 //! \brief Check exact zero, singular nilpotent, and interval matrix cases.
 //! \details For N^3=0, phi_k(N)=I/k!+N/(k+1)!+N^2/(k+2)!.
 template<class PR>
-void test_nilpotent(PR precision) {
+void test_nilpotent(PR precision, MatrixPhiFunctionsMethod method) {
     using AX = FloatApproximation<PR>;
     using VX = FloatBounds<PR>;
     using Status = MatrixExponentialStatus;
     auto& ctx = AlgebraTesting::context();
     const VX zero(0u, precision);
     const VX one(1u, precision);
-    const MatrixPhiFunctions<ApproximateTag, PR> approximate(precision);
-    const MatrixPhiFunctions<ValidatedTag, PR> validated(precision);
+    const MatrixPhiFunctions<ApproximateTag, PR> approximate(precision, method);
+    const MatrixPhiFunctions<ValidatedTag, PR> validated(precision, method);
 
     const auto empty = validated(Matrix<VX>(0u, 0u, zero), 2u);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
@@ -142,7 +142,7 @@ void test_nilpotent(PR precision) {
 
 //! \brief Check stiff separated eigenvalues, a zero mode, and complex spectrum.
 template<class PR>
-void test_stiff_and_rotation(PR precision) {
+void test_stiff_and_rotation(PR precision, MatrixPhiFunctionsMethod method) {
     using AX = FloatApproximation<PR>;
     using VX = FloatBounds<PR>;
     using Status = MatrixExponentialStatus;
@@ -150,8 +150,8 @@ void test_stiff_and_rotation(PR precision) {
     const VX zero(0u, precision);
     const VX one(1u, precision);
     const VX two_value(2u, precision);
-    const MatrixPhiFunctions<ValidatedTag, PR> validated(precision);
-    const MatrixPhiFunctions<ApproximateTag, PR> approximate(precision);
+    const MatrixPhiFunctions<ValidatedTag, PR> validated(precision, method);
+    const MatrixPhiFunctions<ApproximateTag, PR> approximate(precision, method);
 
     // Dense symmetric matrix with eigenvalues 0 and -1000.
     // The zero mode is intentional: inversion-based formulas are invalid.
@@ -201,19 +201,79 @@ void test_stiff_and_rotation(PR precision) {
     }
 }
 
+//! \brief Compare independent backends on a dense nonnormal matrix.
+//! \details A=S diag(-1,-2,0) S^-1 with a nonorthogonal dyadic
+//! change of basis. Both enclosures must overlap, not necessarily
+//! contain each other. The approximate results must also agree.
+template<class PR>
+void test_backend_agreement(PR precision) {
+    using VX = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    auto& ctx = AlgebraTesting::context();
+    const VX zero(0u, precision);
+    // A is a similarity transform of diag(-1,-2,0) by the matrix
+    // with columns (1,1,0), (1,0,1), (0,1,1), whose inverse is dyadic.
+    const int twice_A[3][3] = {{-3, 1, -1}, {-1, -1, 1}, {-2, 2, -2}};
+    Matrix<VX> A(3u, 3u, zero);
+    Matrix<AX> Aa(3u, 3u, AX(0u, precision));
+    for (SizeType i = 0u; i != 3u; ++i) {
+        for (SizeType j = 0u; j != 3u; ++j) {
+            A[i][j] = VX(twice_A[i][j], precision) / VX(2u, precision);
+            Aa[i][j] = AX(twice_A[i][j], precision) / AX(2u, precision);
+        }
+    }
+    const auto direct = MatrixPhiFunctions<ValidatedTag, PR>(precision, MatrixPhiFunctionsMethod::DIRECT)(A, 5u);
+    const auto augmented = MatrixPhiFunctions<ValidatedTag, PR>(precision, MatrixPhiFunctionsMethod::AUGMENTED)(A, 5u);
+    const auto approx_direct = MatrixPhiFunctions<ApproximateTag, PR>(precision, MatrixPhiFunctionsMethod::DIRECT)(Aa, 5u);
+    const auto approx_augmented = MatrixPhiFunctions<ApproximateTag, PR>(precision, MatrixPhiFunctionsMethod::AUGMENTED)(Aa, 5u);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, direct.data.has_value() && augmented.data.has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approx_direct.data.has_value() && approx_augmented.data.has_value());
+    if (!direct.data || !augmented.data || !approx_direct.data || !approx_augmented.data) {
+        return;
+    }
+    const bool sizes_correct = direct.data->size() == 6u && augmented.data->size() == 6u &&
+                               approx_direct.data->size() == 6u && approx_augmented.data->size() == 6u;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, sizes_correct);
+    if (!sizes_correct) {
+        return;
+    }
+    for (SizeType k = 0u; k != 6u; ++k) {
+        for (SizeType i = 0u; i != 3u; ++i) {
+            for (SizeType j = 0u; j != 3u; ++j) {
+                const auto& lhs = (*direct.data)[k][i][j];
+                const auto& rhs = (*augmented.data)[k][i][j];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    lhs.lower_raw() <= rhs.upper_raw() && rhs.lower_raw() <= lhs.upper_raw());
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    std::abs((*approx_direct.data)[k][i][j].get_d() -
+                             (*approx_augmented.data)[k][i][j].get_d()) < 1e-10);
+            }
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     Ariadne::Testing::Suite suite("matrix phi functions");
     suite.add("zero, nilpotent, and interval matrices", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
-        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nilpotent(dp));
-        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nilpotent(MultiplePrecision(80u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nilpotent(dp, MatrixPhiFunctionsMethod::AUGMENTED));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nilpotent(dp, MatrixPhiFunctionsMethod::DIRECT));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nilpotent(MultiplePrecision(80u), MatrixPhiFunctionsMethod::AUGMENTED));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nilpotent(MultiplePrecision(80u), MatrixPhiFunctionsMethod::DIRECT));
     });
     suite.add("stiff singular and rotation matrices", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
-        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_stiff_and_rotation(dp));
-        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_stiff_and_rotation(MultiplePrecision(80u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_stiff_and_rotation(dp, MatrixPhiFunctionsMethod::AUGMENTED));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_stiff_and_rotation(dp, MatrixPhiFunctionsMethod::DIRECT));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_stiff_and_rotation(MultiplePrecision(80u), MatrixPhiFunctionsMethod::AUGMENTED));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_stiff_and_rotation(MultiplePrecision(80u), MatrixPhiFunctionsMethod::DIRECT));
+    });
+    suite.add("direct versus augmented on a dense nonnormal matrix", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_backend_agreement(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_backend_agreement(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

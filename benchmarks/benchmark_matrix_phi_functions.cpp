@@ -81,15 +81,16 @@ const char* label(Workload workload) {
 
 //! \brief Measure successful computations and report width separately from time.
 template<class P, class PR>
-void measure(const char* backend, PR precision, const Bench::Runner& runner) {
+void measure(const char* backend, PR precision, MatrixPhiFunctionsMethod method,
+             const Bench::Runner& runner) {
     using X = FloatType<P, PR>;
-    const MatrixPhiFunctions<P, PR> solve(precision);
+    const MatrixPhiFunctions<P, PR> solve(precision, method);
     for (const auto workload: {Workload::DIAGONAL, Workload::ROTATED_STIFF,
                                Workload::JORDAN, Workload::ROTATION}) {
         const auto input = matrix_for<X>(workload, precision);
         for (unsigned order: {1u, 3u}) {
             const auto pilot = solve(input, order);
-            const std::string name = std::string(backend) + "/" + label(workload) + "/p=" + std::to_string(order);
+            const std::string name = std::string(backend) + (method == MatrixPhiFunctionsMethod::DIRECT ? "/direct/" : "/augmented/") + label(workload) + "/p=" + std::to_string(order);
             if (pilot.status != MatrixExponentialStatus::SUCCESS || !pilot.data) {
                 throw std::runtime_error("inconclusive benchmark: " + name);
             }
@@ -134,11 +135,13 @@ int main(int argc, const char* argv[]) {
         if (!command_line.acquire(argc, argv)) {
             return 0;
         }
-        const Bench::Runner runner(command_line, 32u);
-        measure<ApproximateTag>("dp/approx", dp, runner);
-        measure<ValidatedTag>("dp/validated", dp, runner);
-        measure<ApproximateTag>("mp128/approx", MultiplePrecision(128u), runner);
-        measure<ValidatedTag>("mp128/validated", MultiplePrecision(128u), runner);
+        const Bench::Runner runner(command_line, 64u);
+        for (const auto method: {MatrixPhiFunctionsMethod::AUGMENTED, MatrixPhiFunctionsMethod::DIRECT}) {
+            measure<ApproximateTag>("dp/approx", dp, method, runner);
+            measure<ValidatedTag>("dp/validated", dp, method, runner);
+            measure<ApproximateTag>("mp128/approx", MultiplePrecision(128u), method, runner);
+            measure<ValidatedTag>("mp128/validated", MultiplePrecision(128u), method, runner);
+        }
         return 0;
     } catch (const std::exception& error) {
         LOGGING_PRINTLN("benchmark_matrix_phi_functions: " << error.what())

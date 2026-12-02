@@ -37,6 +37,10 @@
 
 namespace Ariadne {
 
+// Matrix phi functions share the precision-aware arithmetic helpers.
+template<class P, class PR>
+class MatrixPhiFunctions;
+
 //! \brief Outcome of a matrix exponential computation.
 enum class MatrixExponentialStatus {
     SUCCESS,               //!< A finite approximation or enclosure was obtained.
@@ -119,6 +123,8 @@ class MatrixExponential {
     }
 
   private:
+    friend class MatrixPhiFunctions<P, PR>;
+
     //! \brief Upper endpoint, or approximate value in the approximate paradigm.
     static Raw _upper(const X& x) {
         if constexpr (std::is_same_v<P, ValidatedTag>) {
