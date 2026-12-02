@@ -97,8 +97,8 @@ struct MatrixPhiFunctionsResult {
 //! are retained in every phi function; the exponential diagonal is
 //! restored independently at each scale.
 //!
-//! The augmented backend remains the default until comparative
-//! performance and enclosure quality have been measured. Its dense
+//! The direct backend is the default based on comparative benchmarks.
+//! The augmented backend is retained as a reference. Its dense
 //! products cost O(((p+1)n)^3); direct products cost O(n^3) each,
 //! with one shared product per Taylor degree and p+1 per doubling.
 //! Direct storage is O((p+1)n^2), plus scalar coefficients.
@@ -128,7 +128,7 @@ class MatrixPhiFunctions {
 
     //! \brief Select arithmetic precision and computational backend.
     explicit MatrixPhiFunctions(PR precision,
-                                MatrixPhiFunctionsMethod method = MatrixPhiFunctionsMethod::AUGMENTED)
+                                MatrixPhiFunctionsMethod method = MatrixPhiFunctionsMethod::DIRECT)
         : _precision(precision), _method(method) {}
 
     //! \brief Return the selected computational backend.

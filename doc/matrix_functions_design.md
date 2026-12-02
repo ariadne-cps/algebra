@@ -480,3 +480,15 @@ The benchmark timing evidence supports DIRECT as the production
 default; retain AUGMENTED as an independent reference. Further
 semantic tests should precede the default change. No local execution
 of the diagnostic correction has been performed by the assistant.
+
+
+### 2026-12-02 — Select DIRECT as the production default
+
+The user has explicitly deferred Format and Codecov coverage thresholds
+until consolidation; compilation, functional tests and Sanitizers remain
+required. Do not modify the workflows or apply formatting on the user's
+behalf. The previous cross-platform functional CI (26d06ce) and the
+32 paired benchmark measurements justify selecting DIRECT now.
+AUGMENTED remains available explicitly for independent comparisons.
+The default is asserted in the test suite. No further coverage-only
+work is required before developing the semigroup primitives.

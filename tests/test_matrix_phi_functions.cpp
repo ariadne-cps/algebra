@@ -55,6 +55,8 @@ void test_nilpotent(PR precision, MatrixPhiFunctionsMethod method) {
     const MatrixPhiFunctions<ApproximateTag, PR> approximate(precision, method);
     const MatrixPhiFunctions<ValidatedTag, PR> validated(precision, method);
 
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        (MatrixPhiFunctions<ValidatedTag, PR>(precision).method() == MatrixPhiFunctionsMethod::DIRECT));
     const auto empty = validated(Matrix<VX>(0u, 0u, zero), 2u);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
         empty.status == Status::UNSUPPORTED_DIMENSION && !empty.data);
