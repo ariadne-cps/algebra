@@ -378,3 +378,105 @@ from the public unsigned maximum_order plus one, and all three
 loops have k < block_count. Keep the matrix indices as SizeType.
 The change neither modifies the formulas nor relaxes warnings or
 test expectations. CI after this change remains to be verified.
+
+
+### 2026-12-02 — User-supplied exponential and phi measurements
+
+These are user-supplied median nanoseconds per call. Exact hardware,
+compiler, build type, and checked-out revision were not reported.
+The phi output contains both algorithms introduced in e128efe.
+Measurements were not independently rerun.
+
+| Exponential workload | DP approximate | DP validated | MP128 approximate | MP128 validated | DP reported maximum width |
+|---|---:|---:|---:|---:|---:|
+| Diagonal | 555.667 | 2680.33 | 38791.7 | 67236 | 2.22045e-16 |
+| Rotated stiff | 14625 | 32250 | 125611 | 314903 | 8.63726e-13 |
+| Jordan | 13819.7 | 64389 | 195833 | 423014 | 2.48816e-21 |
+| Rotation | 8125 | 46069.3 | 55305.3 | 168542 | 2.22045e-15 |
+
+All four exponential MP128 widths were reported as zero. The rotated
+stiff 2x2 workload has eigenvalues -1 and -1000. DP validation costs
+about 2.21 times the approximate runtime, with a reported width below
+1e-12. This is a result for a point matrix, not for general stiff
+systems or a complete integrator.
+
+#### Phi timing comparison
+
+| Arithmetic | Workload | p | AUGMENTED ns | DIRECT ns | Speedup |
+|---|---|---:|---:|---:|---:|
+| DP approximate | Diagonal | 1 | 62125 | 9583.33 | 6.48 |
+| DP approximate | Diagonal | 3 | 346430 | 16486.3 | 21.01 |
+| DP approximate | Rotated stiff | 1 | 50750 | 10152.7 | 5.00 |
+| DP approximate | Rotated stiff | 3 | 351125 | 18694.7 | 18.78 |
+| DP approximate | Jordan | 1 | 42291.7 | 9944.67 | 4.25 |
+| DP approximate | Jordan | 3 | 279431 | 17041.7 | 16.40 |
+| DP approximate | Rotation | 1 | 27652.7 | 5541.67 | 4.99 |
+| DP approximate | Rotation | 3 | 188708 | 8430.67 | 22.38 |
+| DP validated | Diagonal | 1 | 307653 | 60444.3 | 5.09 |
+| DP validated | Diagonal | 3 | 1903210 | 103722 | 18.35 |
+| DP validated | Rotated stiff | 1 | 188167 | 26958.3 | 6.98 |
+| DP validated | Rotated stiff | 3 | 1469690 | 45958.3 | 31.98 |
+| DP validated | Jordan | 1 | 224194 | 44430.7 | 5.05 |
+| DP validated | Jordan | 3 | 1716920 | 80416.7 | 21.35 |
+| DP validated | Rotation | 1 | 163778 | 28416.7 | 5.76 |
+| DP validated | Rotation | 3 | 1242680 | 37472 | 33.16 |
+| MP128 approximate | Diagonal | 1 | 178625 | 121556 | 1.47 |
+| MP128 approximate | Diagonal | 3 | 533542 | 165111 | 3.23 |
+| MP128 approximate | Rotated stiff | 1 | 150014 | 91625 | 1.64 |
+| MP128 approximate | Rotated stiff | 3 | 584583 | 165695 | 3.53 |
+| MP128 approximate | Jordan | 1 | 181958 | 135306 | 1.34 |
+| MP128 approximate | Jordan | 3 | 587958 | 184806 | 3.18 |
+| MP128 approximate | Rotation | 1 | 92583.3 | 45708.3 | 2.03 |
+| MP128 approximate | Rotation | 3 | 388875 | 76708.3 | 5.07 |
+| MP128 validated | Diagonal | 1 | 692875 | 342333 | 2.02 |
+| MP128 validated | Diagonal | 3 | 3303790 | 499055 | 6.62 |
+| MP128 validated | Rotated stiff | 1 | 809958 | 297361 | 2.72 |
+| MP128 validated | Rotated stiff | 3 | 5068890 | 527278 | 9.61 |
+| MP128 validated | Jordan | 1 | 704486 | 375514 | 1.88 |
+| MP128 validated | Jordan | 3 | 3306000 | 570194 | 5.80 |
+| MP128 validated | Rotation | 1 | 462653 | 164750 | 2.81 |
+| MP128 validated | Rotation | 3 | 2627720 | 268306 | 9.79 |
+
+DIRECT wins all 32 paired timing configurations. Geometric mean
+speedups (AUGMENTED time divided by DIRECT time) are 10.00 for DP
+approximate, 12.00 for DP validated, 2.43 for MP128 approximate,
+and 4.24 for MP128 validated. The measured DP validated order-three
+rotated stiff case improves from 1469.69 us to 45.9583 us (31.98x).
+
+#### Reported highest-order phi widths
+
+| Workload | p | DP augmented width | DP direct width | MP128 augmented reported width | MP128 direct reported width |
+|---|---:|---:|---:|---:|---:|
+| Diagonal | 1 | 2.9976e-15 | 2.10942e-15 | 1.04252e-38 | 0 |
+| Diagonal | 3 | 2.44249e-15 | 4.71845e-16 | 2.89884e-38 | 0 |
+| Rotated stiff | 1 | 1.25744e-12 | 6.2117e-13 | 0 | 0 |
+| Rotated stiff | 3 | 3.30805e-13 | 6.70575e-14 | 0 | 0 |
+| Jordan | 1 | 2.13718e-15 | 1.83187e-15 | 2.19484e-39 | 0 |
+| Jordan | 3 | 1.73472e-15 | 7.49401e-16 | 9.1651e-39 | 0 |
+| Rotation | 1 | 4.66294e-15 | 1.55431e-15 | 0 | 0 |
+| Rotation | 3 | 1.02696e-15 | 2.77556e-16 | 0 | 0 |
+
+DIRECT has smaller reported maximum widths in all eight DP cases.
+These are old display diagnostics for the highest requested order,
+not joint bounds for every phi order. Zero MP128 widths do not
+demonstrate exactness. The old diagnostic subtracts two endpoints
+after separate double conversions and thus loses native precision.
+
+#### Instrumentation and verification
+
+Commit f356d39 computes the endpoint difference with upward rounding
+before conversion to double in both benchmarks. A displayed width can
+still underflow outside the double exponent range. In the analytic
+width regression tests, compare the raw upward-rounded difference
+against a lower bound on 1/100000000 at native precision. The numerical
+threshold and enclosure algorithms are unchanged. Rerun the
+measurements to assess actual MP widths.
+
+Commit 26d06ce passed Ubuntu, macOS, Windows, Sanitizers and the
+Coverage workflow. Format failed; Codecov separately reported patch
+coverage 75.66% and project coverage 96.57%. The MSVC conversion
+correction is therefore functionally verified on the CI matrix.
+The benchmark timing evidence supports DIRECT as the production
+default; retain AUGMENTED as an independent reference. Further
+semantic tests should precede the default change. No local execution
+of the diagnostic correction has been performed by the assistant.
