@@ -77,6 +77,17 @@ def tutorial_algebra():
                         ),
                     )
 
+        certified_complex = validated_solver(
+            globals()[prefix + "BoundsMatrix"]([[0, -1], [1, 0]], precision)
+        )
+        if certified_complex.status == EigenDecompositionStatus.SUCCESS:
+            factors = certified_complex.complex_data()
+            if factors is not None:
+                for index, value in enumerate(factors.eigenvalues):
+                    show(f"validated complex eigenvalue {index}", value)
+                    show(f"validated complex eigenvector {index}",
+                         (factors.eigenvectors[0, index], factors.eigenvectors[1, index]))
+
     section("Multi-indices and sparse expansions")
 
     # alpha=(2,1) represents x_0^2*x_1 and has total degree three.

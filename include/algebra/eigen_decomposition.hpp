@@ -46,10 +46,10 @@
 
 namespace Ariadne {
 
-//! \brief Outcome of a real eigendecomposition attempt.
+//! \brief Outcome of an eigendecomposition attempt.
 enum class EigenDecompositionStatus {
-    SUCCESS,              //!< All real eigenpairs and an invertible eigenvector basis were obtained.
-    INCONCLUSIVE,         //!< The requested real diagonalization was not established.
+    SUCCESS,              //!< All eigenpairs and an invertible eigenvector basis were obtained.
+    INCONCLUSIVE,         //!< The requested diagonalization was not established.
     UNSUPPORTED_DIMENSION //!< Unsupported structure or dimension for the requested paradigm.
 };
 
@@ -65,7 +65,8 @@ enum class EigenDecompositionStrategy {
     COMPLEX_SCHUR,    //!< Approximate complex eigenvectors from real Schur blocks.
     GERSHGORIN,       //!< Direct validated disk separation.
     SIMILARITY,       //!< Verified similarity plus disk separation.
-    KRAWCZYK          //!< Verified eigenpair root inclusion.
+    KRAWCZYK,         //!< Verified real eigenpair root inclusion.
+    COMPLEX_KRAWCZYK  //!< Verified complex eigenpairs via a realified system.
 };
 
 //! \brief Optional per-call performance diagnostics for benchmark analysis.
@@ -117,16 +118,17 @@ class ComplexMatrix {
 
 //! \brief Outcome of complex diagonalization; failure is not nonexistence.
 enum class ComplexEigenDecompositionStatus {
-    SUCCESS,              //!< Complete complex eigenbasis, numerically checked.
+    SUCCESS,              //!< Complete complex eigenbasis in the requested paradigm.
     INCONCLUSIVE,         //!< A complete well-conditioned basis was not established.
     UNSUPPORTED_DIMENSION //!< Order-zero matrices are not supported.
 };
 
-//! \brief Approximate A*V = V*D over the complex numbers.
-//! \details The eigenvalues (including conjugate pairs) correspond to
-//! columns of V. The inverse of V is provided and checked numerically.
-//! The factors are approximate: no interval/eigenvalue certification
-//! follows from a small residual alone.
+//! \brief Complex factors in A*V = V*D.
+//! \details Eigenvalues correspond to columns of V. Approximate factors
+//! have numerical residual and inverse checks. Validated factors enclose
+//! coherent eigenpairs and inverse bases for every represented real
+//! input matrix; independent interval entries need not satisfy the
+//! exact identity for arbitrary choices.
 template<class P, class PR>
 struct ComplexEigenDecompositionData {
     using X = FloatType<P, PR>;
@@ -142,6 +144,19 @@ struct ComplexEigenDecompositionResult {
     ComplexEigenDecompositionStatus status;
     std::optional<ComplexEigenDecompositionData<P, PR>> data;
 };
+
+//! \brief Certify a simple complex eigenbasis for a real interval family.
+//! \details A floating candidate seeds a realified Krawczyk system for
+//! each normalized eigenpair. Pairwise disjoint root rectangles and
+//! verified inversion of the realified basis are required.
+//! \param A Original square interval matrix.
+//! \param precision Working coefficient precision.
+//! \param diagnostics Optional candidate and verification timings.
+template<class PR>
+ComplexEigenDecompositionResult<ValidatedTag, PR>
+validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
+                                      PR precision,
+                                      EigenDecompositionDiagnostics* diagnostics = nullptr);
 
 //! \brief Internal complex eigenvector engine called only by the unified EigenDecomposition.
 //!
@@ -178,9 +193,9 @@ struct ComplexEigenDecompositionResult {
 //! Gauss-Jordan elimination, and both V*V^{-1} and V^{-1}*V are close
 //! to identity. These are approximate numerical checks, not proofs.
 //! Repeated/defective and poorly conditioned spectra may be
-//! INCONCLUSIVE even when a basis mathematically exists. ValidatedTag
-//! currently returns INCONCLUSIVE: no floating Schur transform or
-//! complex Gauss-Jordan inverse is a rigorous interval certificate.
+//! INCONCLUSIVE even when a basis mathematically exists. The direct
+//! ValidatedTag overload instead uses the original-matrix Krawczyk
+//! certificate; the overload accepting Schur factors remains numerical.
 //!
 //! \par Mathematical sources
 //! - J. H. Wilkinson, The Algebraic Eigenvalue Problem (1965),
@@ -459,9 +474,9 @@ class RealEigenDecomposition {
 //! (and real eigenvalues) or a complex eigenvector basis. The caller
 //! does not choose the scalar field in advance. A real basis is always
 //! preferred when it can be obtained; it is never eagerly converted
-//! into a complex matrix. ValidatedTag presently returns only a real
-//! certificate, because complex interval eigenbasis certification is
-//! not implemented. On failure, data is absent.
+//! into a complex matrix. Validated complex success requires verified
+//! normalized eigenpairs, disjoint eigenvalue rectangles and an interval
+//! inverse basis. On failure, data is absent.
 template<class P, class PR>
 struct EigenDecompositionResult {
     using RealData = detail::EigenDecompositionData<P, PR>;
@@ -505,14 +520,16 @@ struct EigenDecompositionResult {
 //! computes Schur on demand and reuses it for back-substitution.
 //! Neither branch duplicates Schur QR for complex eigenvector
 //! extraction. Real successes never allocate complex matrices.
+//! For validated input, an inconclusive real attempt may use the midpoint
+//! complex basis as a seed for rigorous Krawczyk certification on A.
 //!
 //! \par Limitations and mathematical sources
 //! EigenDecomposition requires a complete, numerically acceptable
 //! eigenvector basis. A defective matrix can have a complete Spectrum
 //! and SchurDecomposition but no diagonalization. Inconclusive does
 //! not assert mathematical non-diagonalizability; clusters can defeat
-//! the sufficient numerical tests. Validated complex eigenbasis
-//! certification remains unavailable. See SchurDecomposition for
+//! the sufficient numerical tests. Validated complex certification
+//! currently requires a separated simple spectrum. See SchurDecomposition for
 //! the Householder/Hessenberg/Francis/Wilkinson derivations, and the
 //! internal real method for Jacobi, Gershgorin and Krawczyk.
 //!
@@ -538,7 +555,8 @@ class EigenDecomposition {
 
     //! \brief Collect optional real/complex solver diagnostics.
     //! \details A successful real path incurs no complex-search timing
-    //! overhead. COMPLEX_SCHUR identifies a complex fallback attempt.
+    //! overhead. COMPLEX_SCHUR and COMPLEX_KRAWCZYK identify the numerical
+    //! and validated complex fallback strategies.
     ResultType operator()(const Matrix<NumericType>& A,
                           EigenDecompositionDiagnostics* diagnostics) const {
         // An output-only cache, filled ONLY if real nonsymmetric
@@ -597,6 +615,14 @@ class EigenDecomposition {
                     diagnostics->candidate_time +=
                         std::chrono::duration_cast<std::chrono::nanoseconds>(
                             Clock::now() - start);
+                }
+            }
+        } else if constexpr (std::is_same_v<P, ValidatedTag>) {
+            if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
+                auto complex = detail::validated_complex_eigen_decomposition(A, _precision, diagnostics);
+                if (complex.status == detail::ComplexEigenDecompositionStatus::SUCCESS) {
+                    return {EigenDecompositionStatus::SUCCESS,
+                            Data(std::in_place_type<ComplexData>, std::move(*complex.data))};
                 }
             }
         }

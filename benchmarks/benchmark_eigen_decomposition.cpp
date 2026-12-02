@@ -305,6 +305,8 @@ const char* strategy_name(EigenDecompositionStrategy strategy) {
             return "krawczyk";
         case EigenDecompositionStrategy::COMPLEX_SCHUR:
             return "complex_schur";
+        case EigenDecompositionStrategy::COMPLEX_KRAWCZYK:
+            return "complex_krawczyk";
         default:
             return "invalid";
     }
@@ -425,14 +427,11 @@ void measure_backend(const char* backend, unsigned bits, PR precision,
         measure<P>(backend, bits, precision, Workload::NonnormalInterval4, 4u,
                    selection, runner, results);
     }
-    if constexpr (std::is_same_v<P, ApproximateTag>) {
-        // Measure successful complex factors, not unsupported
-        // validated-complex INCONCLUSIVE as a fake speedup.
-        measure<P>(backend, bits, precision, Workload::ComplexMixed3, 3u,
-                   selection, runner, results);
-        measure<P>(backend, bits, precision, Workload::ComplexPairs4, 4u,
-                   selection, runner, results);
-    }
+    // Require successful complex factors in both paradigms.
+    measure<P>(backend, bits, precision, Workload::ComplexMixed3, 3u,
+               selection, runner, results);
+    measure<P>(backend, bits, precision, Workload::ComplexPairs4, 4u,
+               selection, runner, results);
 }
 
 /** @brief Format benchmark statistics as integral nanoseconds for display.

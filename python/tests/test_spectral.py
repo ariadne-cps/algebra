@@ -6,6 +6,7 @@ from pyariadne_algebra import (
     EigenDecompositionStatus,
     MultiplePrecision,
     SpectralStatus,
+    refines,
     FloatDPApproximationEigenDecomposition,
     FloatDPApproximationMatrix,
     FloatDPApproximationSpectrum,
@@ -95,11 +96,33 @@ def test_spectral_real_and_complex():
             assert abs(abs(complex_factors.eigenvalues[i].imaginary_part().get_d()) - 1.0) < 1e-10
             assert complex_factors.eigenvectors[0, i] is not None
 
-        # No validated complex eigenbasis may be fabricated from a real Schur
-        # approximation; a real-only certificate for this rotation is absent.
-        not_certified = validated_eigen(precision)(
-            validated_matrix([[0, -1], [1, 0]], precision)
+        # The same public result type now carries certified complex factors.
+        for entries, roots in (
+            ([[0, -1], [1, 0]], [(0, -1), (0, 1)]),
+            ([[4, 5, 0], [3, 4, -4], [-4, 0, 1]], [(9, 0), (0, -3), (0, 3)]),
+            ([[0, 0, -1, 2], [0, 0, -2, 1], [1, 2, 0, 0], [-2, -1, 0, 0]],
+             [(0, -1), (0, 1), (0, -3), (0, 3)]),
+        ):
+            certified = validated_eigen(precision)(validated_matrix(entries, precision))
+            assert certified.status == EigenDecompositionStatus.SUCCESS
+            assert certified.real_data() is None
+            factors = certified.complex_data()
+            assert factors is not None
+            n = len(entries)
+            assert factors.eigenvectors.row_size() == n
+            assert factors.eigenvectors.column_size() == n
+            assert factors.inverse_eigenvectors.row_size() == n
+            assert factors.inverse_eigenvectors.column_size() == n
+            assert len(factors.eigenvalues) == n
+            for real, imaginary in roots:
+                hits = [
+                    z for z in factors.eigenvalues
+                    if refines(type(z.real_part())(real, precision), z.real_part())
+                    and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
+                ]
+                assert len(hits) == 1
+        repeated = validated_eigen(precision)(
+            validated_matrix([[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]], precision)
         )
-        assert not_certified.status != EigenDecompositionStatus.SUCCESS
-        assert not_certified.real_data() is None
-        assert not_certified.complex_data() is None
+        assert repeated.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert repeated.data is None
