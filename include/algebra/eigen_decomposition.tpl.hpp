@@ -851,7 +851,8 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
 //! \details If B=A-aI satisfies B^2=-b^2 I exactly for the entire input
 //! family, with singleton a and b^2>0, then B has two distinct possible
 //! eigenvalues +/-i*b. For any real coordinate vector e, the vectors
-//! B*e-i*b*e and B*e+i*b*e are exact eigenvectors (possibly dependent).
+//! B*e-i*b*e and B*e+i*b*e are exact eigenvectors for a-i*b and
+//! a+i*b, respectively (possibly dependent).
 //! Numerical orthogonalization only chooses coordinates; rigorous
 //! interval inversion proves that the n chosen columns form a basis.
 template<class PR>
@@ -1005,8 +1006,8 @@ validated_quadratic_complex_eigen_decomposition(
         for (SizeType i = 0u; i != n; ++i) {
             const X imaginary = i == pivot ? b : zero;
             const X real = B[i][pivot];
-            V[i][2u * pair] = CX(real, imaginary);
-            V[i][2u * pair + 1u] = CX(real, -imaginary);
+            V[i][2u * pair] = CX(real, -imaginary);
+            V[i][2u * pair + 1u] = CX(real, imaginary);
         }
     }
     auto inverse_vectors = validated_complex_basis_inverse(V, precision);

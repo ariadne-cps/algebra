@@ -74,7 +74,11 @@ contracts. This roadmap records development status and outstanding verification.
   pairs, including dense shifted/scaled cases. Numerical coordinate
   selection is followed by rigorous basis inversion. Added DP/MP C++
   and Python regressions, retaining defective-family rejection.
-- Quadratic-certificate CI pending. General validated repeated spectra
+- The initial quadratic certificate at `20053e1` had reversed signs in
+  the association of the eigenvectors with their conjugate eigenvalues.
+  The existing residual regression detected the defect. Corrected the
+  implementation and design without relaxing the tests; corrected-tip
+  CI pending. General validated repeated spectra
   and certified invariant subspaces remain open.
 
 Keep the roadmap current at each functional milestone. Update the design
