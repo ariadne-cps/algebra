@@ -204,3 +204,87 @@ being handled. Add explicit default branches throwing
 workloads and all numerical algorithms and test expectations remain
 unchanged. The benchmark build and test results after this correction
 remain to be established.
+
+
+## 6. Matrix phi functions — augmented-exponential reference
+
+### 2026-12-02 — Initial implementation
+
+At commit 3a25dda, macOS, Windows and Sanitizers workflows completed
+successfully; Ubuntu and Coverage were still running and Format had
+failed when inspected. These are observations, not a complete clean CI
+claim. The next development stage starts from this corrected backend.
+
+The public class MatrixPhiFunctions<P, PR>(precision) accepts a square
+matrix A and an unsigned maximum_order p. Its result has the existing
+MatrixExponentialStatus and optional vector of matrices indexed from 0
+through p. ValidatedTag encloses each phi_k for every coherent input
+matrix; correlations between the returned matrices are not represented.
+
+For all k >= 0,
+
+    phi_k(A) = sum_(j>=0) A^j / (j+k)!.
+
+Define the (p+1)-by-(p+1) block matrix M with n-by-n blocks:
+
+    [ A I 0 ... 0 ]
+    [ 0 0 I ... 0 ]
+    [ 0 0 0 ... I ]
+    [ 0 0 0 ... 0 ]
+
+where the identity occupies each first block superdiagonal. The
+first block row of exp(M) is [phi_0(A), ..., phi_p(A)]. Indeed,
+the (0,k) block of M^j is A^(j-k) for j >= k and zero otherwise;
+summing gives the claimed entire function. The construction avoids
+division by A, including for singular, defective, and nonnormal
+matrices. For p=0, delegate directly to MatrixExponential.
+
+This is the full-matrix version of the augmentation identity described
+by A. H. Al-Mohy and N. J. Higham, "Computing the Action of the Matrix
+Exponential, with an Application to Exponential Integrators", SIAM
+Journal on Scientific Computing 33(2), 488-511 (2011), Section 2,
+https://doi.org/10.1137/100788860. We do not implement their action
+algorithm or claim its numerical performance.
+
+The reference uses the existing outward-rounded matrix exponential
+without any new approximation theorem. Precision conversion encloses the
+input for ValidatedTag. Extracting blocks from a certified exponential
+preserves the enclosure property. Dimension and matrix entry-count
+overflow are checked before allocation; allocation failures propagate.
+The algorithm may return wide enclosures or INCONCLUSIVE. Its dense
+products cost O(((p+1)n)^3); this reference is intentionally simple.
+
+A subsequent direct implementation can use the doubling recurrence,
+obtained by splitting the integral definition of phi_k at 1/2:
+
+    phi_0(2B) = phi_0(B)^2
+    phi_k(2B) = 2^(-k) [ exp(B) phi_k(B)
+                         + sum_(j=1)^k phi_j(B)/(k-j)! ], k>=1.
+
+A direct implementation should use certified scaled Taylor tails and
+outward arithmetic for the entire recurrence, and retain the augmented
+reference for independent comparisons. This is future work, not the
+algorithm delivered in this stage. Neither implementation should rely
+on A^(-1)(phi_(k-1)(A)-I/(k-1)!).
+
+### Tests and benchmark
+
+The added test_matrix_phi_functions target tests orders 0 through 4
+for DP and MP80, with analytic nilpotent and zero matrices, an interval
+nilpotent family, a dense stiff singular matrix with eigenvalues 0 and
+-1000, and a rotation generator. The stiff test checks both accuracy
+and enclosure width. Order zero is compared to the exponential API.
+All reference formulas avoid inversion of a singular matrix.
+
+The added benchmark_matrix_phi_functions target measures orders 1 and
+3 on diagonal, rotated stiff, Jordan and rotation workloads, with
+DP and MP128 and both paradigms. Validated width diagnostics refer to
+the highest requested order. No performance results are asserted yet.
+
+    cmake --build . --target test_matrix_phi_functions benchmark_matrix_phi_functions
+    ctest -R '^test_matrix_(exponential|phi_functions)$' --output-on-failure
+    ./benchmarks/benchmark_matrix_phi_functions
+
+Status: implementation prepared from source inspection. Compilation,
+CTest, benchmark execution and formatting of this change remain to be
+verified. Python bindings remain deferred until the C++ APIs stabilize.
