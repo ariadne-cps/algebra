@@ -110,7 +110,18 @@ contracts. This roadmap records development status and outstanding verification.
   and restore the original coordinate order.
 - Added DP/MP C++ and Python regressions for a defective split with
   nonzero coupling, moving interval coupling, a permuted chart, and
-  a dense case with nonzero graph and Sylvester factors. CI pending.
+  a dense case with nonzero graph and Sylvester factors. At `d4fa9d7`
+  all five functional workflows failed; the C++ test reported a missing
+  decomposition in the new regression. Source inspection identified a
+  likely cause: an enclosure of the exactly zero graph can artificially
+  perturb a defective 2x2 restriction through nonzero A12, triggering
+  the inconclusive discriminant branch of Spectrum.
+- Preserve the exact zero graph in the spectral path only when the
+  established Krawczyk box contains it and the exact fixed-graph
+  verifier proves invariance for the entire permuted input family.
+  Retain all original decomposition assertions and additionally check
+  the singleton graph and unperturbed restriction independently of
+  the Sylvester stage. Corrected-tip CI pending.
 - General multi-cluster block diagonalization and coverage/performance
   finalization remain open.
 

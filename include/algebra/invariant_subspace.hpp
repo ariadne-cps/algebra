@@ -1033,6 +1033,32 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
         if (auto result = certified_invariant_graph_near(
                 A, center, box, preconditioner, precision)) {
             if (coordinate_order) {
+                // In the spectral path, retain an exact coordinate graph
+                // whenever it is the already certified local root. A
+                // nonzero-width enclosure of an exactly zero graph can
+                // spuriously perturb a defective restriction via A12*G.
+                // Neither a small candidate nor a box containing zero is
+                // sufficient: the fixed graph verifier must prove the
+                // exact residual on the original (permuted) family.
+                bool contains_zero = true;
+                for (SizeType i = 0u; i != m; ++i) {
+                    for (SizeType j = 0u; j != k; ++j) {
+                        if (box[i][j].lower_raw() > zero.lower_raw() ||
+                            box[i][j].upper_raw() < zero.upper_raw()) {
+                            contains_zero = false;
+                        }
+                    }
+                }
+                if (contains_zero) {
+                    const Matrix<VX> zero_graph(m, k, zero);
+                    if (auto exact = certified_invariant_graph(A, zero_graph, precision)) {
+                        // By uniqueness in the verified box this fixed
+                        // graph is the same coherent root for every A.
+                        result->graph_enclosure = std::move(exact->graph);
+                        result->basis_enclosure = std::move(exact->basis);
+                        result->restriction_enclosure = std::move(exact->restriction);
+                    }
+                }
                 *coordinate_order = std::move(order);
             }
             return result;

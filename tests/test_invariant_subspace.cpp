@@ -1400,6 +1400,26 @@ Void test_certified_spectral_decomposition(PR precision) {
     A[0u][2u] = one;
     A[1u][2u] = one;
     const auto check = [&](const Matrix<X>& input, const X& c) {
+        // The graph is exactly zero for the whole family, including
+        // uncertain upper-right coupling. Preserve that structural fact
+        // before asking Spectrum to certify the defective restriction.
+        const auto spectral = certified_spectral_subspace_from_schur(
+            input, {0u, 1u}, two, one, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, spectral.has_value());
+        if (spectral) {
+            for (SizeType j = 0u; j != 2u; ++j) {
+                const X& g = spectral->graph.graph_enclosure[0u][j];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    g.lower_raw() == zero.lower_raw() &&
+                    g.upper_raw() == zero.upper_raw());
+                for (SizeType i = 0u; i != 2u; ++i) {
+                    const X& entry = spectral->graph.restriction_enclosure[i][j];
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                        entry.lower_raw() == input[i][j].lower_raw() &&
+                        entry.upper_raw() == input[i][j].upper_raw());
+                }
+            }
+        }
         const auto result = certified_spectral_decomposition_from_schur(
             input, {0u, 1u}, two, one, precision);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
