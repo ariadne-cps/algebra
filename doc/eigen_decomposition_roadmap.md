@@ -121,7 +121,11 @@ contracts. This roadmap records development status and outstanding verification.
   verifier proves invariance for the entire permuted input family.
   Retain all original decomposition assertions and additionally check
   the singleton graph and unperturbed restriction independently of
-  the Sylvester stage. Corrected-tip CI pending.
+  the Sylvester stage. At `ee1cb6c`, Ubuntu, macOS, Sanitizers and
+  Coverage passed. Windows failed to compile the new regression because
+  its local `two` shadows `Ariadne::two` under MSVC C4459 and /WX.
+- Rename the local constant to `two_value`, preserving all test inputs
+  and assertions. Windows verification pending.
 - General multi-cluster block diagonalization and coverage/performance
   finalization remain open.
 
