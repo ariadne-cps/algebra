@@ -240,3 +240,8 @@ No API should infer the existence of an eigenbasis merely from a complete spectr
 - G. W. Stewart and J.-G. Sun, *Matrix Perturbation Theory*, Academic Press (1990): invariant subspaces and graph/Riccati coordinates.
 - R. Krawczyk, “Newton-Algorithmen zur Bestimmung von Nullstellen mit Fehlerschranken,” *Computing* 4, 187–201 (1969): rigorous interval root inclusion.
 
+
+
+## 2026-12-02 — Downstream header compatibility
+
+Integration benchmarks expose namespace shadowing under Clang -Wshadow -Werror: the Schur reorder parameter `order` conflicts with the integration attribute generator and the spectrum loop variable `size` conflicts with the utility attribute generator. Rename them to `block_order` and `block_size`, respectively, including the Doxygen parameter name. No changes to algorithms, public types or warning settings. Downstream CI must be rerun after propagating the dependency pins.

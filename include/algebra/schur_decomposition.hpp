@@ -165,7 +165,7 @@ struct SchurDecompositionData {
     }
 
     //! \brief Reorder complete real Schur blocks by orthogonal similarity.
-    //! \param order A permutation of the ORIGINAL diagonal block indices.
+    //! \param block_order A permutation of the ORIGINAL diagonal block indices.
     //! \param precision Precision for the numerical 1x1/2x2 swaps.
     //! \return Independently owned reordered factors, or no value if
     //! any adjacent exchange is ill-conditioned or fails verification.
@@ -207,7 +207,7 @@ struct SchurDecompositionData {
     //! leading subspace AFTER a successful reorder. ValidatedTag
     //! is not supported: floating Schur swaps are not certificates.
     std::optional<SchurDecompositionData<P, PR>>
-        reorder_blocks(const std::vector<SizeType>& order, PR precision) const {
+        reorder_blocks(const std::vector<SizeType>& block_order, PR precision) const {
         if constexpr (!std::is_same_v<P, ApproximateTag>) {
             return std::nullopt;
         } else {
@@ -217,7 +217,7 @@ struct SchurDecompositionData {
             if (n == 0u || orthogonal.column_size() != n ||
                 quasi_triangular.row_size() != n ||
                 quasi_triangular.column_size() != n ||
-                count == 0u || order.size() != count) {
+                count == 0u || block_order.size() != count) {
                 return std::nullopt;
             }
             const X zero(0u, precision);
@@ -250,7 +250,7 @@ struct SchurDecompositionData {
             if (covered != n) {
                 return std::nullopt;
             }
-            for (const SizeType desired: order) {
+            for (const SizeType desired: block_order) {
                 if (desired >= count || seen[desired]) {
                     return std::nullopt;
                 }
@@ -513,10 +513,10 @@ struct SchurDecompositionData {
 
             for (SizeType target = 0u; target != count; ++target) {
                 SizeType from = target;
-                while (from < count && current[from] != order[target]) {
+                while (from < count && current[from] != block_order[target]) {
                     ++from;
                 }
-                // order was validated as a permutation of 0..count-1, so
+                // block_order was validated as a permutation of 0..count-1, so
                 // the wanted block is always present in current.
                 while (from > target) {
                     if (!exchange(from - 1u)) {

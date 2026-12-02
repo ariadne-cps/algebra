@@ -326,8 +326,8 @@ class Spectrum {
             const X zero(0u, _precision);
             SpectrumData<P, PR> result;
             SizeType offset = 0u;
-            for (const auto size: schur.data->block_sizes) {
-                if (size == 1u) {
+            for (const auto block_size: schur.data->block_sizes) {
+                if (block_size == 1u) {
                     result.eigenvalues.emplace_back(triangular[offset][offset], zero);
                 } else {
                     // A successful real Schur partition consists solely of
@@ -348,7 +348,7 @@ class Spectrum {
                         result.eigenvalues.push_back(root);
                     }
                 }
-                offset += size;
+                offset += block_size;
             }
             return {Status::SUCCESS, std::move(result)};
         }
