@@ -532,9 +532,54 @@ class EigenDecompositionSectionTimer {
 // matrix with a simple spectrum. Every complex variable is represented by
 // two real variables, so the existing validated real root contractor can be
 // reused without assuming that numerical complex residuals prove anything.
+//! \brief Enclose the inverse of every complex matrix in an interval basis.
+template<class PR>
+std::optional<ComplexMatrix<FloatBounds<PR>>>
+validated_complex_basis_inverse(const ComplexMatrix<FloatBounds<PR>>& V, PR precision) {
+    using X = FloatBounds<PR>;
+    using CX = Complex<X>;
+    const SizeType n = V.row_size();
+    const SizeType m = 2u * n;
+    const X zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw());
+    };
+    // Realify V: [Re V, -Im V; Im V, Re V]. Its verified interval
+    // inverse encloses the inverses of all independently chosen interval
+    // V, a stronger requirement than pointwise coherence.
+    Matrix<X> realified(m, m, zero);
+    for (SizeType row = 0u; row != n; ++row) {
+        for (SizeType col = 0u; col != n; ++col) {
+            const CX& value = V[row][col];
+            realified[row][col] = value.real_part();
+            realified[row][col + n] = -value.imaginary_part();
+            realified[row + n][col] = value.imaginary_part();
+            realified[row + n][col + n] = value.real_part();
+        }
+    }
+    Matrix<X> realified_inverse(m, m, zero);
+    try {
+        realified_inverse = inverse(realified);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    ComplexMatrix<X> inverse_vectors(n, n, CX(zero, zero));
+    for (SizeType row = 0u; row != n; ++row) {
+        for (SizeType col = 0u; col != n; ++col) {
+            const X real = realified_inverse[row][col];
+            const X imaginary = realified_inverse[row + n][col];
+            if (!finite(real) || !finite(imaginary)) {
+                return std::nullopt;
+            }
+            inverse_vectors[row][col] = CX(real, imaginary);
+        }
+    }
+    return inverse_vectors;
+}
+
 template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
-validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
+validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
                                       PR precision,
                                       EigenDecompositionDiagnostics* diagnostics) {
     using X = FloatBounds<PR>;
@@ -790,42 +835,203 @@ validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
         }
     }
 
-    // Realify V: [Re V, -Im V; Im V, Re V]. Its verified interval
-    // inverse encloses the inverses of all independently chosen interval
-    // V, a stronger requirement than pointwise coherence.
-    Matrix<X> realified(m, m, zero);
-    for (SizeType row = 0u; row != n; ++row) {
-        for (SizeType col = 0u; col != n; ++col) {
-            const CX& value = V[row][col];
-            realified[row][col] = value.real_part();
-            realified[row][col + n] = -value.imaginary_part();
-            realified[row + n][col] = value.imaginary_part();
-            realified[row + n][col + n] = value.real_part();
-        }
-    }
-    Matrix<X> realified_inverse(m, m, zero);
-    try {
-        realified_inverse = inverse(realified);
-    } catch (const std::exception&) {
+    auto inverse_vectors = validated_complex_basis_inverse(V, precision);
+    if (!inverse_vectors) {
         return {Status::INCONCLUSIVE, std::nullopt};
-    }
-    ComplexMatrix<X> inverse_vectors(n, n, CX(zero, zero));
-    for (SizeType row = 0u; row != n; ++row) {
-        for (SizeType col = 0u; col != n; ++col) {
-            const X real = realified_inverse[row][col];
-            const X imaginary = realified_inverse[row + n][col];
-            if (!finite(real) || !finite(imaginary)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
-            inverse_vectors[row][col] = CX(real, imaginary);
-        }
     }
     return {
         Status::SUCCESS,
         ComplexEigenDecompositionData<ValidatedTag, PR>{
             std::move(eigenvalues), std::move(V),
-            std::move(inverse_vectors)}
+            std::move(*inverse_vectors)}
     };
+}
+
+//! \brief Certify a repeated conjugate-pair eigenbasis by a quadratic identity.
+//! \details If B=A-aI satisfies B^2=-b^2 I exactly for the entire input
+//! family, with singleton a and b^2>0, then B has two distinct possible
+//! eigenvalues +/-i*b. For any real coordinate vector e, the vectors
+//! B*e-i*b*e and B*e+i*b*e are exact eigenvectors (possibly dependent).
+//! Numerical orthogonalization only chooses coordinates; rigorous
+//! interval inversion proves that the n chosen columns form a basis.
+template<class PR>
+ComplexEigenDecompositionResult<ValidatedTag, PR>
+validated_quadratic_complex_eigen_decomposition(
+    const Matrix<FloatBounds<PR>>& A, PR precision,
+    EigenDecompositionDiagnostics* diagnostics) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    using CX = Complex<X>;
+    using Status = ComplexEigenDecompositionStatus;
+    const SizeType n = A.row_size();
+    if (n < 4u || n % 2u != 0u) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const X zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw());
+    };
+    const auto singleton = [&](const X& value) {
+        return finite(value) && value.lower_raw() == value.upper_raw();
+    };
+    EigenDecompositionSectionTimer identity_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    X trace(zero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            if (!finite(A[i][j])) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+        trace += A[i][i];
+    }
+    const X center = trace / X(static_cast<unsigned>(n), precision);
+    if (!singleton(center)) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    Matrix<X> B(A);
+    for (SizeType i = 0u; i != n; ++i) {
+        B[i][i] -= center;
+    }
+    const Matrix<X> squared = B * B;
+    const X b_squared = -squared[0u][0u];
+    if (!singleton(b_squared) || !(b_squared.lower_raw() > zero.upper_raw())) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const X diagonal = -b_squared;
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X expected = i == j ? diagonal : zero;
+            const X value = squared[i][j];
+            if (!singleton(value) || value.lower_raw() != expected.lower_raw()) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+    const X b = sqrt(b_squared);
+    if (!finite(b) || !(b.lower_raw() > zero.upper_raw())) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    identity_timer.stop();
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_QUADRATIC;
+    }
+
+    // Select e_j such that the real spans of {e_j,B*e_j} successively
+    // extend the preceding B-invariant span. This numerical search
+    // does not certify rank; the interval inverse below does.
+    EigenDecompositionSectionTimer selection_timer(
+        diagnostics ? &diagnostics->candidate_time : nullptr);
+    const AX azero(0u, precision), aone(1u, precision);
+    std::vector<std::vector<AX>> orthonormal;
+    orthonormal.reserve(n);
+    const auto orthogonalize = [&](std::vector<AX> value) {
+        for (const auto& q: orthonormal) {
+            AX dot(azero);
+            for (SizeType i = 0u; i != n; ++i) {
+                dot += q[i] * value[i];
+            }
+            for (SizeType i = 0u; i != n; ++i) {
+                value[i] -= dot * q[i];
+            }
+        }
+        return value;
+    };
+    const auto norm_squared = [&](const std::vector<AX>& value) {
+        AX norm(azero);
+        for (const AX& component: value) {
+            norm += sqr(component);
+        }
+        return norm;
+    };
+    const auto append_normalized = [&](std::vector<AX> value) {
+        const AX norm = norm_squared(value);
+        if (!is_finite(norm.raw()) || !(norm.raw() > azero.raw())) {
+            return false;
+        }
+        const AX length = sqrt(norm);
+        for (AX& component: value) {
+            component /= length;
+            if (!is_finite(component.raw())) {
+                return false;
+            }
+        }
+        orthonormal.push_back(std::move(value));
+        return true;
+    };
+    std::vector<SizeType> selected;
+    selected.reserve(n / 2u);
+    const AX approximate_b(b);
+    for (SizeType pair = 0u; pair != n / 2u; ++pair) {
+        SizeType pivot = n;
+        AX largest(azero);
+        std::vector<AX> best(n, azero);
+        for (SizeType j = 0u; j != n; ++j) {
+            std::vector<AX> coordinate(n, azero);
+            coordinate[j] = aone;
+            auto projected = orthogonalize(std::move(coordinate));
+            const AX norm = norm_squared(projected);
+            if (!is_finite(norm.raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            if (norm.raw() > largest.raw()) {
+                largest = norm;
+                pivot = j;
+                best = std::move(projected);
+            }
+        }
+        if (pivot == n || !append_normalized(std::move(best))) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        std::vector<AX> transformed(n, azero);
+        for (SizeType i = 0u; i != n; ++i) {
+            transformed[i] = AX(B[i][pivot]) / approximate_b;
+        }
+        if (!append_normalized(orthogonalize(std::move(transformed)))) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        selected.push_back(pivot);
+    }
+    selection_timer.stop();
+    EigenDecompositionSectionTimer basis_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    ComplexMatrix<X> V(n, n, CX(zero, zero));
+    std::vector<CX> eigenvalues;
+    eigenvalues.reserve(n);
+    for (SizeType pair = 0u; pair != selected.size(); ++pair) {
+        const SizeType pivot = selected[pair];
+        eigenvalues.emplace_back(center, -b);
+        eigenvalues.emplace_back(center, b);
+        for (SizeType i = 0u; i != n; ++i) {
+            const X imaginary = i == pivot ? b : zero;
+            const X real = B[i][pivot];
+            V[i][2u * pair] = CX(real, imaginary);
+            V[i][2u * pair + 1u] = CX(real, -imaginary);
+        }
+    }
+    auto inverse_vectors = validated_complex_basis_inverse(V, precision);
+    if (!inverse_vectors) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    return {
+        Status::SUCCESS,
+        ComplexEigenDecompositionData<ValidatedTag, PR>{
+            std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)}
+    };
+}
+
+//! \brief Try simple eigenpair inclusion, then an exact quadratic certificate.
+template<class PR>
+ComplexEigenDecompositionResult<ValidatedTag, PR>
+validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
+                                      PR precision,
+                                      EigenDecompositionDiagnostics* diagnostics) {
+    using Status = ComplexEigenDecompositionStatus;
+    auto simple = validated_simple_complex_eigen_decomposition(A, precision, diagnostics);
+    if (simple.status != Status::INCONCLUSIVE) {
+        return simple;
+    }
+    return validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
 }
 
 template<class P, class PR>

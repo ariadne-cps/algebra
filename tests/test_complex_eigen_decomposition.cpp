@@ -610,7 +610,7 @@ Void test_validated_complex_basis(PR precision) {
         return value.lower_raw() <= exact.lower_raw() &&
                value.upper_raw() >= exact.upper_raw();
     };
-    const auto check = [&](const Matrix<X>& input, const std::vector<std::pair<Int, Int>>& expected) {
+    const auto check = [&](const Matrix<X>& input, const std::vector<std::pair<Int, Int>>& expected, EigenDecompositionStrategy strategy = EigenDecompositionStrategy::COMPLEX_KRAWCZYK) {
         EigenDecompositionDiagnostics diagnostics;
         const auto result = solver(input, &diagnostics);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), result.status == Status::SUCCESS && result.real_data() == nullptr && result.complex_data() != nullptr);
@@ -620,7 +620,7 @@ Void test_validated_complex_basis(PR precision) {
         const auto& factors = *result.complex_data();
         const SizeType n = input.row_size();
         const bool dimensions_ok = factors.eigenvalues.size() == n && factors.eigenvectors.row_size() == n && factors.eigenvectors.column_size() == n && factors.inverse_eigenvectors.row_size() == n && factors.inverse_eigenvectors.column_size() == n;
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), diagnostics.strategy == EigenDecompositionStrategy::COMPLEX_KRAWCZYK && dimensions_ok);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), diagnostics.strategy == strategy && dimensions_ok);
         if (!dimensions_ok) {
             return;
         }
@@ -631,7 +631,11 @@ Void test_validated_complex_basis(PR precision) {
                     ++hits;
                 }
             }
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+            SizeType multiplicity = 0u;
+            for (const auto& other: expected) {
+                if (other == root) { ++multiplicity; }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == multiplicity);
         }
         for (SizeType i = 0u; i != n; ++i) {
             for (SizeType j = 0u; j != n; ++j) {
@@ -702,14 +706,45 @@ Void test_validated_complex_basis(PR precision) {
     }
     check(pairs, {{0, -1}, {0, 1}, {0, -3}, {0, 3}});
 
-    // The simple-root method must not certify repeated complex roots.
+    // Exact quadratic identities certify repeated complex roots
+    // without relying on a singular simple-root Krawczyk system.
     Matrix<X> repeated(4u, 4u, zero);
     repeated[0u][1u] = -one;
     repeated[1u][0u] = one;
     repeated[2u][3u] = -one;
     repeated[3u][2u] = one;
-    const auto unresolved = solver(repeated);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), unresolved.status == Status::INCONCLUSIVE && !unresolved.data);
+    check(repeated, {{0, -1}, {0, -1}, {0, 1}, {0, 1}}, EigenDecompositionStrategy::COMPLEX_QUADRATIC);
+
+    // Dense similarity of repeated rotations: A^2=-I.
+    const Int dense_entries[4][4] = {
+        {0, 0, 0, -1}, {3, 1, -2, -1}, {1, 1, -1, -2}, {1, 0, 0, 0}
+    };
+    Matrix<X> dense(4u, 4u, zero);
+    for (SizeType i = 0u; i != 4u; ++i) {
+        for (SizeType j = 0u; j != 4u; ++j) {
+            dense[i][j] = X(dense_entries[i][j], precision);
+        }
+    }
+    check(dense, {{0, -1}, {0, -1}, {0, 1}, {0, 1}}, EigenDecompositionStrategy::COMPLEX_QUADRATIC);
+    // Shifted and scaled identity (A-2I)^2=-9I.
+    dense = X(3u, precision) * dense;
+    for (SizeType i = 0u; i != 4u; ++i) {
+        dense[i][i] += X(2u, precision);
+    }
+    check(dense, {{2, -3}, {2, -3}, {2, 3}, {2, 3}}, EigenDecompositionStrategy::COMPLEX_QUADRATIC);
+
+    // Defective coupled rotations do not satisfy the identity.
+    Matrix<X> defective(repeated);
+    defective[0u][2u] = one;
+    defective[1u][3u] = one;
+    const auto rejected_defective = solver(defective);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), rejected_defective.status == Status::INCONCLUSIVE && !rejected_defective.data);
+    // Independent interval coupling includes that defective member.
+    Matrix<X> uncertain(repeated);
+    uncertain[0u][2u] = X(0, 1, precision);
+    uncertain[1u][3u] = X(0, 1, precision);
+    const auto rejected_uncertain = solver(uncertain);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), rejected_uncertain.status == Status::INCONCLUSIVE && !rejected_uncertain.data);
 
     // The midpoint has a complex pair but the family includes a defective
     // matrix at A01=0. A midpoint-only check would be unsound.

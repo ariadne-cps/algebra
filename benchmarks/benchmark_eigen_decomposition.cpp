@@ -307,6 +307,8 @@ const char* strategy_name(EigenDecompositionStrategy strategy) {
             return "complex_schur";
         case EigenDecompositionStrategy::COMPLEX_KRAWCZYK:
             return "complex_krawczyk";
+        case EigenDecompositionStrategy::COMPLEX_QUADRATIC:
+            return "complex_quadratic";
         default:
             return "invalid";
     }

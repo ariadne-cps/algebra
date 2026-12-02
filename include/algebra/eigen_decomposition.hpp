@@ -66,7 +66,8 @@ enum class EigenDecompositionStrategy {
     GERSHGORIN,       //!< Direct validated disk separation.
     SIMILARITY,       //!< Verified similarity plus disk separation.
     KRAWCZYK,         //!< Verified real eigenpair root inclusion.
-    COMPLEX_KRAWCZYK  //!< Verified complex eigenpairs via a realified system.
+    COMPLEX_KRAWCZYK, //!< Verified complex eigenpairs via a realified system.
+    COMPLEX_QUADRATIC //!< Verified complex basis from an exact quadratic identity.
 };
 
 //! \brief Optional per-call performance diagnostics for benchmark analysis.
@@ -145,7 +146,7 @@ struct ComplexEigenDecompositionResult {
     std::optional<ComplexEigenDecompositionData<P, PR>> data;
 };
 
-//! \brief Certify a simple complex eigenbasis for a real interval family.
+//! \brief Certify a complex eigenbasis for a real interval family.
 //! \details A floating candidate seeds a realified Krawczyk system for
 //! each normalized eigenpair. Pairwise disjoint root rectangles and
 //! verified inversion of the realified basis are required.
@@ -533,7 +534,8 @@ struct EigenDecompositionResult {
 //! and SchurDecomposition but no diagonalization. Inconclusive does
 //! not assert mathematical non-diagonalizability; clusters can defeat
 //! the sufficient numerical tests. Validated complex certification
-//! currently requires a separated simple spectrum. See SchurDecomposition for
+//! supports separated simple roots and exact quadratic annihilating identities.
+//! General repeated spectra may remain inconclusive. See SchurDecomposition for
 //! the Householder/Hessenberg/Francis/Wilkinson derivations, and the
 //! internal real method for Jacobi, Gershgorin and Krawczyk.
 //!

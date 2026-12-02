@@ -133,8 +133,9 @@ def test_spectral_real_and_complex():
         repeated = validated_eigen(precision)(
             validated_matrix([[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]], precision)
         )
-        assert repeated.status == EigenDecompositionStatus.INCONCLUSIVE
-        assert repeated.data is None
+        assert repeated.status == EigenDecompositionStatus.SUCCESS
+        assert repeated.complex_data() is not None
+        assert len(repeated.complex_data().eigenvalues) == 4
 
         # Dense clusters retain algebraic multiplicity without implying a basis.
         for entries, roots in (
@@ -172,3 +173,19 @@ def test_spectral_real_and_complex():
         defective_complex = approx_eigen(precision)(approx_matrix(defective_entries, precision))
         assert defective_complex.status == EigenDecompositionStatus.INCONCLUSIVE
         assert defective_complex.data is None
+
+        for entries in (repeated_entries, [[0, 0, 0, -1], [3, 1, -2, -1], [1, 1, -1, -2], [1, 0, 0, 0]]):
+            certified_repeated = validated_eigen(precision)(validated_matrix(entries, precision))
+            assert certified_repeated.status == EigenDecompositionStatus.SUCCESS
+            factors = certified_repeated.complex_data()
+            assert factors is not None
+            assert len(factors.eigenvalues) == 4
+            for sign in (-1, 1):
+                assert sum(
+                    refines(type(z.real_part())(0, precision), z.real_part())
+                    and refines(type(z.imaginary_part())(sign, precision), z.imaginary_part())
+                    for z in factors.eigenvalues
+                ) == 2
+        certified_defective = validated_eigen(precision)(validated_matrix(defective_entries, precision))
+        assert certified_defective.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert certified_defective.data is None
