@@ -30,7 +30,7 @@ The three solver status types are `SpectralStatus`, `SchurStatus`, and `EigenDec
 
 | Request | Principal C++ interface | Successful result | Validated support |
 | --- | --- | --- | --- |
-| All eigenvalues, with repetitions | `Spectrum<P,PR>` | Complex eigenvalue multiset | Structural scalar/2-by-2 cases and dense separated-root certificates |
+| All eigenvalues, with repetitions | `Spectrum<P,PR>` | Complex eigenvalue multiset | Structural scalar/2-by-2 cases and dense root-count certificates, including clusters |
 | Real Schur form | `SchurDecomposition<P,PR>` | Real `Q`, quasi-triangular `T`, block sizes | No validated Schur backend |
 | Full eigenvector basis | `EigenDecomposition<P,PR>` | Real or complex basis, selected by result variant | Real certificates and separated simple complex eigenpair certificates |
 | Leading or selected Schur invariant subspace | `SchurDecompositionData` methods | Approximate real basis and restriction | No, not from Schur factors alone |
@@ -66,11 +66,15 @@ A scalar SCC is read directly. A two-dimensional SCC uses the quadratic solver. 
 
 For each higher-order SCC, Faddeev–LeVerrier encloses the coefficients of the monic characteristic polynomial of every represented matrix. The recurrence is shared with the validated determinant. Approximate midpoint Schur roots seed singleton complex centers. For each center c, a complex interval Horner shift encloses the coefficients a_j of p(c+w). On the circle |w|=r, the sufficient strict inequality
 
-    lower(|a_1|) r > sum_{j != 1} upper(|a_j|) r^j
+    lower(|a_k|) r^k > sum_{j != k} upper(|a_j|) r^j
 
-certifies exactly one root inside the disk by Rouché's theorem. The bound is evaluated in outward-rounded interval arithmetic. Each radius is limited by one quarter of every center separation, using a rigorous lower bound on the separation. Thus the n individually certified disks are disjoint and account for all n roots, with algebraic multiplicity, for every input member. Their rectangular hulls are returned; real-centered one-root disks give real roots by conjugation symmetry.
+certifies exactly k roots inside the disk by Rouché's theorem, counted with algebraic multiplicity. The bound is evaluated in outward-rounded interval arithmetic. First attempt the separated-root path (k=1) for every seed. If it is inconclusive, progressively merge unresolved seed groups with the nearest neighboring group and retry counts equal to group cardinalities. Group centers are singleton rounded means; bounded radius searches use precision slack and seed spread as heuristics. Each radius is limited by one quarter of every inter-center distance, using rigorous lower bounds. A successful partition has disjoint disks whose counts sum to n, establishing completeness for every represented matrix.
 
-This certificate does not require an eigenbasis or assume the numerical Schur factors are exact. Wide coefficient enclosures, repeated roots, unresolved clusters or failed candidate generation can cause INCONCLUSIVE. The present dense path requires one root per disk; certification of multiroot clusters is a separate extension. The dense characteristic-polynomial recurrence costs O(n^4) arithmetic and may suffer dependency overestimation, so structural cases retain priority.
+A k-root disk is represented by k copies of its rectangular hull in the existing SpectrumData multiset. The copies are labels, not a claim that the roots are equal, or that their geometric multiplicity is k. Real-centered one-root disks give real roots by conjugation symmetry; real-centered multiple-root disks retain their imaginary intervals.
+
+If the seed partition cannot be certified, or midpoint Schur fails, a final single-cluster attempt uses the trace divided by n as the numerical center. It requires a strict n-root dominance certificate, and limits the radius to (1+|center|)/4 to avoid returning an indiscriminately broad whole-spectrum enclosure. This bound is a conservative search policy, not a mathematical necessity.
+
+This certificate does not require an eigenbasis or assume the numerical Schur factors are exact. Wide coefficient enclosures, poorly localized or unresolved clusters, or failed candidate generation can still cause INCONCLUSIVE. The dense characteristic-polynomial recurrence costs O(n^4) arithmetic and may suffer dependency overestimation, so structural cases retain priority.
 
 The global computation rejects nonfinite inputs and nonfinite computed roots. A defective matrix may still have a successful complete spectrum because eigenvector completeness is not part of this contract.
 
@@ -224,7 +228,7 @@ The same primitive underlies verified individual eigenpair equations and locally
 
 - **Numerical primitives:** real and complex arithmetic, matrices, verified interval inverses, and the root image/certificate functions.
 - **Real Schur backend:** reusable approximate orthogonal reduction and coherent real block information, independently of eigenvectors.
-- **Spectrum:** complete algebraic-multiplicity eigenvalue multiset using structural blocks first, Schur for numerical dense candidates, and independent polynomial root-count certificates for validated dense separated roots.
+- **Spectrum:** complete algebraic-multiplicity eigenvalue multiset using structural blocks first, Schur for numerical dense candidates, and independent polynomial root-count certificates for validated dense simple roots and clusters.
 - **Unified eigendecomposition:** real-first complete-basis solver; complex fallback shares the real Schur backend and is invoked only when necessary.
 - **Invariant-subspace layer:** Schur selection produces approximate real spaces; direct structural and Riccati/Krawczyk methods establish interval-family proofs.
 
@@ -232,7 +236,7 @@ No API should infer the existence of an eigenbasis merely from a complete spectr
 
 ### Current scope limits
 
-- No general validated dense real Schur decomposition, no general certification of repeated complex eigenbases, and no general dense multiroot cluster certificate.
+- No general validated dense real Schur decomposition, no general certification of repeated complex eigenbases, and no guarantee that every dense root cluster can be isolated by the bounded monomial-dominance search.
 - No complete general-purpose eigendecomposition for every diagonalizable matrix: repeated, clustered, defective, poorly conditioned, or nonfinite cases can be inconclusive.
 - No rigorous global invariant-subspace/spectral-cluster projector or contour-integral eigenvalue-count certificate. Schur disk selection is a numerical, conjugation-closed selection operation.
 - Graph certificates are local and chart-dependent. A successful family certificate can describe different graphs for different members of the interval family; it does not imply a single fixed subspace.

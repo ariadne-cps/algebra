@@ -26,6 +26,7 @@
  *  @brief Independently test complex spectra and defective eigenvalues.
  */
 #include <cmath>
+#include <tuple>
 
 #include "algebra/spectrum.hpp"
 #include "algebra_testing_context.hpp"
@@ -504,6 +505,97 @@ Void test_validated_dense_spectrum(PR precision) {
                                       failure.status == Status::INCONCLUSIVE && !failure.data.has_value());
 }
 
+//! \brief Certify dense repeated and defective spectra without assuming eigenvectors.
+template<class PR>
+Void test_validated_root_clusters(PR precision) {
+    using X = FloatBounds<PR>;
+    using Status = SpectralStatus;
+    const X zero(0u, precision);
+    const Spectrum<ValidatedTag, PR> solver(precision);
+    const auto check = [&](const Matrix<X>& A, const std::vector<std::tuple<Int, Int, SizeType>>& expected) {
+        const auto result = solver(A);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.status == Status::SUCCESS && result.data.has_value());
+        if (!result.data) {
+            return;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.data->eigenvalues.size() == A.row_size());
+        for (const auto& [re, im, multiplicity]: expected) {
+            SizeType hits = 0u;
+            for (const auto& root: result.data->eigenvalues) {
+                if (encloses(root.real_part(), re, precision) &&
+                    encloses(root.imaginary_part(), im, precision)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == multiplicity);
+        }
+    };
+
+    // I+uu^T, u=(1,1,1): eigenvalues 1,1,4, diagonalizable.
+    Matrix<X> semisimple(3u, 3u, X(1u, precision));
+    for (SizeType i = 0u; i != 3u; ++i) {
+        semisimple[i][i] = X(2u, precision);
+    }
+    check(semisimple, {{1, 0, 2u}, {4, 0, 1u}});
+
+    // All entries are nonzero. A=u*v^T, v^T*u=0, hence A^2=0
+    // but A!=0. Its zero eigenvalue has algebraic multiplicity 3
+    // and geometric multiplicity 2. Schur need not supply candidates.
+    Matrix<X> nilpotent(3u, 3u, X(1u, precision));
+    for (SizeType i = 0u; i != 3u; ++i) {
+        nilpotent[i][2u] = X(-2, precision);
+    }
+    check(nilpotent, {{0, 0, 3u}});
+
+    // An irreducible real matrix with A^2=-I: each of +/-i has
+    // algebraic multiplicity two, not four unrelated simple roots.
+    const Int coefficients[4][4] = {
+        {0, 0, 0, -1},
+        {3, 1, -2, -1},
+        {1, 1, -1, -2},
+        {1, 0, 0, 0}
+    };
+    Matrix<X> repeated_complex(4u, 4u, zero);
+    for (SizeType i = 0u; i != 4u; ++i) {
+        for (SizeType j = 0u; j != 4u; ++j) {
+            repeated_complex[i][j] = X(coefficients[i][j], precision);
+        }
+    }
+    check(repeated_complex, {{0, -1, 2u}, {0, 1, 2u}});
+
+    // Every member is close to the defective nilpotent point matrix.
+    // The rank-one matrix itself belongs to the family; the three
+    // certified labels must enclose its triple zero. A perturbation
+    // of A00 to delta has polynomial t(t^2-delta*t-delta).
+    // For delta=-1/1024 the nonzero roots are genuinely nonreal.
+    Matrix<X> family(nilpotent);
+    family[0u][0u] += X(-1, 0, precision) / X(1024u, precision);
+    check(family, {{0, 0, 3u}});
+    const auto perturbed = solver(family);
+    if (perturbed.data) {
+        const X delta = -X(1u, precision) / X(1024u, precision);
+        const X real = delta / X(2u, precision);
+        const X imaginary = sqrt(-sqr(delta) - X(4u, precision) * delta) / X(2u, precision);
+        SizeType positive = 0u, negative = 0u;
+        for (const auto& root: perturbed.data->eigenvalues) {
+            const bool encloses_real = root.real_part().lower_raw() <= real.lower_raw() &&
+                                       root.real_part().upper_raw() >= real.upper_raw();
+            if (encloses_real && root.imaginary_part().lower_raw() <= imaginary.lower_raw() &&
+                root.imaginary_part().upper_raw() >= imaginary.upper_raw()) {
+                ++positive;
+            }
+            if (encloses_real && root.imaginary_part().lower_raw() <= (-imaginary).lower_raw() &&
+                root.imaginary_part().upper_raw() >= (-imaginary).upper_raw()) {
+                ++negative;
+            }
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          positive == 3u && negative == 3u);
+    }
+}
+
 //! \brief Degenerate dimensions, definite/indefinite 2x2 discriminants,
 //! non-finite input and overflow paths of the exact small-matrix solver.
 template<class PR>
@@ -787,6 +879,11 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_dense_spectrum(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_dense_spectrum(MultiplePrecision(80u)));
+    });
+    suite.add("validated dense root clusters", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_root_clusters(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_root_clusters(MultiplePrecision(80u)));
     });
     suite.add("small and degenerate cases", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

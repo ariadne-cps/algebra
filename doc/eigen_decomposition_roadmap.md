@@ -8,7 +8,7 @@ contracts. This roadmap records development status and outstanding verification.
 | Phase | Status | Acceptance criteria |
 | --- | --- | --- |
 | 1. Validated complex eigenpairs | Functional tests passed; Format and performance measurements pending | DP/MP realified Krawczyk certificates, original-family validation, distinct roots, inverse enclosures; 2x2 interval family and dense 3x3/4x4; C++/Python tests and tutorials |
-| 2. Dense validated spectra | Separated-root implementation submitted; verification pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
+| 2. Dense validated spectra | Separated-root tests passed before rebase; cluster implementation submitted, verification pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
 | 3. Multiple eigenvalues | Planned | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
 | 4. Certified spectral subspaces | Planned | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
 | 5. Numerical robustness | Ongoing across phases | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
@@ -40,8 +40,20 @@ contracts. This roadmap records development status and outstanding verification.
   unsupported outcomes to required successful enclosures, and added
   exact-root real/complex and genuinely unresolved family cases in DP/MP.
   Python uses existing public bindings.
-- Compilation and tests pending. General multiple-root disk counts and
-  candidate generation for unresolved Schur clusters remain to be done.
+- The obsolete assertion in the Schur test was corrected at `56359ed`
+  (now `17b2ea4` after rebase): validated Spectrum must enclose 9 and +/-3i,
+  but validated Schur must remain inconclusive. macOS, Ubuntu, Windows,
+  Sanitizers and Coverage passed on `56359ed` before the rebase.
+  The rebased tip has no reported workflow runs yet.
+- Second implementation: general k-root dominance, adaptive merging of
+  unresolved seeds, and localized trace-centered n-root certification even
+  when midpoint Schur does not provide seeds. Repeated enclosure labels
+  preserve algebraic multiplicity without asserting coincident roots.
+- Added exact semisimple, dense nilpotent defective, repeated nonreal and
+  uncertain defective-family tests, plus Python parity checks.
+- Cluster compilation and tests pending; general root isolation remains
+  conservative. Eigenbasis multiplicity and invariant-space certification
+  are separate phases.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
