@@ -1,0 +1,148 @@
+/***************************************************************************
+ *            tests/test_matrix_semigroup.cpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Algebra.
+ *
+ *  Ariadne Algebra is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Algebra is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Algebra. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file tests/test_matrix_semigroup.cpp
+ *  @brief Analytic tests of logarithmic norms and dissipative semigroup bounds.
+ */
+
+#include "algebra/matrix_semigroup.hpp"
+#include "algebra_testing_context.hpp"
+
+using namespace Ariadne;
+
+namespace {
+
+//! \brief Check exact row, column, weighted, and Euclidean measures.
+template<class PR>
+void test_logarithmic_norms(PR precision) {
+    using X = FloatBounds<PR>;
+    using Raw = typename X::RawType;
+    auto& ctx = AlgebraTesting::context();
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    Matrix<X> A(2u, 2u, zero);
+    A[0u][0u] = X(-2, precision);
+    A[1u][1u] = X(-3, precision);
+    A[0u][1u] = X(4u, precision);
+    const auto row = log_norm(A);
+    const auto column = log_norm_1(A);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, row.raw() == Raw(2u, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, column.raw() == Raw(1u, precision));
+
+    // D=diag(4,1) removes the misleading positive row measure.
+    Vector<Raw> weights(2u, Raw(1u, precision));
+    weights[0u] = Raw(4u, precision);
+    const auto weighted = weighted_log_norm(A, weights);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, weighted.raw() == Raw(-1, precision));
+
+    // Symmetric part [[-2,2],[2,-3]], lambda_max=(-5+sqrt(17))/2.
+    // Rational brackets: -7/16 < (-5+sqrt(17))/2 < -2/5.
+    // These follow by squaring positive rational endpoints.
+    const auto coarse = log_norm_2_upper(A, 0u);
+    const auto refined = log_norm_2_upper(A);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, coarse.raw() == zero.upper_raw());
+    const X lower_reference = X(-7, precision) / X(16u, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, refined.raw() > lower_reference.lower_raw());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, refined.raw() < (X(-2, precision) / X(5u, precision)).lower_raw());
+
+    // Skew-symmetric rotation has zero Euclidean logarithmic norm,
+    // although the infinity measure is positive.
+    A[0u][0u] = A[1u][1u] = zero;
+    A[0u][1u] = -one;
+    A[1u][0u] = one;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, log_norm_2_upper(A).raw() == zero.upper_raw());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, log_norm(A).raw() == one.upper_raw());
+
+    // A positive definite shift must cover the whole uncertain family.
+    // Every symmetric part is diag(-2,-3) plus an off-diagonal in [-1,1].
+    // The worst eigenvalue is (-5+sqrt(5))/2.
+    A[0u][0u] = X(-2, precision);
+    A[1u][1u] = X(-3, precision);
+    A[0u][1u] = A[1u][0u] = X(-1, 1, precision);
+    const auto family = log_norm_2_upper(A);
+    // (-5+sqrt(5))/2 is strictly above -7/5.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, family.raw() > (X(-7, precision) / X(5u, precision)).lower_raw());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, family.raw() <= Raw(-1, precision));
+}
+
+//! \brief Test zero, uncertain time, growth, and saturation under contraction.
+template<class PR>
+void test_semigroup_bounds(PR precision) {
+    using X = FloatBounds<PR>;
+    using U = FloatUpperBound<PR>;
+    using Raw = typename X::RawType;
+    auto& ctx = AlgebraTesting::context();
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    const X horizon(2u, precision);
+    const U neutral(zero.upper_raw());
+    const U decay(Raw(-10, precision));
+    const U growth(Raw(1u, precision));
+
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        semigroup_bound(decay, zero).raw() == one.upper_raw());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        semigroup_integral_bound(decay, zero).raw() == zero.upper_raw());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        semigroup_integral_bound(neutral, horizon).raw() == horizon.upper_raw());
+    const auto decreasing = semigroup_bound(decay, X(1, 2, precision));
+    const X earliest = exp(X(-10, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, decreasing.raw() >= earliest.upper_raw());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, decreasing.raw() < one.upper_raw());
+
+    const auto increasing = semigroup_bound(growth, X(1, 2, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, increasing.raw() >= exp(horizon).upper_raw());
+    const auto integrated_growth = semigroup_integral_bound(growth, horizon);
+    const X growth_ref = exp(horizon) - one;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, integrated_growth.raw() >= growth_ref.lower_raw());
+    const auto integrated_decay = semigroup_integral_bound(decay, X(100u, precision));
+    const X decay_ref = (one - exp(X(-1000, precision))) / X(10u, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, integrated_decay.raw() >= decay_ref.lower_raw());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, integrated_decay.raw() <= (one / X(10u, precision)).upper_raw());
+
+    // Tiny negative mu: no cancellation to zero, and no division by a
+    // vanishing quantity. The exact integral is between exp(mu) and 1.
+    const X tiny = one / X(1000000000u, precision);
+    const U small_decay(neg(tiny.lower_raw()));
+    const auto small = semigroup_integral_bound(small_decay, one);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, small.raw() >= exp(X(small_decay.raw())).upper_raw());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, small.raw() <= one.upper_raw());
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    Ariadne::Testing::Suite suite("matrix semigroup bounds");
+    suite.add("logarithmic norms", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_logarithmic_norms(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_logarithmic_norms(MultiplePrecision(80u)));
+    });
+    suite.add("semigroup and integral bounds", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_semigroup_bounds(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_semigroup_bounds(MultiplePrecision(80u)));
+    });
+    return Ariadne::Testing::run_suite(suite, argc, argv);
+}

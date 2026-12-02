@@ -1390,6 +1390,31 @@ Tuple<Matrix<X>, Matrix<X>> gram_schmidt_orthogonalisation(const Matrix<X>& A);
 template<class X>
 Tuple<Matrix<X>, Matrix<X>> orthogonal_decomposition(const Matrix<X>& A);
 
+//! \brief Logarithmic norm induced by the vector infinity norm.
+//! \details max_i (a_ii + sum_(j!=i) |a_ij|). For validated
+//! bounds, mag() and the outward sums give an upper bound valid
+//! for every real matrix represented by A. This is not the
+//! spectral abscissa and may be positive for a stable matrix.
+//! \pre A is square.
+//! \see log_norm_1, weighted_log_norm, log_norm_2_upper.
+template<class X>
+decltype(declval<X>() + mag(declval<X>())) log_norm(const Matrix<X>& A) {
+    ARIADNE_PRECONDITION(A.row_size() == A.column_size());
+    typedef decltype(declval<X>() + mag(declval<X>())) R;
+    R r = A.zero_element();
+    r = -inf;
+    for (SizeType i = 0; i != A.row_size(); ++i) {
+        R t = A[i][i];
+        for (SizeType j = 0; j != A.column_size(); ++j) {
+            if (j != i) {
+                t += mag(A[i][j]);
+            }
+        }
+        r = max(r, t);
+    }
+    return r;
+}
+
 template<class X>
 using RowNormType = decltype(abs(declval<X>()) + abs(declval<X>()));
 

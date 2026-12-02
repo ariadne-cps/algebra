@@ -15,6 +15,7 @@ set(UNIT_TESTS
     test_matrix
     test_matrix_exponential
     test_matrix_phi_functions
+    test_matrix_semigroup
     test_multi_index
     test_polynomial
     test_chebyshev_polynomial

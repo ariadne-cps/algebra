@@ -486,6 +486,48 @@ enum class PositiveDefinitenessStatus {
 PositiveDefinitenessStatus validated_positive_definiteness(
     const SymmetricMatrix<FloatDPBounds>& A);
 
+namespace detail {
+
+//! \brief Shared outward interval LDL^T kernel for a coherent symmetric matrix.
+//! \details The dense argument must represent a family of symmetric matrices;
+//! only the upper triangle is used in each Schur complement update.
+//! Its caller must construct symmetry explicitly. This is the existing
+//! positive-definiteness elimination, generalized to DP and MP bounds.
+template<class X>
+PositiveDefinitenessStatus interval_positive_definiteness(Matrix<X> S) {
+    const SizeType n = S.row_size();
+    ARIADNE_PRECONDITION(n == S.column_size());
+
+    for (SizeType k = 0; k != n; ++k) {
+        const X pivot = S[k][k];
+
+        // A positive Schur pivot permits a validated LDL^T elimination.
+        if (definitely(pivot.lower() > 0)) {
+            for (SizeType i = k + 1; i != n; ++i) {
+                for (SizeType j = i; j != n; ++j) {
+                    const X entry = S[i][j] - S[i][k] * S[k][j] / pivot;
+                    S[i][j] = entry;
+                    S[j][i] = entry;
+                }
+            }
+            continue;
+        }
+
+        // With all earlier pivots positive, a nonpositive Schur pivot
+        // excludes positive definiteness for every represented matrix.
+        if (definitely(pivot.upper() <= 0)) {
+            return PositiveDefinitenessStatus::NOT_POSITIVE_DEFINITE;
+        }
+
+        return PositiveDefinitenessStatus::INDETERMINATE;
+    }
+
+    return PositiveDefinitenessStatus::POSITIVE_DEFINITE;
+}
+
+} // namespace detail
+
+
 //! \ingroup LinearAlgebraSubModule
 //! \brief The result of an attempted validated interval Cholesky decomposition.
 //! \details The factor is present if and only if the status is

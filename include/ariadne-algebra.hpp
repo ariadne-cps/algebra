@@ -47,6 +47,7 @@
 #include "algebra/matrix.hpp"
 #include "algebra/matrix_exponential.hpp"
 #include "algebra/matrix_phi_functions.hpp"
+#include "algebra/matrix_semigroup.hpp"
 #include "algebra/multi_index.hpp"
 #include "algebra/polynomial.hpp"
 #include "algebra/schur_decomposition.hpp"

@@ -492,3 +492,95 @@ behalf. The previous cross-platform functional CI (26d06ce) and the
 AUGMENTED remains available explicitly for independent comparisons.
 The default is asserted in the test suite. No further coverage-only
 work is required before developing the semigroup primitives.
+
+
+## 7. Logarithmic norms and dissipative semigroup bounds
+
+### 2026-12-02 — Initial implementation
+
+The existing log_norm implementation evaluates the infinity matrix
+measure, using diagonal entries and off-diagonal magnitudes. Move its
+unchanged template definition to matrix.hpp so it is available without
+including the unguarded matrix.tpl.hpp implementation file.
+Keep the existing explicit instantiation and mathematical contract.
+
+The new public header matrix_semigroup.hpp provides:
+
+- log_norm_1(A): reuse log_norm on the transpose.
+- weighted_log_norm(A, weights): reuse log_norm on D^-1 A D,
+  where D is a diagonal matrix of strictly positive finite point weights.
+  The corresponding vector norm is ||D^-1 x||_inf. Preserve the diagonal
+  explicitly, rather than evaluating an interval ratio w_i/w_i.
+- log_norm_2_upper(A, refinement_steps=24): certified Euclidean measure
+  upper bound for DP/MP interval matrices. The true quantity is the
+  largest eigenvalue of the symmetric part S=(A+A^T)/2.
+- semigroup_bound(mu, time): a validated upper bound for every t in
+  a nonnegative time interval and every A satisfying the supplied
+  measure bound.
+- semigroup_integral_bound(mu, time): a validated upper bound for
+  the convolution kernel integral over [0,h] for every h in time.
+
+For mu_2, begin with a Gershgorin upper bound on S, then seek a
+smaller certified upper bound b by testing positive definiteness of
+b I-S. Reuse the existing interval LDL^T elimination: its core is
+generalized to a dense symmetric interval argument, retaining the DP
+public function as a wrapper. MP uses the same outward arithmetic.
+Every successful positive-definiteness test proves lambda_max(S)<b
+for every represented matrix. An inconclusive test must never
+decrease the certified upper endpoint. The lower search endpoint
+is only a trial-search parameter, not a claimed certified lower
+spectral bound. Return the initial Gershgorin bound if refinement
+does not improve it. No eigenvector certificate is required, and
+the iteration budget is not an accuracy guarantee.
+
+The weighted and 1-norm operations reuse the existing generic
+log_norm contract. For approximate arithmetic the result is a
+numerical measure, not a certificate. Euclidean refinement and
+semigroup primitives intentionally expose validated upper bounds,
+not approximate eigenvalue estimates.
+
+If mu is a certified bound in a fixed induced norm, then
+
+    ||exp(t A)|| <= exp(t mu), t >= 0.
+
+For an uncertain t, evaluating the interval exponential with the
+entire nonnegative time interval is important for negative mu:
+the maximum can occur at the lower time endpoint. For the integral
+the horizon dependence is monotone regardless of mu, so choose the
+upper horizon H. If mu=0, return H. Otherwise the exact scalar upper
+comparison integral is
+
+    J(H,mu) = (exp(H mu)-1)/mu.
+
+For |H mu| <= 1/2 use the convex trapezoidal upper bound
+H*(1+exp(H mu))/2, avoiding cancellation when mu tends to zero.
+Its excess relative to H is O((H mu)^2), and it is an upper bound
+by convexity of exp. For mu<0 also take the minimum with H and
+-1/mu, both computed with outward arithmetic. In particular,
+a dissipative bound stays finite as H increases, independent of
+the large magnitude of the fast eigenvalues. The trapezoidal path
+is deliberately a bound rather than a full-precision scalar phi_1
+evaluation. The routines require finite input measure and finite
+nonnegative horizon intervals at the same precision; an output
+may be infinite when a growth estimate overflows.
+
+Norms must remain consistent: the nonlinear Lipschitz bound in
+an exponential Picard contraction argument must use the same
+weighted or Euclidean norm as the semigroup estimate. A stable
+spectral abscissa alone does not imply a negative infinity or
+Euclidean measure for a nonnormal matrix. Weighted infinity norms
+can exploit diagonal similarity; automatic choice of weights,
+block norms and full Lyapunov metrics remain future work.
+
+References: G. Dahlquist, Stability and Error Bounds in the
+Numerical Integration of Ordinary Differential Equations (1959);
+G. H. Golub and C. F. Van Loan, Matrix Computations, 4th ed. (2013).
+The algorithms and proofs are documented in Doxygen.
+
+Tests cover row and column measures, a weighted contraction
+certificate for a stable nonnormal triangular matrix, Euclidean
+Gershgorin refinement and skew-symmetric matrices, a symmetric
+interval family, uncertain horizon, neutral dynamics, growth,
+strong dissipation and near-zero rate at DP and MP80. No coverage
+threshold optimization is attempted. No local compilation or
+test execution has been performed by the assistant.

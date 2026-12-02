@@ -173,25 +173,6 @@ decltype(mag(declval<X>())) sup_norm(const Matrix<X>& A) {
     return result;
 }
 
-/** @brief Return the logarithmic matrix norm. */
-template<class X>
-decltype(declval<X>() + mag(declval<X>())) log_norm(const Matrix<X>& A) {
-    ARIADNE_PRECONDITION(A.row_size() == A.column_size());
-    typedef decltype(declval<X>() + mag(declval<X>())) R;
-    R r = A.zero_element();
-    r = -inf;
-    for (SizeType i = 0; i != A.row_size(); ++i) {
-        R t = A[i][i];
-        for (SizeType j = 0; j != A.column_size(); ++j) {
-            if (j != i) {
-                t += mag(A[i][j]);
-            }
-        }
-        r = max(r, t);
-    }
-    return r;
-}
-
 /** @brief Compute the matrix inverse using LU decomposition. */
 template<class X>
 Matrix<X>
