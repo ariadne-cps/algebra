@@ -157,6 +157,16 @@ void export_certified_spectral_subspace(pybind11::module& module, const std::str
            const X& center, const X& radius, PR precision) {
             return certified_spectral_decomposition_from_schur(A, blocks, center, radius, precision);
         });
+    using C = CertifiedSpectralClustersData<PR>;
+    pybind11::class_<C>(module, (prefix + "CertifiedSpectralClustersData").c_str())
+        .def_readonly("restrictions", &C::restrictions)
+        .def_readonly("eigenvalues", &C::eigenvalues)
+        .def_readonly("basis_enclosure", &C::basis_enclosure)
+        .def_readonly("inverse_basis_enclosure", &C::inverse_basis_enclosure);
+    module.def("certified_spectral_clusters_from_schur",
+        [](const Matrix<X>& A, const std::vector<std::pair<X, X>>& disks, PR precision) {
+            return certified_spectral_clusters_from_schur(A, disks, precision);
+        });
 }
 
 } // namespace

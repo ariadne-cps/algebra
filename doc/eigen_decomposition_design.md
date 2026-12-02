@@ -40,6 +40,7 @@ The three solver status types are `SpectralStatus`, `SchurStatus`, and `EigenDec
 | Schur-based invariant graph discovery | `approximate_invariant_graph_from_schur`, `certified_invariant_graph_from_schur` | Approximate graph or strictly verified family enclosure | Only the latter, after rigorous verification |
 | Isolated real spectral subspace | `certified_spectral_subspace_from_schur` | Graph basis, restriction, quotient and inside/outside root enclosures | Yes, strict disk separation of both certified spectra |
 | Complementary spectral subspaces | `certified_spectral_decomposition_from_schur` | Both invariant bases, inverse combined basis and restriction blocks | Yes, disk separation and validated Sylvester enclosure |
+| Complete spectral cluster partition | `certified_spectral_clusters_from_schur` | Ordered restrictions, root lists, combined basis and inverse | Yes, composition of validated two-block splits and final disk inclusion |
 | Root-map primitives | `interval_newton_image`, `krawczyk_image`, `krawczyk_certifies_unique_root` | Images or a sufficient existence/uniqueness certificate | The certification predicate requires validated arithmetic |
 
 ## Complete spectra: `spectrum.hpp`
@@ -216,6 +217,12 @@ In chart coordinates the combined basis is T=[I,H;G,I+G H], with exact inverse T
 
 The typed DP/MP Python operation returns the same subspace, Sylvester enclosure, complementary basis, combined basis and inverse basis, or None on inconclusive certification. This is a two-block decomposition, not an arbitrary multi-cluster or complete eigenvector decomposition.
 
+### Certified multicluster spectral decomposition
+
+The operation `certified_spectral_clusters_from_schur(A, disks, precision)` accepts an ordered nonempty list of (center,radius) pairs of finite singleton bounds. Radii must be positive, and the real-centered disks strictly disjoint by outward interval comparison. Each disk must contain at least one root and their union must cover the entire spectrum. The result contains restriction matrices and root lists (with multiplicity) in disk order, together with the combined basis and its inverse.
+
+For each disk except the last, compute midpoint Schur on the remaining quotient and classify complete blocks using `blocks_in_real_disk`. These indices are candidate data only. The existing two-block spectral and Sylvester certificates prove the split for the whole interval quotient. If the already extracted dimension is k and Q is the next coherent two-block basis, compose the combined basis on the right with diag(I_k,Q) and its inverse on the left with diag(I_k,Q^{-1}). All products are outward interval enclosures; for each original A the coherent factors are retained by induction even though independent interval evaluation loses correlations. Recurse on the certified quotient, not on a newly computed interval similarity of A. The final validated Spectrum must have every root rectangle strictly inside the final disk. The one-disk case uses the identity similarity. Failure at any stage is inconclusive; in particular independent interval quotient overestimation may prevent further splits. No eigenvector completeness or simplicity is assumed. The typed DP/MP Python binding accepts the same list of pairs.
+
 ### Schur-generated graph candidates
 
 The three standalone graph interfaces below use the original first `k` coordinates; the spectral operation above selects its chart automatically. Given a Schur-selected orthonormal basis `Q1` for a `k`-dimensional real invariant subspace, partition its rows as `Q1 = [R; S]`. When `R` is invertible, the same subspace is represented by `X = S R^{-1}`.
@@ -258,7 +265,7 @@ No API should infer the existence of an eigenbasis merely from a complete spectr
 
 - No general validated dense real Schur decomposition, no general certification of repeated complex eigenbases, and no guarantee that every dense root cluster can be isolated by the bounded monomial-dominance search.
 - No complete general-purpose eigendecomposition for every diagonalizable matrix: repeated, clustered, defective, poorly conditioned, or nonfinite cases can be inconclusive.
-- No general spectral projector or contour-integral root count. The certified spectral graph method establishes full disk-selected subspaces with automatic chart selection. The complementary spectral decomposition additionally encloses a two-block diagonalization; general multi-cluster decomposition remains open.
+- No general spectral projector or contour-integral root count. The certified spectral graph method establishes full disk-selected subspaces with automatic chart selection. The complementary spectral decomposition additionally encloses a two-block diagonalization; ordered disjoint real-centered disks can specify a complete multicluster partition. More general cluster regions are not supported.
 - Graph certificates are local and chart-dependent. A successful family certificate can describe different graphs for different members of the interval family; it does not imply a single fixed subspace.
 - The C++ spectral templates are exposed in Python for double and multiple precision, both approximate and validated, through the typed `*Spectrum` and `*EigenDecomposition` classes. Python exposes statuses, optional result data and both real/complex factor types. The same complex result representation supports interval-valued certified eigenpairs.
 - The implementation is independent of PDE assumptions and contains no specialized integration with downstream evolution algorithms.

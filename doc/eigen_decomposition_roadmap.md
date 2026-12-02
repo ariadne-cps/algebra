@@ -10,7 +10,7 @@ contracts. This roadmap records development status and outstanding verification.
 | 1. Validated complex eigenpairs | Functional tests passed; Format and performance measurements pending | DP/MP realified Krawczyk certificates, original-family validation, distinct roots, inverse enclosures; 2x2 interval family and dense 3x3/4x4; C++/Python tests and tutorials |
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
 | 3. Multiple eigenvalues | Approximate repeated-complex basis passed CI; quadratic certificate submitted | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
-| 4. Certified spectral subspaces | Complementary spectral decomposition submitted; CI pending | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
+| 4. Certified spectral subspaces | Complete multicluster partition submitted; CI pending | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
 | 5. Numerical robustness | Ongoing across phases | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
 
@@ -125,9 +125,18 @@ contracts. This roadmap records development status and outstanding verification.
   Coverage passed. Windows failed to compile the new regression because
   its local `two` shadows `Ariadne::two` under MSVC C4459 and /WX.
 - Rename the local constant to `two_value`, preserving all test inputs
-  and assertions. Windows verification pending.
-- General multi-cluster block diagonalization and coverage/performance
-  finalization remain open.
+  and assertions. At `cb61357`, Windows, Ubuntu, macOS and Sanitizers
+  passed; Coverage was in progress. Codecov reported 94.64% project
+  coverage and 82.55481% patch coverage (183 lines missing full coverage).
+- Add ordered disjoint real-centered disk partitions: classify midpoint
+  Schur blocks on each remaining quotient, validate each two-block
+  decomposition, compose coherent basis/inverse enclosures, and verify
+  final disk coverage. Retain the existing two-block API.
+- DP/MP C++ and Python regressions cover three clusters with a defective
+  block and coupled restrictions; C++ also exercises an interval family,
+  reordered conjugate pairs, trivial and rejected partitions. CI pending.
+- Coverage/performance finalization and more general cluster regions
+  remain open.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

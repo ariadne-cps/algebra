@@ -1390,6 +1390,163 @@ certified_spectral_decomposition_from_schur(
         std::move(basis), std::move(inverse_basis)};
 }
 
+//! \brief Coherent enclosures of a real multicluster spectral decomposition.
+//! \details The restriction blocks and root lists follow the supplied disk order.
+//! For every A, there are coherent point factors P, P^{-1}, and R_i in the
+//! enclosures with P^{-1} A P = diag(R_1,...,R_q).
+template<class PR>
+struct CertifiedSpectralClustersData {
+    using X = FloatBounds<PR>;
+    std::vector<Matrix<X>> restrictions; //!< One nonempty restriction per disk.
+    std::vector<std::vector<Complex<X>>> eigenvalues; //!< Root lists with multiplicity.
+    Matrix<X> basis_enclosure; //!< Combined invariant basis in original coordinates.
+    Matrix<X> inverse_basis_enclosure; //!< Inverse of the coherent combined basis.
+};
+
+//! \brief Certify a complete spectral partition by disjoint real-centered disks.
+//! \param A Square real interval family.
+//! \param disks Ordered pairs of singleton center and positive singleton radius.
+//! \param precision Arithmetic precision.
+//! \details Each disk must contain a nonempty spectral cluster, and the disks
+//! must be strictly disjoint and cover the entire spectrum. Repeatedly split
+//! the remaining quotient by the next disk and compose the two-block
+//! similarities with outward interval arithmetic. The midpoint Schur block
+//! classification only proposes the next split; the existing validated
+//! spectral and Sylvester gates prove it. The last disk is verified directly.
+//! All intermediate quotient enclosures may be overestimated; success is
+//! sufficient and failure is inconclusive, not proof of no such partition.
+template<class PR>
+std::optional<CertifiedSpectralClustersData<PR>>
+certified_spectral_clusters_from_schur(
+    const Matrix<FloatBounds<PR>>& A,
+    const std::vector<std::pair<FloatBounds<PR>, FloatBounds<PR>>>& disks,
+    PR precision) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    ARIADNE_PRECONDITION(A.row_size() == A.column_size());
+    const SizeType n = A.row_size();
+    if (n == 0u || disks.empty() || disks.size() > n) {
+        return std::nullopt;
+    }
+    const X zero(0u, precision);
+    const AX approximate_zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    for (SizeType i = 0u; i != disks.size(); ++i) {
+        const auto& [center, radius] = disks[i];
+        if (!finite(center) || !finite(radius) ||
+            center.lower_raw() != center.upper_raw() ||
+            radius.lower_raw() != radius.upper_raw() ||
+            !(radius.lower_raw() > zero.upper_raw())) {
+            return std::nullopt;
+        }
+        for (SizeType j = 0u; j != i; ++j) {
+            const X gap = abs(center - disks[j].first);
+            const X total_radius = radius + disks[j].second;
+            if (!finite(gap) || !finite(total_radius) ||
+                !(gap.lower_raw() > total_radius.upper_raw())) {
+                return std::nullopt;
+            }
+        }
+    }
+
+    std::vector<Matrix<X>> restrictions;
+    std::vector<std::vector<Complex<X>>> roots;
+    Matrix<X> basis = Matrix<X>::identity(n, precision);
+    Matrix<X> inverse_basis = Matrix<X>::identity(n, precision);
+    Matrix<X> remainder(A);
+    SizeType offset = 0u;
+    for (SizeType cluster = 0u; cluster + 1u < disks.size(); ++cluster) {
+        const auto& [center, radius] = disks[cluster];
+        const SizeType m = remainder.row_size();
+        if (m < 2u) {
+            return std::nullopt;
+        }
+        Matrix<AX> midpoint(m, m, approximate_zero);
+        for (SizeType i = 0u; i != m; ++i) {
+            for (SizeType j = 0u; j != m; ++j) {
+                if (!finite(remainder[i][j])) {
+                    return std::nullopt;
+                }
+                midpoint[i][j] = AX(remainder[i][j]);
+                if (!is_finite(midpoint[i][j].raw())) {
+                    return std::nullopt;
+                }
+            }
+        }
+        const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(midpoint);
+        if (schur.status != SchurStatus::SUCCESS || !schur.data) {
+            return std::nullopt;
+        }
+        const auto selected = schur.data->blocks_in_real_disk(
+            AX(center), AX(radius), precision);
+        if (!selected) {
+            return std::nullopt;
+        }
+        auto split = certified_spectral_decomposition_from_schur(
+            remainder, *selected, center, radius, precision);
+        if (!split) {
+            return std::nullopt;
+        }
+
+        // Compose on the right by diag(I_offset, Q) and on the left
+        // by diag(I_offset, Q^{-1}), using the two coherent enclosures.
+        // Do not transform A again: recurse on the certified quotient.
+        Matrix<X> embedded = Matrix<X>::identity(n, precision);
+        Matrix<X> embedded_inverse = Matrix<X>::identity(n, precision);
+        for (SizeType i = 0u; i != m; ++i) {
+            for (SizeType j = 0u; j != m; ++j) {
+                embedded[offset + i][offset + j] = split->basis_enclosure[i][j];
+                embedded_inverse[offset + i][offset + j] =
+                    split->inverse_basis_enclosure[i][j];
+            }
+        }
+        const Matrix<X> next_basis = basis * embedded;
+        const Matrix<X> next_inverse = embedded_inverse * inverse_basis;
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                if (!finite(next_basis[i][j]) || !finite(next_inverse[i][j])) {
+                    return std::nullopt;
+                }
+            }
+        }
+        basis = next_basis;
+        inverse_basis = next_inverse;
+        offset += split->subspace.graph.restriction_enclosure.row_size();
+        restrictions.push_back(std::move(split->subspace.graph.restriction_enclosure));
+        roots.push_back(std::move(split->subspace.inside_eigenvalues));
+        remainder = std::move(split->subspace.quotient_enclosure);
+    }
+
+    // The final remainder must be nonempty and entirely in the last disk.
+    // The validated root rectangles, not the midpoint seeds, prove coverage.
+    const auto& [center, radius] = disks.back();
+    const X radius_squared = sqr(radius);
+    if (!finite(radius_squared) || !(radius_squared.lower_raw() > zero.upper_raw())) {
+        return std::nullopt;
+    }
+    const Spectrum<ValidatedTag, PR> spectrum(precision);
+    auto last = spectrum(remainder);
+    if (last.status != SpectralStatus::SUCCESS || !last.data) {
+        return std::nullopt;
+    }
+    for (const auto& root: last.data->eigenvalues) {
+        const X distance_squared = sqr(root.real_part() - center) +
+                                   sqr(root.imaginary_part());
+        if (!finite(distance_squared) ||
+            !(distance_squared.upper_raw() < radius_squared.lower_raw())) {
+            return std::nullopt;
+        }
+    }
+    restrictions.push_back(std::move(remainder));
+    roots.push_back(std::move(last.data->eigenvalues));
+    return CertifiedSpectralClustersData<PR>{
+        std::move(restrictions), std::move(roots),
+        std::move(basis), std::move(inverse_basis)};
+}
+
 } // namespace Ariadne
 
 #endif // ARIADNE_INVARIANT_SUBSPACE_HPP

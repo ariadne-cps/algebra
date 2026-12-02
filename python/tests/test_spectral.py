@@ -9,6 +9,7 @@ from pyariadne_algebra import (
     refines,
     certified_spectral_subspace_from_schur,
     certified_spectral_decomposition_from_schur,
+    certified_spectral_clusters_from_schur,
     FloatDPApproximationEigenDecomposition,
     FloatDPApproximationMatrix,
     FloatDPApproximationSpectrum,
@@ -258,3 +259,26 @@ def test_certified_spectral_decomposition():
         assert certified_spectral_decomposition_from_schur(
             matrix, [0, 1], scalar(2, precision), three, precision
         ) is None
+
+
+def test_certified_spectral_clusters():
+    for precision, matrix_type in (
+        (DoublePrecision(), FloatDPBoundsMatrix),
+        (MultiplePrecision(80), FloatMPBoundsMatrix),
+    ):
+        matrix = matrix_type([[2, 1, 1, 0], [0, 2, 1, 0],
+                              [0, 0, 5, 1], [0, 0, 0, 8]], precision)
+        scalar = type(matrix[0, 0])
+        one = scalar(1, precision)
+        disks = [(scalar(center, precision), one) for center in (2, 5, 8)]
+        result = certified_spectral_clusters_from_schur(matrix, disks, precision)
+        assert result is not None
+        assert [block.row_size() for block in result.restrictions] == [2, 1, 1]
+        assert [len(roots) for roots in result.eigenvalues] == [2, 1, 1]
+        for (center, _), roots in zip(disks, result.eigenvalues):
+            assert all(refines(center, root.real_part()) for root in roots)
+        assert result.basis_enclosure.row_size() == 4
+        assert result.inverse_basis_enclosure.column_size() == 4
+        assert refines(scalar(7, precision) / scalar(108, precision),
+                       result.basis_enclosure[0, 3])
+        assert certified_spectral_clusters_from_schur(matrix, disks[:2], precision) is None

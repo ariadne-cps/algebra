@@ -1504,6 +1504,127 @@ Void test_certified_spectral_decomposition(PR precision) {
     }
 }
 
+//! \brief Certify a complete spectral partition and compose its similarities.
+template<class PR>
+Void test_certified_spectral_clusters(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), one(1u, precision), two_value(2u, precision);
+    const X three(3u, precision), five(5u, precision), eight(8u, precision);
+    const auto encloses = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               box.upper_raw() >= value.upper_raw();
+    };
+    auto& ctx = AlgebraTesting::context();
+    Matrix<X> A(4u, 4u, zero);
+    A[0u][0u] = two_value;
+    A[1u][1u] = two_value;
+    A[2u][2u] = five;
+    A[3u][3u] = eight;
+    A[0u][1u] = one;
+    A[0u][2u] = one;
+    A[1u][2u] = one;
+    A[2u][3u] = one;
+    const Disks disks{{two_value, one}, {five, one}, {eight, one}};
+    const auto check = [&](const Matrix<X>& input) {
+        const auto result = certified_spectral_clusters_from_schur(input, disks, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+        if (!result) {
+            return;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            result->restrictions.size() == 3u && result->eigenvalues.size() == 3u);
+        if (result->restrictions.size() != 3u || result->eigenvalues.size() != 3u) {
+            return;
+        }
+        SizeType offset = 0u;
+        Matrix<X> diagonal(4u, 4u, zero);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            const auto& R = result->restrictions[i];
+            const SizeType width = i == 0u ? 2u : 1u;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                R.row_size() == width && R.column_size() == width &&
+                result->eigenvalues[i].size() == width);
+            if (R.row_size() != width || R.column_size() != width) {
+                return;
+            }
+            for (SizeType row = 0u; row != width; ++row) {
+                for (SizeType col = 0u; col != width; ++col) {
+                    diagonal[offset + row][offset + col] = R[row][col];
+                }
+            }
+            for (const auto& root: result->eigenvalues[i]) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    encloses(root.real_part(), disks[i].first) &&
+                    encloses(root.imaginary_part(), zero));
+            }
+            offset += width;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            encloses(diagonal[0u][1u], one) &&
+            encloses(result->basis_enclosure[0u][2u], X(4u, precision) / X(9u, precision)) &&
+            encloses(result->basis_enclosure[0u][3u], X(7u, precision) / X(108u, precision)) &&
+            encloses(result->basis_enclosure[1u][3u], one / X(18u, precision)) &&
+            encloses(result->basis_enclosure[2u][3u], one / three));
+        const Matrix<X> residual = input * result->basis_enclosure -
+                                   result->basis_enclosure * diagonal;
+        const Matrix<X> product = result->inverse_basis_enclosure * result->basis_enclosure;
+        for (SizeType i = 0u; i != 4u; ++i) {
+            for (SizeType j = 0u; j != 4u; ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    encloses(residual[i][j], zero) &&
+                    encloses(product[i][j], i == j ? one : zero));
+            }
+        }
+    };
+    check(A);
+    A[0u][2u] = one + X(-1, 1, precision) / X(1024u, precision);
+    check(A);
+
+    // One disk is a valid trivial partition; incomplete, overlapping,
+    // boundary-touching and empty selections cannot certify a partition.
+    const auto whole = certified_spectral_clusters_from_schur(
+        A, Disks{{five, X(4u, precision)}}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        whole && whole->restrictions.size() == 1u && whole->eigenvalues[0u].size() == 4u);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(A, Disks{}, precision) &&
+        !certified_spectral_clusters_from_schur(A, Disks{{two_value, one}, {five, one}}, precision) &&
+        !certified_spectral_clusters_from_schur(A, Disks{{two_value, three}, {five, one}}, precision) &&
+        !certified_spectral_clusters_from_schur(A, Disks{{zero, one}, {five, one}, {eight, one}}, precision) &&
+        !certified_spectral_clusters_from_schur(A, Disks{{two_value, zero}}, precision) &&
+        !certified_spectral_clusters_from_schur(A, Disks{{five, three}}, precision));
+
+    // A conjugate pair stays together, even when its disk is requested
+    // after a scalar block. Check a nontrivial ordering of the clusters.
+    Matrix<X> rotation(4u, 4u, zero);
+    rotation[0u][1u] = -one;
+    rotation[1u][0u] = one;
+    rotation[2u][2u] = five;
+    rotation[3u][3u] = eight;
+    const X radius = three / two_value;
+    const auto reordered = certified_spectral_clusters_from_schur(
+        rotation, Disks{{five, one}, {zero, radius}, {eight, one}}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, reordered.has_value());
+    if (reordered && reordered->eigenvalues.size() == 3u) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            reordered->restrictions[0u].row_size() == 1u &&
+            reordered->restrictions[1u].row_size() == 2u &&
+            reordered->restrictions[2u].row_size() == 1u &&
+            reordered->eigenvalues[1u].size() == 2u);
+        for (const X& imaginary: {-one, one}) {
+            SizeType hits = 0u;
+            for (const auto& root: reordered->eigenvalues[1u]) {
+                if (encloses(root.real_part(), zero) &&
+                    encloses(root.imaginary_part(), imaginary)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, hits == 1u);
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1561,6 +1682,11 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_decomposition(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_decomposition(MultiplePrecision(80u)));
+    });
+    suite.add("certified spectral clusters", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_clusters(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_clusters(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
