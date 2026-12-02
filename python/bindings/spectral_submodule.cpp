@@ -145,6 +145,18 @@ void export_certified_spectral_subspace(pybind11::module& module, const std::str
            const X& center, const X& radius, PR precision) {
             return certified_spectral_subspace_from_schur(A, blocks, center, radius, precision);
         });
+    using B = CertifiedSpectralDecompositionData<PR>;
+    pybind11::class_<B>(module, (prefix + "CertifiedSpectralDecompositionData").c_str())
+        .def_readonly("subspace", &B::subspace)
+        .def_readonly("sylvester_enclosure", &B::sylvester_enclosure)
+        .def_readonly("complementary_basis_enclosure", &B::complementary_basis_enclosure)
+        .def_readonly("basis_enclosure", &B::basis_enclosure)
+        .def_readonly("inverse_basis_enclosure", &B::inverse_basis_enclosure);
+    module.def("certified_spectral_decomposition_from_schur",
+        [](const Matrix<X>& A, const std::vector<SizeType>& blocks,
+           const X& center, const X& radius, PR precision) {
+            return certified_spectral_decomposition_from_schur(A, blocks, center, radius, precision);
+        });
 }
 
 } // namespace

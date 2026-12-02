@@ -1381,6 +1381,109 @@ Void test_certified_spectral_subspace(PR precision) {
         !certified_spectral_subspace_from_schur(rotation, {1u}, X(-1, 1, precision), radius, precision));
 }
 
+//! \brief Verify the outside spectral basis and coherent block similarity.
+template<class PR>
+Void test_certified_spectral_decomposition(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision), two(2u, precision);
+    const X three(3u, precision), five(5u, precision);
+    const auto encloses = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               box.upper_raw() >= value.upper_raw();
+    };
+    auto& ctx = AlgebraTesting::context();
+    Matrix<X> A(3u, 3u, zero);
+    A[0u][0u] = two;
+    A[0u][1u] = one;
+    A[1u][1u] = two;
+    A[2u][2u] = five;
+    A[0u][2u] = one;
+    A[1u][2u] = one;
+    const auto check = [&](const Matrix<X>& input, const X& c) {
+        const auto result = certified_spectral_decomposition_from_schur(
+            input, {0u, 1u}, two, one, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+        if (!result) {
+            return;
+        }
+        const X h1 = one / three;
+        const X h0 = (c + h1) / three;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            encloses(result->sylvester_enclosure[0u][0u], h0) &&
+            encloses(result->sylvester_enclosure[1u][0u], h1) &&
+            encloses(result->complementary_basis_enclosure[0u][0u], h0) &&
+            encloses(result->complementary_basis_enclosure[1u][0u], h1) &&
+            encloses(result->complementary_basis_enclosure[2u][0u], one) &&
+            encloses(result->inverse_basis_enclosure[0u][2u], -h0) &&
+            encloses(result->inverse_basis_enclosure[1u][2u], -h1));
+        const Matrix<X> product = result->inverse_basis_enclosure * result->basis_enclosure;
+        Matrix<X> diagonal(3u, 3u, zero);
+        diagonal[0u][0u] = two;
+        diagonal[0u][1u] = one;
+        diagonal[1u][1u] = two;
+        diagonal[2u][2u] = five;
+        const Matrix<X> defect =
+            input * result->basis_enclosure - result->basis_enclosure * diagonal;
+        for (SizeType i = 0u; i != 3u; ++i) {
+            for (SizeType j = 0u; j != 3u; ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    encloses(product[i][j], i == j ? one : zero) &&
+                    encloses(defect[i][j], zero));
+            }
+        }
+    };
+    check(A, one);
+    const X delta = one / X(1024u, precision);
+    A[0u][2u] = one + X(-1, 1, precision) * delta;
+    check(A, one - delta);
+    check(A, one + delta);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_decomposition_from_schur(A, {0u, 1u}, two, three, precision));
+
+    // The inside basis requires a nonidentity chart permutation.
+    Matrix<X> vertical(3u, 3u, zero);
+    vertical[0u][0u] = five;
+    vertical[1u][1u] = two;
+    vertical[1u][2u] = one;
+    vertical[2u][2u] = two;
+    const auto split = certified_spectral_decomposition_from_schur(
+        vertical, {1u, 2u}, two, one, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, split.has_value());
+    if (split) {
+        const std::vector<SizeType> order{1u, 2u, 0u};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            split->subspace.coordinate_order == order &&
+            encloses(split->complementary_basis_enclosure[0u][0u], one) &&
+            encloses(split->complementary_basis_enclosure[1u][0u], zero) &&
+            encloses(split->complementary_basis_enclosure[2u][0u], zero) &&
+            encloses(split->inverse_basis_enclosure[2u][0u], one) &&
+            encloses(split->inverse_basis_enclosure[0u][1u], one));
+    }
+
+    // Both graph factors nonzero: eigenvalues 2 and 5, eigenvectors (2,1),(1,2).
+    Matrix<X> dense(2u, 2u, zero);
+    dense[0u][0u] = one;
+    dense[0u][1u] = two;
+    dense[1u][0u] = -two;
+    dense[1u][1u] = X(6u, precision);
+    const auto first = certified_spectral_decomposition_from_schur(
+        dense, {0u}, two, one, precision);
+    const auto second = certified_spectral_decomposition_from_schur(
+        dense, {1u}, two, one, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, first.has_value() != second.has_value());
+    const auto& pair = first ? first : second;
+    if (pair) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            pair->subspace.coordinate_order[0u] == 0u &&
+            encloses(pair->subspace.graph.graph_enclosure[0u][0u], one / two) &&
+            encloses(pair->sylvester_enclosure[0u][0u], two / three) &&
+            encloses(pair->complementary_basis_enclosure[0u][0u], two / three) &&
+            encloses(pair->complementary_basis_enclosure[1u][0u], X(4u, precision) / three) &&
+            encloses(pair->inverse_basis_enclosure[0u][0u], X(4u, precision) / three) &&
+            encloses(pair->inverse_basis_enclosure[1u][0u], -one / two));
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1433,6 +1536,11 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_subspace(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_subspace(MultiplePrecision(80u)));
+    });
+    suite.add("certified spectral decompositions", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_decomposition(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_decomposition(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

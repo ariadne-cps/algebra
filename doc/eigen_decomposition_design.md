@@ -39,6 +39,7 @@ The three solver status types are `SpectralStatus`, `SchurStatus`, and `EigenDec
 | Locally unique invariant graph family | `certified_invariant_graph_near` | Enclosures of graphs varying with the input matrix | Yes, via interval Krawczyk inclusion and contraction |
 | Schur-based invariant graph discovery | `approximate_invariant_graph_from_schur`, `certified_invariant_graph_from_schur` | Approximate graph or strictly verified family enclosure | Only the latter, after rigorous verification |
 | Isolated real spectral subspace | `certified_spectral_subspace_from_schur` | Graph basis, restriction, quotient and inside/outside root enclosures | Yes, strict disk separation of both certified spectra |
+| Complementary spectral subspaces | `certified_spectral_decomposition_from_schur` | Both invariant bases, inverse combined basis and restriction blocks | Yes, disk separation and validated Sylvester enclosure |
 | Root-map primitives | `interval_newton_image`, `krawczyk_image`, `krawczyk_certifies_unique_root` | Images or a sufficient existence/uniqueness certificate | The certification predicate requires validated arithmetic |
 
 ## Complete spectra: `spectrum.hpp`
@@ -207,6 +208,14 @@ The spectral operation selects a coordinate chart by complete-pivot elimination 
 
 Python exposes the same operation for DP/MP bounds with typed data and optional return, including `coordinate_order`, `graph_enclosure` in chart coordinates and `basis_enclosure` in original coordinates.
 
+### Certified complementary spectral subspaces
+
+The explicit `certified_spectral_decomposition_from_schur(A, selected_blocks, center, radius, precision)` operation preserves the subspace-only API. In the selected chart, the exact triangular similarity has blocks [R,C;0,D], with C=A12. The outside invariant space of this transformed matrix is the graph [H;I] satisfying R H - H D = -C. Disjoint spectra imply a unique exact H for every coherent pair R,D, including defective blocks. The row-major linear operator has entries L[(i,j),(a,b)] = delta(j,b) R[i,a] - delta(i,a) D[b,j]. The routine encloses its coefficients and right-hand side, proposes a midpoint inverse and center, and verifies strict Krawczyk inclusion and contraction. The norm-based box radius is candidate data only. Independent overestimation of R,D may prevent verification; failure is inconclusive.
+
+In chart coordinates the combined basis is T=[I,H;G,I+G H], with exact inverse T^{-1}=[I+H G,-H;-G,I]. Thus T^{-1} B T=diag(R,D) for the permuted input B. If P is the coordinate permutation with P e_i=e_{p[i]}, the returned combined basis encloses P T, and the inverse encloses T^{-1} P^T. No independent interval inversion of the assembled basis is required. The outside basis consists of the last n-k columns of P T and spans the full outside generalized spectral subspace. All enclosures refer to coherent point factors for each A; arbitrary interval entries need not satisfy the exact identities. The returned subspace retains both root lists and both restriction blocks (R and D); D also acts as the outside restriction.
+
+The typed DP/MP Python operation returns the same subspace, Sylvester enclosure, complementary basis, combined basis and inverse basis, or None on inconclusive certification. This is a two-block decomposition, not an arbitrary multi-cluster or complete eigenvector decomposition.
+
 ### Schur-generated graph candidates
 
 The three standalone graph interfaces below use the original first `k` coordinates; the spectral operation above selects its chart automatically. Given a Schur-selected orthonormal basis `Q1` for a `k`-dimensional real invariant subspace, partition its rows as `Q1 = [R; S]`. When `R` is invertible, the same subspace is represented by `X = S R^{-1}`.
@@ -249,7 +258,7 @@ No API should infer the existence of an eigenbasis merely from a complete spectr
 
 - No general validated dense real Schur decomposition, no general certification of repeated complex eigenbases, and no guarantee that every dense root cluster can be isolated by the bounded monomial-dominance search.
 - No complete general-purpose eigendecomposition for every diagonalizable matrix: repeated, clustered, defective, poorly conditioned, or nonfinite cases can be inconclusive.
-- No general spectral projector or contour-integral root count. The certified spectral graph method establishes full disk-selected subspaces in a supported graph chart; automatic chart selection and a full complementary invariant basis remain open.
+- No general spectral projector or contour-integral root count. The certified spectral graph method establishes full disk-selected subspaces with automatic chart selection. The complementary spectral decomposition additionally encloses a two-block diagonalization; general multi-cluster decomposition remains open.
 - Graph certificates are local and chart-dependent. A successful family certificate can describe different graphs for different members of the interval family; it does not imply a single fixed subspace.
 - The C++ spectral templates are exposed in Python for double and multiple precision, both approximate and validated, through the typed `*Spectrum` and `*EigenDecomposition` classes. Python exposes statuses, optional result data and both real/complex factor types. The same complex result representation supports interval-valued certified eigenpairs.
 - The implementation is independent of PDE assumptions and contains no specialized integration with downstream evolution algorithms.

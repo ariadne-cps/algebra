@@ -8,6 +8,7 @@ from pyariadne_algebra import (
     SpectralStatus,
     refines,
     certified_spectral_subspace_from_schur,
+    certified_spectral_decomposition_from_schur,
     FloatDPApproximationEigenDecomposition,
     FloatDPApproximationMatrix,
     FloatDPApproximationSpectrum,
@@ -230,3 +231,30 @@ def test_certified_spectral_subspaces():
         assert len(result.inside_eigenvalues) == 2
         assert len(result.outside_eigenvalues) == 1
         assert refines(scalar(5, precision), result.quotient_enclosure[0, 0])
+
+
+def test_certified_spectral_decomposition():
+    for precision, matrix_type in (
+        (DoublePrecision(), FloatDPBoundsMatrix),
+        (MultiplePrecision(80), FloatMPBoundsMatrix),
+    ):
+        matrix = matrix_type([[2, 1, 1], [0, 2, 1], [0, 0, 5]], precision)
+        scalar = type(matrix[0, 0])
+        one = scalar(1, precision)
+        three = scalar(3, precision)
+        result = certified_spectral_decomposition_from_schur(
+            matrix, [0, 1], scalar(2, precision), one, precision
+        )
+        assert result is not None
+        assert result.subspace.coordinate_order == [0, 1, 2]
+        assert result.basis_enclosure.row_size() == 3
+        assert result.basis_enclosure.column_size() == 3
+        assert result.inverse_basis_enclosure.row_size() == 3
+        assert result.complementary_basis_enclosure.column_size() == 1
+        assert refines(one / three, result.sylvester_enclosure[1, 0])
+        assert refines(scalar(4, precision) / scalar(9, precision),
+                       result.complementary_basis_enclosure[0, 0])
+        assert refines(-one / three, result.inverse_basis_enclosure[1, 2])
+        assert certified_spectral_decomposition_from_schur(
+            matrix, [0, 1], scalar(2, precision), three, precision
+        ) is None

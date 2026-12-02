@@ -1168,6 +1168,202 @@ certified_spectral_subspace_from_schur(
         std::move(outside.data->eigenvalues)};
 }
 
+//! \brief Coherent enclosures of a real two-block spectral decomposition.
+//! \details For every A there exist point factors P, P^{-1}, R, D such that
+//! A P = P diag(R,D). The interval entries are correlated enclosures.
+template<class PR>
+struct CertifiedSpectralDecompositionData {
+    using X = FloatBounds<PR>;
+    CertifiedSpectralSubspaceData<PR> subspace; //!< Inside subspace and both restriction blocks.
+    Matrix<X> sylvester_enclosure; //!< H in chart coordinates.
+    Matrix<X> complementary_basis_enclosure; //!< Outside spectral basis in original coordinates.
+    Matrix<X> basis_enclosure; //!< Combined basis in original coordinates.
+    Matrix<X> inverse_basis_enclosure; //!< Inverse of the coherent combined basis.
+};
+
+//! \brief Certify both spectral subspaces separated by the specified disk.
+//! \details The selected Schur graph G gives the triangular form [R,C;0,D],
+//! with C=A12 in chart coordinates. Certify the solution of R H-H D=-C
+//! using the interval linear system and strict Krawczyk verification.
+//! The exact combined basis in chart coordinates is [I,H;G,I+G H],
+//! with inverse [I+H G,-H;-G,I]. Disjoint spectra guarantee uniqueness
+//! of the point Sylvester solution, without requiring diagonalizable blocks.
+//! Failure is inconclusive; the subspace-only operation remains available.
+template<class PR>
+std::optional<CertifiedSpectralDecompositionData<PR>>
+certified_spectral_decomposition_from_schur(
+    const Matrix<FloatBounds<PR>>& A,
+    const std::vector<SizeType>& selected_blocks,
+    const FloatBounds<PR>& center, const FloatBounds<PR>& radius, PR precision) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    using Raw = typename AX::RawType;
+    auto subspace = certified_spectral_subspace_from_schur(
+        A, selected_blocks, center, radius, precision);
+    if (!subspace) {
+        return std::nullopt;
+    }
+    const auto& R = subspace->graph.restriction_enclosure;
+    const auto& D = subspace->quotient_enclosure;
+    const auto& G = subspace->graph.graph_enclosure;
+    const auto& order = subspace->coordinate_order;
+    const SizeType k = R.row_size(), m = D.row_size(), n = k + m;
+    const SizeType unknowns = k * m;
+    const X zero(0u, precision), one(1u, precision);
+    const AX approximate_zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+
+    // Enclose the row-major Sylvester operator for every coherent R,D.
+    Matrix<X> L(unknowns, unknowns, zero);
+    Vector<X> rhs(unknowns, zero);
+    for (SizeType i = 0u; i != k; ++i) {
+        for (SizeType j = 0u; j != m; ++j) {
+            rhs[i * m + j] = -A[order[i]][order[k + j]];
+            for (SizeType a = 0u; a != k; ++a) {
+                for (SizeType b = 0u; b != m; ++b) {
+                    X value(zero);
+                    if (j == b) {
+                        value += R[i][a];
+                    }
+                    if (i == a) {
+                        value -= D[b][j];
+                    }
+                    if (!finite(value)) {
+                        return std::nullopt;
+                    }
+                    L[i * m + j][a * m + b] = value;
+                }
+            }
+        }
+    }
+    Matrix<AX> midpoint(unknowns, unknowns, approximate_zero);
+    Vector<AX> midpoint_rhs(unknowns, approximate_zero);
+    for (SizeType i = 0u; i != unknowns; ++i) {
+        midpoint_rhs[i] = AX(rhs[i]);
+        if (!is_finite(midpoint_rhs[i].raw())) {
+            return std::nullopt;
+        }
+        for (SizeType j = 0u; j != unknowns; ++j) {
+            midpoint[i][j] = AX(L[i][j]);
+            if (!is_finite(midpoint[i][j].raw())) {
+                return std::nullopt;
+            }
+        }
+    }
+    Matrix<AX> numerical_inverse(unknowns, unknowns, approximate_zero);
+    try {
+        numerical_inverse = inverse(midpoint);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    const Vector<AX> candidate = numerical_inverse * midpoint_rhs;
+    Matrix<X> preconditioner(unknowns, unknowns, zero);
+    Vector<X> h0(unknowns, zero);
+    for (SizeType i = 0u; i != unknowns; ++i) {
+        if (!is_finite(candidate[i].raw())) {
+            return std::nullopt;
+        }
+        h0[i] = X(candidate[i].raw());
+        for (SizeType j = 0u; j != unknowns; ++j) {
+            if (!is_finite(numerical_inverse[i][j].raw())) {
+                return std::nullopt;
+            }
+            preconditioner[i][j] = X(numerical_inverse[i][j].raw());
+        }
+    }
+    const Vector<X> residual = L * h0 - rhs;
+    const Vector<X> correction = preconditioner * residual;
+    const Matrix<X> defect =
+        Matrix<X>::identity(unknowns, precision) - preconditioner * L;
+    X norm(zero), error(zero), scale(one);
+    for (SizeType i = 0u; i != unknowns; ++i) {
+        if (!finite(correction[i])) {
+            return std::nullopt;
+        }
+        const X magnitude = abs(correction[i]);
+        if (magnitude.upper_raw() > error.upper_raw()) {
+            error = magnitude;
+        }
+        const X size = abs(h0[i]);
+        if (size.upper_raw() > scale.upper_raw()) {
+            scale = size;
+        }
+        X row_sum(zero);
+        for (SizeType j = 0u; j != unknowns; ++j) {
+            if (!finite(defect[i][j])) {
+                return std::nullopt;
+            }
+            row_sum += abs(defect[i][j]);
+        }
+        if (!finite(row_sum)) {
+            return std::nullopt;
+        }
+        if (row_sum.upper_raw() > norm.upper_raw()) {
+            norm = row_sum;
+        }
+    }
+    if (!(norm.upper_raw() < one.lower_raw())) {
+        return std::nullopt;
+    }
+    // A norm-based radius proposes a box; only the rigorous gate accepts it.
+    const X floor = X(4096u, precision) * X(Raw::eps(precision)) * scale;
+    const X box_radius = X(2u, precision) * (error + floor) / (one - norm);
+    if (!finite(box_radius) || !(box_radius.upper_raw() > zero.upper_raw())) {
+        return std::nullopt;
+    }
+    Vector<X> box(unknowns, zero);
+    const auto upper = box_radius.upper_raw();
+    for (SizeType i = 0u; i != unknowns; ++i) {
+        box[i] = h0[i] + X(-upper, upper);
+    }
+    if (!krawczyk_certifies_unique_root(h0, residual, L, box, preconditioner)) {
+        return std::nullopt;
+    }
+
+    Matrix<X> H(k, m, zero);
+    for (SizeType i = 0u; i != k; ++i) {
+        for (SizeType j = 0u; j != m; ++j) {
+            H[i][j] = box[i * m + j];
+        }
+    }
+    const Matrix<X> lower = Matrix<X>::identity(m, precision) + G * H;
+    const Matrix<X> inverse_upper = Matrix<X>::identity(k, precision) + H * G;
+    Matrix<X> complement(n, m, zero), basis(n, n, zero), inverse_basis(n, n, zero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != k; ++j) {
+            basis[i][j] = subspace->basis_enclosure[i][j];
+        }
+    }
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != m; ++j) {
+            const X value = i < k ? H[i][j] : lower[i - k][j];
+            if (!finite(value)) {
+                return std::nullopt;
+            }
+            complement[order[i]][j] = value;
+            basis[order[i]][k + j] = value;
+        }
+        for (SizeType j = 0u; j != n; ++j) {
+            X value(zero);
+            if (i < k) {
+                value = j < k ? inverse_upper[i][j] : -H[i][j - k];
+            } else {
+                value = j < k ? -G[i - k][j] : (i == j ? one : zero);
+            }
+            if (!finite(value)) {
+                return std::nullopt;
+            }
+            inverse_basis[i][order[j]] = value;
+        }
+    }
+    return CertifiedSpectralDecompositionData<PR>{
+        std::move(*subspace), std::move(H), std::move(complement),
+        std::move(basis), std::move(inverse_basis)};
+}
+
 } // namespace Ariadne
 
 #endif // ARIADNE_INVARIANT_SUBSPACE_HPP
