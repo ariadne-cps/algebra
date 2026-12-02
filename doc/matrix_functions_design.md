@@ -363,3 +363,18 @@ orders and precisions (64 configurations).
 No build, CTest, format application or benchmark measurements for
 this new change have been executed in the assistant environment.
 Select the production default only after the comparison is measured.
+
+
+### 2026-12-02 — MSVC integer conversion correction
+
+The Windows Release benchmark compilation reports C4244 (promoted
+to C2220 by /WX) at the inverse-factorial and Taylor-weight scalar
+constructions for FloatMPApproximation. SizeType is wider than
+unsigned on Windows and selects a constructor requiring a conversion
+to double. Explicitly convert the phi index k to unsigned at all
+three scalar-construction sites, including the validated tail
+denominator. This conversion is lossless: block_count is formed
+from the public unsigned maximum_order plus one, and all three
+loops have k < block_count. Keep the matrix indices as SizeType.
+The change neither modifies the formulas nor relaxes warnings or
+test expectations. CI after this change remains to be verified.

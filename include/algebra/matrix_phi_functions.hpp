@@ -326,7 +326,7 @@ class MatrixPhiFunctions {
         X inverse_power(one);
         for (SizeType k = 0u; k != block_count; ++k) {
             if (k != 0u) {
-                inverse_factorial /= X(k, _precision);
+                inverse_factorial /= X(static_cast<unsigned>(k), _precision);
                 inverse_power /= two_value;
             }
             inverse_factorials.push_back(inverse_factorial);
@@ -356,7 +356,7 @@ class MatrixPhiFunctions {
                     X order_tail(tail);
                     for (SizeType k = 0u; k != block_count; ++k) {
                         if (k != 0u) {
-                            order_tail /= divisor + X(k, _precision);
+                            order_tail /= divisor + X(static_cast<unsigned>(k), _precision);
                         }
                         if (!Exponential::_finite(order_tail)) {
                             return {Status::INCONCLUSIVE, std::nullopt};
@@ -385,7 +385,7 @@ class MatrixPhiFunctions {
             }
             X weight(one);
             for (SizeType k = 1u; k != block_count; ++k) {
-                weight /= divisor + X(k, _precision);
+                weight /= divisor + X(static_cast<unsigned>(k), _precision);
                 for (SizeType i = 0u; i != n; ++i) {
                     for (SizeType j = 0u; j != n; ++j) {
                         matrices[k][i][j] += term[i][j] * weight;
