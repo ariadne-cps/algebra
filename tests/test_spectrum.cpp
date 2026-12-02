@@ -184,9 +184,28 @@ Void test_spectrum(PR precision) {
                                           dense.data->eigenvalues.size() == 3u &&
                                               real_count == 1u && negative_count == 1u && positive_count == 1u);
     }
-    // The interval family has no general complex certification yet.
+    // The original interval family now has a certified dense spectrum.
+    // The point matrix is a member of the family; its independently
+    // computed roots must lie inside the respective certified enclosures.
+    const auto dense_v = validated(triangular_v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(triangular_v).status == Status::INCONCLUSIVE);
+                                      dense_v.status == Status::SUCCESS && dense_v.data.has_value());
+    if (dense_v.data) {
+        const double real[3] = {5.10380340273554, 1.94809829863223, 1.94809829863223};
+        const double imag[3] = {0.0, -0.565235851677171, 0.565235851677171};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), dense_v.data->eigenvalues.size() == 3u);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            SizeType hits = 0u;
+            const VX re(ExactDouble(real[i]), precision), im(ExactDouble(imag[i]), precision);
+            for (const auto& root: dense_v.data->eigenvalues) {
+                if (root.real_part().lower_raw() <= re.lower_raw() && root.real_part().upper_raw() >= re.upper_raw() &&
+                    root.imaginary_part().lower_raw() <= im.lower_raw() && root.imaginary_part().upper_raw() >= im.upper_raw()) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+    }
 }
 
 //! \brief Complex spectra of coupled, interleaved 2x2 structural blocks.
@@ -300,9 +319,26 @@ Void test_structural_complex_spectrum(PR precision) {
                                           dense.data->eigenvalues.size() == 4u &&
                                               real_count == 2u && negative_count == 1u && positive_count == 1u);
     }
-    // The full interval-family complex spectrum is not certified.
+    // A dense interval family containing the original point matrix.
+    const auto dense_v = validated(v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(v).status == SpectralStatus::INCONCLUSIVE);
+                                      dense_v.status == SpectralStatus::SUCCESS && dense_v.data.has_value());
+    if (dense_v.data) {
+        const double real[4] = {2.90371299040682, 5.07346898592983, 0.0114090118316761, 0.0114090118316761};
+        const double imag[4] = {0.0, 0.0, -1.04208853101622, 1.04208853101622};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), dense_v.data->eigenvalues.size() == 4u);
+        for (SizeType i = 0u; i != 4u; ++i) {
+            SizeType hits = 0u;
+            const VX re(ExactDouble(real[i]), precision), im(ExactDouble(imag[i]), precision);
+            for (const auto& root: dense_v.data->eigenvalues) {
+                if (root.real_part().lower_raw() <= re.lower_raw() && root.real_part().upper_raw() >= re.upper_raw() &&
+                    root.imaginary_part().lower_raw() <= im.lower_raw() && root.imaginary_part().upper_raw() >= im.upper_raw()) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+    }
 }
 
 //! \brief Mixed SCCs: an irreducible 3x3, a 2x2, and a scalar.
@@ -372,17 +408,100 @@ Void test_mixed_schur_components(PR precision) {
         }
     }
 
-    // A numerical Schur factor for the 3x3 block is not a rigorous
-    // enclosure for the corresponding interval matrix family.
+    // The dense 3x3 component is certified independently, together
+    // with the exact scalar and quadratic components.
     const Spectrum<ValidatedTag, PR> validated(precision);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(v).status == SpectralStatus::INCONCLUSIVE);
+    const auto check = [&](const Matrix<VX>& family) {
+        const auto certified = validated(family);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          certified.status == SpectralStatus::SUCCESS && certified.data.has_value());
+        if (!certified.data) {
+            return;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), certified.data->eigenvalues.size() == 6u);
+        const Int re[6] = {9, 0, 0, 0, 0, 7};
+        const Int im[6] = {0, -3, 3, -1, 1, 0};
+        for (SizeType i = 0u; i != 6u; ++i) {
+            SizeType hits = 0u;
+            for (const auto& root: certified.data->eigenvalues) {
+                if (encloses(root.real_part(), re[i], precision) &&
+                    encloses(root.imaginary_part(), im[i], precision)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+    };
+    check(v);
 
-    // An uncertain cross-block coefficient may include zero but
-    // must never create a reverse directed edge in SCC analysis.
+    // Uncertainty in a forward cross-block coefficient cannot change
+    // the spectrum of the diagonal SCCs.
     v[0u][1u] += VX(-1, 1, precision);
+    check(v);
+}
+
+//! \brief Dense real roots, separated complex pairs, and unresolved families.
+template<class PR>
+Void test_validated_dense_spectrum(PR precision) {
+    using X = FloatBounds<PR>;
+    using Status = SpectralStatus;
+    const X zero(0u, precision);
+    const Spectrum<ValidatedTag, PR> solver(precision);
+    const auto check = [&](const Matrix<X>& A, const std::vector<std::pair<Int, Int>>& expected) {
+        const auto result = solver(A);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.status == Status::SUCCESS && result.data.has_value());
+        if (!result.data) {
+            return;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.data->eigenvalues.size() == A.row_size());
+        for (const auto& root: expected) {
+            SizeType hits = 0u;
+            for (const auto& lambda: result.data->eigenvalues) {
+                if (encloses(lambda.real_part(), root.first, precision) &&
+                    encloses(lambda.imaginary_part(), root.second, precision)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+    };
+
+    // Characteristic polynomial (t-3)((t-3)^2-4); irreducible SCC.
+    const Int real[3][3] = {{3, 1, 1}, {2, 3, 0}, {2, 0, 3}};
+    Matrix<X> real_matrix(3u, 3u, zero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        for (SizeType j = 0u; j != 3u; ++j) {
+            real_matrix[i][j] = X(real[i][j], precision);
+        }
+    }
+    check(real_matrix, {{1, 0}, {3, 0}, {5, 0}});
+
+    // Two separated conjugate pairs with exact roots +/-i and +/-3i.
+    const Int four[4][4] = {{0, 0, -1, 2}, {0, 0, -2, 1}, {1, 2, 0, 0}, {-2, -1, 0, 0}};
+    Matrix<X> complex_matrix(4u, 4u, zero);
+    for (SizeType i = 0u; i != 4u; ++i) {
+        for (SizeType j = 0u; j != 4u; ++j) {
+            complex_matrix[i][j] = X(four[i][j], precision);
+        }
+    }
+    check(complex_matrix, {{0, -1}, {0, 1}, {0, -3}, {0, 3}});
+
+    // The midpoint has roots 0,1,2. The interval family is irreducible
+    // structurally and includes the defective double root 1/2 (choose
+    // A01=1, A10=-1/4 and all other off-diagonals zero). Disjoint
+    // one-root disks cannot uniformly certify this family.
+    Matrix<X> unresolved(3u, 3u, zero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        for (SizeType j = 0u; j != 3u; ++j) {
+            unresolved[i][j] = i == j ? X(static_cast<unsigned>(i), precision)
+                                      : X(-1, 1, precision);
+        }
+    }
+    const auto failure = solver(unresolved);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(v).status == SpectralStatus::INCONCLUSIVE);
+                                      failure.status == Status::INCONCLUSIVE && !failure.data.has_value());
 }
 
 //! \brief Degenerate dimensions, definite/indefinite 2x2 discriminants,
@@ -664,6 +783,11 @@ int main(int argc, char** argv) {
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_mixed_schur_components(MultiplePrecision(80u)));
               });
+    suite.add("validated dense spectra", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_dense_spectrum(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_dense_spectrum(MultiplePrecision(80u)));
+    });
     suite.add("small and degenerate cases", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_small_and_degenerate_cases(dp));
