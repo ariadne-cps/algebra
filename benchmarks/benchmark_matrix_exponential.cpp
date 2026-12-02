@@ -61,6 +61,8 @@ Matrix<X> matrix_for(Workload workload, PR precision) {
             A[0u][1u] = X(-1, precision);
             A[1u][0u] = X(1u, precision);
             break;
+        default:
+            throw std::invalid_argument("unknown matrix exponential workload");
     }
     return A;
 }
@@ -72,8 +74,9 @@ const char* label(Workload workload) {
         case Workload::ROTATED_STIFF: return "rotated_stiff";
         case Workload::JORDAN: return "jordan";
         case Workload::ROTATION: return "rotation";
+        default:
+            throw std::invalid_argument("unknown matrix exponential workload");
     }
-    throw std::invalid_argument("unknown matrix exponential workload");
 }
 
 //! \brief Measure successful computations and report width separately from time.

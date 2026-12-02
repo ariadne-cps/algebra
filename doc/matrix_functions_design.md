@@ -194,3 +194,13 @@ Rename it to `two_value` in both the exponential implementation and
 the test to prevent the analogous diagnostic. No algorithm, tolerance,
 or test assertion changes. Compilation and test execution after this
 correction remain to be verified.
+
+### 2026-12-02 — Apple Clang switch-default correction
+
+The macOS arm64 Release benchmark build rejected both workload switches
+under `-Werror,-Wswitch-default`, despite all declared enumeration values
+being handled. Add explicit default branches throwing
+`std::invalid_argument` in `matrix_for` and `label`. The existing four
+workloads and all numerical algorithms and test expectations remain
+unchanged. The benchmark build and test results after this correction
+remain to be established.
