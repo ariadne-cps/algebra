@@ -115,8 +115,33 @@ Void test_schur(PR precision) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           real_count == 1u && positive_count == 1u && negative_count == 1u);
     }
+    // Spectrum now certifies dense simple roots independently of any
+    // validated Schur factorization. The exact characteristic polynomial
+    // above requires one enclosure for each of 9, -3i and +3i.
+    const auto certified = rigorous(V);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      rigorous(V).status == SpectralStatus::INCONCLUSIVE);
+                                      certified.status == SpectralStatus::SUCCESS &&
+                                          certified.data.has_value());
+    if (certified.data) {
+        const Int real_parts[3] = {9, 0, 0};
+        const Int imaginary_parts[3] = {0, -3, 3};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          certified.data->eigenvalues.size() == 3u);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            const VX real(real_parts[i], precision);
+            const VX imaginary(imaginary_parts[i], precision);
+            SizeType hits = 0u;
+            for (const auto& lambda: certified.data->eigenvalues) {
+                if (lambda.real_part().lower_raw() <= real.lower_raw() &&
+                    lambda.real_part().upper_raw() >= real.upper_raw() &&
+                    lambda.imaginary_part().lower_raw() <= imaginary.lower_raw() &&
+                    lambda.imaginary_part().upper_raw() >= imaginary.upper_raw()) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+    }
 
     // Distinct real eigenvalues from a fully coupled symmetric matrix.
     const Int symmetric[3][3] = {
