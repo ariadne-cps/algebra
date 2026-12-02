@@ -32,7 +32,7 @@ The three solver status types are `SpectralStatus`, `SchurStatus`, and `EigenDec
 | --- | --- | --- | --- |
 | All eigenvalues, with repetitions | `Spectrum<P,PR>` | Complex eigenvalue multiset | Structural scalar/2-by-2 cases; general dense interval spectra are not yet certified |
 | Real Schur form | `SchurDecomposition<P,PR>` | Real `Q`, quasi-triangular `T`, block sizes | No validated Schur backend |
-| Full eigenvector basis | `EigenDecomposition<P,PR>` | Real or complex basis, selected by result variant | Supported **real** eigenpair certificates only |
+| Full eigenvector basis | `EigenDecomposition<P,PR>` | Real or complex basis, selected by result variant | Real certificates and separated simple complex eigenpair certificates |
 | Leading or selected Schur invariant subspace | `SchurDecompositionData` methods | Approximate real basis and restriction | No, not from Schur factors alone |
 | Exact coordinate invariant subspace | `certified_coordinate_invariant_subspace` | Fixed coordinate basis and interval restriction | Yes |
 | Fixed invariant graph | `certified_invariant_graph` | Fixed graph basis and interval restriction | Yes, under exact-zero interval residual conditions |
@@ -111,7 +111,7 @@ The Schur-reordering implementation uses small real Sylvester systems and a cons
 
 A successful real result contains `detail::EigenDecompositionData<P,PR>` with real eigenvalues and an `n x n` eigenvector matrix whose columns correspond to those eigenvalues. Its `diagonal_matrix()` constructs the diagonal eigenvalue factor `D`. Its `inverse_eigenvector_matrix()` attempts to compute `V^{-1}` and may return no value; an interval enclosure of a coherent eigenbasis does not automatically make the entire independent-entry interval matrix invertible.
 
-A successful complex result contains `detail::ComplexEigenDecompositionData<P,PR>`: complex eigenvalues, complex eigenvectors as columns, and a numerically checked complex inverse basis. This complex implementation is an internal engine, not a second user-facing decomposer.
+A successful complex result contains `detail::ComplexEigenDecompositionData<P,PR>`: complex eigenvalues, complex eigenvectors as columns, and a complex inverse basis, checked numerically or enclosed rigorously according to the paradigm. This complex implementation is an internal engine, not a second user-facing decomposer.
 
 `SUCCESS` asserts an established full eigenbasis according to the requested paradigm. `INCONCLUSIVE` never asserts mathematical non-diagonalizability. In particular, a defective matrix has no full basis, whereas a diagonalizable matrix with tightly clustered or repeated eigenvalues may defeat the implemented sufficient numerical criteria.
 
@@ -134,11 +134,11 @@ If the approximate real solver is inconclusive, the facade considers complex dia
 
 The internal solver extracts scalar roots and conjugate pairs from the real Schur blocks, solves triangular block systems over complex coefficients, lifts vectors by `Q`, checks separation and finite values, and verifies original-matrix eigenpair residuals. A pivoted complex Gauss-Jordan inverse and checks of both `V V^{-1}` and `V^{-1} V` are required before approximate success. The present method is intentionally conservative for repeated or nearly coincident eigenvalues, even when a complex basis might mathematically exist.
 
-**Validated complex eigendecomposition is not supported.** A validated real eigendecomposition can succeed, but a floating complex Schur factorization is never promoted into a validated eigenbasis.
+**Validated complex fallback.** After an inconclusive real attempt, the midpoint complex basis supplies numerical seeds only. For each eigenpair select a nonzero pivot and normalize it to 1+0i. The unknowns are the real and imaginary parts of the eigenvalue and of the remaining n-1 vector coordinates. The 2n real equations express A*v-lambda*v=0. The analytic Jacobian is evaluated over a trial box using the original interval matrix; a midpoint inverse supplies a preconditioner. Strict Krawczyk inclusion and contraction certify a normalized eigenpair for every represented matrix. Pairwise disjoint eigenvalue rectangles establish n distinct roots. Finally, interval inversion of the realified basis [Re V, -Im V; Im V, Re V] encloses the complex inverse. Every stage must succeed; repeated or unresolved clusters remain inconclusive. The inverse requirement is stronger than pointwise invertibility.
 
 ### Diagnostics and performance boundary
 
-`EigenDecompositionDiagnostics` exposes `strategy` (such as `ANALYTIC`, `TRIANGULAR`, `BLOCK_DIAGONAL`, `BLOCK_TRIANGULAR`, `JACOBI`, `SHIFTED_QR`, `COMPLEX_SCHUR`, `GERSHGORIN`, `SIMILARITY`, or `KRAWCZYK`), `candidate_time`, and `verification_time`. Timings are optional and exclude some dispatch and bookkeeping. They are performance observations, not proof data. The benchmark program exercises complete decompositions with real and nonreal workloads at double and multiple precision; it is auxiliary and independent of solver correctness.
+`EigenDecompositionDiagnostics` exposes `strategy` (such as `ANALYTIC`, `TRIANGULAR`, `BLOCK_DIAGONAL`, `BLOCK_TRIANGULAR`, `JACOBI`, `SHIFTED_QR`, `COMPLEX_SCHUR`, `GERSHGORIN`, `SIMILARITY`, `KRAWCZYK`, or `COMPLEX_KRAWCZYK`), `candidate_time`, and `verification_time`. Timings are optional and exclude some dispatch and bookkeeping. They are performance observations, not proof data. The benchmark program exercises complete decompositions with real and nonreal workloads at double and multiple precision; it is auxiliary and independent of solver correctness.
 
 ## Invariant subspace certification: `invariant_subspace.hpp`
 
@@ -222,11 +222,11 @@ No API should infer the existence of an eigenbasis merely from a complete spectr
 
 ### Current scope limits
 
-- No general validated dense real Schur decomposition, no validated dense complex eigenbasis, and no general validated spectrum for irreducible blocks of order greater than two.
+- No general validated dense real Schur decomposition, no general certification of repeated complex eigenbases, and no general validated spectrum for irreducible blocks of order greater than two.
 - No complete general-purpose eigendecomposition for every diagonalizable matrix: repeated, clustered, defective, poorly conditioned, or nonfinite cases can be inconclusive.
 - No rigorous global invariant-subspace/spectral-cluster projector or contour-integral eigenvalue-count certificate. Schur disk selection is a numerical, conjugation-closed selection operation.
 - Graph certificates are local and chart-dependent. A successful family certificate can describe different graphs for different members of the interval family; it does not imply a single fixed subspace.
-- The C++ spectral templates are exposed in Python for double and multiple precision, both approximate and validated, through the typed `*Spectrum` and `*EigenDecomposition` classes. Python exposes statuses, optional result data and both real/complex factor types. A complex eigendecomposition remains approximate-only; no validated complex eigenbasis is claimed.
+- The C++ spectral templates are exposed in Python for double and multiple precision, both approximate and validated, through the typed `*Spectrum` and `*EigenDecomposition` classes. Python exposes statuses, optional result data and both real/complex factor types. The same complex result representation supports interval-valued certified eigenpairs.
 - The implementation is independent of PDE assumptions and contains no specialized integration with downstream evolution algorithms.
 
 ## Mathematical references

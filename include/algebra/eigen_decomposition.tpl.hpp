@@ -50,8 +50,8 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A) const -> R
     if (A.row_size() == 0u) {
         return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
     }
-    if constexpr (!std::is_same_v<P, ApproximateTag>) {
-        return {Status::INCONCLUSIVE, std::nullopt};
+    if constexpr (std::is_same_v<P, ValidatedTag>) {
+        return validated_complex_eigen_decomposition(A, _precision);
     } else {
         const auto schur = SchurDecomposition<P, PR>(_precision)(A);
         if (!schur.data) {
@@ -392,6 +392,306 @@ class EigenDecompositionSectionTimer {
     std::chrono::nanoseconds* _counter;
     Clock::time_point _start;
 };
+
+// An interval Krawczyk certificate for all complex eigenpairs of a real
+// matrix with a simple spectrum. Every complex variable is represented by
+// two real variables, so the existing validated real root contractor can be
+// reused without assuming that numerical complex residuals prove anything.
+template<class PR>
+ComplexEigenDecompositionResult<ValidatedTag, PR>
+validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
+                                      PR precision,
+                                      EigenDecompositionDiagnostics* diagnostics) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    using CX = Complex<X>;
+    using ACX = Complex<AX>;
+    using Raw = typename AX::RawType;
+    using Status = ComplexEigenDecompositionStatus;
+    ARIADNE_PRECONDITION(A.row_size() == A.column_size());
+    const SizeType n = A.row_size();
+    if (n == 0u) {
+        return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
+    }
+    const SizeType m = 2u * n;
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    const AX azero(0u, precision);
+    const AX aone(1u, precision);
+    const X eps(Raw::eps(precision));
+    const auto finite = [](const X& v) {
+        return is_finite(v.lower_raw()) && is_finite(v.upper_raw());
+    };
+    EigenDecompositionSectionTimer candidate_timer(
+        diagnostics ? &diagnostics->candidate_time : nullptr);
+    Matrix<AX> midpoint(n, n, azero);
+    for (SizeType row = 0u; row != n; ++row) {
+        for (SizeType col = 0u; col != n; ++col) {
+            if (!finite(A[row][col])) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            midpoint[row][col] = AX(A[row][col]);
+            if (!is_finite(midpoint[row][col].raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+
+    // Only the approximate solver generates candidate eigenvectors.
+    // In particular, a float Schur result is never itself a certificate.
+    const auto candidates =
+        EigenDecomposition<ApproximateTag, PR>(precision)(midpoint);
+    const auto* approximate = candidates.complex_data();
+    if (!approximate || approximate->eigenvalues.size() != n) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    candidate_timer.stop();
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_KRAWCZYK;
+    }
+    ComplexMatrix<X> V(n, n, CX(zero, zero));
+    std::vector<CX> eigenvalues;
+    eigenvalues.reserve(n);
+
+    for (SizeType col = 0u; col != n; ++col) {
+        EigenDecompositionSectionTimer seed_timer(
+            diagnostics ? &diagnostics->candidate_time : nullptr);
+        const auto& seed_lambda = approximate->eigenvalues[col];
+        SizeType pivot = 0u;
+        AX maximum(azero);
+        for (SizeType row = 0u; row != n; ++row) {
+            const ACX& value = approximate->eigenvectors[row][col];
+            const AX size = sqr(value.real_part()) +
+                            sqr(value.imaginary_part());
+            if (!is_finite(size.raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            if (size.raw() > maximum.raw()) {
+                maximum = size;
+                pivot = row;
+            }
+        }
+        if (!(maximum.raw() > azero.raw())) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        const ACX pivot_value = approximate->eigenvectors[pivot][col];
+        std::vector<SizeType> other_rows;
+        other_rows.reserve(n - 1u);
+        for (SizeType row = 0u; row != n; ++row) {
+            if (row != pivot) {
+                other_rows.push_back(row);
+            }
+        }
+
+        // z = (Re lambda, Im lambda, Re v_j, Im v_j for j != pivot),
+        // with v[pivot] = 1 + 0i. Thus F(z)=A v-lambda v consists
+        // of exactly 2n real equations in 2n real unknowns.
+        Vector<AX> seed(m, azero);
+        seed[0u] = seed_lambda.real_part();
+        seed[1u] = seed_lambda.imaginary_part();
+        for (SizeType k = 0u; k != n - 1u; ++k) {
+            const ACX normalized =
+                approximate->eigenvectors[other_rows[k]][col] / pivot_value;
+            if (!is_finite(normalized.real_part().raw()) ||
+                !is_finite(normalized.imaginary_part().raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            seed[2u + 2u * k] = normalized.real_part();
+            seed[3u + 2u * k] = normalized.imaginary_part();
+        }
+
+        // Analytic realification of the complex eigenpair Jacobian.
+        // For each component F_i,
+        // d(Re F_i)/d(a,b)=(-Re v_i,+Im v_i),
+        // d(Im F_i)/d(a,b)=(-Im v_i,-Re v_i), lambda=a+ib.
+        // In the v_j coordinate columns the derivative block is
+        // [ A_ij-d_ij*a, +d_ij*b; -d_ij*b, A_ij-d_ij*a ].
+        const auto jacobian_at = [&]<class Y>(
+            const Matrix<Y>& matrix, const Vector<Y>& at,
+            const Y& scalar_zero, const Y& scalar_one) {
+            Matrix<Y> jacobian(m, m, scalar_zero);
+            std::vector<Y> real_vector(n, scalar_zero);
+            std::vector<Y> imaginary_vector(n, scalar_zero);
+            real_vector[pivot] = scalar_one;
+            for (SizeType k = 0u; k != n - 1u; ++k) {
+                real_vector[other_rows[k]] = at[2u + 2u * k];
+                imaginary_vector[other_rows[k]] = at[3u + 2u * k];
+            }
+            for (SizeType row = 0u; row != n; ++row) {
+                jacobian[2u * row][0u] = -real_vector[row];
+                jacobian[2u * row][1u] = imaginary_vector[row];
+                jacobian[2u * row + 1u][0u] = -imaginary_vector[row];
+                jacobian[2u * row + 1u][1u] = -real_vector[row];
+                for (SizeType k = 0u; k != n - 1u; ++k) {
+                    const SizeType j = other_rows[k];
+                    const Y coefficient = matrix[row][j] -
+                                          (row == j ? at[0u] : scalar_zero);
+                    const Y offdiag = row == j ? at[1u] : scalar_zero;
+                    jacobian[2u * row][2u + 2u * k] = coefficient;
+                    jacobian[2u * row][3u + 2u * k] = offdiag;
+                    jacobian[2u * row + 1u][2u + 2u * k] = -offdiag;
+                    jacobian[2u * row + 1u][3u + 2u * k] = coefficient;
+                }
+            }
+            return jacobian;
+        };
+        const Matrix<AX> point_jacobian =
+            jacobian_at(midpoint, seed, azero, aone);
+        Matrix<AX> inverse_jacobian(m, m, azero);
+        try {
+            inverse_jacobian = inverse(point_jacobian);
+        } catch (const std::exception&) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        seed_timer.stop();
+        EigenDecompositionSectionTimer verified_timer(
+            diagnostics ? &diagnostics->verification_time : nullptr);
+        Matrix<X> preconditioner(m, m, zero);
+        Vector<X> center(m, zero);
+        for (SizeType row = 0u; row != m; ++row) {
+            if (!is_finite(seed[row].raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            center[row] = X(seed[row].raw());
+            for (SizeType j = 0u; j != m; ++j) {
+                if (!is_finite(inverse_jacobian[row][j].raw())) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                preconditioner[row][j] =
+                    X(inverse_jacobian[row][j].raw());
+            }
+        }
+
+        std::vector<X> vr(n, zero), vi(n, zero);
+        vr[pivot] = one;
+        for (SizeType k = 0u; k != n - 1u; ++k) {
+            vr[other_rows[k]] = center[2u + 2u * k];
+            vi[other_rows[k]] = center[3u + 2u * k];
+        }
+        Vector<X> residual(m, zero);
+        for (SizeType row = 0u; row != n; ++row) {
+            X real(zero), imaginary(zero);
+            for (SizeType j = 0u; j != n; ++j) {
+                real += A[row][j] * vr[j];
+                imaginary += A[row][j] * vi[j];
+            }
+            residual[2u * row] =
+                real - center[0u] * vr[row] + center[1u] * vi[row];
+            residual[2u * row + 1u] =
+                imaginary - center[0u] * vi[row] - center[1u] * vr[row];
+            if (!finite(residual[2u * row]) ||
+                !finite(residual[2u * row + 1u])) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+
+        const Vector<X> correction = preconditioner * residual;
+        Vector<X> radii(m, zero);
+        for (SizeType k = 0u; k != m; ++k) {
+            const X magnitude = abs(center[k]);
+            const X scale =
+                magnitude.upper_raw() > one.upper_raw() ? magnitude : one;
+            radii[k] = X(4u, precision) * abs(correction[k]) +
+                       X(4096u, precision) * eps * scale;
+            if (!finite(radii[k])) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+
+        bool certified = false;
+        Vector<X> certified_box(m, zero);
+        for (SizeType attempt = 0u; attempt != 4u; ++attempt) {
+            Vector<X> box(m, zero);
+            for (SizeType k = 0u; k != m; ++k) {
+                const X radius = X(1u << attempt, precision) * radii[k];
+                if (!finite(radius)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                box[k] = center[k] +
+                         X(-radius.upper_raw(), radius.upper_raw());
+            }
+            const Matrix<X> interval_jacobian =
+                jacobian_at(A, box, zero, one);
+            if (krawczyk_certifies_unique_root(
+                    center, residual, interval_jacobian, box,
+                    preconditioner)) {
+                certified_box = std::move(box);
+                certified = true;
+                break;
+            }
+        }
+        if (!certified) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        eigenvalues.emplace_back(certified_box[0u],
+                                 certified_box[1u]);
+        V[pivot][col] = CX(one, zero);
+        for (SizeType k = 0u; k != n - 1u; ++k) {
+            V[other_rows[k]][col] =
+                CX(certified_box[2u + 2u * k],
+                   certified_box[3u + 2u * k]);
+        }
+    }
+
+    EigenDecompositionSectionTimer basis_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    // Each certified box contains one normalized eigenpair for EVERY
+    // input matrix. Pairwise disjoint complex rectangles imply n distinct
+    // eigenvalues, hence an invertible complex eigenbasis for each matrix.
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != i; ++j) {
+            const auto& a = eigenvalues[i];
+            const auto& b = eigenvalues[j];
+            const bool disjoint =
+                a.real_part().upper_raw() < b.real_part().lower_raw() ||
+                b.real_part().upper_raw() < a.real_part().lower_raw() ||
+                a.imaginary_part().upper_raw() <
+                    b.imaginary_part().lower_raw() ||
+                b.imaginary_part().upper_raw() <
+                    a.imaginary_part().lower_raw();
+            if (!disjoint) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+
+    // Realify V: [Re V, -Im V; Im V, Re V]. Its verified interval
+    // inverse encloses the inverses of all independently chosen interval
+    // V, a stronger requirement than pointwise coherence.
+    Matrix<X> realified(m, m, zero);
+    for (SizeType row = 0u; row != n; ++row) {
+        for (SizeType col = 0u; col != n; ++col) {
+            const CX& value = V[row][col];
+            realified[row][col] = value.real_part();
+            realified[row][col + n] = -value.imaginary_part();
+            realified[row + n][col] = value.imaginary_part();
+            realified[row + n][col + n] = value.real_part();
+        }
+    }
+    Matrix<X> realified_inverse(m, m, zero);
+    try {
+        realified_inverse = inverse(realified);
+    } catch (const std::exception&) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    ComplexMatrix<X> inverse_vectors(n, n, CX(zero, zero));
+    for (SizeType row = 0u; row != n; ++row) {
+        for (SizeType col = 0u; col != n; ++col) {
+            const X real = realified_inverse[row][col];
+            const X imaginary = realified_inverse[row + n][col];
+            if (!finite(real) || !finite(imaginary)) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            inverse_vectors[row][col] = CX(real, imaginary);
+        }
+    }
+    return {
+        Status::SUCCESS,
+        ComplexEigenDecompositionData<ValidatedTag, PR>{
+            std::move(eigenvalues), std::move(V),
+            std::move(inverse_vectors)}
+    };
+}
 
 template<class P, class PR>
 bool RealEigenDecomposition<P, PR>::_positive(const NumericType& x) const {

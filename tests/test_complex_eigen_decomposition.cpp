@@ -216,15 +216,15 @@ Void test_complex_diagonalization(PR precision) {
                                       defective.status == Status::INCONCLUSIVE &&
                                           !defective.data.has_value());
 
-    // ValidatedTag is not allowed to reuse a floating inverse as proof.
+    // The direct validated engine must certify the rotation independently.
     Matrix<VX> validated_rotation(2u, 2u, VX(0u, precision));
     validated_rotation[0u][1u] = VX(-1, precision);
     validated_rotation[1u][0u] = VX(1u, precision);
     const detail::ComplexEigenDecomposition<ValidatedTag, PR> validated(precision);
-    const auto uncertified = validated(validated_rotation);
+    const auto certified = validated(validated_rotation);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      uncertified.status == Status::INCONCLUSIVE &&
-                                          !uncertified.data.has_value());
+                                      certified.status == Status::SUCCESS &&
+                                          certified.data.has_value());
 
     Matrix<X> empty(0u, 0u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -477,12 +477,12 @@ Void test_unified_eigen_decomposition(PR precision) {
     Matrix<VX> validated_rotation(2u, 2u, VX(0u, precision));
     validated_rotation[0u][1u] = VX(-1, precision);
     validated_rotation[1u][0u] = VX(1u, precision);
-    const auto unverified = validated(validated_rotation);
+    const auto validated_complex = validated(validated_rotation);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      unverified.status == Status::INCONCLUSIVE &&
-                                          !unverified.data.has_value() &&
-                                          unverified.real_data() == nullptr &&
-                                          unverified.complex_data() == nullptr);
+                                      validated_complex.status == Status::SUCCESS &&
+                                          validated_complex.data.has_value() &&
+                                          validated_complex.real_data() == nullptr &&
+                                          validated_complex.complex_data() != nullptr);
 
     // If both real and Schur attempts reject a nonfinite input, the facade
     // must preserve INCONCLUSIVE with and without optional diagnostics.
@@ -574,6 +574,127 @@ Void test_cached_complex_schur_fallback(PR precision) {
                                           unified_real.real_data() != nullptr &&
                                           unified_real.complex_data() == nullptr);
 }
+//! \brief Check validated complex eigenpairs and inverse enclosures.
+template<class PR>
+Void test_validated_complex_basis(PR precision) {
+    using X = FloatBounds<PR>;
+    using Status = EigenDecompositionStatus;
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    const EigenDecomposition<ValidatedTag, PR> solver(precision);
+    const auto contains = [](const X& value, const X& exact) {
+        return value.lower_raw() <= exact.lower_raw() &&
+               value.upper_raw() >= exact.upper_raw();
+    };
+    const auto check = [&](const Matrix<X>& input, const std::vector<std::pair<Int, Int>>& expected) {
+        EigenDecompositionDiagnostics diagnostics;
+        const auto result = solver(input, &diagnostics);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), result.status == Status::SUCCESS && result.real_data() == nullptr && result.complex_data() != nullptr);
+        if (!result.complex_data()) {
+            return;
+        }
+        const auto& factors = *result.complex_data();
+        const SizeType n = input.row_size();
+        const bool dimensions_ok = factors.eigenvalues.size() == n && factors.eigenvectors.row_size() == n && factors.eigenvectors.column_size() == n && factors.inverse_eigenvectors.row_size() == n && factors.inverse_eigenvectors.column_size() == n;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), diagnostics.strategy == EigenDecompositionStrategy::COMPLEX_KRAWCZYK && dimensions_ok);
+        if (!dimensions_ok) {
+            return;
+        }
+        for (const auto& root: expected) {
+            SizeType hits = 0u;
+            for (const auto& lambda: factors.eigenvalues) {
+                if (contains(lambda.real_part(), X(root.first, precision)) && contains(lambda.imaginary_part(), X(root.second, precision))) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                Complex<X> action(zero, zero), left(zero, zero), right(zero, zero);
+                for (SizeType k = 0u; k != n; ++k) {
+                    action += Complex<X>(input[i][k], zero) * factors.eigenvectors[k][j];
+                    left += factors.eigenvectors[i][k] * factors.inverse_eigenvectors[k][j];
+                    right += factors.inverse_eigenvectors[i][k] * factors.eigenvectors[k][j];
+                }
+                const auto residual = action - factors.eigenvalues[j] * factors.eigenvectors[i][j];
+                const X identity(i == j ? 1u : 0u, precision);
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), contains(residual.real_part(), zero) && contains(residual.imaginary_part(), zero));
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), contains(left.real_part(), identity) && contains(left.imaginary_part(), zero));
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), contains(right.real_part(), identity) && contains(right.imaginary_part(), zero));
+            }
+        }
+    };
+
+    Matrix<X> rotation(2u, 2u, zero);
+    rotation[0u][1u] = -one;
+    rotation[1u][0u] = one;
+    check(rotation, {{0, -1}, {0, 1}});
+
+    // Nontrivial interval family includes exact endpoint spectra +/-i
+    // and +/-i*(1+1/1024). Check both endpoints, not just the midpoint.
+    Matrix<X> family(rotation);
+    const X endpoint = one + one / X(1024u, precision);
+    const X width = sqr(endpoint) - one;
+    family[0u][1u] -= X(zero.lower_raw(), width.upper_raw());
+    check(family, {{0, -1}, {0, 1}});
+    const auto family_result = solver(family);
+    if (const auto* factors = family_result.complex_data()) {
+        for (const X& imaginary: {-endpoint, endpoint}) {
+            SizeType hits = 0u;
+            for (const auto& lambda: factors->eigenvalues) {
+                if (contains(lambda.real_part(), zero) && contains(lambda.imaginary_part(), imaginary)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+    }
+
+    // Reuse the known, irreducible nonsymmetric point-matrix workloads.
+    const Int three[3][3] = {
+        {4, 5, 0},
+        {3, 4, -4},
+        {-4, 0, 1}
+    };
+    Matrix<X> mixed(3u, 3u, zero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        for (SizeType j = 0u; j != 3u; ++j) {
+            mixed[i][j] = X(three[i][j], precision);
+        }
+    }
+    check(mixed, {{9, 0}, {0, -3}, {0, 3}});
+    const Int four[4][4] = {
+        {0, 0, -1, 2},
+        {0, 0, -2, 1},
+        {1, 2, 0, 0},
+        {-2, -1, 0, 0}
+    };
+    Matrix<X> pairs(4u, 4u, zero);
+    for (SizeType i = 0u; i != 4u; ++i) {
+        for (SizeType j = 0u; j != 4u; ++j) {
+            pairs[i][j] = X(four[i][j], precision);
+        }
+    }
+    check(pairs, {{0, -1}, {0, 1}, {0, -3}, {0, 3}});
+
+    // The simple-root method must not certify repeated complex roots.
+    Matrix<X> repeated(4u, 4u, zero);
+    repeated[0u][1u] = -one;
+    repeated[1u][0u] = one;
+    repeated[2u][3u] = -one;
+    repeated[3u][2u] = one;
+    const auto unresolved = solver(repeated);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), unresolved.status == Status::INCONCLUSIVE && !unresolved.data);
+
+    // The midpoint has a complex pair but the family includes a defective
+    // matrix at A01=0. A midpoint-only check would be unsound.
+    Matrix<X> singular_family(rotation);
+    singular_family[0u][1u] = X(-2, 0, precision);
+    const auto rejected = solver(singular_family);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), rejected.status == Status::INCONCLUSIVE && !rejected.data);
+}
+
 //! \brief Nearly parallel real eigenvectors make the complex Schur eigenbasis
 //! ill-conditioned, so the inverse-basis identity check fails in binary64.
 Void test_complex_illconditioned_basis() {
@@ -625,6 +746,10 @@ int main(int argc, char** argv) {
                                                       test_cached_complex_schur_fallback(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_cached_complex_schur_fallback(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_validated_complex_basis(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_validated_complex_basis(MultiplePrecision(80u)));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_complex_illconditioned_basis());
               });
