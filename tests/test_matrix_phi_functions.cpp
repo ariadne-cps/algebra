@@ -56,10 +56,10 @@ void test_nilpotent(PR precision, MatrixPhiFunctionsMethod method) {
     const MatrixPhiFunctions<ValidatedTag, PR> validated(precision, method);
 
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        (MatrixPhiFunctions<ValidatedTag, PR>(precision).method() == MatrixPhiFunctionsMethod::DIRECT));
+                                      (MatrixPhiFunctions<ValidatedTag, PR>(precision).method() == MatrixPhiFunctionsMethod::DIRECT));
     const auto empty = validated(Matrix<VX>(0u, 0u, zero), 2u);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        empty.status == Status::UNSUPPORTED_DIMENSION && !empty.data);
+                                      empty.status == Status::UNSUPPORTED_DIMENSION && !empty.data);
 
     Matrix<VX> nv(3u, 3u, zero);
     Matrix<AX> na(3u, 3u, AX(0u, precision));
@@ -94,9 +94,9 @@ void test_nilpotent(PR precision, MatrixPhiFunctionsMethod method) {
                             expected = 4.0 / static_cast<double>(denominator);
                         }
                         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                            encloses((*vv.data)[k][i][j], reference));
+                                                          encloses((*vv.data)[k][i][j], reference));
                         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                            std::abs((*av.data)[k][i][j].get_d() - expected) < 1e-10);
+                                                          std::abs((*av.data)[k][i][j].get_d() - expected) < 1e-10);
                     }
                 }
             }
@@ -115,7 +115,7 @@ void test_nilpotent(PR precision, MatrixPhiFunctionsMethod method) {
                     const auto& entry = (*only_exp.data)[0u][i][j];
                     const auto& reference = (*direct_exp.data)[i][j];
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                        encloses(entry, reference) && encloses(reference, entry));
+                                                      encloses(entry, reference) && encloses(reference, entry));
                 }
             }
         }
@@ -181,10 +181,10 @@ void test_stiff_and_rotation(PR precision, MatrixPhiFunctionsMethod method) {
                     const auto& entry = (*v.data)[k][i][j];
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(entry, reference));
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                        sub(up, entry.upper_raw(), entry.lower_raw()) <
-                            (VX(1u, precision) / VX(100000000u, precision)).lower_raw());
+                                                      sub(up, entry.upper_raw(), entry.lower_raw()) <
+                                                          (VX(1u, precision) / VX(100000000u, precision)).lower_raw());
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                        std::abs((*a.data)[k][i][j].get_d() - expected) < 1e-10);
+                                                      std::abs((*a.data)[k][i][j].get_d() - expected) < 1e-10);
                 }
             }
         }
@@ -216,7 +216,11 @@ void test_backend_agreement(PR precision) {
     const VX zero(0u, precision);
     // A is a similarity transform of diag(-1,-2,0) by the matrix
     // with columns (1,1,0), (1,0,1), (0,1,1), whose inverse is dyadic.
-    const int twice_A[3][3] = {{-3, 1, -1}, {-1, -1, 1}, {-2, 2, -2}};
+    const int twice_A[3][3] = {
+        {-3,  1, -1},
+        {-1, -1,  1},
+        {-2,  2, -2}
+    };
     Matrix<VX> A(3u, 3u, zero);
     Matrix<AX> Aa(3u, 3u, AX(0u, precision));
     for (SizeType i = 0u; i != 3u; ++i) {
@@ -246,10 +250,10 @@ void test_backend_agreement(PR precision) {
                 const auto& lhs = (*direct.data)[k][i][j];
                 const auto& rhs = (*augmented.data)[k][i][j];
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    lhs.lower_raw() <= rhs.upper_raw() && rhs.lower_raw() <= lhs.upper_raw());
+                                                  lhs.lower_raw() <= rhs.upper_raw() && rhs.lower_raw() <= lhs.upper_raw());
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    std::abs((*approx_direct.data)[k][i][j].get_d() -
-                             (*approx_augmented.data)[k][i][j].get_d()) < 1e-10);
+                                                  std::abs((*approx_direct.data)[k][i][j].get_d() -
+                                                           (*approx_augmented.data)[k][i][j].get_d()) < 1e-10);
             }
         }
     }

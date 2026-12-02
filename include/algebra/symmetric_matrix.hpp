@@ -527,7 +527,6 @@ PositiveDefinitenessStatus interval_positive_definiteness(Matrix<X> S) {
 
 } // namespace detail
 
-
 //! \ingroup LinearAlgebraSubModule
 //! \brief The result of an attempted validated interval Cholesky decomposition.
 //! \details The factor is present if and only if the status is

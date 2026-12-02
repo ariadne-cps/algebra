@@ -55,9 +55,7 @@ void export_matrix_functions(pybind11::module& module, const std::string& prefix
         .def_readonly("data", &ER::data);
     pybind11::class_<ES>(module, (prefix + "MatrixExponential").c_str())
         .def(pybind11::init<PR>(), pybind11::arg("precision"))
-        .def("__call__", [](const ES& solver, const Matrix<X>& input) {
-            return solver(input);
-        }, pybind11::arg("matrix"));
+        .def("__call__", [](const ES& solver, const Matrix<X>& input) { return solver(input); }, pybind11::arg("matrix"));
 
     pybind11::class_<FR>(module, (prefix + "MatrixPhiFunctionsResult").c_str())
         .def_readonly("status", &FR::status)
@@ -67,20 +65,11 @@ void export_matrix_functions(pybind11::module& module, const std::string& prefix
         .def(pybind11::init<PR, MatrixPhiFunctionsMethod>(),
              pybind11::arg("precision"), pybind11::arg("method"))
         .def("method", &PS::method)
-        .def("__call__", [](const PS& solver, const Matrix<X>& input, unsigned maximum_order) {
-            return solver(input, maximum_order);
-        }, pybind11::arg("matrix"), pybind11::arg("maximum_order"));
+        .def("__call__", [](const PS& solver, const Matrix<X>& input, unsigned maximum_order) { return solver(input, maximum_order); }, pybind11::arg("matrix"), pybind11::arg("maximum_order"));
 
-    module.def("log_norm", [](const Matrix<X>& input) {
-        return log_norm(input);
-    }, pybind11::arg("matrix"), "Infinity logarithmic matrix norm.");
-    module.def("log_norm_1", [](const Matrix<X>& input) {
-        return log_norm_1(input);
-    }, pybind11::arg("matrix"), "One-norm logarithmic matrix norm.");
-    module.def("weighted_log_norm", [](const Matrix<X>& input, const Vector<typename X::RawType>& weights) {
-        return weighted_log_norm(input, weights);
-    }, pybind11::arg("matrix"), pybind11::arg("weights"),
-        "Logarithmic norm in the infinity norm weighted by positive point weights.");
+    module.def("log_norm", [](const Matrix<X>& input) { return log_norm(input); }, pybind11::arg("matrix"), "Infinity logarithmic matrix norm.");
+    module.def("log_norm_1", [](const Matrix<X>& input) { return log_norm_1(input); }, pybind11::arg("matrix"), "One-norm logarithmic matrix norm.");
+    module.def("weighted_log_norm", [](const Matrix<X>& input, const Vector<typename X::RawType>& weights) { return weighted_log_norm(input, weights); }, pybind11::arg("matrix"), pybind11::arg("weights"), "Logarithmic norm in the infinity norm weighted by positive point weights.");
 }
 
 //! \brief Export certified Euclidean measures and semigroup estimates.
@@ -90,18 +79,9 @@ template<class PR>
 void export_semigroup_bounds(pybind11::module& module) {
     using X = FloatBounds<PR>;
     using U = FloatUpperBound<PR>;
-    module.def("log_norm_2_upper", [](const Matrix<X>& input, unsigned refinement_steps) {
-        return log_norm_2_upper(input, refinement_steps);
-    }, pybind11::arg("matrix"), pybind11::arg("refinement_steps") = 24u,
-        "Certified upper bound of the Euclidean logarithmic matrix norm.");
-    module.def("semigroup_bound", [](const U& mu, const X& time) {
-        return semigroup_bound(mu, time);
-    }, pybind11::arg("mu"), pybind11::arg("time"),
-        "Certified upper bound of the semigroup operator norm.");
-    module.def("semigroup_integral_bound", [](const U& mu, const X& time) {
-        return semigroup_integral_bound(mu, time);
-    }, pybind11::arg("mu"), pybind11::arg("time"),
-        "Certified upper bound of the integrated semigroup operator norm.");
+    module.def("log_norm_2_upper", [](const Matrix<X>& input, unsigned refinement_steps) { return log_norm_2_upper(input, refinement_steps); }, pybind11::arg("matrix"), pybind11::arg("refinement_steps") = 24u, "Certified upper bound of the Euclidean logarithmic matrix norm.");
+    module.def("semigroup_bound", [](const U& mu, const X& time) { return semigroup_bound(mu, time); }, pybind11::arg("mu"), pybind11::arg("time"), "Certified upper bound of the semigroup operator norm.");
+    module.def("semigroup_integral_bound", [](const U& mu, const X& time) { return semigroup_integral_bound(mu, time); }, pybind11::arg("mu"), pybind11::arg("time"), "Certified upper bound of the integrated semigroup operator norm.");
 }
 
 } // namespace

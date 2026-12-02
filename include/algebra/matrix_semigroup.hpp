@@ -107,7 +107,7 @@ auto weighted_log_norm(const Matrix<X>& A,
 //!   Gershgorin bounds and LDL^T).
 template<class PR>
 FloatUpperBound<PR> log_norm_2_upper(const Matrix<FloatBounds<PR>>& A,
-                                    unsigned refinement_steps = 24u) {
+                                     unsigned refinement_steps = 24u) {
     using X = FloatBounds<PR>;
     using Raw = typename X::RawType;
     const SizeType n = A.row_size();
@@ -180,7 +180,7 @@ FloatUpperBound<PR> log_norm_2_upper(const Matrix<FloatBounds<PR>>& A,
 //! \see semigroup_integral_bound
 template<class PR>
 FloatUpperBound<PR> semigroup_bound(const FloatUpperBound<PR>& mu,
-                                   const FloatBounds<PR>& time) {
+                                    const FloatBounds<PR>& time) {
     using X = FloatBounds<PR>;
     const X zero(0u, time.precision());
     ARIADNE_PRECONDITION(mu.raw().precision() == time.precision());
@@ -211,7 +211,7 @@ FloatUpperBound<PR> semigroup_bound(const FloatUpperBound<PR>& mu,
 //! of Ordinary Differential Equations, 1959 (logarithmic norm bound).
 template<class PR>
 FloatUpperBound<PR> semigroup_integral_bound(const FloatUpperBound<PR>& mu,
-                                            const FloatBounds<PR>& time) {
+                                             const FloatBounds<PR>& time) {
     using X = FloatBounds<PR>;
     using Raw = typename X::RawType;
     const PR precision = time.precision();

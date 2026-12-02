@@ -91,9 +91,9 @@ void test_structural(PR precision) {
             for (SizeType j = 0u; j != 3u; ++j) {
                 const int expected = i == j ? 1 : (i < j ? 2 : 0);
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    encloses((*vv.data)[i][j], VX(expected, precision)));
+                                                  encloses((*vv.data)[i][j], VX(expected, precision)));
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    std::abs((*av.data)[i][j].get_d() - expected) < 1e-10);
+                                                  std::abs((*av.data)[i][j].get_d() - expected) < 1e-10);
                 if (i > j) {
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(zero, (*vv.data)[i][j]));
                 }
@@ -174,14 +174,14 @@ void test_dense(PR precision) {
             for (SizeType j = 0u; j != 2u; ++j) {
                 const auto& entry = (*sv.data)[i][j];
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    encloses(entry, i == j ? diagonal_ref : offdiagonal_ref));
+                                                  encloses(entry, i == j ? diagonal_ref : offdiagonal_ref));
                 // Excluding an enormous but mathematically valid interval
                 // is a meaningful regression check for the stiff workload.
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    sub(up, entry.upper_raw(), entry.lower_raw()) <
-                            (VX(1u, precision) / VX(100000000u, precision)).lower_raw());
+                                                  sub(up, entry.upper_raw(), entry.lower_raw()) <
+                                                      (VX(1u, precision) / VX(100000000u, precision)).lower_raw());
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    std::abs((*sa.data)[i][j].get_d() - 0.5 * std::exp(-1.0)) < 1e-10);
+                                                  std::abs((*sa.data)[i][j].get_d() - 0.5 * std::exp(-1.0)) < 1e-10);
             }
         }
     }

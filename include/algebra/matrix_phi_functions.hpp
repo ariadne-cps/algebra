@@ -52,7 +52,7 @@ enum class MatrixPhiFunctionsMethod {
 //! No joint dependency representation across entries or orders is implied.
 template<class P, class PR>
 struct MatrixPhiFunctionsResult {
-    MatrixExponentialStatus status;                        //!< Computation outcome.
+    MatrixExponentialStatus status;                            //!< Computation outcome.
     std::optional<std::vector<Matrix<FloatType<P, PR>>>> data; //!< Matrices indexed by order.
 };
 
@@ -123,7 +123,7 @@ struct MatrixPhiFunctionsResult {
 template<class P, class PR>
 class MatrixPhiFunctions {
   public:
-    using X = FloatType<P, PR>;                       //!< Scalar arithmetic type.
+    using X = FloatType<P, PR>;                         //!< Scalar arithmetic type.
     using ResultType = MatrixPhiFunctionsResult<P, PR>; //!< Result and status.
 
     //! \brief Select arithmetic precision and computational backend.

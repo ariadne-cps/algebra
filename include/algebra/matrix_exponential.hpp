@@ -43,9 +43,9 @@ class MatrixPhiFunctions;
 
 //! \brief Outcome of a matrix exponential computation.
 enum class MatrixExponentialStatus {
-    SUCCESS,               //!< A finite approximation or enclosure was obtained.
-    INCONCLUSIVE,          //!< No finite result established within the numerical limits.
-    UNSUPPORTED_DIMENSION  //!< Zero-order matrix.
+    SUCCESS,              //!< A finite approximation or enclosure was obtained.
+    INCONCLUSIVE,         //!< No finite result established within the numerical limits.
+    UNSUPPORTED_DIMENSION //!< Zero-order matrix.
 };
 
 //! \brief Matrix exponential result; data is present only on success.
@@ -54,8 +54,8 @@ enum class MatrixExponentialStatus {
 //! data is a numerical approximation without an accuracy certificate.
 template<class P, class PR>
 struct MatrixExponentialResult {
-    MatrixExponentialStatus status;                 //!< Computation outcome.
-    std::optional<Matrix<FloatType<P, PR>>> data;     //!< Exponential matrix on success.
+    MatrixExponentialStatus status;               //!< Computation outcome.
+    std::optional<Matrix<FloatType<P, PR>>> data; //!< Exponential matrix on success.
 };
 
 //! \brief Compute the exponential of a real square matrix.
@@ -97,9 +97,9 @@ struct MatrixExponentialResult {
 template<class P, class PR>
 class MatrixExponential {
   public:
-    using X = FloatType<P, PR>;                          //!< Scalar arithmetic type.
-    using Raw = typename X::RawType;                     //!< Underlying floating type.
-    using ResultType = MatrixExponentialResult<P, PR>;    //!< Result and status.
+    using X = FloatType<P, PR>;                        //!< Scalar arithmetic type.
+    using Raw = typename X::RawType;                   //!< Underlying floating type.
+    using ResultType = MatrixExponentialResult<P, PR>; //!< Result and status.
 
     //! \brief Select the arithmetic precision used by the computation.
     explicit MatrixExponential(PR precision) : _precision(precision) {}

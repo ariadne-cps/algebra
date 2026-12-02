@@ -31,6 +31,7 @@
 #include <type_traits>
 
 #include "algebra/matrix_exponential.hpp"
+
 #include "ariadne-benchmarking.hpp"
 
 namespace {
@@ -38,7 +39,10 @@ using namespace Ariadne;
 namespace Bench = Ariadne::Benchmarking;
 
 //! \brief Workloads with distinct spectral and structural properties.
-enum class Workload { DIAGONAL, ROTATED_STIFF, JORDAN, ROTATION };
+enum class Workload { DIAGONAL,
+                      ROTATED_STIFF,
+                      JORDAN,
+                      ROTATION };
 
 //! \brief Construct exact dyadic workloads without timing input generation.
 template<class X, class PR>
@@ -70,10 +74,14 @@ Matrix<X> matrix_for(Workload workload, PR precision) {
 //! \brief Stable identifier for a benchmark workload.
 const char* label(Workload workload) {
     switch (workload) {
-        case Workload::DIAGONAL: return "diagonal";
-        case Workload::ROTATED_STIFF: return "rotated_stiff";
-        case Workload::JORDAN: return "jordan";
-        case Workload::ROTATION: return "rotation";
+        case Workload::DIAGONAL:
+            return "diagonal";
+        case Workload::ROTATED_STIFF:
+            return "rotated_stiff";
+        case Workload::JORDAN:
+            return "jordan";
+        case Workload::ROTATION:
+            return "rotation";
         default:
             throw std::invalid_argument("unknown matrix exponential workload");
     }
@@ -98,12 +106,10 @@ void measure(const char* backend, PR precision, const Bench::Runner& runner) {
                 const auto result = solve(input);
                 observed = result.status;
                 Bench::keep_alive(result);
-            }
-        }, [&] {
+            } }, [&] {
             if (observed != MatrixExponentialStatus::SUCCESS) {
                 throw std::runtime_error("inconsistent benchmark status: " + name);
-            }
-        }, 3.0);
+            } }, 3.0);
         const auto stats = Bench::summarize(samples);
         if constexpr (std::is_same_v<P, ValidatedTag>) {
             double maximum_width = 0.0;
@@ -117,7 +123,7 @@ void measure(const char* backend, PR precision, const Bench::Runner& runner) {
                 }
             }
             LOGGING_PRINTLN(name << ": median_ns=" << stats.median
-                                  << ", max_entry_width_approx=" << maximum_width)
+                                 << ", max_entry_width_approx=" << maximum_width)
         } else {
             LOGGING_PRINTLN(name << ": median_ns=" << stats.median)
         }

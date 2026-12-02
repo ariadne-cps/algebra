@@ -101,11 +101,11 @@ void test_semigroup_bounds(PR precision) {
     const U growth(Raw(1u, precision));
 
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        semigroup_bound(decay, zero).raw() == one.upper_raw());
+                                      semigroup_bound(decay, zero).raw() == one.upper_raw());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        semigroup_integral_bound(decay, zero).raw() == zero.upper_raw());
+                                      semigroup_integral_bound(decay, zero).raw() == zero.upper_raw());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        semigroup_integral_bound(neutral, horizon).raw() == horizon.upper_raw());
+                                      semigroup_integral_bound(neutral, horizon).raw() == horizon.upper_raw());
     const auto decreasing = semigroup_bound(decay, X(1, 2, precision));
     const X earliest = exp(X(-10, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, decreasing.raw() >= earliest.upper_raw());
