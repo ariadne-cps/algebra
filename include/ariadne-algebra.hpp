@@ -45,6 +45,7 @@
 #include "algebra/graded.hpp"
 #include "algebra/invariant_subspace.hpp"
 #include "algebra/matrix.hpp"
+#include "algebra/matrix_exponential.hpp"
 #include "algebra/multi_index.hpp"
 #include "algebra/polynomial.hpp"
 #include "algebra/schur_decomposition.hpp"

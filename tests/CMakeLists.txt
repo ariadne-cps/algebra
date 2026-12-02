@@ -13,6 +13,7 @@ set(UNIT_TESTS
     test_expansion
     test_graded
     test_matrix
+    test_matrix_exponential
     test_multi_index
     test_polynomial
     test_chebyshev_polynomial

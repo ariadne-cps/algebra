@@ -1,4 +1,4 @@
-set(BENCHMARKS benchmark_eigen_decomposition)
+set(BENCHMARKS benchmark_eigen_decomposition benchmark_matrix_exponential)
 if(NOT TARGET benchmarks)
     add_custom_target(benchmarks)
 endif()
