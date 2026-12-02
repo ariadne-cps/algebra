@@ -114,7 +114,16 @@ def test_spectral_real_and_complex():
             assert factors.inverse_eigenvectors.row_size() == n
             assert factors.inverse_eigenvectors.column_size() == n
             assert len(factors.eigenvalues) == n
+            spectrum_result = validated_spectrum(precision)(validated_matrix(entries, precision))
+            assert spectrum_result.status == SpectralStatus.SUCCESS
+            assert len(spectrum_result.data.eigenvalues) == n
             for real, imaginary in roots:
+                spectral_hits = [
+                    z for z in spectrum_result.data.eigenvalues
+                    if refines(type(z.real_part())(real, precision), z.real_part())
+                    and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
+                ]
+                assert len(spectral_hits) == 1
                 hits = [
                     z for z in factors.eigenvalues
                     if refines(type(z.real_part())(real, precision), z.real_part())
