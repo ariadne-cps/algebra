@@ -600,3 +600,31 @@ endpoints. The new lower reference is below the true eigenvalue and
 the upper reference is tighter than the previous -2/5. Keep the
 refinement accuracy check, all other assertions and the implementation
 unchanged. CI after this correction remains to be verified.
+
+
+### 2026-12-02 — Python matrix-function and semigroup API parity
+
+The corrected analytic semigroup test in 8a58513 passed Ubuntu,
+macOS, Windows and Sanitizers; Coverage was still running when
+inspected. Register the new Python API in a separate
+matrix_functions_submodule.cpp after the matrix and spectral types.
+
+Expose the four scalar-prefixed MatrixExponential and
+MatrixPhiFunctions solver/result pairs, MatrixExponentialStatus and
+MatrixPhiFunctionsMethod, and overloads of log_norm, log_norm_1,
+weighted_log_norm, log_norm_2_upper, semigroup_bound and
+semigroup_integral_bound. The constructor without a method delegates
+to the C++ default rather than duplicating that policy in Python.
+Return optional results as None on failure, matrices and lists of
+matrices at their native precision, and preserve the validated
+one-sided upper-bound type for Euclidean and semigroup estimates.
+Weights are raw point vectors in the corresponding precision.
+
+Python tests exercise both paradigms and precisions, both phi
+algorithms, exact nilpotent analytic references, unsupported
+dimension/None, the default method, weighted contraction, Euclidean
+refinement and uncertain-time semigroup bounds. These are API parity
+tests with coarse numerical checks; the C++ validated tests and
+mathematical proof obligations remain authoritative. No new
+numerical algorithm or formatting/coverage policy change is intended.
+Compilation and execution of these new bindings remain to be verified.
