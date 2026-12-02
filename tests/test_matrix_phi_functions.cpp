@@ -179,7 +179,8 @@ void test_stiff_and_rotation(PR precision, MatrixPhiFunctionsMethod method) {
                     const auto& entry = (*v.data)[k][i][j];
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(entry, reference));
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                        entry.upper_raw().get_d() - entry.lower_raw().get_d() < 1e-8);
+                        sub(up, entry.upper_raw(), entry.lower_raw()) <
+                            (VX(1u, precision) / VX(100000000u, precision)).lower_raw());
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                         std::abs((*a.data)[k][i][j].get_d() - expected) < 1e-10);
                 }

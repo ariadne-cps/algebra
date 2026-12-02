@@ -178,7 +178,8 @@ void test_dense(PR precision) {
                 // Excluding an enormous but mathematically valid interval
                 // is a meaningful regression check for the stiff workload.
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    entry.upper_raw().get_d() - entry.lower_raw().get_d() < 1e-8);
+                    sub(up, entry.upper_raw(), entry.lower_raw()) <
+                            (VX(1u, precision) / VX(100000000u, precision)).lower_raw());
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                     std::abs((*sa.data)[i][j].get_d() - 0.5 * std::exp(-1.0)) < 1e-10);
             }

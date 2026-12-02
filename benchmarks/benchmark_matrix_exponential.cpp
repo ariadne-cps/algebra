@@ -110,7 +110,7 @@ void measure(const char* backend, PR precision, const Bench::Runner& runner) {
             for (SizeType i = 0u; i != 2u; ++i) {
                 for (SizeType j = 0u; j != 2u; ++j) {
                     const auto& entry = (*pilot.data)[i][j];
-                    const double width = entry.upper_raw().get_d() - entry.lower_raw().get_d();
+                    const double width = sub(up, entry.upper_raw(), entry.lower_raw()).get_d();
                     if (width > maximum_width) {
                         maximum_width = width;
                     }
