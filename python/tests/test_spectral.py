@@ -153,3 +153,22 @@ def test_spectral_real_and_complex():
                     and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
                 ]
                 assert len(hits) == multiplicity
+
+        # Repeated semisimple conjugate pairs have an approximate full basis.
+        repeated_entries = [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]]
+        approximate_repeated = approx_eigen(precision)(approx_matrix(repeated_entries, precision))
+        assert approximate_repeated.status == EigenDecompositionStatus.SUCCESS
+        assert approximate_repeated.real_data() is None
+        repeated_factors = approximate_repeated.complex_data()
+        assert repeated_factors is not None
+        assert len(repeated_factors.eigenvalues) == 4
+        for sign in (-1, 1):
+            assert sum(
+                abs(z.real_part().get_d()) < 1e-8
+                and abs(z.imaginary_part().get_d() - sign) < 1e-8
+                for z in repeated_factors.eigenvalues
+            ) == 2
+        defective_entries = [[0, -1, 1, 0], [1, 0, 0, 1], [0, 0, 0, -1], [0, 0, 1, 0]]
+        defective_complex = approx_eigen(precision)(approx_matrix(defective_entries, precision))
+        assert defective_complex.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert defective_complex.data is None

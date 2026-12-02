@@ -437,9 +437,8 @@ Void test_unified_eigen_decomposition(PR precision) {
                                           defective.complex_data() == nullptr &&
                                           diagnostics.strategy != EigenDecompositionStrategy::COMPLEX_SCHUR);
 
-    // Two independent identical conjugate pairs have a mathematically
-    // complete complex eigenbasis, but the current complex back-solver
-    // deliberately requires a separated simple spectrum.
+    // Two independent identical conjugate pairs have a complete
+    // complex eigenbasis. Numerical nullity must match multiplicity.
     Matrix<AX> repeated_pairs(4u, 4u, zero);
     repeated_pairs[0u][1u] = AX(-1, precision);
     repeated_pairs[1u][0u] = AX(1u, precision);
@@ -447,11 +446,36 @@ Void test_unified_eigen_decomposition(PR precision) {
     repeated_pairs[3u][2u] = AX(1u, precision);
     const auto repeated = solver(repeated_pairs, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      repeated.status == Status::INCONCLUSIVE &&
-                                          !repeated.data.has_value() &&
+                                      repeated.status == Status::SUCCESS &&
+                                          repeated.data.has_value() &&
                                           repeated.real_data() == nullptr &&
-                                          repeated.complex_data() == nullptr &&
+                                          repeated.complex_data() != nullptr &&
                                           diagnostics.strategy == EigenDecompositionStrategy::COMPLEX_SCHUR);
+    check_complex_factorization(repeated_pairs, precision);
+    if (repeated.complex_data()) {
+        SizeType positive = 0u, negative = 0u;
+        for (const auto& root: repeated.complex_data()->eigenvalues) {
+            if (std::abs(root.real_part().get_d()) < 1e-8 &&
+                std::abs(root.imaginary_part().get_d() - 1.0) < 1e-8) {
+                ++positive;
+            }
+            if (std::abs(root.real_part().get_d()) < 1e-8 &&
+                std::abs(root.imaginary_part().get_d() + 1.0) < 1e-8) {
+                ++negative;
+            }
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), positive == 2u && negative == 2u);
+    }
+
+    // Coupling equal rotation blocks by the identity produces a
+    // defective complex Jordan pair: nullity one rather than two.
+    Matrix<AX> defective_pairs(repeated_pairs);
+    defective_pairs[0u][2u] = AX(1u, precision);
+    defective_pairs[1u][3u] = AX(1u, precision);
+    const auto rejected_pairs = solver(defective_pairs, &diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      rejected_pairs.status == Status::INCONCLUSIVE &&
+                                          !rejected_pairs.data.has_value());
 
     // Order zero has its own unsupported status; querying either
     // absent representation must remain safe.

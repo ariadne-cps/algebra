@@ -9,7 +9,7 @@ contracts. This roadmap records development status and outstanding verification.
 | --- | --- | --- |
 | 1. Validated complex eigenpairs | Functional tests passed; Format and performance measurements pending | DP/MP realified Krawczyk certificates, original-family validation, distinct roots, inverse enclosures; 2x2 interval family and dense 3x3/4x4; C++/Python tests and tutorials |
 | 2. Dense validated spectra | Separated-root tests passed before rebase; cluster implementation submitted, verification pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
-| 3. Multiple eigenvalues | Planned | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
+| 3. Multiple eigenvalues | Approximate repeated-complex basis implementation submitted; verification pending | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
 | 4. Certified spectral subspaces | Planned | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
 | 5. Numerical robustness | Ongoing across phases | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
@@ -54,6 +54,21 @@ contracts. This roadmap records development status and outstanding verification.
 - Cluster compilation and tests pending; general root isolation remains
   conservative. Eigenbasis multiplicity and invariant-space certification
   are separate phases.
+
+## Phase 3 verification record
+
+- First implementation: retain the separated-root Schur back-solve and
+  add complete-pivot numerical nullspace construction for repeated-root
+  candidates. Require numerical nullity equal to candidate multiplicity,
+  original-input residual and inverse-basis checks. Numerical grouping
+  is not an exact multiplicity certificate.
+- Test independent repeated rotation blocks and defective coupled
+  rotations in DP/MP C++ and Python. Preserve validated repeated-root
+  rejection until a separate sound family certificate exists.
+- Phase 2 cluster commit `2d59f3b` had a signed iterator conversion
+  error, corrected at `254a78e`; corrected-tip CI not yet available.
+- Compilation and regression of this phase-3 change pending. Validated
+  repeated eigenbases and certified invariant subspaces remain open.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

@@ -162,8 +162,8 @@ validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
 //!
 //! \details This internal ApproximateTag implementation is used only
 //! by the single public EigenDecomposition facade when nonreal Schur
-//! blocks require a complex basis. It is restricted to numerically
-//! simple, separated eigenvalues. It does not provide a competing
+//! blocks require a complex basis. It uses a separated-root back-solver
+//! or numerical nullspaces for repeated-root candidates. It does not provide a competing
 //! public eigendecomposition API or duplicate the Schur QR solver.
 //!
 //! \par Method derived from the real Schur form
@@ -182,18 +182,22 @@ validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
 //! \f[(T-\lambda I)w=0.\f]
 //! For an earlier 2x2 block, this requires an ordinary complex
 //! 2x2 linear solve; two distinct Schur blocks with nearly
-//! coincident eigenvalues are deliberately rejected rather than
-//! dividing by an unreliable determinant. Lift to the original
-//! coordinates by v=Q*w and scale each vector.
+//! coincident eigenvalues are handled by a separate numerical
+//! nullspace computation on A rather than division by an unreliable
+//! determinant. For separated roots, lift by v=Q*w and scale each vector.
+//! For a candidate group of m roots, complete-pivot elimination of
+//! A-lambda*I must find numerical rank n-m; free coordinates yield
+//! m independent eigenvector candidates.
 //!
 //! \par Numerical acceptance and limitations
-//! Before SUCCESS, verify all eigenvalues are separated, all complex
+//! Before SUCCESS, verify all complex
 //! entries are finite, A*V-V*D is small for the ORIGINAL real matrix,
 //! the complex eigenvector matrix V is invertible by pivoted complex
 //! Gauss-Jordan elimination, and both V*V^{-1} and V^{-1}*V are close
 //! to identity. These are approximate numerical checks, not proofs.
-//! Repeated/defective and poorly conditioned spectra may be
-//! INCONCLUSIVE even when a basis mathematically exists. The direct
+//! Numerical grouping is not a proof of exact repeated eigenvalues.
+//! Defective and poorly conditioned spectra may be INCONCLUSIVE;
+//! insufficient geometric multiplicity cannot supply a full basis. The direct
 //! ValidatedTag overload instead uses the original-matrix Krawczyk
 //! certificate; the overload accepting Schur factors remains numerical.
 //!

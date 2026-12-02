@@ -148,90 +148,225 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
             return {Status::INCONCLUSIVE, std::nullopt};
         }
 
-        // A simple-spectrum contract makes every earlier Schur
-        // block nonsingular at each target eigenvalue. Do not
-        // confuse an unresolved cluster with a valid eigenbasis.
+        // Use the ordinary block back-solve only for a separated
+        // spectrum. Otherwise form numerical eigenspaces on A itself.
+        // Closeness is a candidate grouping, not a proof of equality.
         const X min_gap_squared = sqr(separation);
+        std::vector<std::vector<SizeType>> groups;
         for (SizeType i = 0u; i != n; ++i) {
             if (!this->_finite(roots[i].eigenvalue)) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
-            for (SizeType j = 0u; j != i; ++j) {
+            SizeType match = groups.size();
+            for (SizeType g = 0u; g != groups.size(); ++g) {
                 const X distance_squared = this->_norm2(
-                    roots[i].eigenvalue - roots[j].eigenvalue);
-                if (!this->_finite_real(distance_squared) ||
-                    distance_squared.raw() <= min_gap_squared.raw()) {
+                    roots[i].eigenvalue - roots[groups[g].front()].eigenvalue);
+                if (!this->_finite_real(distance_squared)) {
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
+                if (distance_squared.raw() <= min_gap_squared.raw()) {
+                    if (match != groups.size()) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    match = g;
+                }
+            }
+            if (match == groups.size()) {
+                groups.push_back({i});
+            } else {
+                groups[match].push_back(i);
             }
         }
 
         ComplexMatrix<X> V(n, n, complex_zero);
-        for (SizeType col = 0u; col != n; ++col) {
-            const CX& lambda = roots[col].eigenvalue;
-            const SizeType id = roots[col].block;
-            const Block& target = blocks[id];
-            std::vector<CX> w(n, complex_zero);
-            if (target.width == 1u) {
-                w[target.start] = complex_one;
-            } else {
-                const SizeType k = target.start;
-                // The vector (b,lambda-a) solves the first
-                // row of (B-lambda I)w=0 identically. Since
-                // the discriminant is negative, b is nonzero.
-                w[k] = CX(T[k][k + 1u], zero);
-                w[k + 1u] = lambda - CX(T[k][k], zero);
-            }
-
-            for (SizeType before = id; before > 0u;) {
-                --before;
-                const Block& block = blocks[before];
-                const SizeType k = block.start;
-                const SizeType end = k + block.width;
-                CX rhs0(complex_zero);
-                CX rhs1(complex_zero);
-                for (SizeType j = end; j != n; ++j) {
-                    rhs0 += CX(T[k][j], zero) * w[j];
-                    if (block.width == 2u) {
-                        rhs1 += CX(T[k + 1u][j], zero) * w[j];
+        if (groups.size() != n) {
+            // Validate that supplied Schur factors are finite and
+            // consistent with the original input, also on the fallback.
+            const X residual_squared = sqr(residual_limit);
+            const X orthogonal_squared = sqr(basis_limit);
+            for (SizeType i = 0u; i != n; ++i) {
+                for (SizeType j = 0u; j != n; ++j) {
+                    if (!this->_finite_real(T[i][j]) || !this->_finite_real(Q[i][j])) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    X aq(zero), qt(zero), gram(zero);
+                    for (SizeType k = 0u; k != n; ++k) {
+                        aq += A[i][k] * Q[k][j];
+                        qt += Q[i][k] * T[k][j];
+                        gram += Q[k][i] * Q[k][j];
+                    }
+                    const X residual = sqr(aq - qt);
+                    const X orthogonal = sqr(gram - (i == j ? one : zero));
+                    if (!this->_finite_real(residual) ||
+                        !this->_finite_real(orthogonal) ||
+                        residual.raw() > residual_squared.raw() ||
+                        orthogonal.raw() > orthogonal_squared.raw()) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
                     }
                 }
-                if (block.width == 1u) {
-                    const CX divisor = lambda - CX(T[k][k], zero);
-                    w[k] = rhs0 / divisor;
-                } else {
-                    const CX lambda_a = lambda - CX(T[k][k], zero);
-                    const CX lambda_d = lambda - CX(T[k + 1u][k + 1u], zero);
-                    const CX b(T[k][k + 1u], zero);
-                    const CX c(T[k + 1u][k], zero);
-                    const CX determinant = lambda_a * lambda_d - b * c;
-                    w[k] = (lambda_d * rhs0 + b * rhs1) / determinant;
-                    w[k + 1u] = (c * rhs0 + lambda_a * rhs1) / determinant;
-                }
             }
 
-            // Lift the Schur eigenvector through the REAL
-            // orthogonal similarity into the original coordinates.
-            X largest(zero);
-            std::vector<CX> lifted(n, complex_zero);
-            for (SizeType row = 0u; row != n; ++row) {
-                for (SizeType k = 0u; k != n; ++k) {
-                    lifted[row] += CX(Q[row][k], zero) * w[k];
-                }
-                const X size = this->_norm2(lifted[row]);
-                if (!this->_finite_real(size)) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
-                if (size.raw() > largest.raw()) {
-                    largest = size;
-                }
-            }
-            if (!(largest.raw() > zero.raw())) {
+            // Complete-pivot elimination of A-lambda*I. A group of m
+            // roots is accepted only with numerical nullity exactly m.
+            // Free coordinates in the permuted columns give independent
+            // vectors; the common residual and inverse checks below
+            // still apply to every eigenpair and the full basis.
+            const X rank_threshold = separation *
+                X(static_cast<unsigned>(n), _precision);
+            const X rank_squared = sqr(rank_threshold);
+            if (!this->_finite_real(rank_squared) || !this->_finite_real(residual_squared)) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
-            const X magnitude = sqrt(largest);
-            for (SizeType row = 0u; row != n; ++row) {
-                V[row][col] = lifted[row] / CX(magnitude, zero);
+            for (const auto& group: groups) {
+                const CX lambda = roots[group.front()].eigenvalue;
+                const SizeType rank = n - group.size();
+                ComplexMatrix<X> R(n, n, complex_zero);
+                std::vector<SizeType> permutation(n);
+                for (SizeType i = 0u; i != n; ++i) {
+                    permutation[i] = i;
+                    for (SizeType j = 0u; j != n; ++j) {
+                        R[i][j] = CX(A[i][j], zero) - (i == j ? lambda : complex_zero);
+                    }
+                }
+                for (SizeType k = 0u; k != n; ++k) {
+                    X largest(zero);
+                    SizeType pivot_row = k, pivot_col = k;
+                    for (SizeType i = k; i != n; ++i) {
+                        for (SizeType j = k; j != n; ++j) {
+                            const X size = this->_norm2(R[i][j]);
+                            if (!this->_finite_real(size)) {
+                                return {Status::INCONCLUSIVE, std::nullopt};
+                            }
+                            if (size.raw() > largest.raw()) {
+                                largest = size;
+                                pivot_row = i;
+                                pivot_col = j;
+                            }
+                        }
+                    }
+                    if (k == rank) {
+                        // Geometric multiplicity smaller than the group
+                        // cardinality would leave a significant pivot.
+                        if (largest.raw() > rank_squared.raw()) {
+                            return {Status::INCONCLUSIVE, std::nullopt};
+                        }
+                        break;
+                    }
+                    if (!(largest.raw() > rank_squared.raw())) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    std::swap(R[k], R[pivot_row]);
+                    for (SizeType i = 0u; i != n; ++i) {
+                        std::swap(R[i][k], R[i][pivot_col]);
+                    }
+                    std::swap(permutation[k], permutation[pivot_col]);
+                    for (SizeType i = k + 1u; i != n; ++i) {
+                        const CX factor = R[i][k] / R[k][k];
+                        R[i][k] = complex_zero;
+                        for (SizeType j = k + 1u; j != n; ++j) {
+                            R[i][j] -= factor * R[k][j];
+                        }
+                    }
+                }
+
+                for (SizeType f = 0u; f != group.size(); ++f) {
+                    std::vector<CX> v(n, complex_zero);
+                    v[rank + f] = complex_one;
+                    for (SizeType k = rank; k != 0u;) {
+                        --k;
+                        CX rhs(complex_zero);
+                        for (SizeType j = k + 1u; j != n; ++j) {
+                            rhs -= R[k][j] * v[j];
+                        }
+                        v[k] = rhs / R[k][k];
+                    }
+                    X largest(zero);
+                    for (const CX& value: v) {
+                        const X size = this->_norm2(value);
+                        if (!this->_finite_real(size)) {
+                            return {Status::INCONCLUSIVE, std::nullopt};
+                        }
+                        if (size.raw() > largest.raw()) {
+                            largest = size;
+                        }
+                    }
+                    if (!(largest.raw() > zero.raw())) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    const CX magnitude(sqrt(largest), zero);
+                    for (SizeType i = 0u; i != n; ++i) {
+                        V[permutation[i]][group[f]] = v[i] / magnitude;
+                    }
+                    roots[group[f]].eigenvalue = lambda;
+                }
+            }
+        } else {
+            for (SizeType col = 0u; col != n; ++col) {
+                const CX& lambda = roots[col].eigenvalue;
+                const SizeType id = roots[col].block;
+                const Block& target = blocks[id];
+                std::vector<CX> w(n, complex_zero);
+                if (target.width == 1u) {
+                    w[target.start] = complex_one;
+                } else {
+                    const SizeType k = target.start;
+                    // The vector (b,lambda-a) solves the first
+                    // row of (B-lambda I)w=0 identically. Since
+                    // the discriminant is negative, b is nonzero.
+                    w[k] = CX(T[k][k + 1u], zero);
+                    w[k + 1u] = lambda - CX(T[k][k], zero);
+                }
+
+                for (SizeType before = id; before > 0u;) {
+                    --before;
+                    const Block& block = blocks[before];
+                    const SizeType k = block.start;
+                    const SizeType end = k + block.width;
+                    CX rhs0(complex_zero);
+                    CX rhs1(complex_zero);
+                    for (SizeType j = end; j != n; ++j) {
+                        rhs0 += CX(T[k][j], zero) * w[j];
+                        if (block.width == 2u) {
+                            rhs1 += CX(T[k + 1u][j], zero) * w[j];
+                        }
+                    }
+                    if (block.width == 1u) {
+                        const CX divisor = lambda - CX(T[k][k], zero);
+                        w[k] = rhs0 / divisor;
+                    } else {
+                        const CX lambda_a = lambda - CX(T[k][k], zero);
+                        const CX lambda_d = lambda - CX(T[k + 1u][k + 1u], zero);
+                        const CX b(T[k][k + 1u], zero);
+                        const CX c(T[k + 1u][k], zero);
+                        const CX determinant = lambda_a * lambda_d - b * c;
+                        w[k] = (lambda_d * rhs0 + b * rhs1) / determinant;
+                        w[k + 1u] = (c * rhs0 + lambda_a * rhs1) / determinant;
+                    }
+                }
+
+                // Lift the Schur eigenvector through the REAL
+                // orthogonal similarity into the original coordinates.
+                X largest(zero);
+                std::vector<CX> lifted(n, complex_zero);
+                for (SizeType row = 0u; row != n; ++row) {
+                    for (SizeType k = 0u; k != n; ++k) {
+                        lifted[row] += CX(Q[row][k], zero) * w[k];
+                    }
+                    const X size = this->_norm2(lifted[row]);
+                    if (!this->_finite_real(size)) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    if (size.raw() > largest.raw()) {
+                        largest = size;
+                    }
+                }
+                if (!(largest.raw() > zero.raw())) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                const X magnitude = sqrt(largest);
+                for (SizeType row = 0u; row != n; ++row) {
+                    V[row][col] = lifted[row] / CX(magnitude, zero);
+                }
             }
         }
 
