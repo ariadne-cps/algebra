@@ -132,7 +132,7 @@ void test_dense(PR precision) {
     auto& ctx = AlgebraTesting::context();
     const VX zero(0u, precision);
     const VX one(1u, precision);
-    const VX two(2u, precision);
+    const VX two_value(2u, precision);
     const MatrixExponential<ApproximateTag, PR> approximate(precision);
     const MatrixExponential<ValidatedTag, PR> validated(precision);
 
@@ -153,8 +153,8 @@ void test_dense(PR precision) {
     // Independent analytic formula avoids using the method under test.
     Matrix<VX> stiff(2u, 2u, zero);
     Matrix<AX> stiff_a(2u, 2u, AX(0u, precision));
-    const VX diagonal = VX(-1001, precision) / two;
-    const VX coupling = VX(999, precision) / two;
+    const VX diagonal = VX(-1001, precision) / two_value;
+    const VX coupling = VX(999, precision) / two_value;
     for (SizeType i = 0u; i != 2u; ++i) {
         for (SizeType j = 0u; j != 2u; ++j) {
             stiff[i][j] = i == j ? diagonal : coupling;
@@ -168,8 +168,8 @@ void test_dense(PR precision) {
     if (sv.data && sa.data) {
         const VX slow = exp(VX(-1, precision));
         const VX fast = exp(VX(-1000, precision));
-        const VX diagonal_ref = (slow + fast) / two;
-        const VX offdiagonal_ref = (slow - fast) / two;
+        const VX diagonal_ref = (slow + fast) / two_value;
+        const VX offdiagonal_ref = (slow - fast) / two_value;
         for (SizeType i = 0u; i != 2u; ++i) {
             for (SizeType j = 0u; j != 2u; ++j) {
                 const auto& entry = (*sv.data)[i][j];

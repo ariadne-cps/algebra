@@ -184,3 +184,13 @@ are deliberately deferred until the initial C++ interface is verified.
 - See the spectral design document for Householder, Francis, Wilkinson
   and Schur reordering references. This first backend does not depend
   on those algorithms.
+
+
+### 2026-12-02 — Clang 16 warning-as-error correction
+
+The Release benchmark build reported `-Wshadow` for the local constant
+`two`, which shadows `Ariadne::two` declared in `numeric/twoexp.hpp`.
+Rename it to `two_value` in both the exponential implementation and
+the test to prevent the analogous diagnostic. No algorithm, tolerance,
+or test assertion changes. Compilation and test execution after this
+correction remain to be verified.

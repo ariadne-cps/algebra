@@ -207,8 +207,8 @@ class MatrixExponential {
         const SizeType n = A.row_size();
         const X zero(0u, _precision);
         const X one(1u, _precision);
-        const X two(2u, _precision);
-        const X half = one / two;
+        const X two_value(2u, _precision);
+        const X half = one / two_value;
         const X target = X(Raw::eps(_precision)) / X(16u, _precision);
         constexpr unsigned maximum_scalings = 2048u;
         constexpr unsigned maximum_degree = 4096u;
@@ -256,7 +256,7 @@ class MatrixExponential {
             }
             for (SizeType i = 0u; i != n; ++i) {
                 for (SizeType j = 0u; j != n; ++j) {
-                    B[i][j] /= two;
+                    B[i][j] /= two_value;
                 }
             }
             ++scalings;
@@ -273,7 +273,7 @@ class MatrixExponential {
         for (unsigned m = 0u; m <= maximum_degree; ++m) {
             const X divisor(m + 1u, _precision);
             const X next_bound = bound * (*radius) / divisor;
-            const X tail = two * next_bound;
+            const X tail = two_value * next_bound;
             if (!_finite(tail)) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
@@ -318,7 +318,7 @@ class MatrixExponential {
                 // B encloses the argument at this scale. Doubling its
                 // diagonal is exact in real arithmetic, outward in bounds.
                 for (SizeType j = 0u; j != n; ++j) {
-                    B[j][j] *= two;
+                    B[j][j] *= two_value;
                 }
                 _restore_triangular(E, B, upper, lower, zero);
             }
