@@ -584,3 +584,19 @@ interval family, uncertain horizon, neutral dynamics, growth,
 strong dissipation and near-zero rate at DP and MP80. No coverage
 threshold optimization is attempted. No local compilation or
 test execution has been performed by the assistant.
+
+
+### 2026-12-02 — Correct analytic Euclidean measure test
+
+The logarithmic-norm test failed at refined.raw() > lower_reference.lower_raw().
+For the symmetric part [[-2,2],[2,-3]], the largest eigenvalue is
+(-5+sqrt(17))/2 = approximately -0.4384471871911697. The old supposed
+lower endpoint -7/16 = -0.4375 is actually above this value. This is
+an erroneous test reference, not evidence of an LDL^T or enclosure
+failure. Use exact dyadic brackets -449/1024 and -7/16 instead.
+Indeed, 2111^2 = 4456321 < 17*512^2 = 4456448, and 33^2 = 1089 >
+17*8^2 = 1088, proving the brackets by squaring positive shifted
+endpoints. The new lower reference is below the true eigenvalue and
+the upper reference is tighter than the previous -2/5. Keep the
+refinement accuracy check, all other assertions and the implementation
+unchanged. CI after this correction remains to be verified.

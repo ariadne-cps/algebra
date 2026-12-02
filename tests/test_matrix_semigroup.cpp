@@ -57,14 +57,14 @@ void test_logarithmic_norms(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, weighted.raw() == Raw(-1, precision));
 
     // Symmetric part [[-2,2],[2,-3]], lambda_max=(-5+sqrt(17))/2.
-    // Rational brackets: -7/16 < (-5+sqrt(17))/2 < -2/5.
-    // These follow by squaring positive rational endpoints.
+    // Exact dyadic brackets: -449/1024 < (-5+sqrt(17))/2 < -7/16.
+    // Squaring the shifted endpoints gives (2111/512)^2 < 17 < (33/8)^2.
     const auto coarse = log_norm_2_upper(A, 0u);
     const auto refined = log_norm_2_upper(A);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, coarse.raw() == zero.upper_raw());
-    const X lower_reference = X(-7, precision) / X(16u, precision);
+    const X lower_reference = X(-449, precision) / X(1024u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, refined.raw() > lower_reference.lower_raw());
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, refined.raw() < (X(-2, precision) / X(5u, precision)).lower_raw());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, refined.raw() < (X(-7, precision) / X(16u, precision)).lower_raw());
 
     // Skew-symmetric rotation has zero Euclidean logarithmic norm,
     // although the infinity measure is positive.
