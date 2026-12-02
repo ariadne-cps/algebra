@@ -38,6 +38,7 @@ The three solver status types are `SpectralStatus`, `SchurStatus`, and `EigenDec
 | Fixed invariant graph | `certified_invariant_graph` | Fixed graph basis and interval restriction | Yes, under exact-zero interval residual conditions |
 | Locally unique invariant graph family | `certified_invariant_graph_near` | Enclosures of graphs varying with the input matrix | Yes, via interval Krawczyk inclusion and contraction |
 | Schur-based invariant graph discovery | `approximate_invariant_graph_from_schur`, `certified_invariant_graph_from_schur` | Approximate graph or strictly verified family enclosure | Only the latter, after rigorous verification |
+| Isolated real spectral subspace | `certified_spectral_subspace_from_schur` | Graph basis, restriction, quotient and inside/outside root enclosures | Yes, strict disk separation of both certified spectra |
 | Root-map primitives | `interval_newton_image`, `krawczyk_image`, `krawczyk_certifies_unique_root` | Images or a sufficient existence/uniqueness certificate | The certification predicate requires validated arithmetic |
 
 ## Complete spectra: `spectrum.hpp`
@@ -198,6 +199,12 @@ On success, for **each** represented point matrix `A_real` there exists a locall
 
 This statement establishes local invariant-graph existence and uniqueness within the specified box. It does not by itself establish isolated eigenvalue multiplicities, global uniqueness of the invariant subspace, a complete eigenbasis, or a certified spectral-cluster count.
 
+### Certified spectral subspaces
+
+The explicit `certified_spectral_subspace_from_schur(A, selected_blocks, center, radius, precision)` operation first obtains a uniformly certified graph G of dimension k on the original family. Under the invertible real similarity S=[I,0;G,I], the exact transformed matrix is block upper triangular with diagonal blocks R=A11+A12 G and D=A22-G A12. The routine encloses D using the correlated graph enclosure and obtains validated Spectrum results for R and D separately. A positive singleton radius and real singleton center define a conjugation-closed disk. Every rectangle of R must lie strictly inside, and every rectangle of D strictly outside, by outward interval bounds on squared distances. Thus the spectrum of the restriction consists of exactly all roots inside the disk (with algebraic multiplicities), and the certified graph spans the entire associated generalized spectral subspace for every family member. No diagonalizability hypothesis is needed. The quotient is not a complementary invariant basis. Failures are inconclusive; the first-k-row graph chart may be unsuitable even when the subspace exists. The selected Schur block indices are candidate data only, not a proof of spectral separation.
+
+Python exposes the same operation for DP/MP bounds with typed data and optional return.
+
 ### Schur-generated graph candidates
 
 The graph chart is tied to the first `k` coordinates. Given a Schur-selected orthonormal basis `Q1` for a `k`-dimensional real invariant subspace, partition its rows as `Q1 = [R; S]`. When `R` is invertible, the same subspace is represented by `X = S R^{-1}`.
@@ -240,7 +247,7 @@ No API should infer the existence of an eigenbasis merely from a complete spectr
 
 - No general validated dense real Schur decomposition, no general certification of repeated complex eigenbases, and no guarantee that every dense root cluster can be isolated by the bounded monomial-dominance search.
 - No complete general-purpose eigendecomposition for every diagonalizable matrix: repeated, clustered, defective, poorly conditioned, or nonfinite cases can be inconclusive.
-- No rigorous global invariant-subspace/spectral-cluster projector or contour-integral eigenvalue-count certificate. Schur disk selection is a numerical, conjugation-closed selection operation.
+- No general spectral projector or contour-integral root count. The certified spectral graph method establishes full disk-selected subspaces in a supported graph chart; automatic chart selection and a full complementary invariant basis remain open.
 - Graph certificates are local and chart-dependent. A successful family certificate can describe different graphs for different members of the interval family; it does not imply a single fixed subspace.
 - The C++ spectral templates are exposed in Python for double and multiple precision, both approximate and validated, through the typed `*Spectrum` and `*EigenDecomposition` classes. Python exposes statuses, optional result data and both real/complex factor types. The same complex result representation supports interval-valued certified eigenpairs.
 - The implementation is independent of PDE assumptions and contains no specialized integration with downstream evolution algorithms.

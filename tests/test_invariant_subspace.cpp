@@ -1240,6 +1240,103 @@ Void test_invariant_graph_overflow_guards(PR precision) {
     (void)approximate_zero;
 }
 
+//! \brief Certify the full disk-selected generalized eigenspace, not just invariance.
+template<class PR>
+Void test_certified_spectral_subspace(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two_value(2u, precision), five(5u, precision);
+    const X half = one / two_value;
+    const auto encloses = [](const X& box, const X& point) {
+        return box.lower_raw() <= point.lower_raw() &&
+               box.upper_raw() >= point.upper_raw();
+    };
+    auto& ctx = AlgebraTesting::context();
+
+    // A defective double root 2 and a separated scalar root 5.
+    // The full generalized eigenspace is two-dimensional. With
+    // A12=0 the restriction stays exactly Jordan even when A21 varies.
+    Matrix<X> jordan(3u, 3u, zero);
+    jordan[0u][0u] = two_value;
+    jordan[0u][1u] = one;
+    jordan[1u][1u] = two_value;
+    jordan[2u][2u] = five;
+    const auto check_jordan = [&](const Matrix<X>& A) {
+        const auto result = certified_spectral_subspace_from_schur(
+            A, {0u, 1u}, two_value, half, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+        if (!result) {
+            return;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            result->graph.basis_enclosure.row_size() == 3u &&
+            result->graph.basis_enclosure.column_size() == 2u &&
+            result->inside_eigenvalues.size() == 2u &&
+            result->outside_eigenvalues.size() == 1u &&
+            encloses(result->graph.restriction_enclosure[0u][1u], one) &&
+            encloses(result->quotient_enclosure[0u][0u], five));
+        for (const auto& root: result->inside_eigenvalues) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                encloses(root.real_part(), two_value) &&
+                encloses(root.imaginary_part(), zero));
+        }
+        for (const auto& root: result->outside_eigenvalues) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                encloses(root.real_part(), five) &&
+                encloses(root.imaginary_part(), zero));
+        }
+    };
+    check_jordan(jordan);
+    jordan[2u][0u] = X(-1, 1, precision) / X(1024u, precision);
+    check_jordan(jordan);
+
+    // Non-coordinate real conjugate plane, with interval coupling.
+    Matrix<X> rotation(3u, 3u, zero);
+    rotation[0u][0u] = two_value;
+    rotation[0u][1u] = one;
+    rotation[0u][2u] = -two_value;
+    rotation[1u][2u] = -one;
+    rotation[2u][1u] = one;
+    rotation[0u][1u] += X(-1, 1, precision) / X(1048576u, precision);
+    const X radius = X(3u, precision) / two_value;
+    const auto plane = certified_spectral_subspace_from_schur(
+        rotation, {1u}, zero, radius, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, plane.has_value());
+    if (plane) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            plane->inside_eigenvalues.size() == 2u &&
+            plane->outside_eigenvalues.size() == 1u &&
+            plane->graph.basis_enclosure.column_size() == 2u);
+        for (const X& imaginary: {-one, one}) {
+            SizeType hits = 0u;
+            for (const auto& root: plane->inside_eigenvalues) {
+                if (encloses(root.real_part(), zero) &&
+                    encloses(root.imaginary_part(), imaginary)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, hits == 1u);
+        }
+    }
+
+    // A locally certified graph is not enough: reject the wrong disk,
+    // a disk containing the quotient, or touching the conjugate pair.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, half, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, five, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, one, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {0u}, zero, radius, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {}, zero, radius, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, zero, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {1u}, X(-1, 1, precision), radius, precision));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1288,5 +1385,10 @@ int main(int argc, char** argv) {
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_invariant_graph_overflow_guards(MultiplePrecision(80u)));
               });
+    suite.add("certified spectral subspaces", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_subspace(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_subspace(MultiplePrecision(80u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

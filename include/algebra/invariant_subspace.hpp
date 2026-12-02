@@ -35,6 +35,7 @@
 
 #include "algebra/matrix.hpp"
 #include "algebra/schur_decomposition.hpp"
+#include "algebra/spectrum.hpp"
 #include "algebra/validated_root_contractors.hpp"
 
 namespace Ariadne {
@@ -949,6 +950,110 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
         }
     }
     return std::nullopt;
+}
+
+//! \brief Uniformly certified proper spectral subspace inside a real-centered disk.
+//! \details The graph certificate encloses a coherent invariant basis U=[I;G]
+//! and restriction R for each input matrix. The quotient enclosure describes
+//! the remaining eigenvalues with algebraic multiplicity, not a second
+//! invariant basis. The disk boundary is free of eigenvalues for every A.
+template<class PR>
+struct CertifiedSpectralSubspaceData {
+    using X = FloatBounds<PR>;
+    CertifiedInvariantGraphEnclosureData<PR> graph;
+    Matrix<X> quotient_enclosure;
+    std::vector<Complex<X>> inside_eigenvalues;
+    std::vector<Complex<X>> outside_eigenvalues;
+};
+
+//! \brief Certify a Schur-selected invariant graph as the full spectral
+//! subspace inside a conjugation-closed disk.
+//! \param A Original real interval family.
+//! \param selected_blocks Whole midpoint Schur blocks used as candidates.
+//! \param center Finite singleton real center.
+//! \param radius Finite positive singleton radius.
+//! \param precision Arithmetic precision.
+//! \details For each A, the graph G is certified on the original family.
+//! Under the exact invertible similarity S=[I,0;G,I],
+//! S^{-1} A S=[R,A12;0,D], where R=A11+A12*G and D=A22-G*A12.
+//! Validated Spectrum encloses all roots of both blocks. Strict inclusion
+//! of every R root and strict exclusion of every D root in the specified
+//! disk imply that U=[I;G] spans the full generalized spectral subspace
+//! of the inside roots, including defective or repeated eigenvalues.
+//! The proof does not require either block to be diagonalizable. The
+//! enclosing restriction and quotient can be overestimated independently;
+//! failure to establish separation is inconclusive, never a proof of
+//! nonexistence. The graph chart uses the first k coordinate rows.
+template<class PR>
+std::optional<CertifiedSpectralSubspaceData<PR>>
+certified_spectral_subspace_from_schur(
+    const Matrix<FloatBounds<PR>>& A,
+    const std::vector<SizeType>& selected_blocks,
+    const FloatBounds<PR>& center,
+    const FloatBounds<PR>& radius, PR precision) {
+    using X = FloatBounds<PR>;
+    ARIADNE_PRECONDITION(A.row_size() == A.column_size());
+    const X zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    if (!finite(center) || center.lower_raw() != center.upper_raw() ||
+        !finite(radius) || radius.lower_raw() != radius.upper_raw() ||
+        !(radius.lower_raw() > zero.upper_raw())) {
+        return std::nullopt;
+    }
+    const X radius_squared = sqr(radius);
+    if (!finite(radius_squared) ||
+        !(radius_squared.lower_raw() > zero.upper_raw())) {
+        return std::nullopt;
+    }
+    auto graph = certified_invariant_graph_from_schur(A, selected_blocks, precision);
+    if (!graph) {
+        return std::nullopt;
+    }
+    const SizeType k = graph->restriction_enclosure.row_size();
+    const SizeType m = A.row_size() - k;
+    Matrix<X> quotient(m, m, zero);
+    for (SizeType i = 0u; i != m; ++i) {
+        for (SizeType j = 0u; j != m; ++j) {
+            X value(A[k + i][k + j]);
+            for (SizeType a = 0u; a != k; ++a) {
+                value -= graph->graph_enclosure[i][a] * A[a][k + j];
+            }
+            if (!finite(value)) {
+                return std::nullopt;
+            }
+            quotient[i][j] = value;
+        }
+    }
+    const Spectrum<ValidatedTag, PR> spectrum(precision);
+    auto inside = spectrum(graph->restriction_enclosure);
+    auto outside = spectrum(quotient);
+    if (inside.status != SpectralStatus::SUCCESS || !inside.data ||
+        outside.status != SpectralStatus::SUCCESS || !outside.data) {
+        return std::nullopt;
+    }
+    for (const auto& root: inside.data->eigenvalues) {
+        const X distance_squared = sqr(root.real_part() - center) +
+                                   sqr(root.imaginary_part());
+        if (!finite(distance_squared) ||
+            !(distance_squared.upper_raw() < radius_squared.lower_raw())) {
+            return std::nullopt;
+        }
+    }
+    for (const auto& root: outside.data->eigenvalues) {
+        const X distance_squared = sqr(root.real_part() - center) +
+                                   sqr(root.imaginary_part());
+        if (!finite(distance_squared) ||
+            !(distance_squared.lower_raw() > radius_squared.upper_raw())) {
+            return std::nullopt;
+        }
+    }
+    return CertifiedSpectralSubspaceData<PR>{
+        std::move(*graph), std::move(quotient),
+        std::move(inside.data->eigenvalues),
+        std::move(outside.data->eigenvalues)};
 }
 
 } // namespace Ariadne

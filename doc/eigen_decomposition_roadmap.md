@@ -10,7 +10,7 @@ contracts. This roadmap records development status and outstanding verification.
 | 1. Validated complex eigenpairs | Functional tests passed; Format and performance measurements pending | DP/MP realified Krawczyk certificates, original-family validation, distinct roots, inverse enclosures; 2x2 interval family and dense 3x3/4x4; C++/Python tests and tutorials |
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
 | 3. Multiple eigenvalues | Approximate repeated-complex basis passed CI; quadratic certificate submitted | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
-| 4. Certified spectral subspaces | Planned | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
+| 4. Certified spectral subspaces | First disk-selected graph certificate submitted; CI pending | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
 | 5. Numerical robustness | Ongoing across phases | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
 
@@ -78,8 +78,22 @@ contracts. This roadmap records development status and outstanding verification.
   the association of the eigenvectors with their conjugate eigenvalues.
   The existing residual regression detected the defect. Corrected the
   implementation and design without relaxing the tests; corrected-tip
-  CI pending. General validated repeated spectra
-  and certified invariant subspaces remain open.
+  CI: at `4f2ecb8` macOS Debug and Coverage, both sanitizer checks,
+  and multiple Ubuntu/Windows jobs passed; remaining jobs in progress.
+  Codecov project/patch failed. General validated repeated spectra remain open.
+
+## Phase 4 verification record
+
+- First implementation: certify a Schur-seeded invariant graph on the
+  original family, then enclose the quotient D=A22-G*A12 under the
+  exact triangular similarity. Certify the spectra of R and D and
+  strictly separate them by a real-centered disk. Return the full
+  generalized spectral subspace, even for defective inside roots.
+- Added DP/MP C++ tests for a defective double root with moving graph,
+  non-coordinate conjugate plane, boundary/wrong-disk rejection, and
+  invalid parameters. Added typed Python exposure and parity tests.
+- CI pending. Automatic chart selection, full complementary invariant
+  bases and block-diagonal decompositions remain to be implemented.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

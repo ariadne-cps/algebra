@@ -7,6 +7,7 @@ from pyariadne_algebra import (
     MultiplePrecision,
     SpectralStatus,
     refines,
+    certified_spectral_subspace_from_schur,
     FloatDPApproximationEigenDecomposition,
     FloatDPApproximationMatrix,
     FloatDPApproximationSpectrum,
@@ -189,3 +190,27 @@ def test_spectral_real_and_complex():
         certified_defective = validated_eigen(precision)(validated_matrix(defective_entries, precision))
         assert certified_defective.status == EigenDecompositionStatus.INCONCLUSIVE
         assert certified_defective.data is None
+
+
+def test_certified_spectral_subspaces():
+    for precision, matrix_type in (
+        (DoublePrecision(), FloatDPBoundsMatrix),
+        (MultiplePrecision(80), FloatMPBoundsMatrix),
+    ):
+        matrix = matrix_type([[2, 1, 0], [0, 2, 0], [0, 0, 5]], precision)
+        scalar = type(matrix[0, 0])
+        center = scalar(2, precision)
+        radius = scalar(1, precision)
+        result = certified_spectral_subspace_from_schur(matrix, [0, 1], center, radius, precision)
+        assert result is not None
+        assert result.basis_enclosure.row_size() == 3
+        assert result.basis_enclosure.column_size() == 2
+        assert result.restriction_enclosure.row_size() == 2
+        assert result.quotient_enclosure.row_size() == 1
+        assert len(result.inside_eigenvalues) == 2
+        assert len(result.outside_eigenvalues) == 1
+        assert all(refines(center, z.real_part()) for z in result.inside_eigenvalues)
+        assert refines(scalar(5, precision), result.outside_eigenvalues[0].real_part())
+        assert certified_spectral_subspace_from_schur(
+            matrix, [0, 1], center, scalar(3, precision), precision
+        ) is None
