@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "algebra/validated_root_contractors.hpp"
+#include "numeric/rational.hpp"
 
 namespace Ariadne {
 namespace detail {
@@ -1021,7 +1022,323 @@ validated_quadratic_complex_eigen_decomposition(
     };
 }
 
-//! \brief Try simple eigenpair inclusion, then an exact quadratic certificate.
+//! \brief Exact square-free part of the characteristic polynomial of a point matrix.
+//! \details Faddeev-LeVerrier over rational coefficients followed by exact
+//! Euclidean polynomial division. Coefficients are in ascending degree order.
+//! Return a polynomial only when repeated roots occur and the square-free
+//! part annihilates the original matrix exactly. No interval or numerical
+//! rank heuristic can establish semisimplicity.
+template<class PR>
+std::optional<std::vector<Rational>>
+exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
+    const SizeType n = A.row_size();
+    const Rational qzero(0u), qone(1u);
+    std::vector<Rational> point(n * n, qzero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const auto& entry = A[i][j];
+            if (!is_finite(entry.lower_raw()) ||
+                entry.lower_raw() != entry.upper_raw()) {
+                return std::nullopt;
+            }
+            point[i * n + j] = Rational(entry.lower_raw());
+        }
+    }
+
+    // Exact multiplication by A, avoiding floating conversions in the proof.
+    const auto multiply = [&](const std::vector<Rational>& right) {
+        std::vector<Rational> product(n * n, qzero);
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType k = 0u; k != n; ++k) {
+                if (point[i * n + k] == qzero) {
+                    continue;
+                }
+                for (SizeType j = 0u; j != n; ++j) {
+                    product[i * n + j] += point[i * n + k] * right[k * n + j];
+                }
+            }
+        }
+        return product;
+    };
+    std::vector<Rational> coefficients(n + 1u, qzero);
+    coefficients[n] = qone;
+    std::vector<Rational> recurrence(n * n, qzero);
+    for (SizeType i = 0u; i != n; ++i) {
+        recurrence[i * n + i] = qone;
+    }
+    for (SizeType k = 1u; k <= n; ++k) {
+        auto product = multiply(recurrence);
+        Rational trace(qzero);
+        for (SizeType i = 0u; i != n; ++i) {
+            trace += product[i * n + i];
+        }
+        const Rational coefficient = -trace / Rational(k);
+        coefficients[n - k] = coefficient;
+        for (SizeType i = 0u; i != n; ++i) {
+            product[i * n + i] += coefficient;
+        }
+        recurrence = std::move(product);
+    }
+
+    const auto trim = [&](std::vector<Rational>& polynomial) {
+        while (!polynomial.empty() && polynomial.back() == qzero) {
+            polynomial.pop_back();
+        }
+    };
+    // Return quotient and remainder of exact polynomial division.
+    const auto divide = [&](std::vector<Rational> dividend,
+                            const std::vector<Rational>& divisor) {
+        std::vector<Rational> quotient(
+            dividend.size() >= divisor.size() ? dividend.size() - divisor.size() + 1u : 0u,
+            qzero);
+        trim(dividend);
+        while (!dividend.empty() && dividend.size() >= divisor.size()) {
+            const SizeType shift = dividend.size() - divisor.size();
+            const Rational factor = dividend.back() / divisor.back();
+            quotient[shift] = factor;
+            for (SizeType j = 0u; j != divisor.size(); ++j) {
+                dividend[shift + j] -= factor * divisor[j];
+            }
+            trim(dividend);
+        }
+        trim(quotient);
+        return std::make_pair(std::move(quotient), std::move(dividend));
+    };
+
+    std::vector<Rational> lhs(coefficients), rhs(n, qzero);
+    for (SizeType i = 1u; i <= n; ++i) {
+        rhs[i - 1u] = Rational(i) * coefficients[i];
+    }
+    while (!rhs.empty()) {
+        auto division = divide(lhs, rhs);
+        lhs = std::move(rhs);
+        rhs = std::move(division.second);
+    }
+    // A constant gcd means there is no repeated root.
+    if (lhs.size() <= 1u) {
+        return std::nullopt;
+    }
+    const Rational leading = lhs.back();
+    for (auto& coefficient: lhs) {
+        coefficient /= leading;
+    }
+    auto division = divide(coefficients, lhs);
+    auto& polynomial = division.first;
+    if (!division.second.empty() || polynomial.size() < 2u ||
+        polynomial.back() != qone) {
+        return std::nullopt;
+    }
+
+    // Square-free p annihilates A iff A is semisimple over C.
+    // In particular a defective repeated-root matrix fails this exact test.
+    std::vector<Rational> evaluation(n * n, qzero);
+    for (SizeType i = 0u; i != n; ++i) {
+        evaluation[i * n + i] = qone;
+    }
+    for (SizeType k = polynomial.size() - 1u; k != 0u;) {
+        --k;
+        evaluation = multiply(evaluation);
+        for (SizeType i = 0u; i != n; ++i) {
+            evaluation[i * n + i] += polynomial[k];
+        }
+    }
+    for (const auto& entry: evaluation) {
+        if (entry != qzero) {
+            return std::nullopt;
+        }
+    }
+    return std::move(polynomial);
+}
+
+//! \brief Certify a repeated semisimple point spectrum using an exact polynomial.
+//! \details For a square-free annihilating p and a root lambda, every column
+//! of (p(t)/(t-lambda))(A) belongs to its eigenspace. Obtain validated root
+//! rectangles from the companion matrix and enclose those columns using
+//! synthetic division and Horner evaluation. Numerical pivoting proposes n
+//! independent columns; verified complex inversion is the independence proof.
+//! A complete basis then establishes the eigenvalue multiplicities as well.
+template<class PR>
+ComplexEigenDecompositionResult<ValidatedTag, PR>
+validated_squarefree_complex_eigen_decomposition(
+    const Matrix<FloatBounds<PR>>& A, PR precision,
+    EigenDecompositionDiagnostics* diagnostics) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    using CX = Complex<X>;
+    using ACX = Complex<AX>;
+    using Status = ComplexEigenDecompositionStatus;
+    const SizeType n = A.row_size();
+    if (n < 3u) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    EigenDecompositionSectionTimer proof_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    const auto exact = exact_semisimple_spectral_polynomial(A);
+    if (!exact) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const SizeType degree = exact->size() - 1u;
+    const X zero(0u, precision), one(1u, precision);
+    const CX czero(zero, zero), cone(one, zero);
+    const AX azero(0u, precision);
+    const ACX aczero(azero, azero);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    std::vector<X> coefficients;
+    coefficients.reserve(degree + 1u);
+    for (const auto& coefficient: *exact) {
+        const X enclosure(coefficient, precision);
+        if (!finite(enclosure)) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        coefficients.push_back(enclosure);
+    }
+    Matrix<X> companion(degree, degree, zero);
+    for (SizeType i = 0u; i != degree; ++i) {
+        companion[i][degree - 1u] = -coefficients[i];
+        if (i + 1u < degree) {
+            companion[i + 1u][i] = one;
+        }
+    }
+    const auto spectrum = Spectrum<ValidatedTag, PR>(precision)(companion);
+    if (spectrum.status != SpectralStatus::SUCCESS || !spectrum.data ||
+        spectrum.data->eigenvalues.size() != degree) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const auto& roots = spectrum.data->eigenvalues;
+    // Preserve the public real-first/complex-fallback distinction.
+    if (std::none_of(roots.begin(), roots.end(), [&](const CX& root) {
+            return root.imaginary_part().lower_raw() > zero.upper_raw() ||
+                   root.imaginary_part().upper_raw() < zero.lower_raw();
+        })) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const auto disjoint = [](const X& a, const X& b) {
+        return a.upper_raw() < b.lower_raw() || b.upper_raw() < a.lower_raw();
+    };
+    for (SizeType i = 0u; i != degree; ++i) {
+        for (SizeType j = 0u; j != i; ++j) {
+            if (!disjoint(roots[i].real_part(), roots[j].real_part()) &&
+                !disjoint(roots[i].imaginary_part(), roots[j].imaginary_part())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+
+    // One candidate column per coordinate and root. Synthetic division is
+    // valid for the coherent exact root within its certified rectangle.
+    ComplexMatrix<X> candidates(n, n * degree, czero);
+    for (SizeType root = 0u; root != degree; ++root) {
+        std::vector<CX> quotient(degree, czero);
+        quotient.back() = cone;
+        for (SizeType k = degree - 1u; k != 0u;) {
+            --k;
+            quotient[k] = CX(coefficients[k + 1u], zero) +
+                          roots[root] * quotient[k + 1u];
+        }
+        ComplexMatrix<X> value(n, n, czero);
+        for (SizeType i = 0u; i != n; ++i) {
+            value[i][i] = cone;
+        }
+        for (SizeType k = degree - 1u; k != 0u;) {
+            --k;
+            ComplexMatrix<X> product(n, n, czero);
+            for (SizeType i = 0u; i != n; ++i) {
+                for (SizeType j = 0u; j != n; ++j) {
+                    CX entry(czero);
+                    for (SizeType a = 0u; a != n; ++a) {
+                        entry += CX(A[i][a], zero) * value[a][j];
+                    }
+                    if (i == j) {
+                        entry += quotient[k];
+                    }
+                    if (!finite(entry.real_part()) || !finite(entry.imaginary_part())) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    product[i][j] = entry;
+                }
+            }
+            value = std::move(product);
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                candidates[i][root * n + j] = value[i][j];
+            }
+        }
+    }
+    proof_timer.stop();
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_SQUAREFREE;
+    }
+    EigenDecompositionSectionTimer selection_timer(
+        diagnostics ? &diagnostics->candidate_time : nullptr);
+    // Complete pivoting on the rectangular midpoint matrix selects columns.
+    // The rank decision is numerical only and never used as a proof.
+    const SizeType count = n * degree;
+    ComplexMatrix<AX> work(n, count, aczero);
+    std::vector<SizeType> rows(n), columns(count);
+    for (SizeType i = 0u; i != n; ++i) {
+        rows[i] = i;
+        for (SizeType j = 0u; j != count; ++j) {
+            const auto& entry = candidates[i][j];
+            work[i][j] = ACX(AX(entry.real_part()), AX(entry.imaginary_part()));
+        }
+    }
+    for (SizeType j = 0u; j != count; ++j) {
+        columns[j] = j;
+    }
+    for (SizeType k = 0u; k != n; ++k) {
+        AX largest(azero);
+        SizeType pivot_row = k, pivot_col = k;
+        for (SizeType i = k; i != n; ++i) {
+            for (SizeType j = k; j != count; ++j) {
+                const auto& entry = work[rows[i]][columns[j]];
+                const AX magnitude = sqr(entry.real_part()) + sqr(entry.imaginary_part());
+                if (!is_finite(magnitude.raw())) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                if (magnitude.raw() > largest.raw()) {
+                    largest = magnitude;
+                    pivot_row = i;
+                    pivot_col = j;
+                }
+            }
+        }
+        if (!(largest.raw() > azero.raw())) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        std::swap(rows[k], rows[pivot_row]);
+        std::swap(columns[k], columns[pivot_col]);
+        for (SizeType i = k + 1u; i != n; ++i) {
+            const ACX factor = work[rows[i]][columns[k]] / work[rows[k]][columns[k]];
+            for (SizeType j = k + 1u; j != count; ++j) {
+                work[rows[i]][columns[j]] -= factor * work[rows[k]][columns[j]];
+            }
+        }
+    }
+    selection_timer.stop();
+    EigenDecompositionSectionTimer basis_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    ComplexMatrix<X> V(n, n, czero);
+    std::vector<CX> eigenvalues;
+    eigenvalues.reserve(n);
+    for (SizeType j = 0u; j != n; ++j) {
+        eigenvalues.push_back(roots[columns[j] / n]);
+        for (SizeType i = 0u; i != n; ++i) {
+            V[i][j] = candidates[i][columns[j]];
+        }
+    }
+    auto inverse_vectors = validated_complex_basis_inverse(V, precision);
+    if (!inverse_vectors) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    return {Status::SUCCESS, ComplexEigenDecompositionData<ValidatedTag, PR>{
+        std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)}};
+}
+
+//! \brief Try simple eigenpair inclusion, then exact annihilating-polynomial certificates.
 template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
 validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
@@ -1032,7 +1349,11 @@ validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
     if (simple.status != Status::INCONCLUSIVE) {
         return simple;
     }
-    return validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
+    auto quadratic = validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
+    if (quadratic.status != Status::INCONCLUSIVE) {
+        return quadratic;
+    }
+    return validated_squarefree_complex_eigen_decomposition(A, precision, diagnostics);
 }
 
 template<class P, class PR>

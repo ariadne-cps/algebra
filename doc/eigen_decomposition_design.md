@@ -32,7 +32,7 @@ The three solver status types are `SpectralStatus`, `SchurStatus`, and `EigenDec
 | --- | --- | --- | --- |
 | All eigenvalues, with repetitions | `Spectrum<P,PR>` | Complex eigenvalue multiset | Structural scalar/2-by-2 cases and dense root-count certificates, including clusters |
 | Real Schur form | `SchurDecomposition<P,PR>` | Real `Q`, quasi-triangular `T`, block sizes | No validated Schur backend |
-| Full eigenvector basis | `EigenDecomposition<P,PR>` | Real or complex basis, selected by result variant | Real certificates, simple complex eigenpair certificates, and exact quadratic complex bases |
+| Full eigenvector basis | `EigenDecomposition<P,PR>` | Real or complex basis, selected by result variant | Real certificates, simple complex eigenpair certificates, and exact annihilating-polynomial complex bases |
 | Leading or selected Schur invariant subspace | `SchurDecompositionData` methods | Approximate real basis and restriction | No, not from Schur factors alone |
 | Exact coordinate invariant subspace | `certified_coordinate_invariant_subspace` | Fixed coordinate basis and interval restriction | Yes |
 | Fixed invariant graph | `certified_invariant_graph` | Fixed graph basis and interval restriction | Yes, under exact-zero interval residual conditions |
@@ -157,7 +157,11 @@ The internal solver extracts scalar roots and conjugate pairs from the real Schu
 
 ### Diagnostics and performance boundary
 
-`EigenDecompositionDiagnostics` exposes `strategy` (such as `ANALYTIC`, `TRIANGULAR`, `BLOCK_DIAGONAL`, `BLOCK_TRIANGULAR`, `JACOBI`, `SHIFTED_QR`, `COMPLEX_SCHUR`, `GERSHGORIN`, `SIMILARITY`, `KRAWCZYK`, `COMPLEX_KRAWCZYK`, or `COMPLEX_QUADRATIC`), `candidate_time`, and `verification_time`. Timings are optional and exclude some dispatch and bookkeeping. They are performance observations, not proof data. The benchmark program exercises complete decompositions with real and nonreal workloads at double and multiple precision; it is auxiliary and independent of solver correctness.
+**Validated mixed repeated point spectra.** If the simple-root and quadratic certificates are inconclusive, finite singleton inputs admit an exact rational characteristic polynomial c, computed by the Faddeev-LeVerrier recurrence without floating-point rounding. Form its monic square-free part p=c/gcd(c,c') by exact polynomial division. A nonconstant gcd establishes that repetitions occur; require p(A)=0 exactly by rational Horner evaluation. Since p is square-free, this identity proves semisimplicity over C; a defective matrix with the same characteristic polynomial cannot pass. This fallback does not identify repeated roots from numerical distances.
+
+Construct a validated companion matrix for p (outward coefficient conversion), certify its complete spectrum, and require pairwise disjoint root rectangles and at least one provably nonreal root. For each exact root lambda, synthetic division yields q_lambda(t)=p(t)/(t-lambda); since (A-lambda I)q_lambda(A)=0, every column of q_lambda(A) is an eigenvector or zero. Enclose these columns by interval Horner evaluation and select n columns by complete-pivot elimination of their midpoint rectangular matrix. The numerical selection is not a rank certificate: verified inversion of the realified selected basis establishes independence and thus a complete eigenbasis, with multiplicities given by the selected column labels. Coefficients and roots need not be representable exactly at the working precision. The original quadratic fast path and all real-success paths remain unchanged. Non-singleton interval inputs, unresolved root rectangles and ill-conditioned candidate bases can remain inconclusive. The additional exact rational computation may be expensive for large matrices; no performance bound beyond the finite algebraic algorithm is claimed.
+
+`EigenDecompositionDiagnostics` exposes `strategy` (such as `ANALYTIC`, `TRIANGULAR`, `BLOCK_DIAGONAL`, `BLOCK_TRIANGULAR`, `JACOBI`, `SHIFTED_QR`, `COMPLEX_SCHUR`, `GERSHGORIN`, `SIMILARITY`, `KRAWCZYK`, `COMPLEX_KRAWCZYK`, `COMPLEX_QUADRATIC`, or `COMPLEX_SQUAREFREE`), `candidate_time`, and `verification_time`. Timings are optional and exclude some dispatch and bookkeeping. They are performance observations, not proof data. The benchmark program exercises complete decompositions with real and nonreal workloads at double and multiple precision; it is auxiliary and independent of solver correctness.
 
 ## Invariant subspace certification: `invariant_subspace.hpp`
 
@@ -263,7 +267,7 @@ No API should infer the existence of an eigenbasis merely from a complete spectr
 
 ### Current scope limits
 
-- No general validated dense real Schur decomposition, no general certification of repeated complex eigenbases, and no guarantee that every dense root cluster can be isolated by the bounded monomial-dominance search.
+- No general validated dense real Schur decomposition, no general certification of repeated complex eigenbases for non-singleton interval families, and no guarantee that every dense root cluster can be isolated by the bounded monomial-dominance search.
 - No complete general-purpose eigendecomposition for every diagonalizable matrix: repeated, clustered, defective, poorly conditioned, or nonfinite cases can be inconclusive.
 - No general spectral projector or contour-integral root count. The certified spectral graph method establishes full disk-selected subspaces with automatic chart selection. The complementary spectral decomposition additionally encloses a two-block diagonalization; ordered disjoint real-centered disks can specify a complete multicluster partition. More general cluster regions are not supported.
 - Graph certificates are local and chart-dependent. A successful family certificate can describe different graphs for different members of the interval family; it does not imply a single fixed subspace.

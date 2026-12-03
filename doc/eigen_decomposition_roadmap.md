@@ -9,8 +9,8 @@ contracts. This roadmap records development status and outstanding verification.
 | --- | --- | --- |
 | 1. Validated complex eigenpairs | Functional tests passed; Format and performance measurements pending | DP/MP realified Krawczyk certificates, original-family validation, distinct roots, inverse enclosures; 2x2 interval family and dense 3x3/4x4; C++/Python tests and tutorials |
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
-| 3. Multiple eigenvalues | Approximate repeated-complex basis passed CI; quadratic certificate submitted | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
-| 4. Certified spectral subspaces | Complete multicluster partition submitted; CI pending | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
+| 3. Multiple eigenvalues | Square-free point-matrix certificate submitted; CI pending | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
+| 4. Certified spectral subspaces | Complete multicluster partition passed functional CI | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
 | 5. Numerical robustness | Ongoing across phases | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
 
@@ -80,7 +80,16 @@ contracts. This roadmap records development status and outstanding verification.
   implementation and design without relaxing the tests; corrected-tip
   CI: at `4f2ecb8` macOS Debug and Coverage, both sanitizer checks,
   and multiple Ubuntu/Windows jobs passed; remaining jobs in progress.
-  Codecov project/patch failed. General validated repeated spectra remain open.
+  Codecov project/patch failed.
+- At `d16a708` (before the dependency rebase), all five functional
+  workflows passed. Add an exact rational characteristic polynomial,
+  square-free reduction by polynomial gcd, and exact annihilation test.
+  Certify distinct companion roots and use the polynomial quotient
+  columns as eigenvectors; verified inversion establishes full rank.
+- DP/MP C++ regressions cover mixed repeated real/nonreal spectra,
+  nonrational conjugate roots, and a defective matrix with the same
+  characteristic polynomial; Python covers mixed semisimple/defective
+  cases. CI pending. General non-singleton repeated families remain open.
 
 ## Phase 4 verification record
 
@@ -134,7 +143,11 @@ contracts. This roadmap records development status and outstanding verification.
   final disk coverage. Retain the existing two-block API.
 - DP/MP C++ and Python regressions cover three clusters with a defective
   block and coupled restrictions; C++ also exercises an interval family,
-  reordered conjugate pairs, trivial and rejected partitions. CI pending.
+  reordered conjugate pairs, trivial and rejected partitions. At
+  `d16a708`, all five functional workflows passed. Codecov reported
+  94.46% project coverage and 82.33246% patch coverage (203 lines
+  missing full coverage). User rebased onto updated interval dependency
+  at `f56dfd1`; dependency-rebase CI was in progress.
 - Coverage/performance finalization and more general cluster regions
   remain open.
 

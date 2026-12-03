@@ -189,6 +189,28 @@ def test_spectral_real_and_complex():
                     and refines(type(z.imaginary_part())(sign, precision), z.imaginary_part())
                     for z in factors.eigenvalues
                 ) == 2
+        mixed_entries = [[3, 2, -5, -2, -1], [1, 4, -3, -1, -2],
+                         [2, -1, -2, -1, 0], [1, 2, -2, -1, 0],
+                         [0, 5, -2, -1, -2]]
+        mixed = validated_eigen(precision)(validated_matrix(mixed_entries, precision))
+        assert mixed.status == EigenDecompositionStatus.SUCCESS
+        factors = mixed.complex_data()
+        assert factors is not None
+        assert len(factors.eigenvalues) == 5
+        for real, imaginary, multiplicity in ((0, -1, 2), (0, 1, 2), (2, 0, 1)):
+            assert sum(
+                refines(type(z.real_part())(real, precision), z.real_part())
+                and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
+                for z in factors.eigenvalues
+            ) == multiplicity
+        mixed_defective_entries = [[2, 1, -3, -1, 0], [1, 4, -3, -1, -2],
+                                   [1, -1, -1, 0, 0], [1, 1, -1, -1, 1],
+                                   [1, 5, -3, -2, -2]]
+        mixed_defective = validated_eigen(precision)(
+            validated_matrix(mixed_defective_entries, precision)
+        )
+        assert mixed_defective.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert mixed_defective.data is None
         certified_defective = validated_eigen(precision)(validated_matrix(defective_entries, precision))
         assert certified_defective.status == EigenDecompositionStatus.INCONCLUSIVE
         assert certified_defective.data is None

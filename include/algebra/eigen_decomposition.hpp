@@ -67,7 +67,8 @@ enum class EigenDecompositionStrategy {
     SIMILARITY,       //!< Verified similarity plus disk separation.
     KRAWCZYK,         //!< Verified real eigenpair root inclusion.
     COMPLEX_KRAWCZYK, //!< Verified complex eigenpairs via a realified system.
-    COMPLEX_QUADRATIC //!< Verified complex basis from an exact quadratic identity.
+    COMPLEX_QUADRATIC, //!< Verified complex basis from an exact quadratic identity.
+    COMPLEX_SQUAREFREE //!< Verified repeated point spectrum via a square-free annihilating polynomial.
 };
 
 //! \brief Optional per-call performance diagnostics for benchmark analysis.
@@ -149,7 +150,8 @@ struct ComplexEigenDecompositionResult {
 //! \brief Certify a complex eigenbasis for a real interval family.
 //! \details A floating candidate seeds a realified Krawczyk system for
 //! each normalized eigenpair. Pairwise disjoint root rectangles and
-//! verified inversion of the realified basis are required.
+//! verified inversion of the realified basis are required for simple roots.
+//! Exact annihilating-polynomial fallbacks additionally handle semisimple repetitions.
 //! \param A Original square interval matrix.
 //! \param precision Working coefficient precision.
 //! \param diagnostics Optional candidate and verification timings.
@@ -534,8 +536,9 @@ struct EigenDecompositionResult {
 //! and SchurDecomposition but no diagonalization. Inconclusive does
 //! not assert mathematical non-diagonalizability; clusters can defeat
 //! the sufficient numerical tests. Validated complex certification
-//! supports separated simple roots and exact quadratic annihilating identities.
-//! General repeated spectra may remain inconclusive. See SchurDecomposition for
+//! supports separated simple roots, exact quadratic annihilating identities,
+//! and square-free annihilating polynomials of exact point matrices.
+//! General repeated interval-family spectra may remain inconclusive. See SchurDecomposition for
 //! the Householder/Hessenberg/Francis/Wilkinson derivations, and the
 //! internal real method for Jacobi, Gershgorin and Krawczyk.
 //!

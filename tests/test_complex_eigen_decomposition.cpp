@@ -733,6 +733,85 @@ Void test_validated_complex_basis(PR precision) {
     }
     check(dense, {{2, -3}, {2, -3}, {2, 3}, {2, 3}}, EigenDecompositionStrategy::COMPLEX_QUADRATIC);
 
+    // Mixed repeated semisimple spectra with square-free polynomial
+    // (t-2)(t^2+1), in dense integer similarity coordinates.
+    const Int mixed_repeated_entries[5][5] = {
+        {3, 2, -5, -2, -1}, {1, 4, -3, -1, -2}, {2, -1, -2, -1, 0},
+        {1, 2, -2, -1, 0}, {0, 5, -2, -1, -2}
+    };
+    Matrix<X> mixed_repeated(5u, 5u, zero);
+    for (SizeType i = 0u; i != 5u; ++i) {
+        for (SizeType j = 0u; j != 5u; ++j) {
+            mixed_repeated[i][j] = X(mixed_repeated_entries[i][j], precision);
+        }
+    }
+    check(mixed_repeated, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
+          EigenDecompositionStrategy::COMPLEX_SQUAREFREE);
+    const Int repeated_real_entries[4][4] = {
+        {1, 4, -3, 4}, {-2, 5, -1, 3}, {2, 2, -2, 2}, {3, -2, -1, 0}
+    };
+    Matrix<X> repeated_real(4u, 4u, zero);
+    for (SizeType i = 0u; i != 4u; ++i) {
+        for (SizeType j = 0u; j != 4u; ++j) {
+            repeated_real[i][j] = X(repeated_real_entries[i][j], precision);
+        }
+    }
+    check(repeated_real, {{2, 0}, {2, 0}, {0, -1}, {0, 1}},
+          EigenDecompositionStrategy::COMPLEX_SQUAREFREE);
+
+    // Same characteristic polynomial as mixed_repeated but defective.
+    const Int mixed_defective_entries[5][5] = {
+        {2, 1, -3, -1, 0}, {1, 4, -3, -1, -2}, {1, -1, -1, 0, 0},
+        {1, 1, -1, -1, 1}, {1, 5, -3, -2, -2}
+    };
+    Matrix<X> mixed_defective(5u, 5u, zero);
+    for (SizeType i = 0u; i != 5u; ++i) {
+        for (SizeType j = 0u; j != 5u; ++j) {
+            mixed_defective[i][j] = X(mixed_defective_entries[i][j], precision);
+        }
+    }
+    const auto rejected_mixed = solver(mixed_defective);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        rejected_mixed.status == Status::INCONCLUSIVE && !rejected_mixed.data);
+
+    // Nonrational roots: p=(t-2)(t^2+2).
+    const Int irrational_entries[5][5] = {
+        {5, 1, -7, -4, 0}, {2, 4, -4, -2, -2}, {3, -1, -3, -2, 0},
+        {2, 1, -3, -2, 1}, {1, 5, -3, -2, -2}
+    };
+    Matrix<X> irrational(5u, 5u, zero);
+    for (SizeType i = 0u; i != 5u; ++i) {
+        for (SizeType j = 0u; j != 5u; ++j) {
+            irrational[i][j] = X(irrational_entries[i][j], precision);
+        }
+    }
+    EigenDecompositionDiagnostics irrational_diagnostics;
+    const auto irrational_result = solver(irrational, &irrational_diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        irrational_result.status == Status::SUCCESS && irrational_result.complex_data() &&
+        irrational_diagnostics.strategy == EigenDecompositionStrategy::COMPLEX_SQUAREFREE);
+    if (const auto* factors = irrational_result.complex_data()) {
+        const X magnitude = sqrt(X(2u, precision));
+        for (const X& imaginary: {-magnitude, magnitude}) {
+            SizeType hits = 0u;
+            for (const auto& root: factors->eigenvalues) {
+                if (contains(root.real_part(), zero) &&
+                    contains(root.imaginary_part(), imaginary)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 2u);
+        }
+        SizeType real_hits = 0u;
+        for (const auto& root: factors->eigenvalues) {
+            if (contains(root.real_part(), X(2u, precision)) &&
+                contains(root.imaginary_part(), zero)) {
+                ++real_hits;
+            }
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), real_hits == 1u);
+    }
+
     // Defective coupled rotations do not satisfy the identity.
     Matrix<X> defective(repeated);
     defective[0u][2u] = one;
