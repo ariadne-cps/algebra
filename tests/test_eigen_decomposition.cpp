@@ -2296,6 +2296,88 @@ Void test_stage_rejection_paths() {
     }
 }
 
+//! \brief The public facade preserves the real result for repeated point spectra.
+template<class PR>
+Void test_validated_squarefree_real_basis(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const EigenDecomposition<ValidatedTag, PR> solver(precision);
+    const auto contains = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               box.upper_raw() >= value.upper_raw();
+    };
+    const auto check = [&](const Matrix<X>& input, const std::vector<X>& expected) {
+        EigenDecompositionDiagnostics diagnostics;
+        const auto result = solver(input, &diagnostics);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            result.status == Status::SUCCESS && result.real_data() != nullptr &&
+            result.complex_data() == nullptr &&
+            diagnostics.strategy == EigenDecompositionStrategy::REAL_SQUAREFREE);
+        if (!result.real_data()) {
+            return;
+        }
+        const auto& data = *result.real_data();
+        const SizeType n = input.row_size();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            data.eigenvalues.size() == n && data.eigenvectors.row_size() == n &&
+            data.eigenvectors.column_size() == n);
+        const auto inv = data.inverse_eigenvector_matrix();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), inv.has_value());
+        if (!inv) {
+            return;
+        }
+        const Matrix<X> left = data.eigenvectors * (*inv);
+        const Matrix<X> right = (*inv) * data.eigenvectors;
+        for (SizeType j = 0u; j != n; ++j) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                contains(data.eigenvalues[j], expected[j]));
+            for (SizeType i = 0u; i != n; ++i) {
+                X action(zero);
+                for (SizeType k = 0u; k != n; ++k) {
+                    action += input[i][k] * data.eigenvectors[k][j];
+                }
+                const X residual = action - data.eigenvalues[j] * data.eigenvectors[i][j];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    contains(residual, zero) &&
+                    contains(left[i][j], i == j ? one : zero) &&
+                    contains(right[i][j], i == j ? one : zero));
+            }
+        }
+    };
+    // Preserve the original unresolved dense approximate fixture, now
+    // requiring certification through the validated public facade.
+    const Int entries[3][3] = {{2, 1, -1}, {1, 2, -1}, {1, 1, 0}};
+    Matrix<X> repeated(3u, 3u, zero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        for (SizeType j = 0u; j != 3u; ++j) {
+            repeated[i][j] = X(entries[i][j], precision);
+        }
+    }
+    check(repeated, {one, one, X(2u, precision)});
+
+    // Dense similarity with spectrum {-sqrt(2),sqrt(2),2,2}.
+    const Int irrational_entries[4][4] = {
+        {-2, 7, -3, 7}, {-2, 5, -1, 3}, {-4, 8, -2, 8}, {0, 1, -1, 3}
+    };
+    const Int defective_entries[4][4] = {
+        {-3, 9, -3, 8}, {-2, 5, -1, 3}, {-5, 10, -2, 9}, {-1, 3, -1, 4}
+    };
+    Matrix<X> irrational(4u, 4u, zero), defective(4u, 4u, zero);
+    for (SizeType i = 0u; i != 4u; ++i) {
+        for (SizeType j = 0u; j != 4u; ++j) {
+            irrational[i][j] = X(irrational_entries[i][j], precision);
+            defective[i][j] = X(defective_entries[i][j], precision);
+        }
+    }
+    const X root = sqrt(X(2u, precision));
+    check(irrational, {-root, root, X(2u, precision), X(2u, precision)});
+    // The identical characteristic polynomial does not certify geometric
+    // multiplicity for the conjugated Jordan block.
+    const auto rejected = solver(defective);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        rejected.status == Status::INCONCLUSIVE && !rejected.data);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2339,6 +2421,11 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_intermediate_overflow());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_jacobi_and_analytic_overflow());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_stage_rejection_paths());
+    });
+    suite.add("certified repeated real point spectra", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_squarefree_real_basis(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_squarefree_real_basis(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

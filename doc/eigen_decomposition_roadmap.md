@@ -9,7 +9,7 @@ contracts. This roadmap records development status and outstanding verification.
 | --- | --- | --- |
 | 1. Validated complex eigenpairs | Functional tests passed; Format and performance measurements pending | DP/MP realified Krawczyk certificates, original-family validation, distinct roots, inverse enclosures; 2x2 interval family and dense 3x3/4x4; C++/Python tests and tutorials |
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
-| 3. Multiple eigenvalues | Square-free point-matrix certificate submitted; CI pending | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
+| 3. Multiple eigenvalues | Mixed square-free certificate passed; real extension submitted | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
 | 4. Certified spectral subspaces | Complete multicluster partition passed functional CI | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
 | 5. Numerical robustness | Ongoing across phases | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
@@ -97,8 +97,18 @@ contracts. This roadmap records development status and outstanding verification.
   trimming and the final quotient check. Add direct DP/MP polynomial
   regressions (zero remainder, mixed repeated roots, defective Jordan
   block, non-singleton input, and constant gcd). Keep all end-to-end
-  tests unchanged. Corrected-tip CI pending. General non-singleton
-  repeated families remain open.
+  tests unchanged. At `3cccada`, all five functional workflows passed,
+  including Sanitizers. Codecov reported 94.28% project coverage and
+  83.09038% patch coverage (232 lines missing full coverage).
+- Extend the square-free point certificate to exclusively real spectra.
+  Share exact polynomial and root verification, construct real candidate
+  matrices, verify their inverse and sort eigenpairs by root. Preserve
+  the public real result variant and existing real fast paths.
+- DP/MP C++ tests cover dense repeated integer and irrational real
+  spectra, inverse and eigenpair residual enclosures, and a defective
+  matrix with identical characteristic polynomial. Python exercises
+  real result parity and defective rejection. CI pending. General
+  non-singleton repeated families remain open.
 
 ## Phase 4 verification record
 

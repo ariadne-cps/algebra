@@ -1158,6 +1158,139 @@ exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
     return std::move(polynomial);
 }
 
+//! \brief Construct a real eigenbasis from already certified square-free roots.
+//! \details The caller has proved exact annihilation, complete distinct roots
+//! and zero imaginary parts. Pivoting proposes columns of q_lambda(A);
+//! interval inversion verifies independence. No complex basis is allocated.
+template<class PR>
+Ariadne::EigenDecompositionResult<ValidatedTag, PR>
+validated_squarefree_real_basis(
+    const Matrix<FloatBounds<PR>>& A,
+    const std::vector<FloatBounds<PR>>& coefficients,
+    const std::vector<Complex<FloatBounds<PR>>>& roots, PR precision,
+    EigenDecompositionDiagnostics* diagnostics) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
+    using Status = EigenDecompositionStatus;
+    const SizeType n = A.row_size(), degree = roots.size(), count = n * degree;
+    const X zero(0u, precision), one(1u, precision);
+    const AX azero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::REAL_SQUAREFREE;
+    }
+    EigenDecompositionSectionTimer proof_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    Matrix<X> candidates(n, count, zero);
+    for (SizeType root = 0u; root != degree; ++root) {
+        std::vector<X> quotient(degree, zero);
+        quotient.back() = one;
+        for (SizeType k = degree - 1u; k != 0u;) {
+            --k;
+            quotient[k] = coefficients[k + 1u] +
+                          roots[root].real_part() * quotient[k + 1u];
+        }
+        Matrix<X> value = Matrix<X>::identity(n, precision);
+        for (SizeType k = degree - 1u; k != 0u;) {
+            --k;
+            Matrix<X> product = A * value;
+            for (SizeType i = 0u; i != n; ++i) {
+                product[i][i] += quotient[k];
+                for (SizeType j = 0u; j != n; ++j) {
+                    if (!finite(product[i][j])) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                }
+            }
+            value = std::move(product);
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                candidates[i][root * n + j] = value[i][j];
+            }
+        }
+    }
+    proof_timer.stop();
+    EigenDecompositionSectionTimer selection_timer(
+        diagnostics ? &diagnostics->candidate_time : nullptr);
+    Matrix<AX> work(n, count, azero);
+    std::vector<SizeType> rows(n), columns(count);
+    for (SizeType i = 0u; i != n; ++i) {
+        rows[i] = i;
+        for (SizeType j = 0u; j != count; ++j) {
+            const X entry = candidates[i][j];
+            work[i][j] = AX(entry);
+        }
+    }
+    for (SizeType j = 0u; j != count; ++j) {
+        columns[j] = j;
+    }
+    for (SizeType k = 0u; k != n; ++k) {
+        AX largest(azero);
+        SizeType pivot_row = k, pivot_col = k;
+        for (SizeType i = k; i != n; ++i) {
+            for (SizeType j = k; j != count; ++j) {
+                const AX magnitude = abs(work[rows[i]][columns[j]]);
+                if (!is_finite(magnitude.raw())) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                if (magnitude.raw() > largest.raw()) {
+                    largest = magnitude;
+                    pivot_row = i;
+                    pivot_col = j;
+                }
+            }
+        }
+        if (!(largest.raw() > azero.raw())) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        std::swap(rows[k], rows[pivot_row]);
+        std::swap(columns[k], columns[pivot_col]);
+        for (SizeType i = k + 1u; i != n; ++i) {
+            const AX factor = work[rows[i]][columns[k]] / work[rows[k]][columns[k]];
+            for (SizeType j = k + 1u; j != count; ++j) {
+                work[rows[i]][columns[j]] -= factor * work[rows[k]][columns[j]];
+            }
+        }
+    }
+    columns.resize(n);
+    // Distinct real root intervals were proved disjoint; labels from
+    // the same root repeat exactly. Sorting preserves column association.
+    std::stable_sort(columns.begin(), columns.end(), [&](SizeType a, SizeType b) -> bool {
+        return roots[a / n].real_part().lower_raw() < roots[b / n].real_part().lower_raw();
+    });
+    selection_timer.stop();
+    EigenDecompositionSectionTimer basis_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    Vector<X> eigenvalues(n, zero);
+    Matrix<X> V(n, n, zero);
+    for (SizeType j = 0u; j != n; ++j) {
+        eigenvalues[j] = roots[columns[j] / n].real_part();
+        for (SizeType i = 0u; i != n; ++i) {
+            V[i][j] = candidates[i][columns[j]];
+        }
+    }
+    try {
+        const Matrix<X> inverse_vectors = inverse(V);
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                if (!finite(inverse_vectors[i][j])) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+            }
+        }
+    } catch (const std::exception&) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    return {Status::SUCCESS, typename Result::Data(
+        std::in_place_type<typename Result::RealData>,
+        typename Result::RealData{std::move(eigenvalues), std::move(V)})};
+}
+
 //! \brief Certify a repeated semisimple point spectrum using an exact polynomial.
 //! \details For a square-free annihilating p and a root lambda, every column
 //! of (p(t)/(t-lambda))(A) belongs to its eigenspace. Obtain validated root
@@ -1166,15 +1299,16 @@ exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
 //! independent columns; verified complex inversion is the independence proof.
 //! A complete basis then establishes the eigenvalue multiplicities as well.
 template<class PR>
-ComplexEigenDecompositionResult<ValidatedTag, PR>
-validated_squarefree_complex_eigen_decomposition(
+Ariadne::EigenDecompositionResult<ValidatedTag, PR>
+validated_squarefree_eigen_decomposition(
     const Matrix<FloatBounds<PR>>& A, PR precision,
-    EigenDecompositionDiagnostics* diagnostics) {
+    EigenDecompositionDiagnostics* diagnostics, bool allow_real) {
     using X = FloatBounds<PR>;
     using AX = FloatApproximation<PR>;
     using CX = Complex<X>;
     using ACX = Complex<AX>;
-    using Status = ComplexEigenDecompositionStatus;
+    using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
+    using Status = EigenDecompositionStatus;
     const SizeType n = A.row_size();
     if (n < 3u) {
         return {Status::INCONCLUSIVE, std::nullopt};
@@ -1216,11 +1350,15 @@ validated_squarefree_complex_eigen_decomposition(
         return {Status::INCONCLUSIVE, std::nullopt};
     }
     const auto& roots = spectrum.data->eigenvalues;
-    // Preserve the public real-first/complex-fallback distinction.
-    if (std::none_of(roots.begin(), roots.end(), [&](const CX& root) {
-            return root.imaginary_part().lower_raw() > zero.upper_raw() ||
-                   root.imaginary_part().upper_raw() < zero.lower_raw();
-        })) {
+    const bool all_real = std::all_of(roots.begin(), roots.end(), [&](const CX& root) {
+        return static_cast<bool>(root.imaginary_part().lower_raw() == zero.lower_raw()) &&
+               static_cast<bool>(root.imaginary_part().upper_raw() == zero.upper_raw());
+    });
+    const bool has_nonreal = std::any_of(roots.begin(), roots.end(), [&](const CX& root) {
+        return static_cast<bool>(root.imaginary_part().lower_raw() > zero.upper_raw()) ||
+               static_cast<bool>(root.imaginary_part().upper_raw() < zero.lower_raw());
+    });
+    if ((!allow_real || !all_real) && !has_nonreal) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }
     const auto disjoint = [](const X& a, const X& b) {
@@ -1233,6 +1371,11 @@ validated_squarefree_complex_eigen_decomposition(
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
         }
+    }
+
+    if (all_real) {
+        proof_timer.stop();
+        return validated_squarefree_real_basis(A, coefficients, roots, precision, diagnostics);
     }
 
     // One candidate column per coordinate and root. Synthetic division is
@@ -1342,8 +1485,10 @@ validated_squarefree_complex_eigen_decomposition(
     if (!inverse_vectors) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }
-    return {Status::SUCCESS, ComplexEigenDecompositionData<ValidatedTag, PR>{
-        std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)}};
+    return {Status::SUCCESS, typename Result::Data(
+        std::in_place_type<typename Result::ComplexData>,
+        typename Result::ComplexData{
+            std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)})};
 }
 
 //! \brief Try simple eigenpair inclusion, then exact annihilating-polynomial certificates.
@@ -1361,7 +1506,34 @@ validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
     if (quadratic.status != Status::INCONCLUSIVE) {
         return quadratic;
     }
-    return validated_squarefree_complex_eigen_decomposition(A, precision, diagnostics);
+    auto squarefree = validated_squarefree_eigen_decomposition(A, precision, diagnostics, false);
+    if (squarefree.complex_data()) {
+        return {Status::SUCCESS, std::get<ComplexEigenDecompositionData<ValidatedTag, PR>>(
+            std::move(*squarefree.data))};
+    }
+    return {Status::INCONCLUSIVE, std::nullopt};
+}
+
+//! \brief Validated public fallback retaining the real result variant.
+template<class PR>
+Ariadne::EigenDecompositionResult<ValidatedTag, PR>
+validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
+                                       PR precision,
+                                       EigenDecompositionDiagnostics* diagnostics) {
+    using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
+    using ComplexStatus = ComplexEigenDecompositionStatus;
+    using Status = EigenDecompositionStatus;
+    auto simple = validated_simple_complex_eigen_decomposition(A, precision, diagnostics);
+    if (simple.status == ComplexStatus::SUCCESS) {
+        return {Status::SUCCESS, typename Result::Data(
+            std::in_place_type<typename Result::ComplexData>, std::move(*simple.data))};
+    }
+    auto quadratic = validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
+    if (quadratic.status == ComplexStatus::SUCCESS) {
+        return {Status::SUCCESS, typename Result::Data(
+            std::in_place_type<typename Result::ComplexData>, std::move(*quadratic.data))};
+    }
+    return validated_squarefree_eigen_decomposition(A, precision, diagnostics, true);
 }
 
 template<class P, class PR>

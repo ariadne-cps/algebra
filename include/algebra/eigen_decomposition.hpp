@@ -68,7 +68,8 @@ enum class EigenDecompositionStrategy {
     KRAWCZYK,         //!< Verified real eigenpair root inclusion.
     COMPLEX_KRAWCZYK, //!< Verified complex eigenpairs via a realified system.
     COMPLEX_QUADRATIC, //!< Verified complex basis from an exact quadratic identity.
-    COMPLEX_SQUAREFREE //!< Verified repeated point spectrum via a square-free annihilating polynomial.
+    COMPLEX_SQUAREFREE, //!< Verified repeated mixed spectrum via a square-free polynomial.
+    REAL_SQUAREFREE //!< Verified repeated real spectrum via a square-free polynomial.
 };
 
 //! \brief Optional per-call performance diagnostics for benchmark analysis.
@@ -504,6 +505,17 @@ struct EigenDecompositionResult {
     }
 };
 
+namespace detail {
+
+//! \brief Validated fallback returning real factors for a certified real spectrum.
+template<class PR>
+Ariadne::EigenDecompositionResult<ValidatedTag, PR>
+validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
+                                       PR precision,
+                                       EigenDecompositionDiagnostics* diagnostics);
+
+} // namespace detail
+
 //! \brief Compute a full eigenbasis without requiring the spectral field.
 //!
 //! \details For a real input A, first attempt the specialized REAL
@@ -526,9 +538,12 @@ struct EigenDecompositionResult {
 //! after detecting a 2x2 conjugate block. Otherwise the facade
 //! computes Schur on demand and reuses it for back-substitution.
 //! Neither branch duplicates Schur QR for complex eigenvector
-//! extraction. Real successes never allocate complex matrices.
+//! extraction. The existing successful real fast paths never allocate
+//! complex matrices; the square-free real basis construction is real-valued.
 //! For validated input, an inconclusive real attempt may use the midpoint
 //! complex basis as a seed for rigorous Krawczyk certification on A.
+//! Exact square-free polynomial certification also handles repeated point
+//! spectra; certified real roots use real arithmetic and a real basis.
 //!
 //! \par Limitations and mathematical sources
 //! EigenDecomposition requires a complete, numerically acceptable
@@ -538,6 +553,7 @@ struct EigenDecompositionResult {
 //! the sufficient numerical tests. Validated complex certification
 //! supports separated simple roots, exact quadratic annihilating identities,
 //! and square-free annihilating polynomials of exact point matrices.
+//! The latter also certify purely real repeated spectra.
 //! General repeated interval-family spectra may remain inconclusive. See SchurDecomposition for
 //! the Householder/Hessenberg/Francis/Wilkinson derivations, and the
 //! internal real method for Jacobi, Gershgorin and Krawczyk.
@@ -628,10 +644,9 @@ class EigenDecomposition {
             }
         } else if constexpr (std::is_same_v<P, ValidatedTag>) {
             if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
-                auto complex = detail::validated_complex_eigen_decomposition(A, _precision, diagnostics);
-                if (complex.status == detail::ComplexEigenDecompositionStatus::SUCCESS) {
-                    return {EigenDecompositionStatus::SUCCESS,
-                            Data(std::in_place_type<ComplexData>, std::move(*complex.data))};
+                auto fallback = detail::validated_eigen_decomposition_fallback(A, _precision, diagnostics);
+                if (fallback.status == EigenDecompositionStatus::SUCCESS) {
+                    return fallback;
                 }
             }
         }

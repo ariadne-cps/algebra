@@ -311,6 +311,8 @@ const char* strategy_name(EigenDecompositionStrategy strategy) {
             return "complex_quadratic";
         case EigenDecompositionStrategy::COMPLEX_SQUAREFREE:
             return "complex_squarefree";
+        case EigenDecompositionStrategy::REAL_SQUAREFREE:
+            return "real_squarefree";
         default:
             return "invalid";
     }

@@ -158,6 +158,25 @@ def test_spectral_real_and_complex():
                 ]
                 assert len(hits) == multiplicity
 
+        # Repeated real point spectra preserve the real result variant.
+        repeated_real = validated_eigen(precision)(
+            validated_matrix([[2, 1, -1], [1, 2, -1], [1, 1, 0]], precision)
+        )
+        assert repeated_real.status == EigenDecompositionStatus.SUCCESS
+        assert repeated_real.complex_data() is None
+        real_factors = repeated_real.real_data()
+        assert real_factors is not None
+        assert len(real_factors.eigenvalues) == 3
+        for value, expected in zip(real_factors.eigenvalues, (1, 1, 2)):
+            assert refines(type(value)(expected, precision), value)
+        assert real_factors.inverse_eigenvector_matrix() is not None
+        real_defective = validated_eigen(precision)(
+            validated_matrix([[-3, 9, -3, 8], [-2, 5, -1, 3],
+                              [-5, 10, -2, 9], [-1, 3, -1, 4]], precision)
+        )
+        assert real_defective.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert real_defective.data is None
+
         # Repeated semisimple conjugate pairs have an approximate full basis.
         repeated_entries = [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]]
         approximate_repeated = approx_eigen(precision)(approx_matrix(repeated_entries, precision))
