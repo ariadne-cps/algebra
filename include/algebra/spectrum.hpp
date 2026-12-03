@@ -66,6 +66,101 @@ struct SpectrumResult {
     std::optional<SpectrumData<P, PR>> data;
 };
 
+namespace detail {
+
+//! \brief Certify Taylor-monomial dominance using outward interval arithmetic.
+//! \details Magnitudes must enclose the nonnegative absolute coefficients;
+//! the radius is a strictly positive singleton. Try the original direct
+//! test first. If it is inconclusive, divide the entire strict inequality
+//! by the positive r^count analytically, without forming that power:
+//! lower = sum_(j<count) m_j/r^(count-j),
+//! upper = sum_(j>count) m_j*r^(j-count).
+//! Two directed Horner recurrences avoid a common over/underflowing scale.
+//! Neither a rounded equality nor a nonfinite intermediate proves a count.
+template<class PR>
+bool certifies_rouche_monomial(const std::vector<FloatBounds<PR>>& magnitudes,
+                              const FloatBounds<PR>& radius, SizeType count,
+                              PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    if (count >= magnitudes.size() || !finite(radius) ||
+        radius.lower_raw() != radius.upper_raw() ||
+        !(radius.lower_raw() > zero.upper_raw())) {
+        return false;
+    }
+    for (const X& magnitude: magnitudes) {
+        if (!finite(magnitude) || magnitude.lower_raw() < zero.lower_raw()) {
+            return false;
+        }
+    }
+    if (!(magnitudes[count].lower_raw() > zero.upper_raw())) {
+        return false;
+    }
+
+    // Preserve all successful counts from the existing direct test.
+    X power(one), dominant(zero), remainder(zero);
+    bool direct_finite = true;
+    for (SizeType j = 0u; j != magnitudes.size(); ++j) {
+        const X term = magnitudes[j] * power;
+        if (!finite(term)) {
+            direct_finite = false;
+            break;
+        }
+        if (j == count) {
+            dominant = term;
+        } else {
+            remainder += term;
+        }
+        if (j + 1u != magnitudes.size()) {
+            power *= radius;
+            if (!finite(power)) {
+                direct_finite = false;
+                break;
+            }
+        }
+    }
+    if (direct_finite && finite(remainder) &&
+        dominant.lower_raw() > remainder.upper_raw()) {
+        return true;
+    }
+
+    // Divide before adding on the lower side when r >= 1, and
+    // multiply before adding on the upper side when r <= 1, so a
+    // temporary sum cannot overflow before a contracting operation.
+    const bool radius_at_least_one = radius.lower_raw() >= one.upper_raw();
+    X lower_terms(zero), upper_terms(zero);
+    for (SizeType j = 0u; j != count; ++j) {
+        if (radius_at_least_one) {
+            lower_terms = lower_terms / radius + magnitudes[j] / radius;
+        } else {
+            lower_terms = (lower_terms + magnitudes[j]) / radius;
+        }
+        if (!finite(lower_terms)) {
+            return false;
+        }
+    }
+    for (SizeType j = magnitudes.size(); j > count + 1u;) {
+        --j;
+        if (radius_at_least_one) {
+            upper_terms = (upper_terms + magnitudes[j]) * radius;
+        } else {
+            upper_terms = upper_terms * radius + magnitudes[j] * radius;
+        }
+        if (!finite(upper_terms)) {
+            return false;
+        }
+    }
+    const X relative_remainder = lower_terms + upper_terms;
+    return finite(relative_remainder) &&
+           magnitudes[count].lower_raw() > relative_remainder.upper_raw();
+}
+
+} // namespace detail
+
 //! \brief Calculate all eigenvalues without requiring diagonalizability.
 //! \details The zero/nonzero incidence graph of a real matrix defines
 //! strongly connected components (SCCs). Transitive closure uses
@@ -371,25 +466,7 @@ class Spectrum {
     //! every original interval matrix. Radius is a positive point.
     bool _certifies_disk_count(const std::vector<X>& magnitudes,
                                const X& radius, SizeType count) const {
-        const X zero(0u, _precision);
-        const X one(1u, _precision);
-        X power(one), dominant(zero), remainder(zero);
-        for (SizeType j = 0u; j != magnitudes.size(); ++j) {
-            const X term = magnitudes[j] * power;
-            if (!this->_finite(term)) {
-                return false;
-            }
-            if (j == count) {
-                dominant = term;
-            } else {
-                remainder += term;
-            }
-            if (j + 1u != magnitudes.size()) {
-                power *= radius;
-            }
-        }
-        return this->_finite(remainder) &&
-               dominant.lower_raw() > remainder.upper_raw();
+        return detail::certifies_rouche_monomial(magnitudes, radius, count, _precision);
     }
 
     //! \brief Enclose magnitudes of coefficients of p(center+w).

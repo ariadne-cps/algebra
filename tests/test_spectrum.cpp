@@ -596,6 +596,91 @@ Void test_validated_root_clusters(PR precision) {
     }
 }
 
+//! \brief Root counts must not depend on representability of a common power of r.
+template<class PR>
+Void test_rouche_monomial_scaling(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision), two_value(2u, precision);
+    const X large_radius(ExactDouble(std::ldexp(1.0, 600)), precision);
+    const X small_radius(ExactDouble(std::ldexp(1.0, -600)), precision);
+    const X four_value(4u, precision);
+    const X half = one / two_value;
+    const auto proves = [&](const std::vector<X>& magnitudes,
+                           const X& radius, SizeType count) {
+        return detail::certifies_rouche_monomial(magnitudes, radius, count, precision);
+    };
+
+    // p(w)=1+w+w^2: both roots lie inside the large disk. For
+    // p(w)=w^2+w^3, precisely the double zero lies in the small disk.
+    // In binary64 the direct r^2 is respectively nonfinite or
+    // underflows, although the relative dominance is unambiguous.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({one, one, one}, large_radius, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({zero, zero, one, one}, small_radius, 2u));
+
+    // Both sides of the dominant term contribute. Their magnitudes
+    // are chosen so the relative sums stay moderate.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({large_radius, one, two_value, small_radius / four_value},
+               large_radius, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({zero, small_radius / four_value, two_value, large_radius},
+               small_radius, 2u));
+
+    // Exact equality cannot certify a count: these polynomials
+    // include a root on the boundary of the corresponding disk.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({zero, large_radius, one}, large_radius, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({zero, zero, one, large_radius}, small_radius, 2u));
+
+    // Multiple nonzero terms on both sides: at r=2 the relative
+    // remainder is 1+1+2+2=6, and at r=1/2 it is 1+1+1+1=4.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({four_value, two_value, X(7u, precision), one, half},
+               two_value, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({four_value, two_value, X(6u, precision), one, half},
+                two_value, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({half * half, half, X(5u, precision), two_value, four_value},
+               half, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({half * half, half, four_value, two_value, four_value},
+                half, 2u));
+
+    // Interval magnitudes require the lower bound of the dominant
+    // coefficient to exceed the sum of all other upper bounds.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({zero, X(0, 1, precision) * small_radius / four_value,
+                X(1, 2, precision), zero}, small_radius, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({zero, X(0, 2, precision) * small_radius,
+                 X(1, 3, precision), zero}, small_radius, 2u));
+
+    // Invalid inputs and a zero dominant lower bound are never proofs.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({}, one, 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one}, one, 1u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one}, zero, 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one}, -one, 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one}, X(1, 2, precision), 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one, -one}, one, 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({zero, X(0, 1, precision)}, one, 1u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one, X(0.0_x, inf, precision)}, one, 0u));
+    // The constant term can also dominate, certifying zero roots.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({two_value, one}, half, 0u));
+}
+
 //! \brief Degenerate dimensions, definite/indefinite 2x2 discriminants,
 //! non-finite input and overflow paths of the exact small-matrix solver.
 template<class PR>
@@ -889,6 +974,11 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_small_and_degenerate_cases(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_small_and_degenerate_cases(MultiplePrecision(80u)));
+    });
+    suite.add("scale-robust Rouche monomial counts", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_rouche_monomial_scaling(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_rouche_monomial_scaling(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

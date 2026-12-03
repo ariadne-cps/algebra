@@ -11,7 +11,7 @@ contracts. This roadmap records development status and outstanding verification.
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
 | 3. Multiple eigenvalues | Functional scope complete; all five workflows passed | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
 | 4. Certified spectral subspaces | Complete multicluster partition passed functional CI | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
-| 5. Numerical robustness | Extreme-scale normalization verified; column conditioning submitted | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
+| 5. Numerical robustness | Column conditioning verified; scale-robust root counts submitted | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
 
 ## Phase 1 verification record
@@ -239,7 +239,18 @@ contracts. This roadmap records development status and outstanding verification.
   directions with a scale ratio of 2^1200, verify the normalized basis
   and inverse, and reject a missing independent direction. The unscaled
   binary64 complex selector is expected to reject overflowing squared
-  magnitudes. Existing end-to-end tests are retained. CI pending.
+  magnitudes. At `c929076`, all five functional workflows passed.
+  Codecov reported 93.48% project coverage and 82.16390% patch coverage
+  (333 lines missing or partially covered).
+- Make Rouche monomial dominance robust to common-power overflow and
+  underflow. Preserve the direct interval test; on failure, analytically
+  cancel r^k and evaluate the relative lower/upper coefficient sums with
+  outward Horner recurrences. Require the same strict inequality.
+- Direct DP/MP regressions exercise radii 2^600 and 2^-600, both sides
+  of the dominant term, boundary-root equalities, uncertain coefficient
+  magnitudes, zero-root counts and invalid inputs. Existing end-to-end
+  spectrum regressions are retained. CI pending. Robustness of the
+  preceding polynomial construction and Taylor shift remains separate.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
