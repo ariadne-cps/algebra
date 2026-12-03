@@ -833,6 +833,61 @@ Void test_validated_complex_basis(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), rejected.status == Status::INCONCLUSIVE && !rejected.data);
 }
 
+//! \brief Exercise exact polynomial division independently of root isolation.
+template<class PR>
+Void test_exact_semisimple_spectral_polynomial(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const auto check_polynomial = [&](const Matrix<X>& matrix,
+                                      const std::vector<Rational>& expected) {
+        const auto result = detail::exact_semisimple_spectral_polynomial(matrix);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            result.has_value());
+        if (!result) {
+            return;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            result->size() == expected.size());
+        if (result->size() != expected.size()) {
+            return;
+        }
+        for (SizeType i = 0u; i != expected.size(); ++i) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                (*result)[i] == expected[i]);
+        }
+    };
+
+    // c(t)=t^3; exact division trims its zero remainder to an empty vector.
+    Matrix<X> null_matrix(3u, 3u, zero);
+    check_polynomial(null_matrix, {Rational(0), Rational(1)});
+
+    // c(t)=(t-2)^2(t^2+1); p(t)=(t-2)(t^2+1).
+    Matrix<X> mixed(4u, 4u, zero);
+    mixed[0u][0u] = X(2u, precision);
+    mixed[1u][1u] = X(2u, precision);
+    mixed[2u][3u] = -one;
+    mixed[3u][2u] = one;
+    check_polynomial(mixed,
+        {Rational(-2), Rational(1), Rational(-2), Rational(1)});
+
+    // The same characteristic polynomial, but a defective Jordan block.
+    mixed[0u][1u] = one;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !detail::exact_semisimple_spectral_polynomial(mixed));
+
+    // A nondegenerate family is outside the exact point-matrix proof.
+    mixed[0u][1u] = X(0, 1, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !detail::exact_semisimple_spectral_polynomial(mixed));
+
+    // No repeated roots: the gcd is constant.
+    Matrix<X> distinct(3u, 3u, zero);
+    distinct[1u][1u] = one;
+    distinct[2u][2u] = X(2u, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !detail::exact_semisimple_spectral_polynomial(distinct));
+}
+
 //! \brief Nearly parallel real eigenvectors make the complex Schur eigenbasis
 //! ill-conditioned, so the inverse-basis identity check fails in binary64.
 Void test_complex_illconditioned_basis() {
@@ -890,6 +945,14 @@ int main(int argc, char** argv) {
                                                       test_validated_complex_basis(MultiplePrecision(80u)));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_complex_illconditioned_basis());
+              });
+    suite.add("exact square-free spectral polynomial",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                      test_exact_semisimple_spectral_polynomial(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                      test_exact_semisimple_spectral_polynomial(MultiplePrecision(80u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

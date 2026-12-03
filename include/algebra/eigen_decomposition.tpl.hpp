@@ -1081,7 +1081,13 @@ exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
     }
 
     const auto trim = [&](std::vector<Rational>& polynomial) {
-        while (!polynomial.empty() && polynomial.back() == qzero) {
+        // Rational comparisons return Ariadne::Boolean, whose overloaded
+        // logical operators do not short-circuit. Check emptiness separately
+        // before accessing the leading coefficient.
+        while (!polynomial.empty()) {
+            if (polynomial.back() != qzero) {
+                break;
+            }
             polynomial.pop_back();
         }
     };
@@ -1124,8 +1130,10 @@ exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
     }
     auto division = divide(coefficients, lhs);
     auto& polynomial = division.first;
-    if (!division.second.empty() || polynomial.size() < 2u ||
-        polynomial.back() != qone) {
+    if (!division.second.empty() || polynomial.size() < 2u) {
+        return std::nullopt;
+    }
+    if (polynomial.back() != qone) {
         return std::nullopt;
     }
 

@@ -89,7 +89,16 @@ contracts. This roadmap records development status and outstanding verification.
 - DP/MP C++ regressions cover mixed repeated real/nonreal spectra,
   nonrational conjugate roots, and a defective matrix with the same
   characteristic polynomial; Python covers mixed semisimple/defective
-  cases. CI pending. General non-singleton repeated families remain open.
+  cases. At `038e9b2`, macOS and Coverage passed; Ubuntu and Sanitizers
+  failed, and Windows was still in progress. AddressSanitizer identified
+  an out-of-bounds read in polynomial trimming: Rational equality returns
+  Ariadne::Boolean, and overloaded logical operators do not short-circuit.
+- Separate vector emptiness/length guards from Rational comparisons in
+  trimming and the final quotient check. Add direct DP/MP polynomial
+  regressions (zero remainder, mixed repeated roots, defective Jordan
+  block, non-singleton input, and constant gcd). Keep all end-to-end
+  tests unchanged. Corrected-tip CI pending. General non-singleton
+  repeated families remain open.
 
 ## Phase 4 verification record
 
