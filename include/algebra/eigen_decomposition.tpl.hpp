@@ -2158,20 +2158,28 @@ validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
                                       PR precision,
                                       EigenDecompositionDiagnostics* diagnostics) {
     using Status = ComplexEigenDecompositionStatus;
-    auto simple = validated_simple_complex_eigen_decomposition(A, precision, diagnostics);
+    auto simple = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_KRAWCZYK, [&] {
+        return validated_simple_complex_eigen_decomposition(A, precision, diagnostics);
+    });
     if (simple.status != Status::INCONCLUSIVE) {
         return simple;
     }
-    auto quadratic = validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
+    auto quadratic = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_QUADRATIC, [&] {
+        return validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
+    });
     if (quadratic.status != Status::INCONCLUSIVE) {
         return quadratic;
     }
-    auto squarefree = validated_squarefree_eigen_decomposition(A, precision, diagnostics, false);
+    auto squarefree = record_eigen_attempt(diagnostics, EigenDecompositionStage::SQUAREFREE, [&] {
+        return validated_squarefree_eigen_decomposition(A, precision, diagnostics, false);
+    });
     if (squarefree.complex_data()) {
         return {Status::SUCCESS, std::get<ComplexEigenDecompositionData<ValidatedTag, PR>>(
             std::move(*squarefree.data))};
     }
-    auto independent = validated_independent_eigen_blocks(A, precision, diagnostics, false);
+    auto independent = record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
+        return validated_independent_eigen_blocks(A, precision, diagnostics, false);
+    });
     if (independent.complex_data()) {
         return {Status::SUCCESS, std::get<ComplexEigenDecompositionData<ValidatedTag, PR>>(
             std::move(*independent.data))};
@@ -2188,21 +2196,29 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
     using ComplexStatus = ComplexEigenDecompositionStatus;
     using Status = EigenDecompositionStatus;
-    auto simple = validated_simple_complex_eigen_decomposition(A, precision, diagnostics);
+    auto simple = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_KRAWCZYK, [&] {
+        return validated_simple_complex_eigen_decomposition(A, precision, diagnostics);
+    });
     if (simple.status == ComplexStatus::SUCCESS) {
         return {Status::SUCCESS, typename Result::Data(
             std::in_place_type<typename Result::ComplexData>, std::move(*simple.data))};
     }
-    auto quadratic = validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
+    auto quadratic = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_QUADRATIC, [&] {
+        return validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
+    });
     if (quadratic.status == ComplexStatus::SUCCESS) {
         return {Status::SUCCESS, typename Result::Data(
             std::in_place_type<typename Result::ComplexData>, std::move(*quadratic.data))};
     }
-    auto squarefree = validated_squarefree_eigen_decomposition(A, precision, diagnostics, true);
+    auto squarefree = record_eigen_attempt(diagnostics, EigenDecompositionStage::SQUAREFREE, [&] {
+        return validated_squarefree_eigen_decomposition(A, precision, diagnostics, true);
+    });
     if (squarefree.status == Status::SUCCESS) {
         return squarefree;
     }
-    return validated_independent_eigen_blocks(A, precision, diagnostics, true);
+    return record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
+        return validated_independent_eigen_blocks(A, precision, diagnostics, true);
+    });
 }
 
 template<class P, class PR>
@@ -2879,40 +2895,54 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 if (diagnostics) {
                     diagnostics->strategy = EigenDecompositionStrategy::JACOBI;
                 }
-                EigenDecompositionSectionTimer candidate(
-                    diagnostics ? &diagnostics->candidate_time : nullptr);
-                const auto symmetric = this->_symmetric(M);
+                const auto symmetric = record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::JACOBI, [&] {
+                        EigenDecompositionSectionTimer candidate(
+                            diagnostics ? &diagnostics->candidate_time : nullptr);
+                        return this->_symmetric(M);
+                    });
                 if (symmetric.status != Status::UNSUPPORTED_DIMENSION) {
                     return symmetric;
                 }
                 if (diagnostics) {
                     diagnostics->strategy = EigenDecompositionStrategy::SHIFTED_QR;
                 }
-                return this->_nonsymmetric(M, complex_candidate);
+                return record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::SHIFTED_QR, [&] {
+                        EigenDecompositionSectionTimer candidate(
+                            diagnostics ? &diagnostics->candidate_time : nullptr);
+                        return this->_nonsymmetric(M, complex_candidate);
+                    });
             } else {
                 if (diagnostics) {
                     diagnostics->strategy = EigenDecompositionStrategy::GERSHGORIN;
                 }
-                ResultType direct;
-                {
-                    EigenDecompositionSectionTimer verified(
-                        diagnostics ? &diagnostics->verification_time : nullptr);
-                    direct = this->_gershgorin(M);
-                }
+                const auto direct = record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::GERSHGORIN, [&] {
+                        EigenDecompositionSectionTimer verified(
+                            diagnostics ? &diagnostics->verification_time : nullptr);
+                        return this->_gershgorin(M);
+                    });
                 if (direct.status == Status::SUCCESS) {
                     return direct;
                 }
                 if (diagnostics) {
                     diagnostics->strategy = EigenDecompositionStrategy::SIMILARITY;
                 }
-                const auto preconditioned = this->_preconditioned(M, diagnostics);
+                const auto preconditioned = record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::SIMILARITY, [&] {
+                        return this->_preconditioned(M, diagnostics);
+                    });
                 if (preconditioned.status == Status::SUCCESS) {
                     return preconditioned;
                 }
                 if (diagnostics) {
                     diagnostics->strategy = EigenDecompositionStrategy::KRAWCZYK;
                 }
-                return this->_krawczyk(M, diagnostics);
+                return record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::KRAWCZYK, [&] {
+                        return this->_krawczyk(M, diagnostics);
+                    });
             }
         }
 

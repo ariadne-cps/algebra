@@ -73,6 +73,27 @@ enum class EigenDecompositionStrategy {
     COMPLEX_BLOCK_DIAGONAL //!< Verified direct sum of independent real/complex eigenbases.
 };
 
+//! \brief Instrumented dispatch stage, including attempts that find no candidate.
+enum class EigenDecompositionStage {
+    REAL_PATH, //!< Inclusive real solver, including structural dispatch.
+    JACOBI, SHIFTED_QR, GERSHGORIN, SIMILARITY, KRAWCZYK, //!< Dense real subattempts.
+    APPROXIMATE_SCHUR, //!< Schur probe and, if applicable, complex extraction.
+    APPROXIMATE_SQUAREFREE, //!< Certified candidates rounded to approximate real factors.
+    COMPLEX_KRAWCZYK, COMPLEX_QUADRATIC, SQUAREFREE, INDEPENDENT_BLOCKS //!< Validated fallbacks.
+};
+
+//! \brief One completed dispatch attempt; durations include its internal work.
+//! \details REAL_PATH includes the dense real subattempts, so do not sum it
+//! with those rows. Recursive block solvers contribute to aggregate counters
+//! but their individual traces are not copied into the parent.
+struct EigenDecompositionAttempt {
+    EigenDecompositionStage stage;
+    EigenDecompositionStatus status;
+    std::chrono::nanoseconds elapsed_time;
+    std::chrono::nanoseconds candidate_time;
+    std::chrono::nanoseconds verification_time;
+};
+
 //! \brief Optional per-call performance diagnostics for benchmark analysis.
 //! \details Timings are collected only when explicitly requested.
 //! The two disjoint counters cover approximate candidate generation and
@@ -83,9 +104,39 @@ struct EigenDecompositionDiagnostics {
     EigenDecompositionStrategy strategy = EigenDecompositionStrategy::NONE;
     std::chrono::nanoseconds candidate_time{0};
     std::chrono::nanoseconds verification_time{0};
+    std::vector<EigenDecompositionAttempt> attempts; //!< Completion order; REAL_PATH is inclusive.
 };
 
 namespace detail {
+
+//! \brief Record one completed dispatch attempt, including unsuccessful ones.
+//! \details With no diagnostics, call the operation directly without reading
+//! the clock or allocating trace storage. Complex and real status enums are
+//! mapped by their named values, not by their integral representations.
+template<class Operation>
+auto record_eigen_attempt(EigenDecompositionDiagnostics* diagnostics,
+                          EigenDecompositionStage stage, Operation&& operation) {
+    if (!diagnostics) {
+        return operation();
+    }
+    const auto candidate_before = diagnostics->candidate_time;
+    const auto verification_before = diagnostics->verification_time;
+    const auto start = std::chrono::steady_clock::now();
+    auto result = operation();
+    const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now() - start);
+    using Outcome = decltype(result.status);
+    const auto outcome = result.status == Outcome::SUCCESS
+        ? EigenDecompositionStatus::SUCCESS
+        : result.status == Outcome::UNSUPPORTED_DIMENSION
+            ? EigenDecompositionStatus::UNSUPPORTED_DIMENSION
+            : EigenDecompositionStatus::INCONCLUSIVE;
+    diagnostics->attempts.push_back({stage, outcome, elapsed,
+        diagnostics->candidate_time - candidate_before,
+        diagnostics->verification_time - verification_before});
+    return result;
+}
+
 
 //! \brief Dense, explicitly initialized storage of complex entries.
 //! \details The generic Matrix<Complex<X>> currently requires scalar
@@ -602,65 +653,74 @@ class EigenDecomposition {
         // Schur detects nonreal eigenvalues and cannot return a
         // complete real basis. Successful real paths never copy Q,T.
         std::optional<SchurDecompositionData<P, PR>> complex_candidate;
-        auto real = detail::RealEigenDecomposition<P, PR>(_precision)(
-            A, diagnostics, &complex_candidate);
+        // The real solver resets diagnostics on entry. Start the
+        // inclusive attempt from zero, even when the caller reuses it.
+        if (diagnostics) {
+            *diagnostics = {};
+        }
+        auto real = detail::record_eigen_attempt(
+            diagnostics, EigenDecompositionStage::REAL_PATH, [&] {
+                return detail::RealEigenDecomposition<P, PR>(_precision)(
+                    A, diagnostics, &complex_candidate);
+            });
         if (real.status == EigenDecompositionStatus::SUCCESS) {
             return {EigenDecompositionStatus::SUCCESS,
                     Data(std::in_place_type<RealData>, std::move(*real.data))};
         }
         if constexpr (std::is_same_v<P, ApproximateTag>) {
             if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
-                using Clock = std::chrono::steady_clock;
-                const auto start = diagnostics
-                                     ? Clock::now()
-                                     : Clock::time_point{};
-                if (!complex_candidate) {
-                    // Structural or analytic real paths might not
-                    // reach nonsymmetric QR, so detect complex blocks
-                    // once here if no cached factors are available.
-                    auto schur = SchurDecomposition<P, PR>(_precision)(A);
-                    if (schur.data) {
-                        complex_candidate = std::move(*schur.data);
-                    }
-                }
                 bool has_nonreal_block = false;
-                if (complex_candidate) {
-                    for (const SizeType width: complex_candidate->block_sizes) {
-                        if (width == 2u) {
-                            has_nonreal_block = true;
-                            break;
+                auto complex_result = detail::record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::APPROXIMATE_SCHUR,
+                    [&]() -> ResultType {
+                        using Clock = std::chrono::steady_clock;
+                        const auto start = diagnostics
+                            ? Clock::now() : Clock::time_point{};
+                        if (!complex_candidate) {
+                            auto schur = SchurDecomposition<P, PR>(_precision)(A);
+                            if (schur.data) {
+                                complex_candidate = std::move(*schur.data);
+                            }
                         }
-                    }
+                        if (complex_candidate) {
+                            for (const SizeType width: complex_candidate->block_sizes) {
+                                if (width == 2u) {
+                                    has_nonreal_block = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (has_nonreal_block) {
+                            if (diagnostics) {
+                                diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_SCHUR;
+                            }
+                            auto complex = detail::ComplexEigenDecomposition<P, PR>(
+                                _precision)(A, *complex_candidate);
+                            if (diagnostics) {
+                                diagnostics->candidate_time +=
+                                    std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                        Clock::now() - start);
+                            }
+                            if (complex.status == detail::ComplexEigenDecompositionStatus::SUCCESS) {
+                                return {EigenDecompositionStatus::SUCCESS,
+                                    Data(std::in_place_type<ComplexData>, std::move(*complex.data))};
+                            }
+                        } else if (diagnostics) {
+                            diagnostics->candidate_time +=
+                                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                    Clock::now() - start);
+                        }
+                        return {EigenDecompositionStatus::INCONCLUSIVE, std::nullopt};
+                    });
+                if (complex_result.status == EigenDecompositionStatus::SUCCESS) {
+                    return complex_result;
                 }
-                if (has_nonreal_block) {
-                    if (diagnostics) {
-                        diagnostics->strategy =
-                            EigenDecompositionStrategy::COMPLEX_SCHUR;
-                    }
-                    auto complex = detail::ComplexEigenDecomposition<P, PR>(
-                        _precision)(A, *complex_candidate);
-                    if (diagnostics) {
-                        diagnostics->candidate_time +=
-                            std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                Clock::now() - start);
-                    }
-                    if (complex.status ==
-                        detail::ComplexEigenDecompositionStatus::SUCCESS) {
-                        return {EigenDecompositionStatus::SUCCESS,
-                                Data(std::in_place_type<ComplexData>,
-                                     std::move(*complex.data))};
-                    }
-                } else {
-                    if (diagnostics) {
-                        diagnostics->candidate_time +=
-                            std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                Clock::now() - start);
-                    }
-                    // A real repeated spectrum can defeat individual
-                    // eigenvector Newton systems. Reuse the exact
-                    // square-free point certificate, not a second QR.
-                    auto fallback = detail::approximate_squarefree_real_fallback(
-                        A, _precision, diagnostics);
+                if (!has_nonreal_block) {
+                    auto fallback = detail::record_eigen_attempt(
+                        diagnostics, EigenDecompositionStage::APPROXIMATE_SQUAREFREE, [&] {
+                            return detail::approximate_squarefree_real_fallback(
+                                A, _precision, diagnostics);
+                        });
                     if (fallback.status == EigenDecompositionStatus::SUCCESS) {
                         return fallback;
                     }

@@ -286,9 +286,22 @@ contracts. This roadmap records development status and outstanding verification.
   certificate, then recheck rounded factors by residual and inverse tests.
   Preserve the internal real QR rejection regression; test the public
   facade and the fallback separately in DP/MP and Python, including
-  semisimple irrational roots and defective controls. CI pending.
+  semisimple irrational roots and defective controls. At `c6a4165`,
+  Ubuntu, macOS, Coverage and Sanitizers passed; Windows was in progress.
+  Codecov reported 93.29% project coverage and 82.15522% patch coverage
+  (361 missing or partially covered lines).
   This is a functional extension, not a numerical rank heuristic or
-  a measured speedup.
+  a measured speedup. The updated 99-configuration benchmark is not yet
+  measured.
+- Record individual completed dispatch attempts (outcome, elapsed time,
+  candidate and verification counter deltas). Distinguish the inclusive
+  real-path record from its dense subattempts, and trace early failures
+  of the complex and exact fallbacks. Preserve numerical criteria.
+- Add benchmark --attempts (implies --profile), reporting per-stage
+  medians across the same measured rounds. Add DP/MP regressions for
+  stage order, successful and unsuccessful outcomes, diagnostics reset
+  and exact aggregate counter accounting. CI and timing data pending.
+  Structural and nested block subattempts are not individually expanded.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

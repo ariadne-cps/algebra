@@ -54,6 +54,7 @@ struct Selection {
     std::vector<unsigned> bits{53u, 128u};
     bool csv = false;
     bool profile = false;
+    bool attempts = false;
     bool comparison = false;
 };
 
@@ -118,6 +119,9 @@ List<ArgumentParser> arguments(Selection& selection) {
     parsers.append(make_unvalued_argument_parser(
         "", "profile", "Collect separate candidate and verification timings",
         [&selection] { selection.profile = true; }));
+    parsers.append(make_unvalued_argument_parser(
+        "", "attempts", "Profile and report the completed dispatch attempts",
+        [&selection] { selection.profile = true; selection.attempts = true; }));
     parsers.append(make_unvalued_argument_parser(
         "", "comparison", "Record inconclusive outcomes instead of requiring success",
         [&selection] { selection.comparison = true; }));
@@ -320,6 +324,22 @@ Matrix<X> matrix_for(Workload w, unsigned n, PR precision) {
     return A;
 }
 
+/** @brief Median of per-round mean durations for a completed dispatch stage. */
+struct AttemptTiming {
+    std::string stage;
+    std::string outcome;
+    double elapsed_ns = 0.0;
+    double candidate_ns = 0.0;
+    double verification_ns = 0.0;
+};
+
+/** @brief Samples for one completed stage, excluding warm-ups. */
+struct AttemptSamples {
+    Bench::Samples elapsed;
+    Bench::Samples candidate;
+    Bench::Samples verification;
+};
+
 /** @brief Measurement and its semantic outcome. */
 struct Datum {
     std::string backend;
@@ -331,6 +351,7 @@ struct Datum {
     Bench::Statistics stats;
     double candidate_median_ns = 0.0;
     double verification_median_ns = 0.0;
+    std::vector<AttemptTiming> attempts;
 };
 
 /** @brief Human-readable outcome. */
@@ -400,6 +421,42 @@ const char* strategy_name(Strategy strategy) {
     }
 }
 
+/** @brief Name a dispatch stage without requiring its type on older branches. */
+template<class Stage>
+const char* stage_name(Stage value) {
+    switch (value) {
+        case Stage::REAL_PATH: return "real_path";
+        case Stage::JACOBI: return "jacobi";
+        case Stage::SHIFTED_QR: return "shifted_qr";
+        case Stage::GERSHGORIN: return "gershgorin";
+        case Stage::SIMILARITY: return "similarity";
+        case Stage::KRAWCZYK: return "krawczyk";
+        case Stage::APPROXIMATE_SCHUR: return "approximate_schur";
+        case Stage::APPROXIMATE_SQUAREFREE: return "approximate_squarefree";
+        case Stage::COMPLEX_KRAWCZYK: return "complex_krawczyk";
+        case Stage::COMPLEX_QUADRATIC: return "complex_quadratic";
+        case Stage::SQUAREFREE: return "squarefree";
+        case Stage::INDEPENDENT_BLOCKS: return "independent_blocks";
+    }
+    return "invalid";
+}
+
+/** @brief Collect stage records when supported by the linked implementation. */
+template<class Diagnostics>
+std::vector<AttemptTiming> collect_attempts(const Diagnostics& diagnostic) {
+    std::vector<AttemptTiming> records;
+    if constexpr (requires { diagnostic.attempts; }) {
+        records.reserve(diagnostic.attempts.size());
+        for (const auto& entry: diagnostic.attempts) {
+            records.push_back({stage_name(entry.stage), status_name(entry.status),
+                static_cast<double>(entry.elapsed_time.count()),
+                static_cast<double>(entry.candidate_time.count()),
+                static_cast<double>(entry.verification_time.count())});
+        }
+    }
+    return records;
+}
+
 /** @brief Benchmark full eigendecomposition; verify status outside timing. */
 template<class P, class PR>
 void measure(const char* backend, unsigned bits, PR precision,
@@ -457,10 +514,19 @@ void measure(const char* backend, unsigned bits, PR precision,
     double round_candidate = 0.0;
     double round_verification = 0.0;
     unsigned completed_rounds = 0u;
+    auto attempt_timings = options.attempts
+        ? collect_attempts(pilot_diagnostics) : std::vector<AttemptTiming>{};
+    auto round_attempts = attempt_timings;
+    std::vector<AttemptSamples> attempt_samples(attempt_timings.size());
     const auto samples = runner.run(name, options.samples, [&] {
             consistent = true;
             round_candidate = 0.0;
-            round_verification = 0.0; }, [&] {
+            round_verification = 0.0;
+            for (auto& entry: round_attempts) {
+                entry.elapsed_ns = 0.0;
+                entry.candidate_ns = 0.0;
+                entry.verification_ns = 0.0;
+            } }, [&] {
             for(unsigned i = 0u; i != options.iterations; ++i) {
                 EigenDecompositionDiagnostics diagnostic;
                 const auto output = options.profile
@@ -475,6 +541,19 @@ void measure(const char* backend, unsigned bits, PR precision,
                         diagnostic.candidate_time.count());
                     round_verification += static_cast<double>(
                         diagnostic.verification_time.count());
+                    if (options.attempts) {
+                        const auto trace = collect_attempts(diagnostic);
+                        if (trace.size() != round_attempts.size())
+                            throw std::runtime_error("inconsistent attempt count: " + name);
+                        for (std::size_t k = 0u; k != trace.size(); ++k) {
+                            if (trace[k].stage != round_attempts[k].stage ||
+                                trace[k].outcome != round_attempts[k].outcome)
+                                throw std::runtime_error("inconsistent attempt sequence: " + name);
+                            round_attempts[k].elapsed_ns += trace[k].elapsed_ns;
+                            round_attempts[k].candidate_ns += trace[k].candidate_ns;
+                            round_attempts[k].verification_ns += trace[k].verification_ns;
+                        }
+                    }
                 }
                 Bench::keep_alive(output);
             } }, [&] {
@@ -485,6 +564,11 @@ void measure(const char* backend, unsigned bits, PR precision,
             if(options.profile && completed_rounds >= runner.warmups()) {
                 candidate_samples.add(round_candidate / options.iterations);
                 verification_samples.add(round_verification / options.iterations);
+                for (std::size_t k = 0u; k != round_attempts.size(); ++k) {
+                    attempt_samples[k].elapsed.add(round_attempts[k].elapsed_ns / options.iterations);
+                    attempt_samples[k].candidate.add(round_attempts[k].candidate_ns / options.iterations);
+                    attempt_samples[k].verification.add(round_attempts[k].verification_ns / options.iterations);
+                }
             }
             ++completed_rounds; }, static_cast<double>(options.iterations));
 
@@ -500,9 +584,19 @@ void measure(const char* backend, unsigned bits, PR precision,
         candidate_median = Bench::summarize(candidate_samples).median;
         verification_median = Bench::summarize(verification_samples).median;
     }
+    for (std::size_t k = 0u; k != attempt_timings.size(); ++k) {
+        const auto& measured = attempt_samples[k];
+        if (measured.elapsed.size() != options.samples ||
+            measured.candidate.size() != options.samples ||
+            measured.verification.size() != options.samples)
+            throw std::runtime_error("incomplete attempt samples: " + name);
+        attempt_timings[k].elapsed_ns = Bench::summarize(measured.elapsed).median;
+        attempt_timings[k].candidate_ns = Bench::summarize(measured.candidate).median;
+        attempt_timings[k].verification_ns = Bench::summarize(measured.verification).median;
+    }
     results.push_back({backend, label(workload), size, bits,
                        expected, pilot_diagnostics.strategy, std::move(statistics),
-                       candidate_median, verification_median});
+                       candidate_median, verification_median, std::move(attempt_timings)});
 }
 
 /** @brief Build the ordered workload plan for one paradigm.
@@ -578,7 +672,10 @@ void report(const std::vector<Datum>& rows, const Selection& options,
             const Bench::SummaryFields& fields) {
     if (options.csv) {
         if (options.profile) {
-            std::cout << "backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns,strategy,candidate_median_ns,verification_median_ns\n";
+            std::cout << "backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns,strategy,candidate_median_ns,verification_median_ns";
+            if (options.attempts)
+                std::cout << ",attempt_trace";
+            std::cout << '\n';
         } else {
             std::cout << "backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns\n";
         }
@@ -594,6 +691,18 @@ void report(const std::vector<Datum>& rows, const Selection& options,
                 record << ',' << strategy_name(row.strategy) << ','
                        << row.candidate_median_ns << ','
                        << row.verification_median_ns;
+                if (options.attempts) {
+                    record << ',';
+                    bool first_entry = true;
+                    for (const auto& entry: row.attempts) {
+                        if (!first_entry)
+                            record << ';';
+                        first_entry = false;
+                        record << entry.stage << ':' << entry.outcome << ':'
+                               << entry.elapsed_ns << ':' << entry.candidate_ns << ':'
+                               << entry.verification_ns;
+                    }
+                }
             }
             std::cout << record.str() << '\n';
         }
@@ -642,6 +751,24 @@ void report(const std::vector<Datum>& rows, const Selection& options,
         }
         LOGGING_PRINTLN("EigenDecomposition: nanoseconds per call")
         LOGGING_PRINTLN(table.str())
+        if (options.attempts) {
+            Bench::Table trace_table({
+                {"Backend"}, {"Workload"}, {"n"}, {"Bits"}, {"Stage"},
+                {"Outcome"}, {"Elapsed ns"}, {"Candidate ns"}, {"Verify ns"}});
+            for (const auto& row: rows) {
+                for (const auto& entry: row.attempts) {
+                    trace_table.add_row({
+                        row.backend, row.workload, std::to_string(row.n),
+                        std::to_string(row.bits), entry.stage, entry.outcome,
+                        Bench::Table::number(entry.elapsed_ns, 0u),
+                        Bench::Table::number(entry.candidate_ns, 0u),
+                        Bench::Table::number(entry.verification_ns, 0u)});
+                }
+            }
+            LOGGING_PRINTLN("Dispatch attempts in completion order; real_path includes real subattempts.")
+            LOGGING_PRINTLN("Per-stage medians are not additive. Older implementations may provide no trace.")
+            LOGGING_PRINTLN(trace_table.str())
+        }
     }
 }
 

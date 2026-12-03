@@ -40,3 +40,25 @@ The comparison script does not check that the caller used identical
 iteration counts, warm-ups, compiler options or hardware: record those
 alongside the data. A successful timing is not itself a numerical proof;
 the functional regression suite remains the correctness gate.
+
+## Dispatch-level profiling
+
+On the eigen implementation, add --attempts to collect a second table of
+completed dispatch stages (this implies --profile):
+
+    ./build-benchmark/benchmarks/benchmark_eigen_decomposition --warmups 3 --attempts --summary median,mad,min,max
+
+Elapsed, candidate and verification times are medians of per-call round
+averages, excluding warm-ups. The real_path row includes Jacobi, shifted QR,
+Gershgorin, similarity and real Krawczyk subattempts; do not add it to their
+rows. Structural and recursive block work is included in parent durations
+rather than separately enumerated. The stage name identifies an attempted
+algorithm even if it fails before assigning the final strategy. A Schur probe
+without a nonreal block is inconclusive, and may precede successful approximate
+square-free recovery.
+
+With --csv --attempts, an additional attempt_trace field encodes completion-order
+records separated by semicolons, each as stage:outcome:elapsed_ns:candidate_ns:verification_ns.
+The baseline implementation may not expose traces; the common driver then
+leaves this field empty. This mode adds instrumentation and reporting overhead:
+use unprofiled measurements for speedup comparisons.

@@ -1274,6 +1274,32 @@ Void test_approximate_squarefree_real_basis(PR precision) {
             result.status == EigenDecompositionStatus::SUCCESS &&
             result.real_data() != nullptr && result.complex_data() == nullptr &&
             diagnostics.strategy == EigenDecompositionStrategy::REAL_SQUAREFREE);
+        const EigenDecompositionStage expected_stages[] = {
+            EigenDecompositionStage::JACOBI, EigenDecompositionStage::SHIFTED_QR,
+            EigenDecompositionStage::REAL_PATH, EigenDecompositionStage::APPROXIMATE_SCHUR,
+            EigenDecompositionStage::APPROXIMATE_SQUAREFREE};
+        const EigenDecompositionStatus expected_outcomes[] = {
+            EigenDecompositionStatus::UNSUPPORTED_DIMENSION, EigenDecompositionStatus::INCONCLUSIVE,
+            EigenDecompositionStatus::INCONCLUSIVE, EigenDecompositionStatus::INCONCLUSIVE,
+            EigenDecompositionStatus::SUCCESS};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            diagnostics.attempts.size() == 5u);
+        if (diagnostics.attempts.size() == 5u) {
+            for (SizeType k = 0u; k != 5u; ++k) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    diagnostics.attempts[k].stage == expected_stages[k] &&
+                    diagnostics.attempts[k].status == expected_outcomes[k]);
+            }
+            // The inclusive real_path already contains Jacobi and QR.
+            std::chrono::nanoseconds candidate_sum{0}, verification_sum{0};
+            for (SizeType k = 2u; k != 5u; ++k) {
+                candidate_sum += diagnostics.attempts[k].candidate_time;
+                verification_sum += diagnostics.attempts[k].verification_time;
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                candidate_sum == diagnostics.candidate_time &&
+                verification_sum == diagnostics.verification_time);
+        }
         if (!result.real_data()) {
             return;
         }
@@ -2104,6 +2130,17 @@ Void test_eigen_diagnostics(PR precision) {
                                       instrumented.status == baseline.status);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::GERSHGORIN);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        diagnostics.attempts.size() == 1u);
+    if (diagnostics.attempts.size() == 1u) {
+        const auto& entry = diagnostics.attempts.front();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            entry.stage == EigenDecompositionStage::GERSHGORIN &&
+            entry.status == EigenDecompositionStatus::SUCCESS &&
+            entry.candidate_time == diagnostics.candidate_time &&
+            entry.verification_time == diagnostics.verification_time &&
+            entry.elapsed_time.count() >= 0);
+    }
     if (baseline.data && instrumented.data) {
         for (SizeType i = 0u; i != 3u; ++i) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -2158,6 +2195,28 @@ Void test_eigen_diagnostics(PR precision) {
                                       unresolved_symmetric.status == EigenDecompositionStatus::INCONCLUSIVE &&
                                           !unresolved_symmetric.data.has_value() &&
                                           diagnostics.strategy == EigenDecompositionStrategy::KRAWCZYK);
+    // Reusing the diagnostics object must not retain previous traces.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        diagnostics.attempts.size() == 3u);
+    if (diagnostics.attempts.size() == 3u) {
+        const EigenDecompositionStage expected_stages[] = {
+            EigenDecompositionStage::GERSHGORIN, EigenDecompositionStage::SIMILARITY,
+            EigenDecompositionStage::KRAWCZYK};
+        std::chrono::nanoseconds candidate_sum{0}, verification_sum{0};
+        for (SizeType k = 0u; k != 3u; ++k) {
+            const auto& entry = diagnostics.attempts[k];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                entry.stage == expected_stages[k] &&
+                entry.status == EigenDecompositionStatus::INCONCLUSIVE &&
+                entry.elapsed_time.count() >= 0 &&
+                entry.candidate_time.count() >= 0 && entry.verification_time.count() >= 0);
+            candidate_sum += entry.candidate_time;
+            verification_sum += entry.verification_time;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            candidate_sum == diagnostics.candidate_time &&
+            verification_sum == diagnostics.verification_time);
+    }
 
     Matrix<AX> symmetric(3u, 3u, AX(0u, precision));
     symmetric[0u][0u] = AX(2u, precision);
@@ -2425,6 +2484,29 @@ Void test_validated_squarefree_real_basis(PR precision) {
             result.status == EigenDecompositionStatus::SUCCESS && result.real_data() != nullptr &&
             result.complex_data() == nullptr &&
             diagnostics.strategy == EigenDecompositionStrategy::REAL_SQUAREFREE);
+        const auto& trace = diagnostics.attempts;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            trace.size() >= 4u);
+        if (trace.size() >= 4u) {
+            const SizeType offset = trace.size() - 4u;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                trace[offset].stage == EigenDecompositionStage::REAL_PATH &&
+                trace[offset].status == EigenDecompositionStatus::INCONCLUSIVE &&
+                trace[offset + 1u].stage == EigenDecompositionStage::COMPLEX_KRAWCZYK &&
+                trace[offset + 1u].status == EigenDecompositionStatus::INCONCLUSIVE &&
+                trace[offset + 2u].stage == EigenDecompositionStage::COMPLEX_QUADRATIC &&
+                trace[offset + 2u].status == EigenDecompositionStatus::INCONCLUSIVE &&
+                trace.back().stage == EigenDecompositionStage::SQUAREFREE &&
+                trace.back().status == EigenDecompositionStatus::SUCCESS);
+            std::chrono::nanoseconds candidate_sum{0}, verification_sum{0};
+            for (SizeType k = offset; k != trace.size(); ++k) {
+                candidate_sum += trace[k].candidate_time;
+                verification_sum += trace[k].verification_time;
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                candidate_sum == diagnostics.candidate_time &&
+                verification_sum == diagnostics.verification_time);
+        }
         if (!result.real_data()) {
             return;
         }
