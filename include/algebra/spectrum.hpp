@@ -68,6 +68,36 @@ struct SpectrumResult {
 
 namespace detail {
 
+//! \brief Enclose the coefficients of p(center+w), in ascending order.
+//! \details In-place Horner translation updates coefficients from high
+//! to low, so each right-hand side uses the preceding stage exactly
+//! as in the two-buffer recurrence. One reserved vector suffices.
+template<class PR>
+std::vector<Complex<FloatBounds<PR>>>
+shifted_spectral_coefficients(const std::vector<FloatBounds<PR>>& coefficients,
+                              const Complex<FloatBounds<PR>>& center,
+                              PR precision) {
+    using X = FloatBounds<PR>;
+    using CX = Complex<X>;
+    if (coefficients.empty()) {
+        return {};
+    }
+    const X zero(0u, precision);
+    std::vector<CX> shifted;
+    shifted.reserve(coefficients.size());
+    shifted.emplace_back(coefficients.back(), zero);
+    for (SizeType j = coefficients.size() - 1u; j != 0u; --j) {
+        const SizeType previous_count = shifted.size();
+        const CX leading = shifted.back();
+        shifted.push_back(leading);
+        for (SizeType k = previous_count - 1u; k != 0u; --k) {
+            shifted[k] = shifted[k - 1u] + shifted[k] * center;
+        }
+        shifted[0u] = shifted[0u] * center + CX(coefficients[j - 1u], zero);
+    }
+    return shifted;
+}
+
 //! \brief Certify Taylor-monomial dominance using outward interval arithmetic.
 //! \details Magnitudes must enclose the nonnegative absolute coefficients;
 //! the radius is a strictly positive singleton. Try the original direct
@@ -473,18 +503,8 @@ class Spectrum {
     std::optional<std::vector<X>> _shifted_magnitudes(
         const std::vector<X>& coefficients, const Complex<X>& center) const {
         using CX = Complex<X>;
-        const X zero(0u, _precision);
-        const SizeType n = coefficients.size() - 1u;
-        std::vector<CX> shifted{CX(coefficients[n], zero)};
-        for (SizeType j = n; j != 0u; --j) {
-            std::vector<CX> next(shifted.size() + 1u, CX(zero, zero));
-            next[0u] = shifted[0u] * center + CX(coefficients[j - 1u], zero);
-            for (SizeType k = 1u; k != shifted.size(); ++k) {
-                next[k] = shifted[k - 1u] + shifted[k] * center;
-            }
-            next.back() = shifted.back();
-            shifted = std::move(next);
-        }
+        const auto shifted = detail::shifted_spectral_coefficients(
+            coefficients, center, _precision);
         std::vector<X> magnitudes;
         magnitudes.reserve(shifted.size());
         for (const CX& coefficient: shifted) {
@@ -592,15 +612,21 @@ class Spectrum {
     //! Rouche inequality alone establishes the count for the family.
     std::optional<X> _cluster_radius(const std::vector<X>& coefficients,
                                      const Complex<X>& center, SizeType count,
-                                     const X& spread, const X& limit) const {
+                                     const X& spread, const X& limit,
+                                     std::optional<std::vector<X>>& magnitudes) const {
         using AX = FloatApproximation<PR>;
         using Raw = typename AX::RawType;
         const X one(1u, _precision);
         if (!this->_finite(limit) || !this->_positive(limit)) {
             return std::nullopt;
         }
-        const auto magnitudes = this->_shifted_magnitudes(coefficients, center);
-        if (!magnitudes || !this->_positive((*magnitudes)[count])) {
+        // A surviving group has identical seed indices and center. Its
+        // translated coefficients are independent of the radius limit.
+        if (!magnitudes) {
+            magnitudes = this->_shifted_magnitudes(coefficients, center);
+        }
+        if (!magnitudes || count >= magnitudes->size() ||
+            !this->_positive((*magnitudes)[count])) {
             return std::nullopt;
         }
         const X scale = one + abs(center.real_part()) + abs(center.imaginary_part());
@@ -670,7 +696,9 @@ class Spectrum {
         if (!this->_finite(bound)) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
-        const auto radius = this->_cluster_radius(coefficients, center, n, zero, X(bound.lower_raw()));
+        std::optional<std::vector<X>> magnitudes;
+        const auto radius = this->_cluster_radius(
+            coefficients, center, n, zero, X(bound.lower_raw()), magnitudes);
         if (!radius) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
@@ -692,18 +720,22 @@ class Spectrum {
         using CX = Complex<X>;
         const SizeType n = seeds.size();
         const X zero(0u, _precision);
-        std::vector<std::vector<SizeType>> groups;
+        struct RootGroup {
+            std::vector<SizeType> indices;
+            std::optional<std::vector<X>> magnitudes;
+        };
+        std::vector<RootGroup> groups;
         groups.reserve(n);
         for (SizeType i = 0u; i != n; ++i) {
-            groups.push_back({i});
+            groups.push_back({{i}, std::nullopt});
         }
         while (groups.size() > 1u) {
             std::vector<CX> centers;
             centers.reserve(groups.size());
             for (const auto& group: groups) {
                 X re(zero), im(zero);
-                const X divisor(static_cast<unsigned>(group.size()), _precision);
-                for (const SizeType i: group) {
+                const X divisor(static_cast<unsigned>(group.indices.size()), _precision);
+                for (const SizeType i: group.indices) {
                     re += seeds[i].real_part() / divisor;
                     im += seeds[i].imaginary_part() / divisor;
                 }
@@ -740,7 +772,7 @@ class Spectrum {
                 const X bound = nearest_gap / X(4u, _precision);
                 limit = X(bound.lower_raw());
                 X spread(zero);
-                for (const SizeType index: groups[i]) {
+                for (const SizeType index: groups[i].indices) {
                     const X distance = this->_magnitude(seeds[index] - centers[i]);
                     if (!this->_finite(distance)) {
                         return {Status::INCONCLUSIVE, std::nullopt};
@@ -750,20 +782,26 @@ class Spectrum {
                     }
                 }
                 const auto radius = this->_cluster_radius(
-                    coefficients, centers[i], groups[i].size(),
-                    spread * X(5u, _precision) / X(4u, _precision), limit);
+                    coefficients, centers[i], groups[i].indices.size(),
+                    spread * X(5u, _precision) / X(4u, _precision), limit,
+                    groups[i].magnitudes);
                 if (!radius) {
                     failed = i;
                     neighbor = nearest;
                     break;
                 }
-                this->_append_cluster(result, centers[i], *radius, groups[i].size());
+                this->_append_cluster(result, centers[i], *radius, groups[i].indices.size());
             }
             if (failed == groups.size()) {
                 return {Status::SUCCESS, std::move(result)};
             }
-            groups[failed].insert(groups[failed].end(),
-                                  groups[neighbor].begin(), groups[neighbor].end());
+            auto& merged = groups[failed];
+            merged.indices.insert(merged.indices.end(),
+                                  groups[neighbor].indices.begin(),
+                                  groups[neighbor].indices.end());
+            // Only the merged group's center changes. Never reuse its
+            // old Taylor coefficients; the other groups keep theirs.
+            merged.magnitudes.reset();
             groups.erase(groups.begin() + static_cast<typename decltype(groups)::difference_type>(neighbor));
         }
         return this->_single_cluster(coefficients);

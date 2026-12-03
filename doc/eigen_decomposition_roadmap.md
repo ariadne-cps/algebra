@@ -11,7 +11,7 @@ contracts. This roadmap records development status and outstanding verification.
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
 | 3. Multiple eigenvalues | Functional scope complete; all five workflows passed | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
 | 4. Certified spectral subspaces | Complete multicluster partition passed functional CI | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
-| 5. Numerical robustness | Column conditioning verified; scale-robust root counts submitted | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
+| 5. Numerical robustness | Scale-robust root counts passed four workflows; shift reuse submitted | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
 
 ## Phase 1 verification record
@@ -249,8 +249,23 @@ contracts. This roadmap records development status and outstanding verification.
 - Direct DP/MP regressions exercise radii 2^600 and 2^-600, both sides
   of the dominant term, boundary-root equalities, uncertain coefficient
   magnitudes, zero-root counts and invalid inputs. Existing end-to-end
-  spectrum regressions are retained. CI pending. Robustness of the
-  preceding polynomial construction and Taylor shift remains separate.
+  spectrum regressions are retained. At `6a75e45`, Ubuntu, macOS,
+  Coverage and Sanitizers passed; Windows was still in progress.
+  Codecov reported 93.44% project coverage and 82.18029% patch coverage
+  (340 lines missing or partially covered). Robustness of the preceding
+  polynomial construction and Taylor shift remains separate.
+- Reduce Taylor-shift allocations: use a single reserved vector and
+  update descending coefficient indices. Preserve the same outward
+  interval expressions and endpoints as the two-buffer recurrence.
+- Cache shifted magnitude enclosures within unchanged root groups across
+  partition merges; invalidate the merged group, and recompute every
+  radius bound and root count. No acceptance criterion is changed.
+- DP/MP regressions compare all shifted coefficient endpoints against
+  the previous two-buffer algorithm for exact, uncertain and constant
+  polynomials with real and nonreal centers, and check a known exact
+  cubic translation. Existing root-cluster regressions remain intact.
+  CI pending; allocation reduction follows from the implementation,
+  but wall-clock speedup and peak-memory impact remain unmeasured.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

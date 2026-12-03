@@ -596,6 +596,75 @@ Void test_validated_root_clusters(PR precision) {
     }
 }
 
+//! \brief In-place translation preserves the original two-buffer enclosure.
+template<class PR>
+Void test_shifted_spectral_coefficients(PR precision) {
+    using X = FloatBounds<PR>;
+    using CX = Complex<X>;
+    const X zero(0u, precision), one(1u, precision), two_value(2u, precision);
+    const auto same_interval = [](const X& a, const X& b) -> bool {
+        return a.lower_raw() == b.lower_raw() && a.upper_raw() == b.upper_raw();
+    };
+    const auto same_complex = [&](const CX& a, const CX& b) -> bool {
+        return same_interval(a.real_part(), b.real_part()) &&
+               same_interval(a.imaginary_part(), b.imaginary_part());
+    };
+    const auto check_translation = [&](const std::vector<X>& coefficients,
+                                       const CX& center) {
+        const auto actual = detail::shifted_spectral_coefficients(
+            coefficients, center, precision);
+        // Original allocation-heavy recurrence, independent of the
+        // new in-place indexing. Compare both endpoints, not just
+        // overlap, to detect any change in interval evaluation order.
+        std::vector<CX> expected{CX(coefficients.back(), zero)};
+        for (SizeType j = coefficients.size() - 1u; j != 0u; --j) {
+            std::vector<CX> next(expected.size() + 1u, CX(zero, zero));
+            next[0u] = expected[0u] * center + CX(coefficients[j - 1u], zero);
+            for (SizeType k = 1u; k != expected.size(); ++k) {
+                next[k] = expected[k - 1u] + expected[k] * center;
+            }
+            next.back() = expected.back();
+            expected = std::move(next);
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            actual.size() == expected.size());
+        if (actual.size() == expected.size()) {
+            for (SizeType j = 0u; j != actual.size(); ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    same_complex(actual[j], expected[j]));
+            }
+        }
+        return actual;
+    };
+
+    // p(t)=(t-2)(t^2+1); p(i+w)=(-2-4i)w+(-2+3i)w^2+w^3.
+    const std::vector<X> polynomial{-two_value, one, -two_value, one};
+    const auto shifted = check_translation(polynomial, CX(zero, one));
+    const std::vector<CX> exact{
+        CX(zero, zero), CX(-two_value, X(-4, precision)),
+        CX(-two_value, X(3u, precision)), CX(one, zero)};
+    if (shifted.size() == exact.size()) {
+        for (SizeType j = 0u; j != shifted.size(); ++j) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                same_complex(shifted[j], exact[j]));
+        }
+    }
+
+    // Uncertain polynomial coefficients at a nonreal singleton center.
+    // The irrational enclosure ensures nontrivial directed rounding.
+    const X root = sqrt(two_value);
+    const CX rounded_center(X(root.lower_raw()), X(-root.upper_raw()));
+    const std::vector<X> family{
+        X(-2, -1, precision), X(0, 1, precision), -root,
+        X(2, 3, precision), zero, one};
+    check_translation(family, rounded_center);
+    check_translation(family, CX(zero, zero));
+    check_translation({X(-1, 1, precision)}, rounded_center);
+    const std::vector<X> empty;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        detail::shifted_spectral_coefficients(empty, rounded_center, precision).empty());
+}
+
 //! \brief Root counts must not depend on representability of a common power of r.
 template<class PR>
 Void test_rouche_monomial_scaling(PR precision) {
@@ -979,6 +1048,11 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_rouche_monomial_scaling(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_rouche_monomial_scaling(MultiplePrecision(80u)));
+    });
+    suite.add("in-place spectral Taylor translation", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_shifted_spectral_coefficients(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_shifted_spectral_coefficients(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
