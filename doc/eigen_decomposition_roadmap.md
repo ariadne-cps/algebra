@@ -11,7 +11,7 @@ contracts. This roadmap records development status and outstanding verification.
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
 | 3. Multiple eigenvalues | Functional scope complete; all five workflows passed | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
 | 4. Certified spectral subspaces | Complete multicluster partition passed functional CI | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
-| 5. Numerical robustness | Scale-robust root counts passed four workflows; shift reuse submitted | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
+| 5. Numerical robustness | Root counts and shift reuse verified; comparative benchmark driver submitted | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
 
 ## Phase 1 verification record
@@ -264,8 +264,19 @@ contracts. This roadmap records development status and outstanding verification.
   the previous two-buffer algorithm for exact, uncertain and constant
   polynomials with real and nonreal centers, and check a known exact
   cubic translation. Existing root-cluster regressions remain intact.
-  CI pending; allocation reduction follows from the implementation,
-  but wall-clock speedup and peak-memory impact remain unmeasured.
+  All five functional workflows passed at `6a75e45` and `e9a76e9`.
+  Codecov at `e9a76e9`: 93.45% project, 82.37429% patch, 340 missing
+  or partially covered lines. Allocation reduction follows from the
+  implementation; measured speedup and peak-memory impact remain open.
+- At `458951f`, the user measured 81/81 successful default configurations
+  and profiled the same workloads. Validated dense rotated 16x16 MP128
+  had median 20.230 ms, including 18.980 ms verification. The existing
+  nonnormal approximate strategy label omitted SHIFTED_QR.
+- Extend the driver to 99 default configurations, retain workload-plan
+  counting, fix SHIFTED_QR reporting, allow comparison-mode inconclusive
+  outcomes and provide a CSV comparator that only reports speedups for
+  matching successful outcomes. See benchmarks/README_eigen.md.
+  Cross-commit builds and comparative timings remain to be verified.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

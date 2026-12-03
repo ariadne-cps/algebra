@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
+#include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -53,6 +54,7 @@ struct Selection {
     std::vector<unsigned> bits{53u, 128u};
     bool csv = false;
     bool profile = false;
+    bool comparison = false;
 };
 
 /** @brief Parse distinct integral configuration values. */
@@ -116,6 +118,9 @@ List<ArgumentParser> arguments(Selection& selection) {
     parsers.append(make_unvalued_argument_parser(
         "", "profile", "Collect separate candidate and verification timings",
         [&selection] { selection.profile = true; }));
+    parsers.append(make_unvalued_argument_parser(
+        "", "comparison", "Record inconclusive outcomes instead of requiring success",
+        [&selection] { selection.comparison = true; }));
     return parsers;
 }
 
@@ -127,7 +132,11 @@ enum class Workload { Dense2,
                       Nonnormal4,
                       NonnormalInterval4,
                       ComplexMixed3,
-                      ComplexPairs4 };
+                      ComplexPairs4,
+                      RepeatedReal3,
+                      RepeatedMixed5,
+                      FixedSpectrumInterval5,
+                      VaryingBlocksInterval5 };
 
 /** @brief Stable workload labels for cross-commit comparisons. */
 const char* label(Workload w) {
@@ -148,6 +157,14 @@ const char* label(Workload w) {
             return "dense_complex_mixed_3x3";
         case Workload::ComplexPairs4:
             return "dense_complex_pairs_4x4";
+        case Workload::RepeatedReal3:
+            return "dense_repeated_real_3x3";
+        case Workload::RepeatedMixed5:
+            return "dense_repeated_mixed_5x5";
+        case Workload::FixedSpectrumInterval5:
+            return "fixed_spectrum_interval_5x5";
+        case Workload::VaryingBlocksInterval5:
+            return "varying_blocks_interval_5x5";
         default:
             throw std::invalid_argument("unknown workload");
     }
@@ -161,6 +178,54 @@ Matrix<X> matrix_for(Workload w, unsigned n, PR precision) {
     const X zero(0u, precision);
     const X one(1u, precision);
     Matrix<X> A(n, n, zero);
+    if (w == Workload::RepeatedReal3 || w == Workload::RepeatedMixed5) {
+        if (w == Workload::RepeatedReal3) {
+            if (n != 3u)
+                throw std::invalid_argument("repeated real workload has order three");
+            // Semisimple spectrum {1,1,2}, irreducible nonsymmetric matrix.
+            const Int entries[3][3] = {{2,1,-1},{1,2,-1},{1,1,0}};
+            for (unsigned i = 0u; i != 3u; ++i)
+                for (unsigned j = 0u; j != 3u; ++j)
+                    A[i][j] = X(entries[i][j], precision);
+        } else {
+            if (n != 5u)
+                throw std::invalid_argument("repeated mixed workload has order five");
+            // Dense similarity of diag(J,J,2), J=[0,-1;1,0].
+            const Int entries[5][5] = {
+                {3,2,-5,-2,-1},{1,4,-3,-1,-2},{2,-1,-2,-1,0},
+                {1,2,-2,-1,0},{0,5,-2,-1,-2}
+            };
+            for (unsigned i = 0u; i != 5u; ++i)
+                for (unsigned j = 0u; j != 5u; ++j)
+                    A[i][j] = X(entries[i][j], precision);
+        }
+        return A;
+    }
+    if (w == Workload::FixedSpectrumInterval5 || w == Workload::VaryingBlocksInterval5) {
+        if (n != 5u)
+            throw std::invalid_argument("interval spectral workload has order five");
+        if constexpr (std::is_same_v<typename X::Paradigm, ValidatedTag>) {
+            const X perturbation = X(0, 1, precision) / X(1024u, precision);
+            if (w == Workload::FixedSpectrumInterval5) {
+                A[0u][1u] = -one;
+                A[1u][0u] = one;
+                A[2u][3u] = -one;
+                A[3u][2u] = one;
+                A[4u][4u] = X(2u, precision);
+                A[0u][4u] = perturbation;
+                A[2u][4u] = perturbation;
+            } else {
+                A[0u][2u] = -(one + perturbation);
+                A[2u][0u] = one;
+                A[1u][3u] = -(one + perturbation);
+                A[3u][1u] = one;
+                A[4u][4u] = X(2, 3, precision);
+            }
+        } else {
+            throw std::invalid_argument("interval spectral workload requires ValidatedTag");
+        }
+        return A;
+    }
     if (w == Workload::ComplexMixed3 || w == Workload::ComplexPairs4) {
         // Exact, fully coupled inputs from the DP/MP complex
         // eigendecomposition regressions. No random fast paths.
@@ -283,38 +348,53 @@ const char* status_name(EigenDecompositionStatus status) {
 }
 
 /** @brief Name the *actual* last attempted or successful algorithm. */
-const char* strategy_name(EigenDecompositionStrategy strategy) {
-    switch (strategy) {
-        case EigenDecompositionStrategy::NONE:
-            return "none";
-        case EigenDecompositionStrategy::ANALYTIC:
-            return "analytic";
-        case EigenDecompositionStrategy::TRIANGULAR:
-            return "triangular";
-        case EigenDecompositionStrategy::BLOCK_DIAGONAL:
-            return "block_diagonal";
-        case EigenDecompositionStrategy::BLOCK_TRIANGULAR:
-            return "block_triangular";
-        case EigenDecompositionStrategy::JACOBI:
-            return "jacobi";
-        case EigenDecompositionStrategy::GERSHGORIN:
-            return "gershgorin";
-        case EigenDecompositionStrategy::SIMILARITY:
-            return "similarity";
-        case EigenDecompositionStrategy::KRAWCZYK:
-            return "krawczyk";
-        case EigenDecompositionStrategy::COMPLEX_SCHUR:
-            return "complex_schur";
-        case EigenDecompositionStrategy::COMPLEX_KRAWCZYK:
+template<class Strategy>
+const char* strategy_name(Strategy strategy) {
+    // The identical driver can be built against the pinned main and
+    // eigen implementations, whose strategy enumerators differ.
+    if constexpr (requires { Strategy::COMPLEX_KRAWCZYK; }) {
+        if (strategy == Strategy::COMPLEX_KRAWCZYK)
             return "complex_krawczyk";
-        case EigenDecompositionStrategy::COMPLEX_QUADRATIC:
+    }
+    if constexpr (requires { Strategy::COMPLEX_QUADRATIC; }) {
+        if (strategy == Strategy::COMPLEX_QUADRATIC)
             return "complex_quadratic";
-        case EigenDecompositionStrategy::COMPLEX_SQUAREFREE:
+    }
+    if constexpr (requires { Strategy::COMPLEX_SQUAREFREE; }) {
+        if (strategy == Strategy::COMPLEX_SQUAREFREE)
             return "complex_squarefree";
-        case EigenDecompositionStrategy::REAL_SQUAREFREE:
+    }
+    if constexpr (requires { Strategy::REAL_SQUAREFREE; }) {
+        if (strategy == Strategy::REAL_SQUAREFREE)
             return "real_squarefree";
-        case EigenDecompositionStrategy::COMPLEX_BLOCK_DIAGONAL:
+    }
+    if constexpr (requires { Strategy::COMPLEX_BLOCK_DIAGONAL; }) {
+        if (strategy == Strategy::COMPLEX_BLOCK_DIAGONAL)
             return "complex_block_diagonal";
+    }
+    switch (strategy) {
+        case Strategy::NONE:
+            return "none";
+        case Strategy::ANALYTIC:
+            return "analytic";
+        case Strategy::TRIANGULAR:
+            return "triangular";
+        case Strategy::BLOCK_DIAGONAL:
+            return "block_diagonal";
+        case Strategy::BLOCK_TRIANGULAR:
+            return "block_triangular";
+        case Strategy::JACOBI:
+            return "jacobi";
+        case Strategy::SHIFTED_QR:
+            return "shifted_qr";
+        case Strategy::GERSHGORIN:
+            return "gershgorin";
+        case Strategy::SIMILARITY:
+            return "similarity";
+        case Strategy::KRAWCZYK:
+            return "krawczyk";
+        case Strategy::COMPLEX_SCHUR:
+            return "complex_schur";
         default:
             return "invalid";
     }
@@ -338,9 +418,14 @@ void measure(const char* backend, unsigned bits, PR precision,
     // An inconclusive result in the rotated case is a genuine outcome.
     // Nonnormal regression cases require successful validated certification,
     // so a failure is never silently measured as a "speedup".
-    if (expected == Status::UNSUPPORTED_DIMENSION ||
-        (workload != Workload::Rotated && expected != Status::SUCCESS) ||
-        (expected == Status::SUCCESS && !pilot.data)) {
+    const bool optional_approximate_repetition =
+        std::is_same_v<P, ApproximateTag> &&
+        (workload == Workload::RepeatedReal3 || workload == Workload::RepeatedMixed5);
+    if ((expected != Status::SUCCESS && expected != Status::INCONCLUSIVE) ||
+        (!options.comparison && workload != Workload::Rotated &&
+         !optional_approximate_repetition && expected != Status::SUCCESS) ||
+        (expected == Status::SUCCESS && !pilot.data) ||
+        (expected != Status::SUCCESS && pilot.data)) {
         throw std::runtime_error(std::string("unexpected outcome for ") +
                                  backend + "/" + label(workload));
     }
@@ -350,7 +435,10 @@ void measure(const char* backend, unsigned bits, PR precision,
     // problems must return COMPLEX factors through the same API.
     const bool expect_complex =
         workload == Workload::ComplexMixed3 ||
-        workload == Workload::ComplexPairs4;
+        workload == Workload::ComplexPairs4 ||
+        workload == Workload::RepeatedMixed5 ||
+        workload == Workload::FixedSpectrumInterval5 ||
+        workload == Workload::VaryingBlocksInterval5;
     if (expected == Status::SUCCESS &&
         (expect_complex
              ? (pilot.complex_data() == nullptr || pilot.real_data() != nullptr)
@@ -359,7 +447,9 @@ void measure(const char* backend, unsigned bits, PR precision,
                                  backend + "/" + label(workload));
     }
 
-    Status observed = expected;
+    // Collect consistency for every call, not merely the last call
+    // of a timed round. The check itself remains outside the round.
+    bool consistent = true;
     const std::string name = std::string(backend) + "/" + label(workload) +
                              "/n=" + std::to_string(size);
     Bench::Samples candidate_samples;
@@ -368,6 +458,7 @@ void measure(const char* backend, unsigned bits, PR precision,
     double round_verification = 0.0;
     unsigned completed_rounds = 0u;
     const auto samples = runner.run(name, options.samples, [&] {
+            consistent = true;
             round_candidate = 0.0;
             round_verification = 0.0; }, [&] {
             for(unsigned i = 0u; i != options.iterations; ++i) {
@@ -375,7 +466,8 @@ void measure(const char* backend, unsigned bits, PR precision,
                 const auto output = options.profile
                     ? solve(input, &diagnostic)
                     : solve(input);
-                observed = output.status;
+                consistent = consistent && output.status == expected &&
+                    (output.data.has_value() == (expected == Status::SUCCESS));
                 if(options.profile) {
                     if(diagnostic.strategy != pilot_diagnostics.strategy)
                         throw std::runtime_error("inconsistent benchmark strategy: " + name);
@@ -386,7 +478,7 @@ void measure(const char* backend, unsigned bits, PR precision,
                 }
                 Bench::keep_alive(output);
             } }, [&] {
-            if(observed != expected)
+            if(!consistent)
                 throw std::runtime_error("inconsistent benchmark status: " + name);
             // The Runner validates warm-ups as well, but reports samples
             // only after warm-ups. Apply exactly the same filtering here.
@@ -431,6 +523,12 @@ WorkloadPlan workload_plan(const Selection& selection, bool validated) {
     }
     plan.emplace_back(Workload::ComplexMixed3, 3u);
     plan.emplace_back(Workload::ComplexPairs4, 4u);
+    plan.emplace_back(Workload::RepeatedReal3, 3u);
+    plan.emplace_back(Workload::RepeatedMixed5, 5u);
+    if (validated) {
+        plan.emplace_back(Workload::FixedSpectrumInterval5, 5u);
+        plan.emplace_back(Workload::VaryingBlocksInterval5, 5u);
+    }
     return plan;
 }
 
@@ -480,9 +578,9 @@ void report(const std::vector<Datum>& rows, const Selection& options,
             const Bench::SummaryFields& fields) {
     if (options.csv) {
         if (options.profile) {
-            LOGGING_PRINTLN("backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns,strategy,candidate_median_ns,verification_median_ns")
+            std::cout << "backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns,strategy,candidate_median_ns,verification_median_ns\n";
         } else {
-            LOGGING_PRINTLN("backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns")
+            std::cout << "backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns\n";
         }
         for (const auto& row: rows) {
             const auto& s = row.stats;
@@ -497,7 +595,7 @@ void report(const std::vector<Datum>& rows, const Selection& options,
                        << row.candidate_median_ns << ','
                        << row.verification_median_ns;
             }
-            LOGGING_PRINTLN(record.str())
+            std::cout << record.str() << '\n';
         }
     } else {
         std::vector<Bench::TableColumn> columns = {
