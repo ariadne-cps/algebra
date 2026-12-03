@@ -20,6 +20,8 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
+import pytest
+
 from pyariadne_algebra import *
 
 print(dir(FloatDPBoundsVector))
@@ -157,3 +159,27 @@ def test_matrix():
 #    (Aa*d,Aa/d)
 #    (Ab*n,Ab/n)
 
+
+
+def test_vector_sequence_protocol():
+    # Exercise the native vector sequence protocol, including the
+    # final out-of-range access performed by list() and zip().
+    for precision, vector_type, scalar_type in (
+        (DoublePrecision(), FloatDPBoundsVector, FloatDPBounds),
+        (MultiplePrecision(80), FloatMPBoundsVector, FloatMPBounds),
+    ):
+        vector = vector_type([1, 2, 3], precision)
+        expected = [scalar_type(i, precision) for i in (1, 2, 3)]
+        values = list(vector)
+        assert len(values) == 3
+        for value, reference in zip(vector, expected):
+            assert refines(value, reference) and refines(reference, value)
+        assert refines(vector[-1], expected[-1])
+        assert refines(vector[-3], expected[0])
+        for index in (3, -4):
+            with pytest.raises(IndexError):
+                _ = vector[index]
+        empty = vector_type(0, precision)
+        assert list(empty) == []
+        with pytest.raises(IndexError):
+            _ = empty[0]

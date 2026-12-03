@@ -107,8 +107,15 @@ contracts. This roadmap records development status and outstanding verification.
 - DP/MP C++ tests cover dense repeated integer and irrational real
   spectra, inverse and eigenpair residual enclosures, and a defective
   matrix with identical characteristic polynomial. Python exercises
-  real result parity and defective rejection. CI pending. General
-  non-singleton repeated families remain open.
+  real result parity and defective rejection. At `800acba`, Coverage
+  and Sanitizers passed; Ubuntu, macOS and Windows workflows failed.
+  The macOS Python log confirms successful real decomposition but
+  reports ValueError at the end of Vector sequence iteration.
+- Fix checked signed indexing for Python Vector reads to raise IndexError
+  on out-of-range access, allowing normal sequence iteration. Keep the
+  spectral zip regression unchanged; add DP/MP vector protocol tests.
+  Corrected-tip CI pending. General non-singleton repeated families
+  remain open.
 
 ## Phase 4 verification record
 

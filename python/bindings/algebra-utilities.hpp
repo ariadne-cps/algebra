@@ -390,7 +390,25 @@ pybind11::class_<V>& define_vector_operations(pybind11::module& module, pybind11
     pyclass.def("size", &V::size);
     pyclass.def("__len__", &V::size);
     pyclass.def("__setitem__", &__setitem__<V, Int, X>);
-    pyclass.def("__getitem__", &__getitem__<V, Int>);
+    // Python's sequence iteration stops only on IndexError. Validate
+    // the index before calling the native vector accessor.
+    pyclass.def("__getitem__", [](const V& vector, Int i) -> X {
+        SizeType index;
+        if (i < 0) {
+            // Avoid negating the minimum representable signed index.
+            const SizeType distance = static_cast<SizeType>(-(i + 1)) + 1u;
+            if (distance > vector.size()) {
+                throw pybind11::index_error();
+            }
+            index = vector.size() - distance;
+        } else {
+            index = static_cast<SizeType>(i);
+        }
+        if (index >= vector.size()) {
+            throw pybind11::index_error();
+        }
+        return vector[index];
+    });
     if constexpr (HasEquality<X, X>) {
         pyclass.def("__eq__", &__eq__<V, V, Return<EqualityType<X, X>>>);
         pyclass.def("__ne__", &__ne__<V, V, Return<InequalityType<X, X>>>);
