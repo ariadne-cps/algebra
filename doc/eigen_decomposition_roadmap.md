@@ -9,9 +9,9 @@ contracts. This roadmap records development status and outstanding verification.
 | --- | --- | --- |
 | 1. Validated complex eigenpairs | Functional tests passed; Format and performance measurements pending | DP/MP realified Krawczyk certificates, original-family validation, distinct roots, inverse enclosures; 2x2 interval family and dense 3x3/4x4; C++/Python tests and tutorials |
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
-| 3. Multiple eigenvalues | Fixed-spectrum interval certificate passed four workflows; independent-block extension submitted | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
+| 3. Multiple eigenvalues | Functional scope complete; all five workflows passed | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
 | 4. Certified spectral subspaces | Complete multicluster partition passed functional CI | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
-| 5. Numerical robustness | Ongoing across phases | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
+| 5. Numerical robustness | Extreme-scale square-free normalization submitted; CI pending | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
 
 ## Phase 1 verification record
@@ -145,9 +145,11 @@ contracts. This roadmap records development status and outstanding verification.
   root enclosures, a variable scalar, residuals/inverse products, a
   repeated dense real block plus a variable scalar, ordering conflicts,
   uncertain defective couplings and defective local members. Python
-  tests cover varying complex success and coupling rejection. CI pending.
-  General coupled families with varying repeated roots and symbolic
-  resource exhaustion remain potentially inconclusive.
+  tests cover varying complex success and coupling rejection. At `84a4468`
+  and `2151360`, all five functional workflows passed. Phase 3 is
+  functionally complete for the current scope; general coupled families
+  with varying repeated roots and symbolic resource exhaustion remain
+  potentially inconclusive.
 
 ## Phase 4 verification record
 
@@ -208,6 +210,24 @@ contracts. This roadmap records development status and outstanding verification.
   at `f56dfd1`; dependency-rebase CI was in progress.
 - Coverage/performance finalization and more general cluster regions
   remain open.
+
+## Phase 5 verification record
+
+- At `2151360`, all five functional workflows passed. Codecov reported
+  93.87% project coverage and 83.31409% patch coverage (289 lines with
+  missing or partial coverage). Patch check still failed; actual
+  benchmark timings and Format verification remain outstanding.
+- Normalize extreme global scales in the square-free fallback after
+  proving the original exact annihilation identity. Rescale the
+  polynomial exactly before interval conversion; certify roots and
+  basis on the normalized coherent family and rescale only eigenvalues.
+  Moderate magnitudes retain the unscaled path. No tolerance is relaxed.
+- Add direct DP/MP regressions at exact factors 2^400 and 2^-400 for a
+  dense real repeated-root matrix, a dense mixed repeated-root matrix,
+  a non-singleton fixed-spectrum family, and a defective coupled family.
+  Check root multiplicities, original-input residuals and inverse
+  enclosures. CI pending. This tests the affected fallback directly;
+  general solver scaling, conditioning and performance remain open.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

@@ -1048,6 +1048,159 @@ Void test_exact_common_semisimple_spectral_polynomial(PR precision) {
         !detail::exact_common_semisimple_spectral_polynomial(family, precision));
 }
 
+//! \brief Repeated-root certificates must not depend on global matrix magnitude.
+template<class PR>
+Void test_scaled_squarefree_certificates(PR precision) {
+    using X = FloatBounds<PR>;
+    using CX = Complex<X>;
+    const X zero(0u, precision), one(1u, precision), two_value(2u, precision);
+    const auto contains = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               box.upper_raw() >= value.upper_raw();
+    };
+    const Int mixed_entries[5][5] = {
+        {3, 2, -5, -2, -1}, {1, 4, -3, -1, -2}, {2, -1, -2, -1, 0},
+        {1, 2, -2, -1, 0}, {0, 5, -2, -1, -2}
+    };
+    const Int real_entries[3][3] = {
+        {2, 1, -1}, {1, 2, -1}, {1, 1, 0}
+    };
+    // These are exact dyadic scale factors in both DP and MP. For a
+    // cubic annihilator, the unscaled constant coefficient at 2^400
+    // overflows DP; at 2^-400 it underflows. The normalized problem
+    // retains the same moderate-size eigenvectors in both cases.
+    for (const int exponent: {-400, 400}) {
+        const X factor(ExactDouble(std::ldexp(1.0, exponent)), precision);
+        const X twice_factor = two_value * factor;
+        const auto check_complex = [&](const Matrix<X>& input) {
+            EigenDecompositionDiagnostics diagnostics;
+            const auto result = detail::validated_squarefree_eigen_decomposition(
+                input, precision, &diagnostics, true);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                result.status == EigenDecompositionStatus::SUCCESS &&
+                result.complex_data() != nullptr &&
+                diagnostics.strategy == EigenDecompositionStrategy::COMPLEX_SQUAREFREE);
+            if (!result.complex_data()) {
+                return;
+            }
+            const auto& data = *result.complex_data();
+            const SizeType n = input.row_size();
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                data.eigenvalues.size() == n && data.eigenvectors.row_size() == n &&
+                data.eigenvectors.column_size() == n &&
+                data.inverse_eigenvectors.row_size() == n &&
+                data.inverse_eigenvectors.column_size() == n);
+            if (data.eigenvalues.size() != n || data.eigenvectors.row_size() != n ||
+                data.eigenvectors.column_size() != n ||
+                data.inverse_eigenvectors.row_size() != n ||
+                data.inverse_eigenvectors.column_size() != n) {
+                return;
+            }
+            for (const X& imaginary: {-factor, factor}) {
+                SizeType hits = 0u;
+                for (const auto& root: data.eigenvalues) {
+                    if (contains(root.real_part(), zero) &&
+                        contains(root.imaginary_part(), imaginary)) {
+                        ++hits;
+                    }
+                }
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 2u);
+            }
+            SizeType real_hits = 0u;
+            for (const auto& root: data.eigenvalues) {
+                if (contains(root.real_part(), twice_factor) &&
+                    contains(root.imaginary_part(), zero)) {
+                    ++real_hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), real_hits == 1u);
+            for (SizeType i = 0u; i != n; ++i) {
+                for (SizeType j = 0u; j != n; ++j) {
+                    CX action(zero, zero), left(zero, zero), right(zero, zero);
+                    for (SizeType k = 0u; k != n; ++k) {
+                        action += CX(input[i][k], zero) * data.eigenvectors[k][j];
+                        left += data.eigenvectors[i][k] * data.inverse_eigenvectors[k][j];
+                        right += data.inverse_eigenvectors[i][k] * data.eigenvectors[k][j];
+                    }
+                    const CX residual = action - data.eigenvalues[j] * data.eigenvectors[i][j];
+                    const X identity(i == j ? 1u : 0u, precision);
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                        contains(residual.real_part(), zero) && contains(residual.imaginary_part(), zero) &&
+                        contains(left.real_part(), identity) && contains(left.imaginary_part(), zero) &&
+                        contains(right.real_part(), identity) && contains(right.imaginary_part(), zero));
+                }
+            }
+        };
+        Matrix<X> mixed(5u, 5u, zero);
+        for (SizeType i = 0u; i != 5u; ++i) {
+            for (SizeType j = 0u; j != 5u; ++j) {
+                mixed[i][j] = X(mixed_entries[i][j], precision) * factor;
+            }
+        }
+        check_complex(mixed);
+
+        // A non-singleton family with the same fixed eigenvalues:
+        // the proof is on the original box, not an independently
+        // rounded box after scaling.
+        Matrix<X> family(5u, 5u, zero);
+        family[0u][1u] = -factor;
+        family[1u][0u] = factor;
+        family[2u][3u] = -factor;
+        family[3u][2u] = factor;
+        family[4u][4u] = twice_factor;
+        const X uncertain = X(0, 1, precision) * factor / X(1024u, precision);
+        family[0u][4u] = uncertain;
+        family[2u][4u] = uncertain;
+        check_complex(family);
+        family[0u][2u] = uncertain;
+        const auto defective = detail::validated_squarefree_eigen_decomposition(
+            family, precision, nullptr, true);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            defective.status == EigenDecompositionStatus::INCONCLUSIVE && !defective.data);
+
+        Matrix<X> real_matrix(3u, 3u, zero);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            for (SizeType j = 0u; j != 3u; ++j) {
+                real_matrix[i][j] = X(real_entries[i][j], precision) * factor;
+            }
+        }
+        EigenDecompositionDiagnostics diagnostics;
+        const auto real_result = detail::validated_squarefree_eigen_decomposition(
+            real_matrix, precision, &diagnostics, true);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            real_result.status == EigenDecompositionStatus::SUCCESS &&
+            real_result.real_data() != nullptr &&
+            diagnostics.strategy == EigenDecompositionStrategy::REAL_SQUAREFREE);
+        if (const auto* data = real_result.real_data()) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                data->eigenvalues.size() == 3u);
+            if (data->eigenvalues.size() != 3u) {
+                continue;
+            }
+            const auto inv = data->inverse_eigenvector_matrix();
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), inv.has_value());
+            if (!inv) {
+                continue;
+            }
+            const Matrix<X> product = (*inv) * data->eigenvectors;
+            for (SizeType j = 0u; j != 3u; ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    contains(data->eigenvalues[j], j == 2u ? twice_factor : factor));
+                for (SizeType i = 0u; i != 3u; ++i) {
+                    X action(zero);
+                    for (SizeType k = 0u; k != 3u; ++k) {
+                        action += real_matrix[i][k] * data->eigenvectors[k][j];
+                    }
+                    const X residual = action - data->eigenvalues[j] * data->eigenvectors[i][j];
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                        contains(residual, zero) &&
+                        contains(product[i][j], i == j ? one : zero));
+                }
+            }
+        }
+    }
+}
+
 //! \brief Nearly parallel real eigenvectors make the complex Schur eigenbasis
 //! ill-conditioned, so the inverse-basis identity check fails in binary64.
 Void test_complex_illconditioned_basis() {
@@ -1121,6 +1274,14 @@ int main(int argc, char** argv) {
                       test_exact_common_semisimple_spectral_polynomial(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                       test_exact_common_semisimple_spectral_polynomial(MultiplePrecision(80u)));
+              });
+    suite.add("square-free certificates at extreme scales",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                      test_scaled_squarefree_certificates(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                      test_scaled_squarefree_certificates(MultiplePrecision(80u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

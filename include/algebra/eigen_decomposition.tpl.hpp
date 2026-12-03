@@ -1482,14 +1482,92 @@ validated_squarefree_eigen_decomposition(
         return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
                value.lower_raw() <= value.upper_raw();
     };
-    std::vector<X> coefficients;
-    coefficients.reserve(degree + 1u);
-    for (const auto& coefficient: *exact) {
+    // The exact annihilation proof concerns A, not a rounded rescaled
+    // interval box. For a positive singleton s, B=A/s has the exact
+    // monic annihilator p_s(t)=p(s*t)/s^degree and the same eigenvectors.
+    // Normalize extreme magnitudes before any coefficient conversion,
+    // companion root isolation or interval matrix powers. Keep ordinary
+    // scales on the original path to avoid perturbing successful cases.
+    X maximum_entry_magnitude(zero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X entry = A[i][j];
+            if (!finite(entry)) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            const X magnitude = abs(entry);
+            if (!finite(magnitude)) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            if (magnitude.upper_raw() > maximum_entry_magnitude.upper_raw()) {
+                maximum_entry_magnitude = X(magnitude.upper_raw());
+            }
+        }
+    }
+    const X two_value(2u, precision), threshold(16u, precision);
+    const X small_threshold = one / threshold;
+    X normalization_factor(one);
+    if (maximum_entry_magnitude.upper_raw() > threshold.upper_raw() ||
+        (maximum_entry_magnitude.upper_raw() > zero.upper_raw() &&
+         maximum_entry_magnitude.upper_raw() < small_threshold.lower_raw())) {
+        X scaled_maximum(maximum_entry_magnitude);
+        // Prefer an exactly representable power of two, so ordinary
+        // binary rescaling does not introduce unnecessary interval width.
+        // Fall back to the exact maximum itself for very large MP exponents.
+        constexpr SizeType scaling_budget = 2048u;
+        SizeType scaling_steps = 0u;
+        while (scaled_maximum.lower_raw() >= two_value.upper_raw() &&
+               scaling_steps < scaling_budget) {
+            scaled_maximum /= two_value;
+            normalization_factor *= two_value;
+            ++scaling_steps;
+        }
+        while (scaled_maximum.upper_raw() < one.lower_raw() &&
+               scaling_steps < scaling_budget) {
+            scaled_maximum *= two_value;
+            normalization_factor /= two_value;
+            ++scaling_steps;
+        }
+        if (scaling_steps == scaling_budget) {
+            normalization_factor = maximum_entry_magnitude;
+        }
+        if (!finite(normalization_factor) ||
+            normalization_factor.lower_raw() != normalization_factor.upper_raw() ||
+            !(normalization_factor.lower_raw() > zero.upper_raw())) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+    }
+    const bool normalized = normalization_factor.lower_raw() != one.lower_raw();
+    std::optional<Matrix<X>> normalized_input;
+    if (normalized) {
+        normalized_input.emplace(n, n, zero);
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                const X entry = A[i][j] / normalization_factor;
+                if (!finite(entry)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                (*normalized_input)[i][j] = entry;
+            }
+        }
+    }
+    const Matrix<X>& B = normalized_input ? *normalized_input : A;
+    // Compute scaled polynomial coefficients in exact rational arithmetic,
+    // never from potentially overflowing floating coefficients or powers.
+    std::vector<X> coefficients(degree + 1u, zero);
+    const Rational rational_factor(normalization_factor.lower_raw());
+    Rational divisor(1u);
+    for (SizeType k = degree + 1u; k != 0u;) {
+        --k;
+        const Rational coefficient = normalized ? (*exact)[k] / divisor : (*exact)[k];
         const X enclosure(coefficient, precision);
         if (!finite(enclosure)) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
-        coefficients.push_back(enclosure);
+        coefficients[k] = enclosure;
+        if (k != 0u && normalized) {
+            divisor *= rational_factor;
+        }
     }
     Matrix<X> companion(degree, degree, zero);
     for (SizeType i = 0u; i != degree; ++i) {
@@ -1529,7 +1607,20 @@ validated_squarefree_eigen_decomposition(
 
     if (all_real) {
         proof_timer.stop();
-        return validated_squarefree_real_basis(A, coefficients, roots, precision, diagnostics);
+        auto result = validated_squarefree_real_basis(B, coefficients, roots, precision, diagnostics);
+        if (normalized && result.real_data()) {
+            EigenDecompositionSectionTimer rescale_timer(
+                diagnostics ? &diagnostics->verification_time : nullptr);
+            auto& data = std::get<typename Result::RealData>(*result.data);
+            for (SizeType j = 0u; j != n; ++j) {
+                const X original_root = data.eigenvalues[j] * normalization_factor;
+                if (!finite(original_root)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                data.eigenvalues[j] = original_root;
+            }
+        }
+        return result;
     }
 
     // One candidate column per coordinate and root. Synthetic division is
@@ -1554,7 +1645,7 @@ validated_squarefree_eigen_decomposition(
                 for (SizeType j = 0u; j != n; ++j) {
                     CX entry(czero);
                     for (SizeType a = 0u; a != n; ++a) {
-                        entry += CX(A[i][a], zero) * value[a][j];
+                        entry += CX(B[i][a], zero) * value[a][j];
                     }
                     if (i == j) {
                         entry += quotient[k];
@@ -1630,7 +1721,17 @@ validated_squarefree_eigen_decomposition(
     std::vector<CX> eigenvalues;
     eigenvalues.reserve(n);
     for (SizeType j = 0u; j != n; ++j) {
-        eigenvalues.push_back(roots[columns[j] / n]);
+        const auto& root = roots[columns[j] / n];
+        if (normalized) {
+            const X real_root = root.real_part() * normalization_factor;
+            const X imaginary_root = root.imaginary_part() * normalization_factor;
+            if (!finite(real_root) || !finite(imaginary_root)) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            eigenvalues.emplace_back(real_root, imaginary_root);
+        } else {
+            eigenvalues.push_back(root);
+        }
         for (SizeType i = 0u; i != n; ++i) {
             V[i][j] = candidates[i][columns[j]];
         }
