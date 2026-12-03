@@ -1312,6 +1312,158 @@ exact_common_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A,
     return polynomial;
 }
 
+//! \brief Selected original candidate indices and their positive singleton divisors.
+template<class PR>
+struct SquarefreeColumnSelection {
+    std::vector<SizeType> columns;
+    std::vector<FloatBounds<PR>> divisors;
+};
+
+//! \brief Propose square-free basis columns using scaled complete pivoting.
+//! \details Each candidate is a coherent polynomial-quotient eigenvector.
+//! Scaling by a fixed positive singleton preserves its eigenpair identity.
+//! A column whose independent interval components all contain zero cannot
+//! participate in a verified nonsingular interval basis; omit it in the
+//! normalized attempt. The numerical rank is not a certificate. Callers
+//! must verify the inverse of the selected, identically scaled basis.
+template<class PR, class M>
+std::optional<SquarefreeColumnSelection<PR>>
+select_squarefree_basis_columns(const M& candidates, PR precision, bool normalize) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    using ACX = Complex<AX>;
+    constexpr bool is_real_matrix = std::is_same_v<M, Matrix<X>>;
+    using WorkScalar = std::conditional_t<is_real_matrix, AX, ACX>;
+    using WorkMatrix = std::conditional_t<is_real_matrix, Matrix<AX>, ComplexMatrix<AX>>;
+    const SizeType n = candidates.row_size(), count = candidates.column_size();
+    if (n == 0u || count < n) {
+        return std::nullopt;
+    }
+    const X zero(0u, precision), one(1u, precision);
+    const AX azero(0u, precision);
+    const auto work_zero = [&]() -> WorkScalar {
+        if constexpr (is_real_matrix) {
+            return azero;
+        } else {
+            return ACX(azero, azero);
+        }
+    };
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    WorkMatrix work(n, count, work_zero());
+    std::vector<X> divisors(count, one);
+    std::vector<SizeType> rows(n), columns(count);
+    for (SizeType i = 0u; i != n; ++i) {
+        rows[i] = i;
+    }
+    for (SizeType j = 0u; j != count; ++j) {
+        columns[j] = j;
+        if (normalize) {
+            X column_magnitude(zero);
+            bool excludes_zero = false;
+            const auto consider = [&](const X& value) -> bool {
+                if (!finite(value)) {
+                    return false;
+                }
+                if (value.lower_raw() > zero.upper_raw() ||
+                    value.upper_raw() < zero.lower_raw()) {
+                    excludes_zero = true;
+                }
+                const X magnitude = abs(value);
+                if (magnitude.upper_raw() > column_magnitude.upper_raw()) {
+                    column_magnitude = X(magnitude.upper_raw());
+                }
+                return true;
+            };
+            for (SizeType i = 0u; i != n; ++i) {
+                if constexpr (is_real_matrix) {
+                    if (!consider(candidates[i][j])) {
+                        return std::nullopt;
+                    }
+                } else {
+                    if (!consider(candidates[i][j].real_part()) ||
+                        !consider(candidates[i][j].imaginary_part())) {
+                        return std::nullopt;
+                    }
+                }
+            }
+            if (!excludes_zero) {
+                continue;
+            }
+            if (!finite(column_magnitude) ||
+                column_magnitude.lower_raw() != column_magnitude.upper_raw() ||
+                !(column_magnitude.lower_raw() > zero.upper_raw())) {
+                return std::nullopt;
+            }
+            divisors[j] = column_magnitude;
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            if constexpr (is_real_matrix) {
+                const X entry = candidates[i][j];
+                const X scaled = normalize ? entry / divisors[j] : entry;
+                if (!finite(scaled)) {
+                    return std::nullopt;
+                }
+                work[i][j] = AX(scaled);
+            } else {
+                const auto& entry = candidates[i][j];
+                const X scaled_real = normalize ? entry.real_part() / divisors[j] : entry.real_part();
+                const X scaled_imaginary = normalize ? entry.imaginary_part() / divisors[j] : entry.imaginary_part();
+                if (!finite(scaled_real) || !finite(scaled_imaginary)) {
+                    return std::nullopt;
+                }
+                work[i][j] = ACX(AX(scaled_real), AX(scaled_imaginary));
+            }
+        }
+    }
+    for (SizeType k = 0u; k != n; ++k) {
+        AX largest(azero);
+        SizeType pivot_row = k, pivot_col = k;
+        for (SizeType i = k; i != n; ++i) {
+            for (SizeType j = k; j != count; ++j) {
+                const auto magnitude_of = [&]() -> AX {
+                    if constexpr (is_real_matrix) {
+                        return abs(work[rows[i]][columns[j]]);
+                    } else {
+                        const auto& entry = work[rows[i]][columns[j]];
+                        if (normalize) {
+                            // Avoid squaring a potentially tiny remaining
+                            // pivot or overflowing a large component.
+                            const AX re = abs(entry.real_part()), im = abs(entry.imaginary_part());
+                            return re.raw() > im.raw() ? re : im;
+                        }
+                        return sqr(entry.real_part()) + sqr(entry.imaginary_part());
+                    }
+                };
+                const AX magnitude = magnitude_of();
+                if (!is_finite(magnitude.raw())) {
+                    return std::nullopt;
+                }
+                if (magnitude.raw() > largest.raw()) {
+                    largest = magnitude;
+                    pivot_row = i;
+                    pivot_col = j;
+                }
+            }
+        }
+        if (!(largest.raw() > azero.raw())) {
+            return std::nullopt;
+        }
+        std::swap(rows[k], rows[pivot_row]);
+        std::swap(columns[k], columns[pivot_col]);
+        for (SizeType i = k + 1u; i != n; ++i) {
+            const WorkScalar factor = work[rows[i]][columns[k]] / work[rows[k]][columns[k]];
+            for (SizeType j = k + 1u; j != count; ++j) {
+                work[rows[i]][columns[j]] -= factor * work[rows[k]][columns[j]];
+            }
+        }
+    }
+    columns.resize(n);
+    return SquarefreeColumnSelection<PR>{std::move(columns), std::move(divisors)};
+}
+
 //! \brief Construct a real eigenbasis from already certified square-free roots.
 //! \details The caller has proved exact annihilation, complete distinct roots
 //! and zero imaginary parts. Pivoting proposes columns of q_lambda(A);
@@ -1324,12 +1476,10 @@ validated_squarefree_real_basis(
     const std::vector<Complex<FloatBounds<PR>>>& roots, PR precision,
     EigenDecompositionDiagnostics* diagnostics) {
     using X = FloatBounds<PR>;
-    using AX = FloatApproximation<PR>;
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
     using Status = EigenDecompositionStatus;
     const SizeType n = A.row_size(), degree = roots.size(), count = n * degree;
     const X zero(0u, precision), one(1u, precision);
-    const AX azero(0u, precision);
     const auto finite = [](const X& value) {
         return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
                value.lower_raw() <= value.upper_raw();
@@ -1369,80 +1519,52 @@ validated_squarefree_real_basis(
         }
     }
     proof_timer.stop();
-    EigenDecompositionSectionTimer selection_timer(
-        diagnostics ? &diagnostics->candidate_time : nullptr);
-    Matrix<AX> work(n, count, azero);
-    std::vector<SizeType> rows(n), columns(count);
-    for (SizeType i = 0u; i != n; ++i) {
-        rows[i] = i;
-        for (SizeType j = 0u; j != count; ++j) {
-            const X entry = candidates[i][j];
-            work[i][j] = AX(entry);
-        }
-    }
-    for (SizeType j = 0u; j != count; ++j) {
-        columns[j] = j;
-    }
-    for (SizeType k = 0u; k != n; ++k) {
-        AX largest(azero);
-        SizeType pivot_row = k, pivot_col = k;
-        for (SizeType i = k; i != n; ++i) {
-            for (SizeType j = k; j != count; ++j) {
-                const AX magnitude = abs(work[rows[i]][columns[j]]);
-                if (!is_finite(magnitude.raw())) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
-                if (magnitude.raw() > largest.raw()) {
-                    largest = magnitude;
-                    pivot_row = i;
-                    pivot_col = j;
-                }
-            }
-        }
-        if (!(largest.raw() > azero.raw())) {
+    const auto attempt = [&](bool normalize) -> Result {
+        EigenDecompositionSectionTimer selection_timer(
+            diagnostics ? &diagnostics->candidate_time : nullptr);
+        auto selected = select_squarefree_basis_columns(candidates, precision, normalize);
+        if (!selected) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
-        std::swap(rows[k], rows[pivot_row]);
-        std::swap(columns[k], columns[pivot_col]);
-        for (SizeType i = k + 1u; i != n; ++i) {
-            const AX factor = work[rows[i]][columns[k]] / work[rows[k]][columns[k]];
-            for (SizeType j = k + 1u; j != count; ++j) {
-                work[rows[i]][columns[j]] -= factor * work[rows[k]][columns[j]];
+        auto& columns = selected->columns;
+        // Distinct real root intervals were proved disjoint; labels from
+        // the same root repeat exactly. Sorting preserves column association.
+        std::stable_sort(columns.begin(), columns.end(), [&](SizeType a, SizeType b) -> bool {
+            return roots[a / n].real_part().lower_raw() < roots[b / n].real_part().lower_raw();
+        });
+        selection_timer.stop();
+        EigenDecompositionSectionTimer basis_timer(
+            diagnostics ? &diagnostics->verification_time : nullptr);
+        Vector<X> eigenvalues(n, zero);
+        Matrix<X> V(n, n, zero);
+        for (SizeType j = 0u; j != n; ++j) {
+            eigenvalues[j] = roots[columns[j] / n].real_part();
+            for (SizeType i = 0u; i != n; ++i) {
+                const X entry = candidates[i][columns[j]];
+                V[i][j] = normalize ? entry / selected->divisors[columns[j]] : entry;
             }
         }
-    }
-    columns.resize(n);
-    // Distinct real root intervals were proved disjoint; labels from
-    // the same root repeat exactly. Sorting preserves column association.
-    std::stable_sort(columns.begin(), columns.end(), [&](SizeType a, SizeType b) -> bool {
-        return roots[a / n].real_part().lower_raw() < roots[b / n].real_part().lower_raw();
-    });
-    selection_timer.stop();
-    EigenDecompositionSectionTimer basis_timer(
-        diagnostics ? &diagnostics->verification_time : nullptr);
-    Vector<X> eigenvalues(n, zero);
-    Matrix<X> V(n, n, zero);
-    for (SizeType j = 0u; j != n; ++j) {
-        eigenvalues[j] = roots[columns[j] / n].real_part();
-        for (SizeType i = 0u; i != n; ++i) {
-            V[i][j] = candidates[i][columns[j]];
-        }
-    }
-    try {
-        const Matrix<X> inverse_vectors = inverse(V);
-        for (SizeType i = 0u; i != n; ++i) {
-            for (SizeType j = 0u; j != n; ++j) {
-                if (!finite(inverse_vectors[i][j])) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
+        try {
+            const Matrix<X> inverse_vectors = inverse(V);
+            for (SizeType i = 0u; i != n; ++i) {
+                for (SizeType j = 0u; j != n; ++j) {
+                    if (!finite(inverse_vectors[i][j])) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
                 }
             }
+        } catch (const std::exception&) {
+            return {Status::INCONCLUSIVE, std::nullopt};
         }
-    } catch (const std::exception&) {
-        return {Status::INCONCLUSIVE, std::nullopt};
+        return {Status::SUCCESS, typename Result::Data(
+            std::in_place_type<typename Result::RealData>,
+            typename Result::RealData{std::move(eigenvalues), std::move(V)})};
+    };
+    auto normalized = attempt(true);
+    if (normalized.status == Status::SUCCESS) {
+        return normalized;
     }
-    return {Status::SUCCESS, typename Result::Data(
-        std::in_place_type<typename Result::RealData>,
-        typename Result::RealData{std::move(eigenvalues), std::move(V)})};
+    return attempt(false);
 }
 
 //! \brief Certify a repeated semisimple point spectrum using an exact polynomial.
@@ -1458,9 +1580,7 @@ validated_squarefree_eigen_decomposition(
     const Matrix<FloatBounds<PR>>& A, PR precision,
     EigenDecompositionDiagnostics* diagnostics, bool allow_real) {
     using X = FloatBounds<PR>;
-    using AX = FloatApproximation<PR>;
     using CX = Complex<X>;
-    using ACX = Complex<AX>;
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
     using Status = EigenDecompositionStatus;
     const SizeType n = A.row_size();
@@ -1476,8 +1596,6 @@ validated_squarefree_eigen_decomposition(
     const SizeType degree = exact->size() - 1u;
     const X zero(0u, precision), one(1u, precision);
     const CX czero(zero, zero), cone(one, zero);
-    const AX azero(0u, precision);
-    const ACX aczero(azero, azero);
     const auto finite = [](const X& value) {
         return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
                value.lower_raw() <= value.upper_raw();
@@ -1668,82 +1786,58 @@ validated_squarefree_eigen_decomposition(
     if (diagnostics) {
         diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_SQUAREFREE;
     }
-    EigenDecompositionSectionTimer selection_timer(
-        diagnostics ? &diagnostics->candidate_time : nullptr);
-    // Complete pivoting on the rectangular midpoint matrix selects columns.
-    // The rank decision is numerical only and never used as a proof.
-    const SizeType count = n * degree;
-    ComplexMatrix<AX> work(n, count, aczero);
-    std::vector<SizeType> rows(n), columns(count);
-    for (SizeType i = 0u; i != n; ++i) {
-        rows[i] = i;
-        for (SizeType j = 0u; j != count; ++j) {
-            const auto& entry = candidates[i][j];
-            work[i][j] = ACX(AX(entry.real_part()), AX(entry.imaginary_part()));
-        }
-    }
-    for (SizeType j = 0u; j != count; ++j) {
-        columns[j] = j;
-    }
-    for (SizeType k = 0u; k != n; ++k) {
-        AX largest(azero);
-        SizeType pivot_row = k, pivot_col = k;
-        for (SizeType i = k; i != n; ++i) {
-            for (SizeType j = k; j != count; ++j) {
-                const auto& entry = work[rows[i]][columns[j]];
-                const AX magnitude = sqr(entry.real_part()) + sqr(entry.imaginary_part());
-                if (!is_finite(magnitude.raw())) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
-                if (magnitude.raw() > largest.raw()) {
-                    largest = magnitude;
-                    pivot_row = i;
-                    pivot_col = j;
-                }
-            }
-        }
-        if (!(largest.raw() > azero.raw())) {
+    const auto attempt = [&](bool normalize_columns) -> Result {
+        EigenDecompositionSectionTimer selection_timer(
+            diagnostics ? &diagnostics->candidate_time : nullptr);
+        const auto selected = select_squarefree_basis_columns(
+            candidates, precision, normalize_columns);
+        if (!selected) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
-        std::swap(rows[k], rows[pivot_row]);
-        std::swap(columns[k], columns[pivot_col]);
-        for (SizeType i = k + 1u; i != n; ++i) {
-            const ACX factor = work[rows[i]][columns[k]] / work[rows[k]][columns[k]];
-            for (SizeType j = k + 1u; j != count; ++j) {
-                work[rows[i]][columns[j]] -= factor * work[rows[k]][columns[j]];
+        const auto& columns = selected->columns;
+        selection_timer.stop();
+        EigenDecompositionSectionTimer basis_timer(
+            diagnostics ? &diagnostics->verification_time : nullptr);
+        ComplexMatrix<X> V(n, n, czero);
+        std::vector<CX> eigenvalues;
+        eigenvalues.reserve(n);
+        for (SizeType j = 0u; j != n; ++j) {
+            const auto& root = roots[columns[j] / n];
+            if (normalized) {
+                const X real_root = root.real_part() * normalization_factor;
+                const X imaginary_root = root.imaginary_part() * normalization_factor;
+                if (!finite(real_root) || !finite(imaginary_root)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                eigenvalues.emplace_back(real_root, imaginary_root);
+            } else {
+                eigenvalues.push_back(root);
+            }
+            for (SizeType i = 0u; i != n; ++i) {
+                const auto& entry = candidates[i][columns[j]];
+                if (normalize_columns) {
+                    const X& divisor_value = selected->divisors[columns[j]];
+                    V[i][j] = CX(entry.real_part() / divisor_value,
+                                 entry.imaginary_part() / divisor_value);
+                } else {
+                    V[i][j] = entry;
+                }
             }
         }
-    }
-    selection_timer.stop();
-    EigenDecompositionSectionTimer basis_timer(
-        diagnostics ? &diagnostics->verification_time : nullptr);
-    ComplexMatrix<X> V(n, n, czero);
-    std::vector<CX> eigenvalues;
-    eigenvalues.reserve(n);
-    for (SizeType j = 0u; j != n; ++j) {
-        const auto& root = roots[columns[j] / n];
-        if (normalized) {
-            const X real_root = root.real_part() * normalization_factor;
-            const X imaginary_root = root.imaginary_part() * normalization_factor;
-            if (!finite(real_root) || !finite(imaginary_root)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
-            eigenvalues.emplace_back(real_root, imaginary_root);
-        } else {
-            eigenvalues.push_back(root);
+        auto inverse_vectors = validated_complex_basis_inverse(V, precision);
+        if (!inverse_vectors) {
+            return {Status::INCONCLUSIVE, std::nullopt};
         }
-        for (SizeType i = 0u; i != n; ++i) {
-            V[i][j] = candidates[i][columns[j]];
-        }
+        return {Status::SUCCESS, typename Result::Data(
+            std::in_place_type<typename Result::ComplexData>,
+            typename Result::ComplexData{
+                std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)})};
+    };
+    auto normalized_basis = attempt(true);
+    if (normalized_basis.status == Status::SUCCESS) {
+        return normalized_basis;
     }
-    auto inverse_vectors = validated_complex_basis_inverse(V, precision);
-    if (!inverse_vectors) {
-        return {Status::INCONCLUSIVE, std::nullopt};
-    }
-    return {Status::SUCCESS, typename Result::Data(
-        std::in_place_type<typename Result::ComplexData>,
-        typename Result::ComplexData{
-            std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)})};
+    return attempt(false);
 }
 
 //! \brief Assemble coherent eigenbases of exactly independent coordinate blocks.

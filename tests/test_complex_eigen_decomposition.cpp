@@ -1201,6 +1201,124 @@ Void test_scaled_squarefree_certificates(PR precision) {
     }
 }
 
+//! \brief Scale-independent selection of genuine repeated-root eigenvectors.
+template<class PR>
+Void test_scaled_squarefree_column_selection(PR precision) {
+    using X = FloatBounds<PR>;
+    using CX = Complex<X>;
+    const X zero(0u, precision), one(1u, precision);
+    const X large_column_scale(ExactDouble(std::ldexp(1.0, 600)), precision);
+    const X small_column_scale(ExactDouble(std::ldexp(1.0, -600)), precision);
+    const X uncertain(-1, 1, precision);
+    const auto contains = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               box.upper_raw() >= value.upper_raw();
+    };
+
+    // Eigenvectors of diag(1,1,2), with arbitrary exact column scales.
+    // The last column's box contains zero and cannot be a member of
+    // an independently verified nonsingular interval basis.
+    Matrix<X> real_candidates(3u, 4u, zero);
+    real_candidates[0u][0u] = large_column_scale;
+    real_candidates[1u][1u] = small_column_scale;
+    real_candidates[2u][2u] = one;
+    real_candidates[0u][3u] = uncertain;
+    const auto real_selected = detail::select_squarefree_basis_columns(
+        real_candidates, precision, true);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        real_selected.has_value());
+    if (real_selected) {
+        Matrix<X> basis(3u, 3u, zero);
+        for (SizeType j = 0u; j != 3u; ++j) {
+            const SizeType source = real_selected->columns[j];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), source < 3u);
+            for (SizeType i = 0u; i != 3u; ++i) {
+                const X entry = real_candidates[i][source];
+                basis[i][j] = entry / real_selected->divisors[source];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    contains(basis[i][j], i == source ? one : zero));
+            }
+        }
+        const Matrix<X> basis_inverse = inverse(basis);
+        const Matrix<X> product = basis * basis_inverse;
+        for (SizeType i = 0u; i != 3u; ++i) {
+            for (SizeType j = 0u; j != 3u; ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    contains(product[i][j], i == j ? one : zero));
+            }
+        }
+    }
+
+    // Two copies of the real rotation [0,-1;1,0] have two
+    // independent eigenvectors for each of +i and -i. Their scales
+    // range over 1200 binary exponents, so squaring the unscaled
+    // complex components overflows binary64.
+    detail::ComplexMatrix<X> complex_candidates(4u, 5u, CX(zero, zero));
+    complex_candidates[0u][0u] = CX(large_column_scale, zero);
+    complex_candidates[1u][0u] = CX(zero, -large_column_scale);
+    complex_candidates[0u][1u] = CX(small_column_scale, zero);
+    complex_candidates[1u][1u] = CX(zero, small_column_scale);
+    complex_candidates[2u][2u] = CX(small_column_scale, zero);
+    complex_candidates[3u][2u] = CX(zero, -small_column_scale);
+    complex_candidates[2u][3u] = CX(large_column_scale, zero);
+    complex_candidates[3u][3u] = CX(zero, large_column_scale);
+    complex_candidates[0u][4u] = CX(uncertain, uncertain);
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        const auto unscaled = detail::select_squarefree_basis_columns(
+            complex_candidates, precision, false);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), !unscaled);
+    }
+    const auto complex_selected = detail::select_squarefree_basis_columns(
+        complex_candidates, precision, true);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        complex_selected.has_value());
+    if (complex_selected) {
+        detail::ComplexMatrix<X> basis(4u, 4u, CX(zero, zero));
+        for (SizeType j = 0u; j != 4u; ++j) {
+            const SizeType source = complex_selected->columns[j];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), source < 4u);
+            for (SizeType i = 0u; i != 4u; ++i) {
+                const auto& entry = complex_candidates[i][source];
+                const X& divisor_value = complex_selected->divisors[source];
+                basis[i][j] = CX(entry.real_part() / divisor_value,
+                                entry.imaginary_part() / divisor_value);
+            }
+            const CX lambda(zero, source % 2u == 0u ? one : -one);
+            for (SizeType i = 0u; i != 4u; ++i) {
+                const CX action = i % 2u == 0u
+                    ? CX(zero, zero) - basis[i + 1u][j] : basis[i - 1u][j];
+                const CX residual = action - lambda * basis[i][j];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    contains(residual.real_part(), zero) &&
+                    contains(residual.imaginary_part(), zero));
+            }
+        }
+        const auto inv = detail::validated_complex_basis_inverse(basis, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), inv.has_value());
+        if (inv) {
+            for (SizeType i = 0u; i != 4u; ++i) {
+                for (SizeType j = 0u; j != 4u; ++j) {
+                    CX left(zero, zero), right(zero, zero);
+                    for (SizeType k = 0u; k != 4u; ++k) {
+                        left += basis[i][k] * (*inv)[k][j];
+                        right += (*inv)[i][k] * basis[k][j];
+                    }
+                    const X identity(i == j ? 1u : 0u, precision);
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                        contains(left.real_part(), identity) && contains(left.imaginary_part(), zero) &&
+                        contains(right.real_part(), identity) && contains(right.imaginary_part(), zero));
+                }
+            }
+        }
+    }
+    // Eliminate the only direction for the third coordinate. Scaling
+    // must not invent a basis out of an interval containing zero.
+    real_candidates[2u][2u] = uncertain;
+    const auto deficient = detail::select_squarefree_basis_columns(
+        real_candidates, precision, true);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), !deficient);
+}
+
 //! \brief Nearly parallel real eigenvectors make the complex Schur eigenbasis
 //! ill-conditioned, so the inverse-basis identity check fails in binary64.
 Void test_complex_illconditioned_basis() {
@@ -1282,6 +1400,14 @@ int main(int argc, char** argv) {
                       test_scaled_squarefree_certificates(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                       test_scaled_squarefree_certificates(MultiplePrecision(80u)));
+              });
+    suite.add("scale-independent square-free column selection",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                      test_scaled_squarefree_column_selection(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                      test_scaled_squarefree_column_selection(MultiplePrecision(80u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

@@ -11,7 +11,7 @@ contracts. This roadmap records development status and outstanding verification.
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
 | 3. Multiple eigenvalues | Functional scope complete; all five workflows passed | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
 | 4. Certified spectral subspaces | Complete multicluster partition passed functional CI | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
-| 5. Numerical robustness | Extreme-scale square-free normalization submitted; CI pending | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
+| 5. Numerical robustness | Extreme-scale normalization verified; column conditioning submitted | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
 
 ## Phase 1 verification record
@@ -226,8 +226,20 @@ contracts. This roadmap records development status and outstanding verification.
   dense real repeated-root matrix, a dense mixed repeated-root matrix,
   a non-singleton fixed-spectrum family, and a defective coupled family.
   Check root multiplicities, original-input residuals and inverse
-  enclosures. CI pending. This tests the affected fallback directly;
-  general solver scaling, conditioning and performance remain open.
+  enclosures. At `f83f53b`, all five functional workflows passed.
+  Codecov reported 93.69% project coverage and 82.79689% patch coverage
+  (310 lines with missing or partial coverage). This tests the affected
+  fallback directly; general solver scaling and performance remain open.
+- Share real/complex square-free column selection and first attempt
+  exact positive singleton column scaling. Exclude columns containing
+  the zero vector from the normalized attempt and avoid squared complex
+  pivot magnitudes. Certify the selected, identically scaled basis by
+  interval inversion; retry the original unscaled path on failure.
+- DP/MP regressions use genuine repeated-root real and complex candidate
+  directions with a scale ratio of 2^1200, verify the normalized basis
+  and inverse, and reject a missing independent direction. The unscaled
+  binary64 complex selector is expected to reject overflowing squared
+  magnitudes. Existing end-to-end tests are retained. CI pending.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
