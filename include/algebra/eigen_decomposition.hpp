@@ -69,7 +69,7 @@ enum class EigenDecompositionStrategy {
     COMPLEX_KRAWCZYK, //!< Verified complex eigenpairs via a realified system.
     COMPLEX_QUADRATIC, //!< Verified complex basis from an exact quadratic identity.
     COMPLEX_SQUAREFREE, //!< Verified repeated mixed spectrum via a square-free polynomial.
-    REAL_SQUAREFREE, //!< Verified repeated real spectrum via a square-free polynomial.
+    REAL_SQUAREFREE, //!< Repeated real spectrum via a certified square-free polynomial.
     COMPLEX_BLOCK_DIAGONAL //!< Verified direct sum of independent real/complex eigenbases.
 };
 
@@ -508,6 +508,13 @@ struct EigenDecompositionResult {
 
 namespace detail {
 
+//! \brief Recover approximate real factors from a certified repeated point spectrum.
+template<class PR>
+Ariadne::EigenDecompositionResult<ApproximateTag, PR>
+approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
+                                     PR precision,
+                                     EigenDecompositionDiagnostics* diagnostics);
+
 //! \brief Validated fallback returning real factors for a certified real spectrum.
 template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
@@ -533,7 +540,9 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
 //! back-substitutes through the real Schur blocks and verifies the
 //! original-matrix complex eigenpair residuals and inverse basis.
 //! Matrices with repeated real eigenvalues or an unresolved Schur
-//! decomposition do not trigger complex matrix allocation. For the
+//! decomposition can instead try an exact point square-free certificate,
+//! rounding a certified real basis and checking numerical residuals and
+//! inverse consistency. For the
 //! uncommon nonreal case, the real nonsymmetric solver can move
 //! its already-computed Schur Q,T factors into the complex fallback
 //! after detecting a 2x2 conjugate block. Otherwise the facade
@@ -641,10 +650,20 @@ class EigenDecomposition {
                                 Data(std::in_place_type<ComplexData>,
                                      std::move(*complex.data))};
                     }
-                } else if (diagnostics) {
-                    diagnostics->candidate_time +=
-                        std::chrono::duration_cast<std::chrono::nanoseconds>(
-                            Clock::now() - start);
+                } else {
+                    if (diagnostics) {
+                        diagnostics->candidate_time +=
+                            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                Clock::now() - start);
+                    }
+                    // A real repeated spectrum can defeat individual
+                    // eigenvector Newton systems. Reuse the exact
+                    // square-free point certificate, not a second QR.
+                    auto fallback = detail::approximate_squarefree_real_fallback(
+                        A, _precision, diagnostics);
+                    if (fallback.status == EigenDecompositionStatus::SUCCESS) {
+                        return fallback;
+                    }
                 }
             }
         } else if constexpr (std::is_same_v<P, ValidatedTag>) {

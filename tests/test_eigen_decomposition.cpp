@@ -1261,6 +1261,120 @@ Void test_nonsymmetric_approximate(PR precision) {
                                           !unresolved_cluster.data.has_value());
 }
 
+//! \brief The public approximate facade recovers real semisimple repetitions.
+template<class PR>
+Void test_approximate_squarefree_real_basis(PR precision) {
+    using X = FloatApproximation<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const EigenDecomposition<ApproximateTag, PR> solver(precision);
+    const auto check = [&](const Matrix<X>& input, const std::vector<double>& expected) {
+        EigenDecompositionDiagnostics diagnostics;
+        const auto result = solver(input, &diagnostics);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            result.status == EigenDecompositionStatus::SUCCESS &&
+            result.real_data() != nullptr && result.complex_data() == nullptr &&
+            diagnostics.strategy == EigenDecompositionStrategy::REAL_SQUAREFREE);
+        if (!result.real_data()) {
+            return;
+        }
+        const auto& data = *result.real_data();
+        const SizeType n = input.row_size();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            data.eigenvalues.size() == n && data.eigenvectors.row_size() == n &&
+            data.eigenvectors.column_size() == n);
+        if (data.eigenvalues.size() != n || data.eigenvectors.row_size() != n ||
+            data.eigenvectors.column_size() != n) {
+            return;
+        }
+        const auto inv = data.inverse_eigenvector_matrix();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), inv.has_value());
+        if (!inv) {
+            return;
+        }
+        const Matrix<X> left = data.eigenvectors * (*inv);
+        const Matrix<X> right = (*inv) * data.eigenvectors;
+        for (SizeType j = 0u; j != n; ++j) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                std::abs(data.eigenvalues[j].get_d() - expected[j]) < 1e-8);
+            for (SizeType i = 0u; i != n; ++i) {
+                X action(zero);
+                for (SizeType k = 0u; k != n; ++k) {
+                    action += input[i][k] * data.eigenvectors[k][j];
+                }
+                const X residual = action - data.eigenvalues[j] * data.eigenvectors[i][j];
+                const X identity = i == j ? one : zero;
+                const X left_error = left[i][j] - identity;
+                const X right_error = right[i][j] - identity;
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    std::abs(residual.get_d()) < 1e-8 &&
+                    std::abs(left_error.get_d()) < 1e-8 &&
+                    std::abs(right_error.get_d()) < 1e-8);
+            }
+        }
+    };
+    const Int repeated_entries[3][3] = {{2, 1, -1}, {1, 2, -1}, {1, 1, 0}};
+    Matrix<X> repeated(3u, 3u, zero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        for (SizeType j = 0u; j != 3u; ++j) {
+            repeated[i][j] = X(repeated_entries[i][j], precision);
+        }
+    }
+    check(repeated, {1.0, 1.0, 2.0});
+
+    // Same characteristic polynomial, different geometric multiplicity.
+    const Int irrational_entries[4][4] = {
+        {-2, 7, -3, 7}, {-2, 5, -1, 3}, {-4, 8, -2, 8}, {0, 1, -1, 3}
+    };
+    const Int defective_entries[4][4] = {
+        {-3, 9, -3, 8}, {-2, 5, -1, 3}, {-5, 10, -2, 9}, {-1, 3, -1, 4}
+    };
+    Matrix<X> irrational(4u, 4u, zero), defective(4u, 4u, zero);
+    for (SizeType i = 0u; i != 4u; ++i) {
+        for (SizeType j = 0u; j != 4u; ++j) {
+            irrational[i][j] = X(irrational_entries[i][j], precision);
+            defective[i][j] = X(defective_entries[i][j], precision);
+        }
+    }
+    // Exercise the new fallback directly, independently of whether
+    // the numerical Schur seeds happen to split the repeated root.
+    const auto irrational_result = detail::approximate_squarefree_real_fallback(
+        irrational, precision, nullptr);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        irrational_result.status == EigenDecompositionStatus::SUCCESS &&
+        irrational_result.real_data() != nullptr);
+    if (const auto* factors = irrational_result.real_data()) {
+        const double expected[4] = {-std::sqrt(2.0), std::sqrt(2.0), 2.0, 2.0};
+        const auto inv = factors->inverse_eigenvector_matrix();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), inv.has_value());
+        for (SizeType j = 0u; j != 4u; ++j) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                std::abs(factors->eigenvalues[j].get_d() - expected[j]) < 1e-8);
+            for (SizeType i = 0u; i != 4u; ++i) {
+                X residual(zero);
+                for (SizeType k = 0u; k != 4u; ++k) {
+                    residual += irrational[i][k] * factors->eigenvectors[k][j];
+                }
+                residual -= factors->eigenvalues[j] * factors->eigenvectors[i][j];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    std::abs(residual.get_d()) < 1e-8);
+            }
+        }
+    }
+    const auto rejected = detail::approximate_squarefree_real_fallback(
+        defective, precision, nullptr);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        rejected.status == EigenDecompositionStatus::INCONCLUSIVE && !rejected.data);
+    // Exact Jordan blocks must remain inconclusive through the facade.
+    Matrix<X> jordan(3u, 3u, zero);
+    jordan[0u][0u] = one;
+    jordan[1u][1u] = one;
+    jordan[0u][1u] = one;
+    jordan[2u][2u] = X(2u, precision);
+    const auto jordan_result = solver(jordan);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        jordan_result.status == EigenDecompositionStatus::INCONCLUSIVE && !jordan_result.data);
+}
+
 //! \brief Certify dense nonsymmetric matrices using actual-midpoint QR seeds.
 template<class PR>
 Void test_validated_nonsymmetric_qr_seeds(PR precision) {
@@ -2435,6 +2549,8 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_diagnostics(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonsymmetric_approximate(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonsymmetric_approximate(MultiplePrecision(80u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_approximate_squarefree_real_basis(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_approximate_squarefree_real_basis(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_degenerate_dense_nonsymmetric(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_degenerate_dense_nonsymmetric(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_krawczyk_certified_ordering(dp));

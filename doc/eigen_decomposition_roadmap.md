@@ -276,7 +276,19 @@ contracts. This roadmap records development status and outstanding verification.
   counting, fix SHIFTED_QR reporting, allow comparison-mode inconclusive
   outcomes and provide a CSV comparator that only reports speedups for
   matching successful outcomes. See benchmarks/README_eigen.md.
-  Cross-commit builds and comparative timings remain to be verified.
+  At 5e5b559 all five functional workflows passed. User profiling
+  reported 54/54 validated successes and 42/45 approximate successes:
+  dense repeated real roots remained inconclusive in all three precisions.
+  All four new validated workloads selected the expected strategies.
+  Cross-commit comparative timings remain to be verified.
+- Recover approximate repeated real point bases after the isolated-root
+  QR path fails, using exact singleton lifting and the existing square-free
+  certificate, then recheck rounded factors by residual and inverse tests.
+  Preserve the internal real QR rejection regression; test the public
+  facade and the fallback separately in DP/MP and Python, including
+  semisimple irrational roots and defective controls. CI pending.
+  This is a functional extension, not a numerical rank heuristic or
+  a measured speedup.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

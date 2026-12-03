@@ -158,6 +158,25 @@ def test_spectral_real_and_complex():
                 ]
                 assert len(hits) == multiplicity
 
+        # The public approximate facade recovers the dense repeated real
+        # spectrum even when isolated-root QR/Newton cannot build a basis.
+        approximate_real = approx_eigen(precision)(
+            approx_matrix([[2, 1, -1], [1, 2, -1], [1, 1, 0]], precision)
+        )
+        assert approximate_real.status == EigenDecompositionStatus.SUCCESS
+        assert approximate_real.complex_data() is None
+        approximate_real_factors = approximate_real.real_data()
+        assert approximate_real_factors is not None
+        assert len(approximate_real_factors.eigenvalues) == 3
+        for index, expected in enumerate((1, 1, 2)):
+            assert abs(approximate_real_factors.eigenvalues[index].get_d() - expected) < 1e-8
+        assert approximate_real_factors.inverse_eigenvector_matrix() is not None
+        approximate_jordan = approx_eigen(precision)(
+            approx_matrix([[1, 1, 0], [0, 1, 0], [0, 0, 2]], precision)
+        )
+        assert approximate_jordan.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert approximate_jordan.data is None
+
         # Repeated real point spectra preserve the real result variant.
         repeated_real = validated_eigen(precision)(
             validated_matrix([[2, 1, -1], [1, 2, -1], [1, 1, 0]], precision)

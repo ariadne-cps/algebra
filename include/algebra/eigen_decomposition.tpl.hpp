@@ -1840,6 +1840,129 @@ validated_squarefree_eigen_decomposition(
     return attempt(false);
 }
 
+//! \brief Round a certified repeated real point eigenbasis to approximate factors.
+//! \details The input's stored floating entries are lifted as exact singleton
+//! intervals. The square-free annihilation and basis proof are reused rather
+//! than clustering approximate roots by an arbitrary tolerance. Rounding the
+//! enclosures to their midpoints loses the certificate, so apply the same
+//! scale-relative residual and inverse checks as the nonsymmetric real path.
+//! No call to the public validated facade or real QR recursion is necessary.
+template<class PR>
+Ariadne::EigenDecompositionResult<ApproximateTag, PR>
+approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
+                                     PR precision,
+                                     EigenDecompositionDiagnostics* diagnostics) {
+    using X = FloatApproximation<PR>;
+    using VX = FloatBounds<PR>;
+    using Raw = typename X::RawType;
+    using Result = Ariadne::EigenDecompositionResult<ApproximateTag, PR>;
+    using Status = EigenDecompositionStatus;
+    const SizeType n = A.row_size();
+    if (n < 3u || A.column_size() != n) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    EigenDecompositionSectionTimer candidate_timer(
+        diagnostics ? &diagnostics->candidate_time : nullptr);
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::REAL_SQUAREFREE;
+    }
+    const X zero(0u, precision), one(1u, precision);
+    const X epsilon(Raw::eps(precision));
+    Matrix<VX> point(n, n, VX(0u, precision));
+    X matrix_scale(zero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X entry = A[i][j];
+            if (!is_finite(entry.raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            point[i][j] = VX(entry.raw());
+            const X magnitude = abs(entry);
+            if (magnitude.raw() > matrix_scale.raw()) {
+                matrix_scale = magnitude;
+            }
+        }
+    }
+    // A validated computation used internally to generate approximate
+    // candidates is charged to candidate time for this paradigm.
+    const auto certified = validated_squarefree_eigen_decomposition(
+        point, precision, nullptr, true);
+    const auto* data = certified.real_data();
+    if (certified.status != Status::SUCCESS || !data) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    Vector<X> eigenvalues(n, zero);
+    Matrix<X> vectors(n, n, zero);
+    for (SizeType j = 0u; j != n; ++j) {
+        const X root(data->eigenvalues[j]);
+        const X previous = j == 0u ? root : X(eigenvalues[j - 1u]);
+        if (!is_finite(root.raw()) || root.raw() < previous.raw()) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        eigenvalues[j] = root;
+        for (SizeType i = 0u; i != n; ++i) {
+            const VX entry = data->eigenvectors[i][j];
+            const X candidate(entry);
+            if (!is_finite(candidate.raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            vectors[i][j] = candidate;
+        }
+    }
+    const X basis_budget = X(8192u, precision) * epsilon *
+                           X(static_cast<unsigned>(n), precision);
+    const X residual_budget = basis_budget * matrix_scale;
+    if (!is_finite(basis_budget.raw()) || !is_finite(residual_budget.raw())) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    for (SizeType j = 0u; j != n; ++j) {
+        X vector_scale(one);
+        for (SizeType i = 0u; i != n; ++i) {
+            const X magnitude = abs(vectors[i][j]);
+            if (magnitude.raw() > vector_scale.raw()) {
+                vector_scale = magnitude;
+            }
+        }
+        const X column_budget = residual_budget * vector_scale;
+        if (!is_finite(column_budget.raw())) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            X action(zero);
+            for (SizeType k = 0u; k != n; ++k) {
+                action += A[i][k] * vectors[k][j];
+            }
+            const X residual = abs(action - eigenvalues[j] * vectors[i][j]);
+            if (!is_finite(residual.raw()) || residual.raw() > column_budget.raw()) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+    Matrix<X> inverse_vectors(n, n, zero);
+    try {
+        inverse_vectors = inverse(vectors);
+    } catch (const std::exception&) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const Matrix<X> left = vectors * inverse_vectors;
+    const Matrix<X> right = inverse_vectors * vectors;
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X identity = i == j ? one : zero;
+            const X left_error = abs(left[i][j] - identity);
+            const X right_error = abs(right[i][j] - identity);
+            if (!is_finite(left_error.raw()) || !is_finite(right_error.raw()) ||
+                left_error.raw() > basis_budget.raw() ||
+                right_error.raw() > basis_budget.raw()) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+    return {Status::SUCCESS, typename Result::Data(
+        std::in_place_type<typename Result::RealData>,
+        typename Result::RealData{std::move(eigenvalues), std::move(vectors)})};
+}
+
 //! \brief Assemble coherent eigenbases of exactly independent coordinate blocks.
 //! \details The undirected structural graph uses exact zeros only. Each
 //! component is strictly smaller than A and is certified by the public
