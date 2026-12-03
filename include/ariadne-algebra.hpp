@@ -28,9 +28,6 @@
 #ifndef ARIADNE_ARIADNE_ALGEBRA_HPP
 #define ARIADNE_ARIADNE_ALGEBRA_HPP
 
-// Include Spectrum before other algebra headers: the dependent alias
-// TranscendentalType in numeric/complex.hpp is also declared in
-// numeric/operators.hpp, and intervening sin overloads make GCC reject it.
 #include "algebra/algebra.hpp"
 #include "algebra/chebyshev_polynomial.hpp"
 #include "algebra/covector.hpp"
