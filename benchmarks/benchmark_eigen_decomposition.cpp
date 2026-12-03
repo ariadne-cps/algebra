@@ -413,33 +413,36 @@ void measure(const char* backend, unsigned bits, PR precision,
                        candidate_median, verification_median});
 }
 
-/** @brief Run each workload for the selected paradigm and precision. */
+/** @brief Build the ordered workload plan for one paradigm.
+ *  @details The same plan drives both execution and configuration counting.
+ */
+using WorkloadPlan = std::vector<std::pair<Workload, unsigned>>;
+
+WorkloadPlan workload_plan(const Selection& selection, bool validated) {
+    WorkloadPlan plan{{Workload::Dense2, 2u}};
+    for (unsigned matrix_order: selection.sizes) {
+        plan.emplace_back(Workload::Triangular, matrix_order);
+        plan.emplace_back(Workload::Separated, matrix_order);
+        plan.emplace_back(Workload::Rotated, matrix_order);
+    }
+    plan.emplace_back(Workload::Nonnormal4, 4u);
+    if (validated) {
+        plan.emplace_back(Workload::NonnormalInterval4, 4u);
+    }
+    plan.emplace_back(Workload::ComplexMixed3, 3u);
+    plan.emplace_back(Workload::ComplexPairs4, 4u);
+    return plan;
+}
+
+/** @brief Run the ordered workload plan for one paradigm and precision. */
 template<class P, class PR>
 void measure_backend(const char* backend, unsigned bits, PR precision,
-                     const Selection& selection, const Bench::Runner& runner,
-                     std::vector<Datum>& results) {
-    measure<P>(backend, bits, precision, Workload::Dense2, 2u,
-               selection, runner, results);
-    for (unsigned size: selection.sizes) {
-        measure<P>(backend, bits, precision, Workload::Triangular, size,
-                   selection, runner, results);
-        measure<P>(backend, bits, precision, Workload::Separated, size,
-                   selection, runner, results);
-        measure<P>(backend, bits, precision, Workload::Rotated, size,
+                     const WorkloadPlan& plan, const Selection& selection,
+                     const Bench::Runner& runner, std::vector<Datum>& results) {
+    for (const auto& [workload, matrix_order]: plan) {
+        measure<P>(backend, bits, precision, workload, matrix_order,
                    selection, runner, results);
     }
-    // Compare the same non-normal point matrix in both paradigms.
-    measure<P>(backend, bits, precision, Workload::Nonnormal4, 4u,
-               selection, runner, results);
-    if constexpr (std::is_same_v<P, ValidatedTag>) {
-        measure<P>(backend, bits, precision, Workload::NonnormalInterval4, 4u,
-                   selection, runner, results);
-    }
-    // Require successful complex factors in both paradigms.
-    measure<P>(backend, bits, precision, Workload::ComplexMixed3, 3u,
-               selection, runner, results);
-    measure<P>(backend, bits, precision, Workload::ComplexPairs4, 4u,
-               selection, runner, results);
 }
 
 /** @brief Format benchmark statistics as integral nanoseconds for display.
@@ -555,27 +558,31 @@ int main(int argc, const char* argv[]) {
         if (!command_line.acquire(argc, argv))
             return 0;
 
+        const auto approximate_plan = workload_plan(selection, false);
+        const auto validated_plan = workload_plan(selection, true);
         const std::size_t configurations =
-            (1u + 3u * selection.sizes.size()) *
-                (2u + 2u * selection.bits.size()) +
-            5u * (1u + selection.bits.size());
+            (approximate_plan.size() + validated_plan.size()) *
+            (1u + selection.bits.size());
         const Bench::Runner runner(command_line, configurations);
         std::vector<Datum> results;
         results.reserve(configurations);
 
         measure_backend<ApproximateTag>("dp/approx", 53u, dp,
-                                        selection, runner, results);
+                                        approximate_plan, selection, runner, results);
         measure_backend<ValidatedTag>("dp/validated", 53u, dp,
-                                      selection, runner, results);
+                                      validated_plan, selection, runner, results);
         for (unsigned bits: selection.bits) {
             const MultiplePrecision precision(bits);
             measure_backend<ApproximateTag>("mp/approx", bits, precision,
-                                            selection, runner, results);
+                                            approximate_plan, selection, runner, results);
             measure_backend<ValidatedTag>("mp/validated", bits, precision,
-                                          selection, runner, results);
+                                          validated_plan, selection, runner, results);
         }
         if (results.size() != configurations)
-            throw std::runtime_error("missing benchmark configurations");
+            throw std::runtime_error(
+                "benchmark configuration count mismatch: expected " +
+                std::to_string(configurations) + ", observed " +
+                std::to_string(results.size()));
         report(results, selection, command_line.summary_fields());
         return 0;
     } catch (const std::exception& error) {
