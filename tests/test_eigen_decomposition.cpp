@@ -2353,6 +2353,47 @@ Void test_validated_squarefree_real_basis(PR precision) {
     }
     check(repeated, {one, one, X(2u, precision)});
 
+    // A dense repeated point block needs the square-free fallback,
+    // while a separate scalar varies. The direct sum must be ordered.
+    Matrix<X> independent(4u, 4u, zero);
+    const std::vector<SizeType> positions{0u, 2u, 3u};
+    for (SizeType i = 0u; i != 3u; ++i) {
+        for (SizeType j = 0u; j != 3u; ++j) {
+            independent[positions[i]][positions[j]] = repeated[i][j];
+        }
+    }
+    independent[1u][1u] = X(4, 5, precision);
+    EigenDecompositionDiagnostics block_diagnostics;
+    const auto block_result = solver(independent, &block_diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        block_result.status == EigenDecompositionStatus::SUCCESS &&
+        block_result.real_data() != nullptr && block_result.complex_data() == nullptr &&
+        block_diagnostics.strategy == EigenDecompositionStrategy::BLOCK_DIAGONAL);
+    if (const auto* block_data = block_result.real_data()) {
+        const std::vector<X> expected{one, one, X(2u, precision), X(4, 5, precision)};
+        const auto inv = block_data->inverse_eigenvector_matrix();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), inv.has_value());
+        for (SizeType j = 0u; j != 4u; ++j) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                contains(block_data->eigenvalues[j], expected[j]));
+            for (SizeType i = 0u; i != 4u; ++i) {
+                X action(zero);
+                for (SizeType k = 0u; k != 4u; ++k) {
+                    action += independent[i][k] * block_data->eigenvectors[k][j];
+                }
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    contains(action - block_data->eigenvalues[j] * block_data->eigenvectors[i][j], zero));
+            }
+        }
+    }
+    // A variable real root crosses the other block's fixed root 2.
+    // The API requires a fixed ascending order of coherent eigenpairs.
+    independent[1u][1u] = X(1, 3, precision);
+    const auto unordered = solver(independent);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        unordered.status == EigenDecompositionStatus::INCONCLUSIVE && !unordered.data);
+
+
     // Dense similarity with spectrum {-sqrt(2),sqrt(2),2,2}.
     const Int irrational_entries[4][4] = {
         {-2, 7, -3, 7}, {-2, 5, -1, 3}, {-4, 8, -2, 8}, {0, 1, -1, 3}

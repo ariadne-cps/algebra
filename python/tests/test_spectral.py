@@ -242,6 +242,34 @@ def test_spectral_real_and_complex():
                 and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
                 for z in family_factors.eigenvalues
             ) == multiplicity
+        # Equal interval bounds in independent rotation blocks allow
+        # coincident or distinct roots. The certified supports are disjoint.
+        varying_entries = [
+            [0, 0, {"-1.0009765625": "-1"}, 0, 0],
+            [0, 0, 0, {"-1.0009765625": "-1"}, 0],
+            [1, 0, 0, 0, 0],
+            [0, 1, 0, 0, 0],
+            [0, 0, 0, 0, {"2": "3"}],
+        ]
+        varying = validated_eigen(precision)(validated_matrix(varying_entries, precision))
+        assert varying.status == EigenDecompositionStatus.SUCCESS
+        assert varying.real_data() is None
+        varying_factors = varying.complex_data()
+        assert varying_factors is not None
+        assert len(varying_factors.eigenvalues) == 5
+        for sign in (-1, 1):
+            assert sum(
+                refines(type(z.real_part())(0, precision), z.real_part())
+                and refines(type(z.imaginary_part())(sign, precision), z.imaginary_part())
+                for z in varying_factors.eigenvalues
+            ) == 2
+        varying_entries[0][1] = {"0": "0.0009765625"}
+        varying_entries[2][3] = {"0": "0.0009765625"}
+        rejected_coupling = validated_eigen(precision)(
+            validated_matrix(varying_entries, precision)
+        )
+        assert rejected_coupling.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert rejected_coupling.data is None
         # Separate valid coordinate slices do not imply joint validity.
         defective_family = validated_matrix(
             [[1, {"0": "0.0009765625"}, 0],

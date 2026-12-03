@@ -69,7 +69,8 @@ enum class EigenDecompositionStrategy {
     COMPLEX_KRAWCZYK, //!< Verified complex eigenpairs via a realified system.
     COMPLEX_QUADRATIC, //!< Verified complex basis from an exact quadratic identity.
     COMPLEX_SQUAREFREE, //!< Verified repeated mixed spectrum via a square-free polynomial.
-    REAL_SQUAREFREE //!< Verified repeated real spectrum via a square-free polynomial.
+    REAL_SQUAREFREE, //!< Verified repeated real spectrum via a square-free polynomial.
+    COMPLEX_BLOCK_DIAGONAL //!< Verified direct sum of independent real/complex eigenbases.
 };
 
 //! \brief Optional per-call performance diagnostics for benchmark analysis.
@@ -545,6 +546,8 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
 //! Exact square-free polynomial certification also handles repeated point
 //! spectra and interval boxes with a common square-free annihilating
 //! polynomial; certified real roots use real arithmetic and a real basis.
+//! Independent coordinate blocks can be certified separately and assembled
+//! even when their complex eigenvalue enclosures overlap.
 //!
 //! \par Limitations and mathematical sources
 //! EigenDecomposition requires a complete, numerically acceptable

@@ -9,7 +9,7 @@ contracts. This roadmap records development status and outstanding verification.
 | --- | --- | --- |
 | 1. Validated complex eigenpairs | Functional tests passed; Format and performance measurements pending | DP/MP realified Krawczyk certificates, original-family validation, distinct roots, inverse enclosures; 2x2 interval family and dense 3x3/4x4; C++/Python tests and tutorials |
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
-| 3. Multiple eigenvalues | Point square-free certificates passed; fixed-spectrum interval extension submitted | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
+| 3. Multiple eigenvalues | Fixed-spectrum interval certificate passed four workflows; independent-block extension submitted | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
 | 4. Certified spectral subspaces | Complete multicluster partition passed functional CI | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
 | 5. Numerical robustness | Ongoing across phases | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
@@ -131,8 +131,23 @@ contracts. This roadmap records development status and outstanding verification.
 - DP/MP C++ tests cover real and complex fixed-spectrum families, mixed
   terms that invalidate a joint family despite valid coordinate slices,
   and rejection of varying spectra. Python tests cover complex success
-  and joint-family rejection. CI pending. Varying repeated spectra and
-  symbolic resource exhaustion remain potentially inconclusive.
+  and joint-family rejection. At `84a4468`, Ubuntu, macOS, Coverage
+  and Sanitizers passed; Windows was still in progress. Codecov reported
+  94.03% project coverage and 83.21810% patch coverage (267 lines missing
+  full coverage).
+- Add validated direct-sum fallback for exactly independent coordinate
+  blocks. Recursively certify smaller blocks and assemble their coherent
+  real or complex eigenbases. Mixed/complex results need no cross-block
+  spectral separation; real results retain fixed ascending order by a
+  certified merge of the ordered block lists. Reject uncertain coupling
+  as evidence of independence, and reject any uncertified local basis.
+- DP/MP C++ tests cover interleaved varying rotation blocks, endpoint
+  root enclosures, a variable scalar, residuals/inverse products, a
+  repeated dense real block plus a variable scalar, ordering conflicts,
+  uncertain defective couplings and defective local members. Python
+  tests cover varying complex success and coupling rejection. CI pending.
+  General coupled families with varying repeated roots and symbolic
+  resource exhaustion remain potentially inconclusive.
 
 ## Phase 4 verification record
 

@@ -1645,7 +1645,195 @@ validated_squarefree_eigen_decomposition(
             std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)})};
 }
 
-//! \brief Try simple eigenpair inclusion, then exact annihilating-polynomial certificates.
+//! \brief Assemble coherent eigenbases of exactly independent coordinate blocks.
+//! \details The undirected structural graph uses exact zeros only. Each
+//! component is strictly smaller than A and is certified by the public
+//! solver. Eigenvalues of distinct components need not be separated:
+//! the coordinate supports, not spectral gaps, prove independence.
+//! For exclusively real factors retain the fixed ascending-order contract.
+//! For mixed factors assemble the direct sum of the verified inverses.
+template<class PR>
+Ariadne::EigenDecompositionResult<ValidatedTag, PR>
+validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
+                                  PR precision,
+                                  EigenDecompositionDiagnostics* diagnostics,
+                                  bool allow_real) {
+    using X = FloatBounds<PR>;
+    using CX = Complex<X>;
+    using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
+    using Status = EigenDecompositionStatus;
+    const SizeType n = A.row_size();
+    ARIADNE_PRECONDITION(n == A.column_size());
+    if (n < 2u) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const X zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    const auto exact_zero = [&](const X& value) -> bool {
+        return static_cast<bool>(value.lower_raw() == zero.lower_raw()) &&
+               static_cast<bool>(value.upper_raw() == zero.upper_raw());
+    };
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            if (!finite(A[i][j])) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+    std::vector<bool> reached(n, false);
+    std::vector<std::vector<SizeType>> components;
+    for (SizeType start = 0u; start != n; ++start) {
+        if (reached[start]) {
+            continue;
+        }
+        std::vector<SizeType> component{start};
+        reached[start] = true;
+        for (SizeType i = 0u; i != component.size(); ++i) {
+            const SizeType row = component[i];
+            for (SizeType col = 0u; col != n; ++col) {
+                if (!reached[col] &&
+                    (!exact_zero(A[row][col]) || !exact_zero(A[col][row]))) {
+                    reached[col] = true;
+                    component.push_back(col);
+                }
+            }
+        }
+        std::sort(component.begin(), component.end());
+        components.push_back(std::move(component));
+    }
+    if (components.size() < 2u) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+
+    std::vector<Result> factors;
+    factors.reserve(components.size());
+    bool has_complex = false;
+    for (const auto& component: components) {
+        const SizeType m = component.size();
+        Matrix<X> block(m, m, zero);
+        for (SizeType i = 0u; i != m; ++i) {
+            for (SizeType j = 0u; j != m; ++j) {
+                block[i][j] = A[component[i]][component[j]];
+            }
+        }
+        EigenDecompositionDiagnostics subdiagnostics;
+        auto result = EigenDecomposition<ValidatedTag, PR>(precision)(
+            block, diagnostics ? &subdiagnostics : nullptr);
+        if (diagnostics) {
+            diagnostics->candidate_time += subdiagnostics.candidate_time;
+            diagnostics->verification_time += subdiagnostics.verification_time;
+        }
+        if (result.status != Status::SUCCESS || !result.data) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        has_complex = has_complex || result.complex_data() != nullptr;
+        factors.push_back(std::move(result));
+    }
+    if (!has_complex) {
+        if (!allow_real) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        if (diagnostics) {
+            diagnostics->strategy = EigenDecompositionStrategy::BLOCK_DIAGONAL;
+        }
+        Vector<X> sorted_values(n, zero);
+        Matrix<X> sorted_basis(n, n, zero);
+        std::vector<SizeType> cursor(components.size(), 0u);
+        // Merge already ordered block lists. Do not compare enclosures
+        // inside a block again: its certificate already establishes their
+        // order, even when repeated irrational roots have nonzero width.
+        for (SizeType j = 0u; j != n; ++j) {
+            SizeType selected = components.size();
+            for (SizeType b = 0u; b != components.size(); ++b) {
+                if (cursor[b] == components[b].size()) {
+                    continue;
+                }
+                const X& value = factors[b].real_data()->eigenvalues[cursor[b]];
+                if (!finite(value)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                if (selected == components.size()) {
+                    selected = b;
+                    continue;
+                }
+                const X& current =
+                    factors[selected].real_data()->eigenvalues[cursor[selected]];
+                if (value.upper_raw() < current.lower_raw()) {
+                    selected = b;
+                } else {
+                    const bool strictly_after = value.lower_raw() > current.upper_raw();
+                    const bool equal_singletons =
+                        value.lower_raw() == value.upper_raw() &&
+                        current.lower_raw() == current.upper_raw() &&
+                        value.lower_raw() == current.lower_raw();
+                    if (!strictly_after && !equal_singletons) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                }
+            }
+            const auto& component = components[selected];
+            const auto& data = *factors[selected].real_data();
+            const SizeType source = cursor[selected]++;
+            sorted_values[j] = data.eigenvalues[source];
+            for (SizeType i = 0u; i != component.size(); ++i) {
+                sorted_basis[component[i]][j] = data.eigenvectors[i][source];
+            }
+        }
+        return {Status::SUCCESS, typename Result::Data(
+            std::in_place_type<typename Result::RealData>,
+            typename Result::RealData{std::move(sorted_values), std::move(sorted_basis)})};
+    }
+
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_BLOCK_DIAGONAL;
+    }
+    EigenDecompositionSectionTimer inverse_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    const CX czero(zero, zero);
+    ComplexMatrix<X> V(n, n, czero), W(n, n, czero);
+    std::vector<CX> eigenvalues;
+    eigenvalues.reserve(n);
+    SizeType offset = 0u;
+    for (SizeType b = 0u; b != components.size(); ++b) {
+        const auto& component = components[b];
+        const SizeType m = component.size();
+        if (const auto* data = factors[b].complex_data()) {
+            for (SizeType j = 0u; j != m; ++j) {
+                eigenvalues.push_back(data->eigenvalues[j]);
+                for (SizeType i = 0u; i != m; ++i) {
+                    V[component[i]][offset + j] = data->eigenvectors[i][j];
+                    W[offset + j][component[i]] = data->inverse_eigenvectors[j][i];
+                }
+            }
+        } else {
+            const auto& real_data = *factors[b].real_data();
+            const auto inv = real_data.inverse_eigenvector_matrix();
+            if (!inv) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            for (SizeType j = 0u; j != m; ++j) {
+                eigenvalues.emplace_back(real_data.eigenvalues[j], zero);
+                for (SizeType i = 0u; i != m; ++i) {
+                    if (!finite((*inv)[j][i])) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    V[component[i]][offset + j] = CX(real_data.eigenvectors[i][j], zero);
+                    W[offset + j][component[i]] = CX((*inv)[j][i], zero);
+                }
+            }
+        }
+        offset += m;
+    }
+    return {Status::SUCCESS, typename Result::Data(
+        std::in_place_type<typename Result::ComplexData>,
+        typename Result::ComplexData{
+            std::move(eigenvalues), std::move(V), std::move(W)})};
+}
+
+//! \brief Try simple eigenpair inclusion, then exact polynomial and structural certificates.
 template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
 validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
@@ -1664,6 +1852,11 @@ validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
     if (squarefree.complex_data()) {
         return {Status::SUCCESS, std::get<ComplexEigenDecompositionData<ValidatedTag, PR>>(
             std::move(*squarefree.data))};
+    }
+    auto independent = validated_independent_eigen_blocks(A, precision, diagnostics, false);
+    if (independent.complex_data()) {
+        return {Status::SUCCESS, std::get<ComplexEigenDecompositionData<ValidatedTag, PR>>(
+            std::move(*independent.data))};
     }
     return {Status::INCONCLUSIVE, std::nullopt};
 }
@@ -1687,7 +1880,11 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
         return {Status::SUCCESS, typename Result::Data(
             std::in_place_type<typename Result::ComplexData>, std::move(*quadratic.data))};
     }
-    return validated_squarefree_eigen_decomposition(A, precision, diagnostics, true);
+    auto squarefree = validated_squarefree_eigen_decomposition(A, precision, diagnostics, true);
+    if (squarefree.status == Status::SUCCESS) {
+        return squarefree;
+    }
+    return validated_independent_eigen_blocks(A, precision, diagnostics, true);
 }
 
 template<class P, class PR>

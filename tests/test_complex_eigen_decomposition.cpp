@@ -835,6 +835,59 @@ Void test_validated_complex_basis(PR precision) {
         rejected_fixed_family.status == Status::INCONCLUSIVE &&
         !rejected_fixed_family.data);
 
+    // Two independent interleaved rotation blocks have overlapping
+    // variable eigenvalues; no common fixed annihilator is possible.
+    // The fifth coordinate is an independently varying real root.
+    Matrix<X> varying_blocks(5u, 5u, zero);
+    const X upper_frequency_squared = one + one / X(1024u, precision);
+    const X frequency_squared(one.lower_raw(), upper_frequency_squared.upper_raw());
+    varying_blocks[0u][2u] = -frequency_squared;
+    varying_blocks[2u][0u] = one;
+    varying_blocks[1u][3u] = -frequency_squared;
+    varying_blocks[3u][1u] = one;
+    varying_blocks[4u][4u] = X(2, 3, precision);
+    check(varying_blocks, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
+          EigenDecompositionStrategy::COMPLEX_BLOCK_DIAGONAL);
+    const auto varying_result = solver(varying_blocks);
+    if (const auto* factors = varying_result.complex_data()) {
+        const X upper_frequency = sqrt(upper_frequency_squared);
+        for (const X& imaginary: {-upper_frequency, upper_frequency}) {
+            SizeType hits = 0u;
+            for (const auto& lambda: factors->eigenvalues) {
+                if (contains(lambda.real_part(), zero) &&
+                    contains(lambda.imaginary_part(), imaginary)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 2u);
+        }
+        SizeType real_hits = 0u;
+        for (const auto& lambda: factors->eigenvalues) {
+            if (contains(lambda.real_part(), X(2, 3, precision)) &&
+                contains(lambda.imaginary_part(), zero)) {
+                ++real_hits;
+            }
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), real_hits == 1u);
+    }
+
+    // The same supports are no longer independent if uncertain
+    // off-block entries may be nonzero. Equal rotations with a nonzero
+    // identity coupling form a defective member of this family.
+    Matrix<X> coupled_blocks(varying_blocks);
+    coupled_blocks[0u][1u] = coupling;
+    coupled_blocks[2u][3u] = coupling;
+    const auto rejected_coupled_blocks = solver(coupled_blocks);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        rejected_coupled_blocks.status == Status::INCONCLUSIVE &&
+        !rejected_coupled_blocks.data);
+
+    // Independent blocks do not excuse an uncertifiable local basis.
+    varying_blocks[0u][2u] = X(-1, 0, precision);
+    const auto rejected_local_block = solver(varying_blocks);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        rejected_local_block.status == Status::INCONCLUSIVE && !rejected_local_block.data);
+
     // Defective coupled rotations do not satisfy the identity.
     Matrix<X> defective(repeated);
     defective[0u][2u] = one;
