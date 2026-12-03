@@ -437,8 +437,8 @@ const char* stage_name(Stage value) {
         case Stage::COMPLEX_QUADRATIC: return "complex_quadratic";
         case Stage::SQUAREFREE: return "squarefree";
         case Stage::INDEPENDENT_BLOCKS: return "independent_blocks";
+        default: return "invalid";
     }
-    return "invalid";
 }
 
 /** @brief Collect stage records when supported by the linked implementation. */
