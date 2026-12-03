@@ -287,12 +287,12 @@ contracts. This roadmap records development status and outstanding verification.
   Preserve the internal real QR rejection regression; test the public
   facade and the fallback separately in DP/MP and Python, including
   semisimple irrational roots and defective controls. At `c6a4165`,
-  Ubuntu, macOS, Coverage and Sanitizers passed; Windows was in progress.
+  all five functional workflows passed.
   Codecov reported 93.29% project coverage and 82.15522% patch coverage
   (361 missing or partially covered lines).
   This is a functional extension, not a numerical rank heuristic or
-  a measured speedup. The updated 99-configuration benchmark is not yet
-  measured.
+  a measured speedup. The user measured 99/99 successful configurations,
+  including all three approximate repeated-real configurations.
 - Record individual completed dispatch attempts (outcome, elapsed time,
   candidate and verification counter deltas). Distinguish the inclusive
   real-path record from its dense subattempts, and trace early failures
@@ -300,8 +300,16 @@ contracts. This roadmap records development status and outstanding verification.
 - Add benchmark --attempts (implies --profile), reporting per-stage
   medians across the same measured rounds. Add DP/MP regressions for
   stage order, successful and unsuccessful outcomes, diagnostics reset
-  and exact aggregate counter accounting. CI and timing data pending.
+  and exact aggregate counter accounting. All five functional workflows
+  passed at `a2cf34f`, after adding the missing stage-name switch default.
+  The user supplied a 99-success dispatch-level benchmark.
   Structural and nested block subattempts are not individually expanded.
+- Share the public dispatch with the validated complex seed consumer, but
+  disable approximate square-free real recovery for that consumer only.
+  Its result could never supply complex seeds. Keep all existing numerical
+  paths and original-input certificates. DP/MP regressions distinguish
+  skipped real recovery from successful public approximate recovery and
+  check unchanged complex candidates. CI and measured speedup pending.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

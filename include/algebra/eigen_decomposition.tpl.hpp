@@ -42,6 +42,103 @@
 namespace Ariadne {
 namespace detail {
 
+template<class P, class PR>
+Ariadne::EigenDecompositionResult<P, PR>
+eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
+                         EigenDecompositionDiagnostics* diagnostics,
+                         bool allow_approximate_squarefree) {
+    using ResultType = Ariadne::EigenDecompositionResult<P, PR>;
+    using RealData = typename ResultType::RealData;
+    using ComplexData = typename ResultType::ComplexData;
+    using Data = typename ResultType::Data;
+    // An output-only cache, filled ONLY if real nonsymmetric
+    // Schur detects nonreal eigenvalues and cannot return a
+    // complete real basis. Successful real paths never copy Q,T.
+    std::optional<SchurDecompositionData<P, PR>> complex_candidate;
+    // The real solver resets diagnostics on entry. Start the
+    // inclusive attempt from zero, even when the caller reuses it.
+    if (diagnostics) {
+        *diagnostics = {};
+    }
+    auto real = detail::record_eigen_attempt(
+        diagnostics, EigenDecompositionStage::REAL_PATH, [&] {
+            return detail::RealEigenDecomposition<P, PR>(precision)(
+                A, diagnostics, &complex_candidate);
+        });
+    if (real.status == EigenDecompositionStatus::SUCCESS) {
+        return {EigenDecompositionStatus::SUCCESS,
+                Data(std::in_place_type<RealData>, std::move(*real.data))};
+    }
+    if constexpr (std::is_same_v<P, ApproximateTag>) {
+        if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
+            bool has_nonreal_block = false;
+            auto complex_result = detail::record_eigen_attempt(
+                diagnostics, EigenDecompositionStage::APPROXIMATE_SCHUR,
+                [&]() -> ResultType {
+                    using Clock = std::chrono::steady_clock;
+                    const auto start = diagnostics
+                        ? Clock::now() : Clock::time_point{};
+                    if (!complex_candidate) {
+                        auto schur = SchurDecomposition<P, PR>(precision)(A);
+                        if (schur.data) {
+                            complex_candidate = std::move(*schur.data);
+                        }
+                    }
+                    if (complex_candidate) {
+                        for (const SizeType width: complex_candidate->block_sizes) {
+                            if (width == 2u) {
+                                has_nonreal_block = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (has_nonreal_block) {
+                        if (diagnostics) {
+                            diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_SCHUR;
+                        }
+                        auto complex = detail::ComplexEigenDecomposition<P, PR>(
+                            precision)(A, *complex_candidate);
+                        if (diagnostics) {
+                            diagnostics->candidate_time +=
+                                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                    Clock::now() - start);
+                        }
+                        if (complex.status == detail::ComplexEigenDecompositionStatus::SUCCESS) {
+                            return {EigenDecompositionStatus::SUCCESS,
+                                Data(std::in_place_type<ComplexData>, std::move(*complex.data))};
+                        }
+                    } else if (diagnostics) {
+                        diagnostics->candidate_time +=
+                            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                Clock::now() - start);
+                    }
+                    return {EigenDecompositionStatus::INCONCLUSIVE, std::nullopt};
+                });
+            if (complex_result.status == EigenDecompositionStatus::SUCCESS) {
+                return complex_result;
+            }
+            if (!has_nonreal_block && allow_approximate_squarefree) {
+                auto fallback = detail::record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::APPROXIMATE_SQUAREFREE, [&] {
+                        return detail::approximate_squarefree_real_fallback(
+                            A, precision, diagnostics);
+                    });
+                if (fallback.status == EigenDecompositionStatus::SUCCESS) {
+                    return fallback;
+                }
+            }
+        }
+    } else if constexpr (std::is_same_v<P, ValidatedTag>) {
+        if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
+            auto fallback = detail::validated_eigen_decomposition_fallback(A, precision, diagnostics);
+            if (fallback.status == EigenDecompositionStatus::SUCCESS) {
+                return fallback;
+            }
+        }
+    }
+    return {real.status, std::nullopt};
+}
+
 // Complex diagonalization is an implementation detail of the unified solver.
 // Keep its algorithm in this template implementation header.
 
@@ -619,10 +716,12 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
         }
     }
 
-    // Only the approximate solver generates candidate eigenvectors.
-    // In particular, a float Schur result is never itself a certificate.
-    const auto candidates =
-        EigenDecomposition<ApproximateTag, PR>(precision)(midpoint);
+    // Only complex numerical candidates can seed this certificate.
+    // A real square-free recovery would be discarded, so defer exact
+    // polynomial work to the validated fallbacks on the original input.
+    // A floating Schur result is never itself a certificate.
+    const auto candidates = eigen_decomposition_impl<ApproximateTag, PR>(
+        midpoint, precision, nullptr, false);
     const auto* approximate = candidates.complex_data();
     if (!approximate || approximate->eigenvalues.size() != n) {
         return {Status::INCONCLUSIVE, std::nullopt};

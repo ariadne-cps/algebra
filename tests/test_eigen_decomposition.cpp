@@ -1347,6 +1347,54 @@ Void test_approximate_squarefree_real_basis(PR precision) {
     }
     check(repeated, {1.0, 1.0, 2.0});
 
+    // A complex seed consumer must not pay for certified real recovery.
+    // Public approximate diagonalization above must still succeed.
+    EigenDecompositionDiagnostics seed_diagnostics;
+    const auto seed_only = detail::eigen_decomposition_impl<ApproximateTag, PR>(
+        repeated, precision, &seed_diagnostics, false);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        seed_only.status == EigenDecompositionStatus::INCONCLUSIVE &&
+        !seed_only.data && seed_diagnostics.attempts.size() == 4u);
+    for (const auto& entry: seed_diagnostics.attempts) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            entry.stage != EigenDecompositionStage::APPROXIMATE_SQUAREFREE);
+    }
+    if (!seed_diagnostics.attempts.empty()) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            seed_diagnostics.attempts.back().stage == EigenDecompositionStage::APPROXIMATE_SCHUR);
+    }
+
+    // The policy must preserve successful complex numerical candidates.
+    Matrix<X> mixed_input(3u, 3u, zero);
+    mixed_input[0u][1u] = -one;
+    mixed_input[1u][0u] = one;
+    mixed_input[2u][2u] = X(2u, precision);
+    const auto mixed_full = solver(mixed_input);
+    const auto mixed_seed = detail::eigen_decomposition_impl<ApproximateTag, PR>(
+        mixed_input, precision, &seed_diagnostics, false);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        mixed_full.status == EigenDecompositionStatus::SUCCESS &&
+        mixed_seed.status == EigenDecompositionStatus::SUCCESS &&
+        mixed_full.complex_data() && mixed_seed.complex_data());
+    if (mixed_full.complex_data() && mixed_seed.complex_data()) {
+        const auto& full = *mixed_full.complex_data();
+        const auto& seed = *mixed_seed.complex_data();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            full.eigenvalues.size() == 3u && seed.eigenvalues.size() == 3u);
+        if (full.eigenvalues.size() == 3u && seed.eigenvalues.size() == 3u) {
+            for (SizeType j = 0u; j != 3u; ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    full.eigenvalues[j].real_part().raw() == seed.eigenvalues[j].real_part().raw() &&
+                    full.eigenvalues[j].imaginary_part().raw() == seed.eigenvalues[j].imaginary_part().raw());
+                for (SizeType i = 0u; i != 3u; ++i) {
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                        full.eigenvectors[i][j].real_part().raw() == seed.eigenvectors[i][j].real_part().raw() &&
+                        full.eigenvectors[i][j].imaginary_part().raw() == seed.eigenvectors[i][j].imaginary_part().raw());
+                }
+            }
+        }
+    }
+
     // Same characteristic polynomial, different geometric multiplicity.
     const Int irrational_entries[4][4] = {
         {-2, 7, -3, 7}, {-2, 5, -1, 3}, {-4, 8, -2, 8}, {0, 1, -1, 3}

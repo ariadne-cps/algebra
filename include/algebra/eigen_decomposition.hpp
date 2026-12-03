@@ -559,6 +559,16 @@ struct EigenDecompositionResult {
 
 namespace detail {
 
+//! \brief Internal dispatch shared by the public facade and numerical seed generation.
+//! \details A seed consumer that accepts only complex factors can disable
+//! approximate square-free real recovery. It retains all ordinary real and
+//! complex numerical paths, with no change to the public API.
+template<class P, class PR>
+Ariadne::EigenDecompositionResult<P, PR>
+eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
+                         EigenDecompositionDiagnostics* diagnostics,
+                         bool allow_approximate_squarefree);
+
 //! \brief Recover approximate real factors from a certified repeated point spectrum.
 template<class PR>
 Ariadne::EigenDecompositionResult<ApproximateTag, PR>
@@ -649,92 +659,7 @@ class EigenDecomposition {
     //! and validated complex fallback strategies.
     ResultType operator()(const Matrix<NumericType>& A,
                           EigenDecompositionDiagnostics* diagnostics) const {
-        // An output-only cache, filled ONLY if real nonsymmetric
-        // Schur detects nonreal eigenvalues and cannot return a
-        // complete real basis. Successful real paths never copy Q,T.
-        std::optional<SchurDecompositionData<P, PR>> complex_candidate;
-        // The real solver resets diagnostics on entry. Start the
-        // inclusive attempt from zero, even when the caller reuses it.
-        if (diagnostics) {
-            *diagnostics = {};
-        }
-        auto real = detail::record_eigen_attempt(
-            diagnostics, EigenDecompositionStage::REAL_PATH, [&] {
-                return detail::RealEigenDecomposition<P, PR>(_precision)(
-                    A, diagnostics, &complex_candidate);
-            });
-        if (real.status == EigenDecompositionStatus::SUCCESS) {
-            return {EigenDecompositionStatus::SUCCESS,
-                    Data(std::in_place_type<RealData>, std::move(*real.data))};
-        }
-        if constexpr (std::is_same_v<P, ApproximateTag>) {
-            if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
-                bool has_nonreal_block = false;
-                auto complex_result = detail::record_eigen_attempt(
-                    diagnostics, EigenDecompositionStage::APPROXIMATE_SCHUR,
-                    [&]() -> ResultType {
-                        using Clock = std::chrono::steady_clock;
-                        const auto start = diagnostics
-                            ? Clock::now() : Clock::time_point{};
-                        if (!complex_candidate) {
-                            auto schur = SchurDecomposition<P, PR>(_precision)(A);
-                            if (schur.data) {
-                                complex_candidate = std::move(*schur.data);
-                            }
-                        }
-                        if (complex_candidate) {
-                            for (const SizeType width: complex_candidate->block_sizes) {
-                                if (width == 2u) {
-                                    has_nonreal_block = true;
-                                    break;
-                                }
-                            }
-                        }
-                        if (has_nonreal_block) {
-                            if (diagnostics) {
-                                diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_SCHUR;
-                            }
-                            auto complex = detail::ComplexEigenDecomposition<P, PR>(
-                                _precision)(A, *complex_candidate);
-                            if (diagnostics) {
-                                diagnostics->candidate_time +=
-                                    std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                        Clock::now() - start);
-                            }
-                            if (complex.status == detail::ComplexEigenDecompositionStatus::SUCCESS) {
-                                return {EigenDecompositionStatus::SUCCESS,
-                                    Data(std::in_place_type<ComplexData>, std::move(*complex.data))};
-                            }
-                        } else if (diagnostics) {
-                            diagnostics->candidate_time +=
-                                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                    Clock::now() - start);
-                        }
-                        return {EigenDecompositionStatus::INCONCLUSIVE, std::nullopt};
-                    });
-                if (complex_result.status == EigenDecompositionStatus::SUCCESS) {
-                    return complex_result;
-                }
-                if (!has_nonreal_block) {
-                    auto fallback = detail::record_eigen_attempt(
-                        diagnostics, EigenDecompositionStage::APPROXIMATE_SQUAREFREE, [&] {
-                            return detail::approximate_squarefree_real_fallback(
-                                A, _precision, diagnostics);
-                        });
-                    if (fallback.status == EigenDecompositionStatus::SUCCESS) {
-                        return fallback;
-                    }
-                }
-            }
-        } else if constexpr (std::is_same_v<P, ValidatedTag>) {
-            if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
-                auto fallback = detail::validated_eigen_decomposition_fallback(A, _precision, diagnostics);
-                if (fallback.status == EigenDecompositionStatus::SUCCESS) {
-                    return fallback;
-                }
-            }
-        }
-        return {real.status, std::nullopt};
+        return detail::eigen_decomposition_impl<P, PR>(A, _precision, diagnostics, true);
     }
 
   private:
