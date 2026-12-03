@@ -114,8 +114,13 @@ contracts. This roadmap records development status and outstanding verification.
 - Fix checked signed indexing for Python Vector reads to raise IndexError
   on out-of-range access, allowing normal sequence iteration. Keep the
   spectral zip regression unchanged; add DP/MP vector protocol tests.
-  Corrected-tip CI pending. General non-singleton repeated families
-  remain open.
+  At `e571f0f`, Ubuntu, macOS, Coverage and Sanitizers passed.
+  Windows failed with C4459 because the test's namespace-scope Status
+  alias shadows template-local aliases during instantiation under /WX.
+- Remove that test alias and qualify all 111 uses with
+  EigenDecompositionStatus, preserving every test input and assertion.
+  Corrected-tip Windows CI pending. General non-singleton repeated
+  families remain open.
 
 ## Phase 4 verification record
 

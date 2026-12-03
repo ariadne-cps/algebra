@@ -37,8 +37,6 @@ using namespace Ariadne;
 
 namespace {
 
-using Status = EigenDecompositionStatus;
-
 // Check inclusion against exact integers using stored directed endpoints.
 // A small floating point residual alone is not a validated certificate.
 template<class PR>
@@ -60,7 +58,7 @@ Void test_real_examples(PR pr) {
 
     detail::RealEigenDecomposition<ApproximateTag, PR> approximate(pr);
     const auto approximation = approximate(a);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), approximation.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), approximation.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), approximation.data.has_value());
     if (approximation.data) {
         const auto& values = approximation.data->eigenvalues;
@@ -103,7 +101,7 @@ Void test_real_examples(PR pr) {
 
     detail::RealEigenDecomposition<ValidatedTag, PR> validated(pr);
     const auto certificate = validated(v);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), certificate.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), certificate.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), certificate.data.has_value());
     if (certificate.data) {
         const auto& eigen = *certificate.data;
@@ -145,7 +143,7 @@ Void test_real_examples(PR pr) {
     v[1u][0u] = VX(0u, pr);
     v[1u][1u] = VX(3u, pr);
     const auto triangular = validated(v);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), triangular.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), triangular.status == EigenDecompositionStatus::SUCCESS);
     if (triangular.data) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), encloses(triangular.data->eigenvalues[0u], 2, pr));
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), encloses(triangular.data->eigenvalues[1u], 3, pr));
@@ -156,10 +154,10 @@ Void test_real_examples(PR pr) {
     v[0u][1u] = VX(0u, pr);
     v[1u][0u] = VX(1u, pr);
     v[1u][1u] = VX(2u, pr);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), validated(v).status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), validated(v).status == EigenDecompositionStatus::SUCCESS);
     v[1u][0u] = VX(0u, pr);
     v[0u][0u] = VX(0u, pr);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), validated(v).status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), validated(v).status == EigenDecompositionStatus::SUCCESS);
 
     // Avoid losing the small eigenvalue to subtraction cancellation.
     // Both examples have one eigenvalue very close to +1 or -1, while
@@ -170,7 +168,7 @@ Void test_real_examples(PR pr) {
     ill_conditioned[1u][0u] = AX(1u, pr);
     ill_conditioned[1u][1u] = AX(1u, pr);
     const auto stable_positive = approximate(ill_conditioned);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), stable_positive.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), stable_positive.status == EigenDecompositionStatus::SUCCESS);
     if (stable_positive.data) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           std::abs(stable_positive.data->eigenvalues[0u].get_d() - 1.0) < 1e-6);
@@ -179,7 +177,7 @@ Void test_real_examples(PR pr) {
     ill_conditioned[0u][0u] = AX(-1e16, pr);
     ill_conditioned[1u][1u] = AX(-1, pr);
     const auto stable_negative = approximate(ill_conditioned);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), stable_negative.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), stable_negative.status == EigenDecompositionStatus::SUCCESS);
     if (stable_negative.data) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           std::abs(stable_negative.data->eigenvalues[1u].get_d() + 1.0) < 1e-6);
@@ -196,7 +194,7 @@ Void test_real_examples(PR pr) {
     symmetric[1u][2u] = AX(1u, pr);
     symmetric[2u][1u] = AX(1u, pr);
     const auto three = approximate(symmetric);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), three.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), three.status == EigenDecompositionStatus::SUCCESS);
     if (three.data) {
         const double expected[3] = {2.0 - std::sqrt(2.0), 2.0, 2.0 + std::sqrt(2.0)};
         for (SizeType col = 0u; col != 3u; ++col) {
@@ -229,7 +227,7 @@ Void test_real_examples(PR pr) {
         }
     }
     const auto four = approximate(four_by_four);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), four.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), four.status == EigenDecompositionStatus::SUCCESS);
     if (four.data) {
         for (SizeType col = 0u; col != 4u; ++col) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -243,7 +241,7 @@ Void test_real_examples(PR pr) {
     EigenDecompositionDiagnostics qr_diagnostics;
     const auto asymmetric = approximate(symmetric, &qr_diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      asymmetric.status == Status::SUCCESS);
+                                      asymmetric.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       qr_diagnostics.strategy == EigenDecompositionStrategy::SHIFTED_QR);
     if (asymmetric.data) {
@@ -266,7 +264,7 @@ Void test_real_examples(PR pr) {
     // after a verified change of coordinates.
     const auto preconditioned_symmetric = validated(symmetric_bounds);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      preconditioned_symmetric.status == Status::SUCCESS);
+                                      preconditioned_symmetric.status == EigenDecompositionStatus::SUCCESS);
     if (preconditioned_symmetric.data) {
         const VX radical = sqrt(VX(2u, pr));
         const VX expected[3] = {VX(2u, pr) - radical,
@@ -285,14 +283,14 @@ Void test_real_examples(PR pr) {
     symmetric_bounds[0u][1u] = VX(9u, pr) / VX(8u, pr);
     const auto preconditioned_nonsymmetric = validated(symmetric_bounds);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      preconditioned_nonsymmetric.status == Status::SUCCESS);
+                                      preconditioned_nonsymmetric.status == EigenDecompositionStatus::SUCCESS);
 
     // Wide uncertain entries are not certified by a narrow midpoint
     // approximation. The method must return INCONCLUSIVE.
     symmetric_bounds[0u][1u] = VX(-2, 2, pr);
     const auto unseparated = validated(symmetric_bounds);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      unseparated.status == Status::INCONCLUSIVE);
+                                      unseparated.status == EigenDecompositionStatus::INCONCLUSIVE);
 
     // A symmetric dense interval family with pairwise disjoint Gershgorin
     // disks. Certify real eigenvalue enclosures and normalized eigenvectors
@@ -308,7 +306,7 @@ Void test_real_examples(PR pr) {
     dense[2u][1u] = coupling;
     const auto dense_certificate = validated(dense);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      dense_certificate.status == Status::SUCCESS);
+                                      dense_certificate.status == EigenDecompositionStatus::SUCCESS);
     if (dense_certificate.data) {
         const auto& eigen = *dense_certificate.data;
         for (SizeType col = 0u; col != 3u; ++col) {
@@ -346,7 +344,7 @@ Void test_real_examples(PR pr) {
     nonsymmetric[3u][2u] = -coupling;
     const auto general = validated(nonsymmetric);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      general.status == Status::SUCCESS);
+                                      general.status == EigenDecompositionStatus::SUCCESS);
     if (general.data) {
         for (SizeType col = 0u; col != 4u; ++col) {
             const VX& value = general.data->eigenvalues[col];
@@ -363,7 +361,7 @@ Void test_real_examples(PR pr) {
     nonsymmetric[1u][1u] = VX(1u, pr);
     const auto overlapping_disks = validated(nonsymmetric);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      overlapping_disks.status == Status::INCONCLUSIVE);
+                                      overlapping_disks.status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !overlapping_disks.data.has_value());
 
@@ -371,7 +369,7 @@ Void test_real_examples(PR pr) {
     Matrix<VX> scalar(1u, 1u, VX(0u, pr));
     scalar[0u][0u] = VX(1, 2, pr);
     const auto one_by_one = validated(scalar);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), one_by_one.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), one_by_one.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), one_by_one.data.has_value());
     if (one_by_one.data) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -392,7 +390,7 @@ Void test_real_examples(PR pr) {
     upper[1u][2u] = VX(-1, pr);
     upper[2u][3u] = VX(1u, pr);
     const auto upper_result = validated(upper);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), upper_result.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), upper_result.status == EigenDecompositionStatus::SUCCESS);
     if (upper_result.data) {
         for (SizeType col = 0u; col != 4u; ++col) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -417,7 +415,7 @@ Void test_real_examples(PR pr) {
         }
     }
     const auto lower_result = validated(lower);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), lower_result.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), lower_result.status == EigenDecompositionStatus::SUCCESS);
     if (lower_result.data) {
         for (SizeType col = 0u; col != 4u; ++col) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -431,19 +429,19 @@ Void test_real_examples(PR pr) {
     overlapping[1u][1u] = VX(1, 3, pr);
     overlapping[2u][2u] = VX(4, 5, pr);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(overlapping).status == Status::INCONCLUSIVE);
+                                      validated(overlapping).status == EigenDecompositionStatus::INCONCLUSIVE);
 
     // An interval family with strictly separated diagonal values.
     overlapping[0u][0u] = VX(0, 1, pr);
     overlapping[1u][1u] = VX(2, 3, pr);
     const auto separated = validated(overlapping);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), separated.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), separated.status == EigenDecompositionStatus::SUCCESS);
 
     // Dimension zero has no individual eigenpairs and is deliberately
     // excluded from this diagonalization API.
     Matrix<VX> empty(0u, 0u, VX(0u, pr));
     const auto empty_result = validated(empty);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), empty_result.status == Status::UNSUPPORTED_DIMENSION);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), empty_result.status == EigenDecompositionStatus::UNSUPPORTED_DIMENSION);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), !empty_result.data.has_value());
 
     // This reducible symmetric 3x3 matrix has simple real eigenvalues
@@ -455,7 +453,7 @@ Void test_real_examples(PR pr) {
 
     const auto decoupled_result = validated(decoupled);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      decoupled_result.status == Status::SUCCESS);
+                                      decoupled_result.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       decoupled_result.data.has_value());
     if (decoupled_result.data) {
@@ -484,7 +482,7 @@ Void test_real_examples(PR pr) {
     decoupled[2u][2u] = VX(1u, pr);
     const auto repeated_spectrum = validated(decoupled);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      repeated_spectrum.status == Status::SUCCESS);
+                                      repeated_spectrum.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       repeated_spectrum.data.has_value());
     if (repeated_spectrum.data) {
@@ -512,7 +510,7 @@ Void test_real_examples(PR pr) {
     defective[2u][2u] = VX(1u, pr);
     const auto defective_spectrum = validated(defective);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      defective_spectrum.status == Status::INCONCLUSIVE);
+                                      defective_spectrum.status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !defective_spectrum.data.has_value());
 }
@@ -526,7 +524,7 @@ Void test_validated_uncertainty() {
     M[0u][1u] = X(1u, dp);
     M[1u][0u] = X(2u, dp);
     auto irrational = solver(M);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), irrational.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), irrational.status == EigenDecompositionStatus::SUCCESS);
     if (irrational.data) {
         for (SizeType j = 0u; j != 2u; ++j) {
             const X square = sqr(irrational.data->eigenvalues[j]);
@@ -541,7 +539,7 @@ Void test_validated_uncertainty() {
     M[1u][0u] = X(1u, dp);
     M[1u][1u] = X(2u, dp);
     const auto family = solver(M);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), family.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), family.status == EigenDecompositionStatus::SUCCESS);
 
     // A rotation has nonreal eigenvalues; a Jordan block has a double
     // eigenvalue. Neither may claim a real simple eigendecomposition.
@@ -550,7 +548,7 @@ Void test_validated_uncertainty() {
     M[1u][0u] = X(1u, dp);
     M[1u][1u] = X(0u, dp);
     const auto rotation = solver(M);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), rotation.status == Status::INCONCLUSIVE);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), rotation.status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), !rotation.data.has_value());
 
     M[0u][0u] = X(1u, dp);
@@ -558,7 +556,7 @@ Void test_validated_uncertainty() {
     M[1u][0u] = X(0u, dp);
     M[1u][1u] = X(1u, dp);
     const auto jordan = solver(M);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), jordan.status == Status::INCONCLUSIVE);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), jordan.status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), !jordan.data.has_value());
 }
 
@@ -579,7 +577,7 @@ Void test_repeated_real_spectrum(PR precision) {
     diagonal_approx[1u][1u] = AX(4u, precision);
     const auto two_approx = approximate(diagonal_approx);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      two_approx.status == Status::SUCCESS);
+                                      two_approx.status == EigenDecompositionStatus::SUCCESS);
     if (two_approx.data) {
         for (SizeType col = 0u; col != 2u; ++col) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -592,7 +590,7 @@ Void test_repeated_real_spectrum(PR precision) {
     diagonal_two[1u][1u] = VX(4u, precision);
     const auto two_validated = validated(diagonal_two);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      two_validated.status == Status::SUCCESS);
+                                      two_validated.status == EigenDecompositionStatus::SUCCESS);
     if (two_validated.data) {
         for (SizeType col = 0u; col != 2u; ++col) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -609,7 +607,7 @@ Void test_repeated_real_spectrum(PR precision) {
     diagonal_four[3u][3u] = VX(-1, precision);
     const auto four = validated(diagonal_four);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      four.status == Status::SUCCESS);
+                                      four.status == EigenDecompositionStatus::SUCCESS);
     if (four.data) {
         const auto& data = *four.data;
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -642,7 +640,7 @@ Void test_repeated_real_spectrum(PR precision) {
     ambiguous[2u][2u] = VX(5u, precision);
     const auto unorderable = validated(ambiguous);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      unorderable.status == Status::INCONCLUSIVE);
+                                      unorderable.status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !unorderable.data.has_value());
 
@@ -661,7 +659,7 @@ Void test_repeated_real_spectrum(PR precision) {
     EigenDecompositionDiagnostics diagnostics;
     const auto repeated = approximate(symmetric, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      repeated.status == Status::SUCCESS);
+                                      repeated.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::JACOBI);
     if (repeated.data) {
@@ -713,12 +711,12 @@ Void test_permuted_triangular_spectrum(PR precision) {
     EigenDecompositionDiagnostics diagnostics;
     const auto point = approximate(a, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      point.status == Status::SUCCESS);
+                                      point.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::TRIANGULAR);
     const auto certified = validated(v, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      certified.status == Status::SUCCESS);
+                                      certified.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::TRIANGULAR);
     if (point.data && certified.data) {
@@ -748,7 +746,7 @@ Void test_permuted_triangular_spectrum(PR precision) {
     v[order[1u]][order[2u]] = VX(0, 1, precision);
     const auto uncertain = validated(v, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      uncertain.status == Status::SUCCESS);
+                                      uncertain.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::TRIANGULAR);
     if (uncertain.data) {
@@ -797,12 +795,12 @@ Void test_block_diagonal_spectrum(PR precision) {
     EigenDecompositionDiagnostics diagnostics;
     const auto point = approximate(a, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      point.status == Status::SUCCESS);
+                                      point.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::BLOCK_DIAGONAL);
     const auto certified = validated(v, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      certified.status == Status::SUCCESS);
+                                      certified.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::BLOCK_DIAGONAL);
     if (point.data && certified.data) {
@@ -865,7 +863,7 @@ Void test_block_diagonal_spectrum(PR precision) {
     v[3u][3u] = VX(6u, precision);
     const auto family = validated(v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      family.status == Status::SUCCESS);
+                                      family.status == EigenDecompositionStatus::SUCCESS);
     if (family.data) {
         const Int expected[4] = {2, 4, 5, 7};
         for (SizeType col = 0u; col != 4u; ++col) {
@@ -880,7 +878,7 @@ Void test_block_diagonal_spectrum(PR precision) {
                 VX(0, 1, precision) / VX(64u, precision);
     v[3u][3u] = VX(5u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(v).status == Status::INCONCLUSIVE);
+                                      validated(v).status == EigenDecompositionStatus::INCONCLUSIVE);
 
     // A defective Jordan block is not made diagonalizable by adding
     // another independent diagonalizable block.
@@ -888,7 +886,7 @@ Void test_block_diagonal_spectrum(PR precision) {
     v[2u][2u] = VX(1u, precision);
     v[2u][0u] = vzero;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(v).status == Status::INCONCLUSIVE);
+                                      validated(v).status == EigenDecompositionStatus::INCONCLUSIVE);
 }
 
 /** @brief Repeated triangular eigenvalues that still admit an invertible basis. */
@@ -920,9 +918,9 @@ Void test_repeated_triangular_spectrum(PR precision) {
     const auto aresult = approximate(upper_approx);
     const auto vresult = validated(upper_validated);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      aresult.status == Status::SUCCESS);
+                                      aresult.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      vresult.status == Status::SUCCESS);
+                                      vresult.status == EigenDecompositionStatus::SUCCESS);
     if (aresult.data && vresult.data) {
         const Int expected[3] = {1, 1, 2};
         for (SizeType col = 0u; col != 3u; ++col) {
@@ -971,14 +969,14 @@ Void test_repeated_triangular_spectrum(PR precision) {
     }
     const auto lower_result = validated(lower_validated);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      lower_result.status == Status::SUCCESS);
+                                      lower_result.status == EigenDecompositionStatus::SUCCESS);
 
     // Different independent interval diagonal entries that happen to use
     // the same bounds do not represent a guaranteed repeated eigenvalue.
     upper_validated[0u][0u] = VX(1, 2, precision);
     upper_validated[2u][2u] = VX(1, 2, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(upper_validated).status == Status::INCONCLUSIVE);
+                                      validated(upper_validated).status == EigenDecompositionStatus::INCONCLUSIVE);
 
     // A Jordan block is still defective: the repeated-eigenvalue row has
     // a nonzero compatibility obstruction.
@@ -988,7 +986,7 @@ Void test_repeated_triangular_spectrum(PR precision) {
     jordan[2u][2u] = VX(2u, precision);
     jordan[0u][1u] = VX(1u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(jordan).status == Status::INCONCLUSIVE);
+                                      validated(jordan).status == EigenDecompositionStatus::INCONCLUSIVE);
 }
 
 //! \brief Exercise ordering and failure contracts of structural solvers.
@@ -1014,11 +1012,11 @@ Void test_structural_ordering_and_failures(PR precision) {
     EigenDecompositionDiagnostics diagnostics;
     const auto diagonal_point = approximate(diagonal_a, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      diagonal_point.status == Status::SUCCESS &&
+                                      diagonal_point.status == EigenDecompositionStatus::SUCCESS &&
                                           diagnostics.strategy == EigenDecompositionStrategy::TRIANGULAR);
     const auto diagonal_certified = validated(diagonal_v, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      diagonal_certified.status == Status::SUCCESS &&
+                                      diagonal_certified.status == EigenDecompositionStatus::SUCCESS &&
                                           diagnostics.strategy == EigenDecompositionStrategy::TRIANGULAR);
 
     // Two independent 2x2 components are discovered in high-spectrum-first
@@ -1038,9 +1036,9 @@ Void test_structural_ordering_and_failures(PR precision) {
         }
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      approximate(blocks_a).status == Status::SUCCESS);
+                                      approximate(blocks_a).status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(blocks_v).status == Status::SUCCESS);
+                                      validated(blocks_v).status == EigenDecompositionStatus::SUCCESS);
 
     // A cyclic high-spectrum 2x2 block coupled to a lower scalar remains
     // diagonalizable. Its block-triangular eigenpair ordering must insert
@@ -1059,17 +1057,17 @@ Void test_structural_ordering_and_failures(PR precision) {
         }
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      approximate(ordered_a, &diagnostics).status == Status::SUCCESS &&
+                                      approximate(ordered_a, &diagnostics).status == EigenDecompositionStatus::SUCCESS &&
                                           diagnostics.strategy == EigenDecompositionStrategy::BLOCK_TRIANGULAR);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(ordered_v, &diagnostics).status == Status::SUCCESS &&
+                                      validated(ordered_v, &diagnostics).status == EigenDecompositionStatus::SUCCESS &&
                                           diagnostics.strategy == EigenDecompositionStrategy::BLOCK_TRIANGULAR);
 
     // An independently varying scalar that overlaps the first block's root
     // has no family-wide fixed ordering and must be rejected.
     ordered_v[2u][2u] = VX(4, 6, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(ordered_v).status == Status::INCONCLUSIVE);
+                                      validated(ordered_v).status == EigenDecompositionStatus::INCONCLUSIVE);
 
     // A strongly connected defective 2x2 diagonal block cannot be rescued
     // by coupling it one-way to an independent scalar block.
@@ -1085,9 +1083,9 @@ Void test_structural_ordering_and_failures(PR precision) {
         }
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      approximate(ordered_a).status == Status::INCONCLUSIVE);
+                                      approximate(ordered_a).status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(ordered_v).status == Status::INCONCLUSIVE);
+                                      validated(ordered_v).status == EigenDecompositionStatus::INCONCLUSIVE);
 
     // Connected upper and lower Jordan chains reach the triangular
     // compatibility checks directly; the repeated row obstruction is real.
@@ -1109,11 +1107,11 @@ Void test_structural_ordering_and_failures(PR precision) {
         }
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      approximate(upper_a).status == Status::INCONCLUSIVE &&
-                                          approximate(lower_a).status == Status::INCONCLUSIVE);
+                                      approximate(upper_a).status == EigenDecompositionStatus::INCONCLUSIVE &&
+                                          approximate(lower_a).status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(upper_v).status == Status::INCONCLUSIVE &&
-                                          validated(lower_v).status == Status::INCONCLUSIVE);
+                                      validated(upper_v).status == EigenDecompositionStatus::INCONCLUSIVE &&
+                                          validated(lower_v).status == EigenDecompositionStatus::INCONCLUSIVE);
 }
 
 /** @brief Test dense nonsymmetric approximate simple real eigendecompositions. */
@@ -1173,7 +1171,7 @@ Void test_nonsymmetric_approximate(PR precision) {
         EigenDecompositionDiagnostics diagnostics;
         const auto answer = solver(A, &diagnostics);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          answer.status == Status::SUCCESS);
+                                          answer.status == EigenDecompositionStatus::SUCCESS);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           diagnostics.strategy == required_strategy);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -1208,7 +1206,7 @@ Void test_nonsymmetric_approximate(PR precision) {
     complex[2u][2u] = X(2u, precision);
     const auto complex_answer = solver(complex);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      complex_answer.status == Status::INCONCLUSIVE);
+                                      complex_answer.status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !complex_answer.data.has_value());
 
@@ -1222,7 +1220,7 @@ Void test_nonsymmetric_approximate(PR precision) {
     repeated[2u][2u] = X(2u, precision);
     const auto repeated_answer = solver(repeated);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      repeated_answer.status == Status::SUCCESS);
+                                      repeated_answer.status == EigenDecompositionStatus::SUCCESS);
     if (repeated_answer.data) {
         const double expected[3] = {0.0, 2.0, 2.0};
         for (SizeType col = 0u; col != 3u; ++col) {
@@ -1240,7 +1238,7 @@ Void test_nonsymmetric_approximate(PR precision) {
     defective[2u][2u] = X(3u, precision);
     const auto defective_answer = solver(defective);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      defective_answer.status == Status::INCONCLUSIVE);
+                                      defective_answer.status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !defective_answer.data.has_value());
 
@@ -1259,7 +1257,7 @@ Void test_nonsymmetric_approximate(PR precision) {
     }
     const auto unresolved_cluster = solver(repeated_dense);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      unresolved_cluster.status == Status::INCONCLUSIVE &&
+                                      unresolved_cluster.status == EigenDecompositionStatus::INCONCLUSIVE &&
                                           !unresolved_cluster.data.has_value());
 }
 
@@ -1285,7 +1283,7 @@ Void test_validated_nonsymmetric_qr_seeds(PR precision) {
     const auto verify = [&](const Matrix<X>& matrix) {
         const auto result = solver(matrix);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          result.status == Status::SUCCESS);
+                                          result.status == EigenDecompositionStatus::SUCCESS);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           result.data.has_value());
         if (result.data) {
@@ -1342,14 +1340,14 @@ Void test_block_triangular_spectrum(PR precision) {
     EigenDecompositionDiagnostics diagnostics;
     const auto point = approximate(a, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      point.status == Status::SUCCESS);
+                                      point.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::BLOCK_TRIANGULAR);
 
     const auto check = [&](const Matrix<VX>& input) {
         const auto certified = validated(input, &diagnostics);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          certified.status == Status::SUCCESS);
+                                          certified.status == EigenDecompositionStatus::SUCCESS);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           diagnostics.strategy == EigenDecompositionStrategy::BLOCK_TRIANGULAR);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -1405,7 +1403,7 @@ Void test_block_triangular_spectrum(PR precision) {
     v[1u][1u] = VX(3u, precision);
     const auto defective = validated(v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      defective.status == Status::INCONCLUSIVE);
+                                      defective.status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !defective.data.has_value());
 }
@@ -1441,12 +1439,12 @@ Void test_compatible_repeated_block_spectrum(PR precision) {
     EigenDecompositionDiagnostics diagnostics;
     const auto approximate_result = approximate(a, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      approximate_result.status == Status::SUCCESS);
+                                      approximate_result.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::BLOCK_TRIANGULAR);
     const auto validated_result = validated(v, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated_result.status == Status::SUCCESS);
+                                      validated_result.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::BLOCK_TRIANGULAR);
 
@@ -1493,10 +1491,10 @@ Void test_compatible_repeated_block_spectrum(PR precision) {
     a[2u][1u] = AX(1u, precision);
     v[2u][1u] = VX(1u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      approximate(a).status == Status::INCONCLUSIVE);
+                                      approximate(a).status == EigenDecompositionStatus::INCONCLUSIVE);
     const auto defective = validated(v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      defective.status == Status::INCONCLUSIVE);
+                                      defective.status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !defective.data.has_value());
 
@@ -1506,7 +1504,7 @@ Void test_compatible_repeated_block_spectrum(PR precision) {
     v[2u][1u] = VX(-1, precision);
     v[0u][1u] += VX(0, 1, precision) / VX(1048576u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(v).status == Status::INCONCLUSIVE);
+                                      validated(v).status == EigenDecompositionStatus::INCONCLUSIVE);
 }
 
 //! \brief Nonfinite input must be rejected even by structural fast paths.
@@ -1527,7 +1525,7 @@ Void test_degenerate_dense_nonsymmetric(PR precision) {
     cyclic[1u][2u] = one;
     cyclic[2u][0u] = one;
     cyclic[2u][2u] = X(2u, precision);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(cyclic).status == Status::INCONCLUSIVE);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(cyclic).status == EigenDecompositionStatus::INCONCLUSIVE);
 
     // Dense similarity of diag(1, 1+gap, 5): with gap below the solver
     // separation threshold the triangular back-substitution of the
@@ -1548,9 +1546,9 @@ Void test_degenerate_dense_nonsymmetric(PR precision) {
     D[2u][2u] = X(5u, precision);
     const Matrix<X> close = S * D * inverse(S);
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(close).status == Status::INCONCLUSIVE);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(close).status == EigenDecompositionStatus::INCONCLUSIVE);
     } else {
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(close).status == Status::SUCCESS);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(close).status == EigenDecompositionStatus::SUCCESS);
     }
 
     // Nearly parallel eigenvectors from an ill-conditioned similarity:
@@ -1571,7 +1569,7 @@ Void test_degenerate_dense_nonsymmetric(PR precision) {
     E[2u][2u] = X(3u, precision);
     const Matrix<X> near_defective = T * E * inverse(T);
     const auto nd = solver(near_defective);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, nd.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, nd.status == EigenDecompositionStatus::SUCCESS);
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
         // In binary64 the refined basis has a component above the unit pivot.
         bool has_large_component = false;
@@ -1596,7 +1594,7 @@ Void test_degenerate_dense_nonsymmetric(PR precision) {
         huge[0u][1u] = X(2u, precision);
         huge[1u][0u] = one;
         huge[1u][1u] = X(1e300, precision);
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(huge).status == Status::INCONCLUSIVE);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(huge).status == EigenDecompositionStatus::INCONCLUSIVE);
     }
 }
 
@@ -1639,7 +1637,7 @@ Void test_validated_krawczyk_certified_ordering(PR precision) {
     };
 
     const auto certified = solver(make_family(1e-13));
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, certified.status == Status::SUCCESS);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, certified.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, certified.data.has_value());
     if (certified.data) {
         // The sorted certified boxes are pairwise disjoint and the
@@ -1658,7 +1656,7 @@ Void test_validated_krawczyk_certified_ordering(PR precision) {
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
         // A wider family breaks the Krawczyk certification.
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                          solver(make_family(1e-11)).status == Status::INCONCLUSIVE);
+                                          solver(make_family(1e-11)).status == EigenDecompositionStatus::INCONCLUSIVE);
     }
 }
 
@@ -1683,10 +1681,10 @@ Void test_nonfinite_eigen_inputs(PR precision) {
     const auto infinite_a = approximate(scalar_a);
     const auto infinite_v = validated(scalar_v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      infinite_a.status == Status::INCONCLUSIVE &&
+                                      infinite_a.status == EigenDecompositionStatus::INCONCLUSIVE &&
                                           !infinite_a.data.has_value());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      infinite_v.status == Status::INCONCLUSIVE &&
+                                      infinite_v.status == EigenDecompositionStatus::INCONCLUSIVE &&
                                           !infinite_v.data.has_value());
 
     scalar_a[0u][0u] = anan;
@@ -1694,9 +1692,9 @@ Void test_nonfinite_eigen_inputs(PR precision) {
     const auto nan_a = approximate(scalar_a);
     const auto nan_v = validated(scalar_v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      nan_a.status == Status::INCONCLUSIVE && !nan_a.data.has_value());
+                                      nan_a.status == EigenDecompositionStatus::INCONCLUSIVE && !nan_a.data.has_value());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      nan_v.status == Status::INCONCLUSIVE && !nan_v.data.has_value());
+                                      nan_v.status == EigenDecompositionStatus::INCONCLUSIVE && !nan_v.data.has_value());
 
     // Infinity in an otherwise structurally triangular system must
     // not create an unbounded eigenvector with a SUCCESS status.
@@ -1709,9 +1707,9 @@ Void test_nonfinite_eigen_inputs(PR precision) {
     three_a[0u][2u] = ainf;
     three_v[0u][2u] = vinf;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      approximate(three_a).status == Status::INCONCLUSIVE);
+                                      approximate(three_a).status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(three_v).status == Status::INCONCLUSIVE);
+                                      validated(three_v).status == EigenDecompositionStatus::INCONCLUSIVE);
 
     // The data helper has an explicitly fallible inverse operation. A
     // singular stored basis returns no value in both arithmetic paradigms.
@@ -1757,7 +1755,7 @@ Void test_two_coupled_cyclic_blocks(PR precision) {
     EigenDecompositionDiagnostics diagnostics;
     const auto point = approximate(a, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      point.status == Status::SUCCESS);
+                                      point.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::BLOCK_TRIANGULAR);
     if (point.data) {
@@ -1782,7 +1780,7 @@ Void test_two_coupled_cyclic_blocks(PR precision) {
     const auto check = [&](const Matrix<VX>& input) {
         const auto answer = validated(input, &diagnostics);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          answer.status == Status::SUCCESS);
+                                          answer.status == EigenDecompositionStatus::SUCCESS);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           diagnostics.strategy == EigenDecompositionStrategy::BLOCK_TRIANGULAR);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -1860,12 +1858,12 @@ Void test_eigen_intermediate_overflow() {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::TRIANGULAR);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      a_result.status == Status::INCONCLUSIVE && !a_result.data.has_value());
+                                      a_result.status == EigenDecompositionStatus::INCONCLUSIVE && !a_result.data.has_value());
     const auto v_result = validated(v, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::TRIANGULAR);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      v_result.status == Status::INCONCLUSIVE && !v_result.data.has_value());
+                                      v_result.status == EigenDecompositionStatus::INCONCLUSIVE && !v_result.data.has_value());
 
     // Ordinary finite triangular cases still return a complete
     // decomposition; the postcondition is not a blanket rejection.
@@ -1874,9 +1872,9 @@ Void test_eigen_intermediate_overflow() {
     v[0u][1u] = VX(1u, dp);
     v[1u][2u] = VX(1u, dp);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      approximate(a).status == Status::SUCCESS);
+                                      approximate(a).status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(v).status == Status::SUCCESS);
+                                      validated(v).status == EigenDecompositionStatus::SUCCESS);
 
     // The entries remain finite at 2^1023, while summing two row radii
     // overflows. A fully connected pattern forces the dense Gershgorin gate.
@@ -1896,7 +1894,7 @@ Void test_eigen_intermediate_overflow() {
     }
     const auto overflowed_radius = validated(dense_overflow);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      overflowed_radius.status == Status::INCONCLUSIVE &&
+                                      overflowed_radius.status == EigenDecompositionStatus::INCONCLUSIVE &&
                                           !overflowed_radius.data.has_value());
 }
 
@@ -1928,7 +1926,7 @@ Void test_dense_nonnormal_validated(PR precision) {
         EigenDecompositionDiagnostics diagnostics;
         const auto result = solver(matrix, &diagnostics);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          result.status == Status::SUCCESS);
+                                          result.status == EigenDecompositionStatus::SUCCESS);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           diagnostics.strategy != EigenDecompositionStrategy::TRIANGULAR &&
                                               diagnostics.strategy != EigenDecompositionStrategy::BLOCK_DIAGONAL);
@@ -1987,7 +1985,7 @@ Void test_eigen_diagnostics(PR precision) {
     EigenDecompositionDiagnostics diagnostics;
     const auto instrumented = solver(dense, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      baseline.status == Status::SUCCESS);
+                                      baseline.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       instrumented.status == baseline.status);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -2019,7 +2017,7 @@ Void test_eigen_diagnostics(PR precision) {
     }
     const auto descending_result = solver(descending, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      descending_result.status == Status::SUCCESS &&
+                                      descending_result.status == EigenDecompositionStatus::SUCCESS &&
                                           descending_result.data.has_value() &&
                                           diagnostics.strategy == EigenDecompositionStrategy::GERSHGORIN);
     if (descending_result.data) {
@@ -2043,7 +2041,7 @@ Void test_eigen_diagnostics(PR precision) {
     }
     const auto unresolved_symmetric = solver(wide_symmetric, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      unresolved_symmetric.status == Status::INCONCLUSIVE &&
+                                      unresolved_symmetric.status == EigenDecompositionStatus::INCONCLUSIVE &&
                                           !unresolved_symmetric.data.has_value() &&
                                           diagnostics.strategy == EigenDecompositionStrategy::KRAWCZYK);
 
@@ -2059,7 +2057,7 @@ Void test_eigen_diagnostics(PR precision) {
     const auto approx_baseline = approximate(symmetric);
     const auto approx_instrumented = approximate(symmetric, &diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      approx_baseline.status == Status::SUCCESS);
+                                      approx_baseline.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       approx_instrumented.status == approx_baseline.status);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -2096,7 +2094,7 @@ Void test_jacobi_multiprecision() {
     detail::RealEigenDecomposition<ApproximateTag, MultiplePrecision> solver(pr);
     const auto computed = solver(A);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      computed.status == Status::SUCCESS);
+                                      computed.status == EigenDecompositionStatus::SUCCESS);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       computed.data.has_value());
     if (computed.data) {
@@ -2143,7 +2141,7 @@ Void test_eigen_jacobi_and_analytic_overflow() {
         v[1u][0u] = VX(-1, 1, dp);
         const auto result = validated(v);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          result.status == Status::INCONCLUSIVE && !result.data.has_value());
+                                          result.status == EigenDecompositionStatus::INCONCLUSIVE && !result.data.has_value());
     }
 
     // A fully connected symmetric matrix with every entry near the
@@ -2159,7 +2157,7 @@ Void test_eigen_jacobi_and_analytic_overflow() {
         }
         const auto result = approximate(a);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          result.status == Status::INCONCLUSIVE && !result.data.has_value());
+                                          result.status == EigenDecompositionStatus::INCONCLUSIVE && !result.data.has_value());
     }
 
     // Two equal maximal diagonal entries with only tiny couplings to the
@@ -2180,7 +2178,7 @@ Void test_eigen_jacobi_and_analytic_overflow() {
         a[2u][2u] = AX(1u, dp);
         const auto result = approximate(a);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          result.status == Status::INCONCLUSIVE && !result.data.has_value());
+                                          result.status == EigenDecompositionStatus::INCONCLUSIVE && !result.data.has_value());
     }
 }
 
@@ -2206,7 +2204,7 @@ Void test_stage_rejection_paths() {
         m[0u][2u] = VX(ExactDouble(1.0), dp);
         const auto result = validated(m);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          result.status == Status::INCONCLUSIVE && !result.data.has_value());
+                                          result.status == EigenDecompositionStatus::INCONCLUSIVE && !result.data.has_value());
     }
 
     // Block-triangular family: the leading 2x2 block has a binary64-singular
@@ -2222,7 +2220,7 @@ Void test_stage_rejection_paths() {
         m[0u][2u] = VX(ExactDouble(1.0), dp);
         const auto result = validated(m);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          result.status == Status::INCONCLUSIVE && !result.data.has_value());
+                                          result.status == EigenDecompositionStatus::INCONCLUSIVE && !result.data.has_value());
     }
 
     // Every entry just below half the binary64 maximum, slightly
@@ -2234,7 +2232,7 @@ Void test_stage_rejection_paths() {
         m[1u][0u] = VX(ExactDouble(8.8e307), dp);
         const auto result = validated(m);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          result.status == Status::INCONCLUSIVE && !result.data.has_value());
+                                          result.status == EigenDecompositionStatus::INCONCLUSIVE && !result.data.has_value());
     }
 
     // Gershgorin disks strictly separated, but an eigenvector column is not
@@ -2260,7 +2258,7 @@ Void test_stage_rejection_paths() {
         m[3u][3u] = VX(ExactDouble(30.0), dp);
         const auto result = validated(m);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          result.status == Status::SUCCESS && result.data.has_value());
+                                          result.status == EigenDecompositionStatus::SUCCESS && result.data.has_value());
     }
 
     // Denormal symmetric matrix: the Jacobi convergence tolerance and the
@@ -2269,7 +2267,7 @@ Void test_stage_rejection_paths() {
         Matrix<AX> a(3u, 3u, AX(ExactDouble(1e-320), dp));
         const auto result = approximate(a);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          result.status == Status::INCONCLUSIVE && !result.data.has_value());
+                                          result.status == EigenDecompositionStatus::INCONCLUSIVE && !result.data.has_value());
     }
 
     // Near-defective approximate matrix: the refined eigenvalues are closer
@@ -2292,7 +2290,7 @@ Void test_stage_rejection_paths() {
         const Matrix<AX> m = vm * l * inverse(vm);
         const auto result = approximate(m);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                          result.status == Status::INCONCLUSIVE && !result.data.has_value());
+                                          result.status == EigenDecompositionStatus::INCONCLUSIVE && !result.data.has_value());
     }
 }
 
@@ -2310,7 +2308,7 @@ Void test_validated_squarefree_real_basis(PR precision) {
         EigenDecompositionDiagnostics diagnostics;
         const auto result = solver(input, &diagnostics);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            result.status == Status::SUCCESS && result.real_data() != nullptr &&
+            result.status == EigenDecompositionStatus::SUCCESS && result.real_data() != nullptr &&
             result.complex_data() == nullptr &&
             diagnostics.strategy == EigenDecompositionStrategy::REAL_SQUAREFREE);
         if (!result.real_data()) {
@@ -2375,7 +2373,7 @@ Void test_validated_squarefree_real_basis(PR precision) {
     // multiplicity for the conjugated Jordan block.
     const auto rejected = solver(defective);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        rejected.status == Status::INCONCLUSIVE && !rejected.data);
+        rejected.status == EigenDecompositionStatus::INCONCLUSIVE && !rejected.data);
 }
 
 } // namespace
