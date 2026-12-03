@@ -9,7 +9,7 @@ contracts. This roadmap records development status and outstanding verification.
 | --- | --- | --- |
 | 1. Validated complex eigenpairs | Functional tests passed; Format and performance measurements pending | DP/MP realified Krawczyk certificates, original-family validation, distinct roots, inverse enclosures; 2x2 interval family and dense 3x3/4x4; C++/Python tests and tutorials |
 | 2. Dense validated spectra | Functional CI passed; coverage thresholds pending | Independent rigorous root counts for simple roots, clusters and defective matrices; complete multiplicity |
-| 3. Multiple eigenvalues | Mixed square-free certificate passed; real extension submitted | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
+| 3. Multiple eigenvalues | Point square-free certificates passed; fixed-spectrum interval extension submitted | Semisimple repeated roots, defective cases, unresolved clusters; distinguish algebraic and geometric multiplicity |
 | 4. Certified spectral subspaces | Complete multicluster partition passed functional CI | Rigorous cluster dimensions, invariant bases and restrictions; no requirement of diagonalizability |
 | 5. Numerical robustness | Ongoing across phases | Conditioning, precision, overflow, candidate reuse and benchmark regressions |
 | 6. Public parity and finalization | Ongoing across phases | C++/Python parity, documentation, tests, coverage and CI |
@@ -119,8 +119,20 @@ contracts. This roadmap records development status and outstanding verification.
   alias shadows template-local aliases during instantiation under /WX.
 - Remove that test alias and qualify all 111 uses with
   EigenDecompositionStatus, preserving every test input and assertion.
-  Corrected-tip Windows CI pending. General non-singleton repeated
-  families remain open.
+  At `365c90e`, all five functional workflows passed. Codecov reported
+  94.12% project coverage and 83.04290% patch coverage (253 lines
+  missing full coverage).
+- Extend the exact annihilation proof to interval boxes with fixed
+  spectra: propose a square-free polynomial from the exact lower-endpoint
+  matrix and verify every coefficient matrix in a sparse multivariate
+  rational Horner expansion, with bounded symbolic storage. Reuse root
+  isolation and the real/complex interval basis certificates on the
+  original family. No correlation between independent entries is assumed.
+- DP/MP C++ tests cover real and complex fixed-spectrum families, mixed
+  terms that invalidate a joint family despite valid coordinate slices,
+  and rejection of varying spectra. Python tests cover complex success
+  and joint-family rejection. CI pending. Varying repeated spectra and
+  symbolic resource exhaustion remain potentially inconclusive.
 
 ## Phase 4 verification record
 

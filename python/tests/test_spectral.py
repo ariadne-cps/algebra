@@ -222,6 +222,35 @@ def test_spectral_real_and_complex():
                 and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
                 for z in factors.eigenvalues
             ) == multiplicity
+        # The independent uncertain couplings preserve the fixed roots
+        # but change the eigenvectors throughout the interval box.
+        interval_family = validated_matrix(
+            [[0, -1, 0, 0, {"0": "0.0009765625"}],
+             [1, 0, 0, 0, 0],
+             [0, 0, 0, -1, {"0": "0.0009765625"}],
+             [0, 0, 1, 0, 0],
+             [0, 0, 0, 0, 2]], precision
+        )
+        certified_family = validated_eigen(precision)(interval_family)
+        assert certified_family.status == EigenDecompositionStatus.SUCCESS
+        family_factors = certified_family.complex_data()
+        assert family_factors is not None
+        assert len(family_factors.eigenvalues) == 5
+        for real, imaginary, multiplicity in ((0, -1, 2), (0, 1, 2), (2, 0, 1)):
+            assert sum(
+                refines(type(z.real_part())(real, precision), z.real_part())
+                and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
+                for z in family_factors.eigenvalues
+            ) == multiplicity
+        # Separate valid coordinate slices do not imply joint validity.
+        defective_family = validated_matrix(
+            [[1, {"0": "0.0009765625"}, 0],
+             [0, 2, {"0": "0.0009765625"}],
+             [0, 0, 1]], precision
+        )
+        rejected_family = validated_eigen(precision)(defective_family)
+        assert rejected_family.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert rejected_family.data is None
         mixed_defective_entries = [[2, 1, -3, -1, 0], [1, 4, -3, -1, -2],
                                    [1, -1, -1, 0, 0], [1, 1, -1, -1, 1],
                                    [1, 5, -3, -2, -2]]

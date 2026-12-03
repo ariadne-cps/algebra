@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <map>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -1158,6 +1159,159 @@ exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
     return std::move(polynomial);
 }
 
+//! \brief Certify a common square-free annihilating polynomial for an interval box.
+//! \details Use the exact lower-endpoint matrix to propose p, then expand
+//! p(A_0 + sum x_j E_j) by Horner evaluation over rational coefficients.
+//! Each non-singleton entry has its own independent formal variable;
+//! monomials are sorted lists of variable indices (including repetitions).
+//! Every coefficient matrix must vanish exactly, including mixed terms.
+//! This is an identity proof on the entire box, not sampled verification.
+//! Bound the number of stored rational coefficients and monomials to
+//! avoid combinatorial growth. Exhaustion is inconclusive.
+template<class PR>
+std::optional<std::vector<Rational>>
+exact_common_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A,
+                                            PR precision) {
+    using X = FloatBounds<PR>;
+    const SizeType n = A.row_size();
+    ARIADNE_PRECONDITION(n == A.column_size());
+    if (n == 0u) {
+        return std::nullopt;
+    }
+    const X zero(0u, precision);
+    Matrix<X> anchor_matrix(n, n, zero);
+    std::vector<std::pair<SizeType, SizeType>> variables;
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X entry = A[i][j];
+            if (!is_finite(entry.lower_raw()) || !is_finite(entry.upper_raw()) ||
+                entry.lower_raw() > entry.upper_raw()) {
+                return std::nullopt;
+            }
+            anchor_matrix[i][j] = X(entry.lower_raw());
+            if (entry.lower_raw() != entry.upper_raw()) {
+                variables.emplace_back(i, j);
+            }
+        }
+    }
+    if (variables.empty()) {
+        return exact_semisimple_spectral_polynomial(A);
+    }
+
+    // Only the symbolic extension has these resource limits. A point
+    // input continues to use the original exact rational algorithm.
+    constexpr SizeType coefficient_budget = 65536u;
+    constexpr SizeType monomial_budget = 256u;
+    if (n > coefficient_budget / n) {
+        return std::nullopt;
+    }
+    const SizeType entries = n * n;
+    const SizeType term_limit = std::min(monomial_budget, coefficient_budget / entries);
+    const auto polynomial = exact_semisimple_spectral_polynomial(anchor_matrix);
+    if (!polynomial) {
+        return std::nullopt;
+    }
+
+    using Monomial = std::vector<SizeType>;
+    using CoefficientMatrix = std::vector<Rational>;
+    using Expansion = std::map<Monomial, CoefficientMatrix>;
+    const Rational qzero(0u), qone(1u);
+    std::vector<Rational> point(entries, qzero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X entry = anchor_matrix[i][j];
+            point[i * n + j] = Rational(entry.lower_raw());
+        }
+    }
+    const auto zero_coefficient = [&](const Rational& value) -> bool {
+        return static_cast<bool>(value == qzero);
+    };
+    const auto obtain = [&](Expansion& expansion,
+                            const Monomial& monomial) -> CoefficientMatrix* {
+        auto it = expansion.find(monomial);
+        if (it != expansion.end()) {
+            return &it->second;
+        }
+        if (expansion.size() >= term_limit) {
+            return nullptr;
+        }
+        return &expansion.try_emplace(monomial, entries, qzero).first->second;
+    };
+    const Monomial constant;
+    Expansion evaluation;
+    auto& identity = evaluation.try_emplace(constant, entries, qzero).first->second;
+    for (SizeType i = 0u; i != n; ++i) {
+        identity[i * n + i] = qone;
+    }
+    for (SizeType k = polynomial->size() - 1u; k != 0u;) {
+        --k;
+        Expansion next;
+        for (const auto& [monomial, coefficient]: evaluation) {
+            // Constant A_0 times this coefficient matrix.
+            auto* product = obtain(next, monomial);
+            if (!product) {
+                return std::nullopt;
+            }
+            for (SizeType i = 0u; i != n; ++i) {
+                for (SizeType a = 0u; a != n; ++a) {
+                    const Rational& multiplier = point[i * n + a];
+                    if (zero_coefficient(multiplier)) {
+                        continue;
+                    }
+                    for (SizeType j = 0u; j != n; ++j) {
+                        (*product)[i * n + j] += multiplier * coefficient[a * n + j];
+                    }
+                }
+            }
+
+            // E_(row,col) times the coefficient copies its col-th row
+            // to row. Insert the variable in canonical monomial order
+            // so that different multiplication paths cancel exactly.
+            for (SizeType v = 0u; v != variables.size(); ++v) {
+                const auto [row, col] = variables[v];
+                bool nonzero_row = false;
+                for (SizeType j = 0u; j != n; ++j) {
+                    if (!zero_coefficient(coefficient[col * n + j])) {
+                        nonzero_row = true;
+                        break;
+                    }
+                }
+                if (!nonzero_row) {
+                    continue;
+                }
+                Monomial shifted(monomial);
+                shifted.insert(std::lower_bound(shifted.begin(), shifted.end(), v), v);
+                auto* contribution = obtain(next, shifted);
+                if (!contribution) {
+                    return std::nullopt;
+                }
+                for (SizeType j = 0u; j != n; ++j) {
+                    (*contribution)[row * n + j] += coefficient[col * n + j];
+                }
+            }
+        }
+        auto* diagonal = obtain(next, constant);
+        if (!diagonal) {
+            return std::nullopt;
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            (*diagonal)[i * n + i] += (*polynomial)[k];
+        }
+        for (auto it = next.begin(); it != next.end();) {
+            if (std::all_of(it->second.begin(), it->second.end(), zero_coefficient)) {
+                it = next.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        evaluation = std::move(next);
+    }
+    if (!evaluation.empty()) {
+        return std::nullopt;
+    }
+    return polynomial;
+}
+
 //! \brief Construct a real eigenbasis from already certified square-free roots.
 //! \details The caller has proved exact annihilation, complete distinct roots
 //! and zero imaginary parts. Pivoting proposes columns of q_lambda(A);
@@ -1315,7 +1469,7 @@ validated_squarefree_eigen_decomposition(
     }
     EigenDecompositionSectionTimer proof_timer(
         diagnostics ? &diagnostics->verification_time : nullptr);
-    const auto exact = exact_semisimple_spectral_polynomial(A);
+    const auto exact = exact_common_semisimple_spectral_polynomial(A, precision);
     if (!exact) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }

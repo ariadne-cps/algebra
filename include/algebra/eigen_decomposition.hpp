@@ -543,7 +543,8 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
 //! For validated input, an inconclusive real attempt may use the midpoint
 //! complex basis as a seed for rigorous Krawczyk certification on A.
 //! Exact square-free polynomial certification also handles repeated point
-//! spectra; certified real roots use real arithmetic and a real basis.
+//! spectra and interval boxes with a common square-free annihilating
+//! polynomial; certified real roots use real arithmetic and a real basis.
 //!
 //! \par Limitations and mathematical sources
 //! EigenDecomposition requires a complete, numerically acceptable
@@ -552,7 +553,8 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
 //! not assert mathematical non-diagonalizability; clusters can defeat
 //! the sufficient numerical tests. Validated complex certification
 //! supports separated simple roots, exact quadratic annihilating identities,
-//! and square-free annihilating polynomials of exact point matrices.
+//! and common square-free annihilating polynomials of point matrices
+//! or interval boxes with fixed spectra.
 //! The latter also certify purely real repeated spectra.
 //! General repeated interval-family spectra may remain inconclusive. See SchurDecomposition for
 //! the Householder/Hessenberg/Francis/Wilkinson derivations, and the

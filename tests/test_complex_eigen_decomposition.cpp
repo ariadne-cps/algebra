@@ -812,6 +812,29 @@ Void test_validated_complex_basis(PR precision) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), real_hits == 1u);
     }
 
+    // A nondegenerate interval family with fixed spectrum and moving
+    // eigenvectors. Two independent couplings from a scalar block to
+    // the two rotation blocks preserve semisimplicity, although
+    // ordinary interval Horner evaluation loses their cancellations.
+    Matrix<X> fixed_spectrum_family(5u, 5u, zero);
+    fixed_spectrum_family[0u][1u] = -one;
+    fixed_spectrum_family[1u][0u] = one;
+    fixed_spectrum_family[2u][3u] = -one;
+    fixed_spectrum_family[3u][2u] = one;
+    fixed_spectrum_family[4u][4u] = X(2u, precision);
+    const X coupling = X(0, 1, precision) / X(1024u, precision);
+    fixed_spectrum_family[0u][4u] = coupling;
+    fixed_spectrum_family[2u][4u] = coupling;
+    check(fixed_spectrum_family, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
+          EigenDecompositionStrategy::COMPLEX_SQUAREFREE);
+    // An additional independent coupling between equal-eigenvalue
+    // rotation blocks can create a defective member.
+    fixed_spectrum_family[0u][2u] = coupling;
+    const auto rejected_fixed_family = solver(fixed_spectrum_family);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        rejected_fixed_family.status == Status::INCONCLUSIVE &&
+        !rejected_fixed_family.data);
+
     // Defective coupled rotations do not satisfy the identity.
     Matrix<X> defective(repeated);
     defective[0u][2u] = one;
@@ -888,6 +911,90 @@ Void test_exact_semisimple_spectral_polynomial(PR precision) {
         !detail::exact_semisimple_spectral_polynomial(distinct));
 }
 
+//! \brief Prove common polynomial identities, including mixed-variable terms.
+template<class PR>
+Void test_exact_common_semisimple_spectral_polynomial(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision), two_value(2u, precision);
+    const X coupling = X(0, 1, precision) / X(1024u, precision);
+    const auto verify = [&](const Matrix<X>& matrix) {
+        const auto result = detail::exact_common_semisimple_spectral_polynomial(matrix, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), result.has_value());
+        if (!result) {
+            return;
+        }
+        const std::vector<Rational> expected{Rational(2), Rational(-3), Rational(1)};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            result->size() == expected.size());
+        if (result->size() != expected.size()) {
+            return;
+        }
+        for (SizeType i = 0u; i != expected.size(); ++i) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                (*result)[i] == expected[i]);
+        }
+    };
+    Matrix<X> family(3u, 3u, zero);
+    family[0u][0u] = one;
+    family[1u][1u] = one;
+    family[2u][2u] = two_value;
+    family[0u][2u] = coupling;
+    family[1u][2u] = coupling;
+    verify(family);
+
+    // Exercise the new real fallback directly; the public fast path
+    // already recognizes this particular triangular family.
+    const auto result = detail::validated_squarefree_eigen_decomposition(
+        family, precision, nullptr, true);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        result.status == EigenDecompositionStatus::SUCCESS &&
+        result.real_data() != nullptr && result.complex_data() == nullptr);
+    if (const auto* factors = result.real_data()) {
+        const auto inv = factors->inverse_eigenvector_matrix();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), inv.has_value());
+        const auto encloses = [](const X& box, const X& value) {
+            return box.lower_raw() <= value.lower_raw() &&
+                   box.upper_raw() >= value.upper_raw();
+        };
+        for (SizeType j = 0u; j != 3u; ++j) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                encloses(factors->eigenvalues[j], j == 2u ? two_value : one));
+            for (SizeType i = 0u; i != 3u; ++i) {
+                X action(zero);
+                for (SizeType k = 0u; k != 3u; ++k) {
+                    action += family[i][k] * factors->eigenvectors[k][j];
+                }
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    encloses(action - factors->eigenvalues[j] * factors->eigenvectors[i][j], zero));
+            }
+        }
+    }
+
+    // Both coordinate slices are semisimple, but the joint family is
+    // not: p(A) has the mixed term x*y in position (0,2).
+    Matrix<X> slices(3u, 3u, zero);
+    slices[0u][0u] = one;
+    slices[1u][1u] = two_value;
+    slices[2u][2u] = one;
+    slices[0u][1u] = coupling;
+    verify(slices);
+    slices[0u][1u] = zero;
+    slices[1u][2u] = coupling;
+    verify(slices);
+    slices[0u][1u] = coupling;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !detail::exact_common_semisimple_spectral_polynomial(slices, precision));
+    const auto rejected = EigenDecomposition<ValidatedTag, PR>(precision)(slices);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        rejected.status == EigenDecompositionStatus::INCONCLUSIVE && !rejected.data);
+
+    // Varying eigenvalues cannot be inferred to remain fixed from one
+    // point of the family, even when that point is semisimple.
+    family[0u][0u] = one + coupling;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !detail::exact_common_semisimple_spectral_polynomial(family, precision));
+}
+
 //! \brief Nearly parallel real eigenvectors make the complex Schur eigenbasis
 //! ill-conditioned, so the inverse-basis identity check fails in binary64.
 Void test_complex_illconditioned_basis() {
@@ -953,6 +1060,14 @@ int main(int argc, char** argv) {
                       test_exact_semisimple_spectral_polynomial(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                       test_exact_semisimple_spectral_polynomial(MultiplePrecision(80u)));
+              });
+    suite.add("exact common square-free spectral polynomial",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                      test_exact_common_semisimple_spectral_polynomial(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                      test_exact_common_semisimple_spectral_polynomial(MultiplePrecision(80u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
