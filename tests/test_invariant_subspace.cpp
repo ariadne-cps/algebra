@@ -2677,10 +2677,34 @@ Void test_spectral_partition_midpoint_range(PR precision) {
     const auto clusters = certified_spectral_clusters_from_schur(
         family, Disks{{two_value, radius}, {five, radius}}, precision);
 
+    // The automatic and caller-supplied Schur graph paths use the
+    // same input midpoint. The supplied box is narrow enough for
+    // the Riccati proof at the multiprecision working precision.
+    const X graph_radius = X(4096u, precision) * X(X::RawType::eps(precision));
+    const Matrix<X> graph_box(1u, 1u, X(-graph_radius.upper_raw(), graph_radius.upper_raw()));
+    const Matrix<X> inverse_jacobian(1u, 1u, radius / three);
+    const auto supplied = certified_invariant_graph_from_schur(
+        family, {0u}, graph_box, inverse_jacobian, precision);
+    const auto automatic = certified_invariant_graph_from_schur(family, {0u}, precision);
+    const auto check_zero_graph = [&](const Matrix<X>& graph) {
+        const X& image = graph[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          image.lower_raw() < zero.lower_raw() &&
+                                              zero.upper_raw() < image.upper_raw());
+    };
+
     // Every matrix has eigenvalues 2 and 5. The MP precision keeps
     // the norm-squared Schur block tolerance small enough to select
     // the first root. The complementary column has top entry c/3.
     if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, supplied.has_value());
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, automatic.has_value());
+        if (supplied) {
+            check_zero_graph(supplied->graph_enclosure);
+        }
+        if (automatic) {
+            check_zero_graph(automatic->graph_enclosure);
+        }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                           clusters && clusters->eigenvalues.size() == 2u &&
                                               clusters->eigenvalues[0u].size() == 1u &&
@@ -2698,6 +2722,8 @@ Void test_spectral_partition_midpoint_range(PR precision) {
                                                   -lower_graph.lower_raw() <= inverse_image.upper_raw());
         }
     } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !supplied);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !automatic);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters);
     }
 }
