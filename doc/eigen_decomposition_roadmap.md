@@ -416,6 +416,27 @@ contracts. This roadmap records development status and outstanding verification.
   certificate provisionally; finish this comparison before another
   algorithmic intervention.
 
+- Matched-driver Gaussian baseline at `09b0750`: all 99 configurations
+  succeeded. Compared with the repeat of `7f85f91`, separated 16x16
+  baseline medians 0.627117, 5.350642, 7.413325 ms decreased by 74.45%,
+  78.58%, 78.74% (DP, MP53, MP128); rotated baseline medians 2.572292,
+  11.575158, 20.499083 ms decreased by 29.89%, 49.04%, 56.37%.
+  The sum of the 99 medians decreased from 94.396107 to 65.038364 ms
+  (31.10%; equal weight per configuration, not an application speedup).
+  The maximum and summed eigenvector entry widths increased by only
+  0.1622% and 0.2375%, respectively, on separated 16x16 in each precision.
+  All other reported width metrics, including rotated 16x16, agree
+  exactly at CSV reporting precision. Retain the Neumann certificate.
+  The previously observed DP approximate separated and rotated 8x8
+  slowdowns are not reproduced against this refreshed baseline.
+  The sole >=20% regression in the repeat is DP approximate triangular
+  16x16: 24.908 us baseline, 33.433 and 33.583 us in the new runs
+  (+34.2%, +34.8%). This path does not execute the Neumann proof;
+  its cause is still undetermined. Investigate independently before
+  declaring the performance comparison entirely regression-free.
+  A lower order cutoff (8 rather than 12) is a possible subsequent
+  isolated experiment, not yet implemented.
+
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
 test-only changes.
