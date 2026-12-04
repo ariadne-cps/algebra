@@ -393,9 +393,28 @@ contracts. This roadmap records development status and outstanding verification.
   residual and inverse enclosures, and bound total column-width growth
   on weakly coupled point and interval examples. The C++ benchmark
   optionally reports real validated eigenvector widths from the untimed
-  pilot. CI, enclosure-quality comparison and unprofiled performance
-  measurements pending; require at least 20% end-to-end improvement on
-  a representative affected workload to retain the optimization.
+  pilot. At `7f85f91`, all five functional workflows passed. Two
+  unprofiled runs returned 99/99 successes. Against `09b0750`, validated
+  dense separated 16x16 median times (DP, MP53, MP128) decreased from
+  0.643325, 5.261067, 7.268250 ms to 0.169908, 1.157633, 1.584825 ms
+  in the first run and 0.160200, 1.146317, 1.576200 ms in the repeat
+  (75.10%, 78.21%, 78.31% reductions in the repeat). Dense rotated
+  16x16 decreased from 2.578467, 11.315875, 20.466892 ms to 1.835192,
+  5.907042, 8.923992 ms and then 1.803375, 5.899008, 8.943625 ms
+  (30.06%, 47.87%, 56.30%). The six target configurations meet the 20%
+  target in both runs. Their maximum and summed eigenvector widths
+  agree between the two runs, but a Gaussian baseline width comparison
+  with the identical updated C++ driver is still pending. Three DP
+  approximate regressions persisted versus the historical baseline:
+  separated 8x8 (+47.5% in repeat), rotated 8x8 (+29.6%) and triangular
+  16x16 (+30.3%). The DP validated triangular 3x3 slowdown disappeared;
+  five additional DP approximate cases exceeded 20% in the repeat.
+  The affected paths do not use the fast certificate. Rebuild and run
+  both revisions with the same driver, compiler, dependency pins and
+  flags, interleaving runs on the same machine before attributing these
+  slowdowns to execution conditions or generated code. Keep the fast
+  certificate provisionally; finish this comparison before another
+  algorithmic intervention.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
