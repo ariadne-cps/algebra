@@ -2193,6 +2193,44 @@ Void test_spectral_squared_distance_range(PR precision) {
         !certified_spectral_clusters_from_schur(scalar, Disks{{two, radius}}, precision));
 }
 
+
+//! \brief A requested split needs nonempty subspaces on both sides.
+template<class PR>
+Void test_certificate_dimension_limits(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), radius(1u, precision);
+    const X two(2u, precision), five(5u, precision), eight(8u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = two;
+    matrix[1u][1u] = five;
+    const Matrix<X> empty(0u, 0u, zero);
+    const Matrix<X> no_columns(2u, 0u, zero);
+    const Matrix<X> no_rows(0u, 2u, zero);
+
+    // All coordinates may be selected once, but selecting more than the
+    // dimension cannot describe a coordinate basis. The fixed graph API
+    // instead requires a proper, nonempty subspace.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        certified_coordinate_invariant_subspace(matrix, {0u, 1u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_coordinate_invariant_subspace(matrix, {0u, 1u, 0u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph(matrix, no_columns, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph(matrix, no_rows, precision));
+
+    // The disks are pairwise disjoint. The failure here is the number
+    // of roots available to fill them, including the zero-order case.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        certified_spectral_clusters_from_schur(matrix, Disks{{two, radius}, {five, radius}}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(
+            matrix, Disks{{two, radius}, {five, radius}, {eight, radius}}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(empty, Disks{{two, radius}}, precision));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2341,6 +2379,14 @@ int main(int argc, char** argv) {
                                             test_spectral_squared_distance_range(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_spectral_squared_distance_range(MultiplePrecision(80u)));
+    });
+    suite.add("dimension limits for subspace and partition certificates",
+              [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_certificate_dimension_limits(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_certificate_dimension_limits(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
