@@ -2597,6 +2597,66 @@ Void test_sylvester_defect_range(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !split());
 }
 
+
+//! \brief A norm strictly below one need not give an interior rounded image.
+template<class PR>
+Void test_sylvester_inclusion_roundoff(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), two_value(2u, precision);
+    const X disk_center(10u, precision);
+    const X disk_radius(ExactDouble(8.25), precision);
+    const X span(ExactDouble(0.125), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> family(4u, 4u, zero);
+    family[0u][0u] = two_value;
+    family[1u][1u] = two_value;
+    family[2u][2u] = X(ExactDouble(17.5), precision);
+    family[3u][3u] = X(ExactDouble(1.5), precision);
+    family[0u][1u] = X(ExactDouble(std::ldexp(1.0, 30)), precision);
+    family[0u][3u] = X(ExactDouble(-0.0625), ExactDouble(0.0625), precision);
+    const std::vector<SizeType> blocks{0u, 1u, 2u};
+    const auto set_uncertainty = [&](double width) {
+        family[1u][2u] = X(ExactDouble(-width), ExactDouble(width), precision);
+    };
+    const auto split = [&] {
+        return certified_spectral_decomposition_from_schur(family, blocks, disk_center, disk_radius, precision);
+    };
+    const auto check_endpoints = [&](const Matrix<X>& complementary) {
+        const X& image = complementary[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          image.lower_raw() <= -span.upper_raw() &&
+                                              span.upper_raw() <= image.upper_raw());
+    };
+
+    // The true first complementary coefficient is -2*A[0][3].
+    // The midpoint preconditioner multiplies the uncertain A[1][2]
+    // by 2^32. With width 2^-33 the defect norm is 1/2.
+    set_uncertainty(std::ldexp(1.0, -33));
+    const auto narrow = split();
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, narrow.has_value());
+    if (narrow) {
+        check_endpoints(narrow->sylvester_enclosure);
+    }
+
+    // One binary64 step below 2^-32 yields norm 1 - 2^-53.
+    // The proposed radius then rounds the image up to the box
+    // boundary in binary64, while MP retains strict inclusion.
+    set_uncertainty(std::nextafter(std::ldexp(1.0, -32), 0.0));
+    const auto separated = certified_spectral_subspace_from_schur(
+        family, blocks, disk_center, disk_radius, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, separated.has_value());
+    const auto borderline = split();
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, borderline.has_value());
+        if (borderline) {
+            check_endpoints(borderline->sylvester_enclosure);
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !borderline);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2808,6 +2868,14 @@ int main(int argc, char** argv) {
                                                       test_sylvester_defect_range(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_sylvester_defect_range(MultiplePrecision(80u)));
+              });
+    suite.add("Sylvester strict inclusion when the defect is almost one",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_sylvester_inclusion_roundoff(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_sylvester_inclusion_roundoff(MultiplePrecision(80u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
