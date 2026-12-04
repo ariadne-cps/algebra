@@ -1152,10 +1152,14 @@ certified_spectral_subspace_from_schur(
         !(radius.lower_raw() > zero.upper_raw())) {
         return std::nullopt;
     }
+    // A positive singleton radius has a positive finite MP square
+    // whenever the arithmetic returns. Binary64 can underflow or overflow.
     const X radius_squared = sqr(radius);
-    if (!finite(radius_squared) ||
-        !(radius_squared.lower_raw() > zero.upper_raw())) {
-        return std::nullopt;
+    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+        if (!finite(radius_squared) ||
+            !(radius_squared.lower_raw() > zero.upper_raw())) {
+            return std::nullopt;
+        }
     }
     std::vector<SizeType> order;
     auto graph = certified_invariant_graph_from_schur_impl(
@@ -1189,16 +1193,24 @@ certified_spectral_subspace_from_schur(
     for (const auto& root: inside.data->eigenvalues) {
         const X distance_squared = sqr(root.real_part() - center) +
                                    sqr(root.imaginary_part());
-        if (!finite(distance_squared) ||
-            !(distance_squared.upper_raw() < radius_squared.lower_raw())) {
+        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+            if (!finite(distance_squared)) {
+                return std::nullopt;
+            }
+        }
+        if (!(distance_squared.upper_raw() < radius_squared.lower_raw())) {
             return std::nullopt;
         }
     }
     for (const auto& root: outside.data->eigenvalues) {
         const X distance_squared = sqr(root.real_part() - center) +
                                    sqr(root.imaginary_part());
-        if (!finite(distance_squared) ||
-            !(distance_squared.lower_raw() > radius_squared.upper_raw())) {
+        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+            if (!finite(distance_squared)) {
+                return std::nullopt;
+            }
+        }
+        if (!(distance_squared.lower_raw() > radius_squared.upper_raw())) {
             return std::nullopt;
         }
     }
@@ -1478,7 +1490,12 @@ certified_spectral_clusters_from_schur(
             const X total_radius = radius + disks[j].second;
             // An overflowing sum has an infinite upper bound and fails
             // the strict separation test.
-            if (!finite(gap) || !(gap.lower_raw() > total_radius.upper_raw())) {
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(gap)) {
+                    return std::nullopt;
+                }
+            }
+            if (!(gap.lower_raw() > total_radius.upper_raw())) {
                 return std::nullopt;
             }
         }
@@ -1558,8 +1575,10 @@ certified_spectral_clusters_from_schur(
     // The validated root rectangles, not the midpoint seeds, prove coverage.
     const auto& [center, radius] = disks.back();
     const X radius_squared = sqr(radius);
-    if (!finite(radius_squared) || !(radius_squared.lower_raw() > zero.upper_raw())) {
-        return std::nullopt;
+    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+        if (!finite(radius_squared) || !(radius_squared.lower_raw() > zero.upper_raw())) {
+            return std::nullopt;
+        }
     }
     const Spectrum<ValidatedTag, PR> spectrum(precision);
     auto last = spectrum(remainder);
@@ -1569,8 +1588,12 @@ certified_spectral_clusters_from_schur(
     for (const auto& root: last.data->eigenvalues) {
         const X distance_squared = sqr(root.real_part() - center) +
                                    sqr(root.imaginary_part());
-        if (!finite(distance_squared) ||
-            !(distance_squared.upper_raw() < radius_squared.lower_raw())) {
+        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+            if (!finite(distance_squared)) {
+                return std::nullopt;
+            }
+        }
+        if (!(distance_squared.upper_raw() < radius_squared.lower_raw())) {
             return std::nullopt;
         }
     }
