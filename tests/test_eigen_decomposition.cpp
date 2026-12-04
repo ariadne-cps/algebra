@@ -2671,14 +2671,15 @@ Void test_validated_squarefree_real_basis(PR precision) {
         block_result.real_data() != nullptr && block_result.complex_data() == nullptr &&
         block_diagnostics.strategy == EigenDecompositionStrategy::BLOCK_DIAGONAL);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !block_diagnostics.attempts.empty() &&
-        block_diagnostics.attempts.back().stage == EigenDecompositionStage::INDEPENDENT_BLOCKS &&
-        block_diagnostics.attempts.back().status == EigenDecompositionStatus::SUCCESS);
-    for (const auto& entry: block_diagnostics.attempts) {
+        block_diagnostics.attempts.size() == 2u);
+    if (block_diagnostics.attempts.size() == 2u) {
         // The smaller repeated block still uses its own square-free
-        // certificate; the global polynomial must not be computed.
+        // certificate; no global complex or polynomial proof is attempted.
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            entry.stage != EigenDecompositionStage::SQUAREFREE);
+            block_diagnostics.attempts.front().stage == EigenDecompositionStage::REAL_PATH &&
+            block_diagnostics.attempts.front().status == EigenDecompositionStatus::INCONCLUSIVE &&
+            block_diagnostics.attempts.back().stage == EigenDecompositionStage::INDEPENDENT_BLOCKS &&
+            block_diagnostics.attempts.back().status == EigenDecompositionStatus::SUCCESS);
     }
     if (const auto* block_data = block_result.real_data()) {
         const std::vector<X> expected{one, one, X(2u, precision), X(4, 5, precision)};
@@ -2705,14 +2706,18 @@ Void test_validated_squarefree_real_basis(PR precision) {
         unordered.status == EigenDecompositionStatus::INCONCLUSIVE && !unordered.data);
     const auto& unordered_trace = block_diagnostics.attempts;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        unordered_trace.size() >= 2u);
-    if (unordered_trace.size() >= 2u) {
-        const auto& structural = unordered_trace[unordered_trace.size() - 2u];
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            structural.stage == EigenDecompositionStage::INDEPENDENT_BLOCKS &&
-            structural.status == EigenDecompositionStatus::INCONCLUSIVE &&
-            unordered_trace.back().stage == EigenDecompositionStage::SQUAREFREE &&
-            unordered_trace.back().status == EigenDecompositionStatus::INCONCLUSIVE);
+        unordered_trace.size() == 5u);
+    if (unordered_trace.size() == 5u) {
+        const EigenDecompositionStage expected_stages[] = {
+            EigenDecompositionStage::REAL_PATH, EigenDecompositionStage::INDEPENDENT_BLOCKS,
+            EigenDecompositionStage::COMPLEX_KRAWCZYK, EigenDecompositionStage::COMPLEX_QUADRATIC,
+            EigenDecompositionStage::SQUAREFREE
+        };
+        for (SizeType i = 0u; i != 5u; ++i) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                unordered_trace[i].stage == expected_stages[i] &&
+                unordered_trace[i].status == EigenDecompositionStatus::INCONCLUSIVE);
+        }
     }
 
 

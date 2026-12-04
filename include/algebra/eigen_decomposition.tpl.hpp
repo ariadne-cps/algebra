@@ -2376,6 +2376,19 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
     using ComplexStatus = ComplexEigenDecompositionStatus;
     using Status = EigenDecompositionStatus;
+    // A known independent split can certify a basis without a global
+    // simple-root or annihilating-polynomial certificate.
+    const auto* partition = seeds && seeds->independent_components
+        ? &*seeds->independent_components : nullptr;
+    if (partition && partition->size() > 1u) {
+        auto independent = record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
+            return validated_independent_eigen_blocks(A, precision, diagnostics, true, partition);
+        });
+        if (independent.status == Status::SUCCESS) {
+            return independent;
+        }
+    }
+    // If the local proof fails, retain every global certificate.
     auto simple = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_KRAWCZYK, [&] {
         return validated_simple_complex_eigen_decomposition(A, precision, diagnostics, seeds);
     });
@@ -2390,17 +2403,6 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
         return {Status::SUCCESS, typename Result::Data(
             std::in_place_type<typename Result::ComplexData>, std::move(*quadratic.data))};
     }
-    const auto* partition = seeds && seeds->independent_components
-        ? &*seeds->independent_components : nullptr;
-    if (partition && partition->size() > 1u) {
-        auto independent = record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
-            return validated_independent_eigen_blocks(A, precision, diagnostics, true, partition);
-        });
-        if (independent.status == Status::SUCCESS) {
-            return independent;
-        }
-    }
-    // A failed local certificate does not rule out a global certificate.
     auto squarefree = record_eigen_attempt(diagnostics, EigenDecompositionStage::SQUAREFREE, [&] {
         return validated_squarefree_eigen_decomposition(A, precision, diagnostics, true);
     });

@@ -738,14 +738,19 @@ Void test_validated_complex_basis(PR precision) {
     }
     check(pairs, {{0, -1}, {0, 1}, {0, -3}, {0, 3}});
 
-    // Exact quadratic identities certify repeated complex roots
-    // without relying on a singular simple-root Krawczyk system.
+    // Independent repeated rotation blocks now use the direct-sum
+    // certificate first. The dense cases below exercise the quadratic proof.
     Matrix<X> repeated(4u, 4u, zero);
     repeated[0u][1u] = -one;
     repeated[1u][0u] = one;
     repeated[2u][3u] = -one;
     repeated[3u][2u] = one;
-    check(repeated, {{0, -1}, {0, -1}, {0, 1}, {0, 1}}, EigenDecompositionStrategy::COMPLEX_QUADRATIC);
+    check(repeated, {{0, -1}, {0, -1}, {0, 1}, {0, 1}}, EigenDecompositionStrategy::COMPLEX_BLOCK_DIAGONAL);
+    const auto quadratic_repeated = detail::validated_quadratic_complex_eigen_decomposition(
+        repeated, precision, nullptr);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        quadratic_repeated.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
+        quadratic_repeated.data.has_value());
 
     // Dense similarity of repeated rotations: A^2=-I.
     const Int dense_entries[4][4] = {
@@ -883,12 +888,13 @@ Void test_validated_complex_basis(PR precision) {
     EigenDecompositionDiagnostics varying_diagnostics;
     const auto varying_result = solver(varying_blocks, &varying_diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !varying_diagnostics.attempts.empty() &&
-        varying_diagnostics.attempts.back().stage == EigenDecompositionStage::INDEPENDENT_BLOCKS &&
-        varying_diagnostics.attempts.back().status == Status::SUCCESS);
-    for (const auto& entry: varying_diagnostics.attempts) {
+        varying_diagnostics.attempts.size() == 2u);
+    if (varying_diagnostics.attempts.size() == 2u) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            entry.stage != EigenDecompositionStage::SQUAREFREE);
+            varying_diagnostics.attempts.front().stage == EigenDecompositionStage::REAL_PATH &&
+            varying_diagnostics.attempts.front().status == Status::INCONCLUSIVE &&
+            varying_diagnostics.attempts.back().stage == EigenDecompositionStage::INDEPENDENT_BLOCKS &&
+            varying_diagnostics.attempts.back().status == Status::SUCCESS);
     }
     if (const auto* factors = varying_result.complex_data()) {
         const X upper_frequency = sqrt(upper_frequency_squared);

@@ -346,7 +346,25 @@ contracts. This roadmap records development status and outstanding verification.
   Retain the old late fallback when structure was not inspected and in
   the internal complex-only solver. DP/MP regressions verify the new
   attempt order, real ordering and rejection of stale coupled partitions.
-  CI and performance measurements pending.
+  At `27769cb` all five functional workflows passed; Codecov project
+  and patch checks failed. The user measured 99/99 successes. Profiled
+  varying independent interval blocks took 238.0, 460.1 and 531.2 us
+  (DP, MP53 and MP128); the global square-free attempt was absent, but
+  the unsuccessful global complex Krawczyk attempt still consumed 89.0,
+  139.0 and 151.6 us respectively (28.5–37.4% of total time). The
+  preceding revision's corresponding timings are not recorded here.
+- Move the known independent-block attempt before global complex
+  Krawczyk and quadratic certificates as well. If the local proof is
+  inconclusive, retain every global proof in its original relative
+  order. The real and internal complex-only paths are unchanged.
+  DP/MP regressions require early success without global attempts,
+  preserve residual and inverse checks, and verify the full fallback
+  order for overlapping real blocks. Independent repeated rotations
+  now select the direct-sum strategy; the exact quadratic certificate
+  remains directly tested and selected for dense repeated rotations.
+  CI and unprofiled comparison with `27769cb` pending. Target at least
+  20% end-to-end median reduction on the affected varying-block workload
+  without loss of certified outcomes or material regressions.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
