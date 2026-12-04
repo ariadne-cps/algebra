@@ -2308,6 +2308,41 @@ Void test_fixed_graph_residual_range(PR precision) {
     }
 }
 
+
+//! \brief Pairwise separation may exceed the exponent range of finite parameters.
+template<class PR>
+Void test_spectral_disk_geometry_range(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), two(2u, precision), five(5u, precision);
+    const X limit(ExactDouble(std::ldexp(1.0, 1023)), precision);
+    const X narrow(ExactDouble(std::ldexp(1.0, 1000)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = two;
+    matrix[1u][1u] = five;
+    // The disks overlap. Their centers have finite separation even
+    // in binary64, but summing the radii overflows in that precision.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(matrix, Disks{{two, limit}, {five, limit}}, precision));
+
+    // Here the radii sum is representable but the gap between the
+    // two centers exceeds binary64's range. Both disks truly are
+    // disjoint and each contains one root, which MP can certify.
+    matrix[0u][0u] = -limit;
+    matrix[1u][1u] = limit;
+    const auto separated = certified_spectral_clusters_from_schur(
+        matrix, Disks{{-limit, narrow}, {limit, narrow}}, precision);
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            separated && separated->eigenvalues.size() == 2u &&
+            separated->eigenvalues[0u].size() == 1u && separated->eigenvalues[1u].size() == 1u);
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !separated);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2479,6 +2514,14 @@ int main(int argc, char** argv) {
                                             test_fixed_graph_residual_range(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_fixed_graph_residual_range(MultiplePrecision(80u)));
+    });
+    suite.add("spectral disk gap and radius sum at exponent limits",
+              [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_disk_geometry_range(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_disk_geometry_range(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
