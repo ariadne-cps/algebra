@@ -2335,6 +2335,48 @@ Void test_eigen_diagnostics(PR precision) {
                                                   descending_result.data->eigenvalues[2u].lower_raw());
     }
 
+    // A connected, symmetric family with overlapping original disks
+    // has a successful fixed-basis Similarity certificate.
+    Matrix<VX> rotated(3u, 3u, tiny);
+    rotated[0u][0u] = VX(3u, precision);
+    rotated[1u][1u] = VX(3u, precision);
+    rotated[2u][2u] = VX(7u, precision);
+    rotated[0u][1u] = one;
+    rotated[1u][0u] = one;
+    const auto rotated_plain = solver(rotated);
+    const auto rotated_profile = solver(rotated, &diagnostics);
+    const auto similarity_sum = diagnostics.similarity_inverse_time +
+        diagnostics.similarity_transform_time + diagnostics.similarity_gershgorin_time +
+        diagnostics.similarity_lift_time;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        rotated_plain.status == EigenDecompositionStatus::SUCCESS &&
+        rotated_profile.status == rotated_plain.status &&
+        diagnostics.strategy == EigenDecompositionStrategy::SIMILARITY &&
+        diagnostics.similarity_inverse_time.count() >= 0 &&
+        diagnostics.similarity_transform_time.count() >= 0 &&
+        diagnostics.similarity_gershgorin_time.count() >= 0 &&
+        diagnostics.similarity_lift_time.count() >= 0 &&
+        similarity_sum <= diagnostics.verification_time);
+    if (rotated_plain.data && rotated_profile.data) {
+        for (SizeType i = 0u; i != 3u; ++i) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                rotated_plain.data->eigenvalues[i].lower_raw() == rotated_profile.data->eigenvalues[i].lower_raw() &&
+                rotated_plain.data->eigenvalues[i].upper_raw() == rotated_profile.data->eigenvalues[i].upper_raw());
+            for (SizeType j = 0u; j != 3u; ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    rotated_plain.data->eigenvectors[i][j].lower_raw() == rotated_profile.data->eigenvectors[i][j].lower_raw() &&
+                    rotated_plain.data->eigenvectors[i][j].upper_raw() == rotated_profile.data->eigenvectors[i][j].upper_raw());
+            }
+        }
+    }
+    const auto reset_result = solver(dense, &diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        reset_result.status == EigenDecompositionStatus::SUCCESS &&
+        diagnostics.similarity_inverse_time.count() == 0 &&
+        diagnostics.similarity_transform_time.count() == 0 &&
+        diagnostics.similarity_gershgorin_time.count() == 0 &&
+        diagnostics.similarity_lift_time.count() == 0);
+
     // Overlapping uncertainty defeats both fixed-basis similarity and
     // Krawczyk isolation while preserving a symmetric midpoint.
     Matrix<VX> wide_symmetric(3u, 3u, zero);

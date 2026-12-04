@@ -44,12 +44,31 @@ the functional regression suite remains the correctness gate.
 ## Enclosure quality
 
 Add `--widths` to the same C++ driver to report the maximum and sum of
-validated real eigenvector entry widths from the untimed pilot result.
+validated eigenvector entry widths from the untimed pilot result.
+For real factors these are the original metrics. For complex factors
+each real and imaginary component contributes its own interval width:
+the maximum is over all component widths and the sum includes both
+components. The additional max/sum complex value and inverse widths
+use the same convention for eigenvalues and inverse eigenvectors.
 Widths are computed from directed interval endpoints before conversion
-to double for reporting. Other configurations leave the fields empty.
+to double for reporting. Approximate and inconclusive outcomes leave
+width fields empty; real factors leave the complex-only fields empty.
 This option works with `--csv` and does not change the timed operation.
 Use the identical driver on the comparison revision to compare widths;
 these are numerical quality metrics, not mathematical proof gates.
+
+## Similarity verification profiling
+
+With `--profile` (or `--attempts`) the current implementation also
+reports four Similarity subtimers: construction and validated inversion
+of the point basis, the two interval transformation products, Gershgorin
+on the transformed family, and lifting the eigenvectors. They accumulate
+all entered phases, including unsuccessful attempts, and exclude
+warm-ups. CSV fields contain medians of per-call round averages;
+older comparison revisions without these counters leave the fields
+empty. These times are included in verification time, not additional
+costs. Individual medians need not sum to the aggregate median.
+Use unprofiled measurements for speedup comparisons.
 
 ## Dispatch-level profiling
 

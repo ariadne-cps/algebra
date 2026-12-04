@@ -500,6 +500,20 @@ contracts. This roadmap records development status and outstanding verification.
   to complex validated factors to compare reuse against independent
   certification. No further algorithmic change in this milestone.
 
+- Add diagnostic-only Similarity subtimers for point-basis construction
+  and inversion, transformation products, transformed Gershgorin, and
+  basis lifting. Accumulate entered phases including unsuccessful attempts;
+  the counters are nested inside verification time and use no clock when
+  diagnostics are disabled. The C++ benchmark reports medians of per-call
+  round averages in profile mode and retains backward compatibility for
+  missing counters. Extend untimed --widths metrics to real/imaginary
+  component widths of validated complex vectors, eigenvalues and inverse
+  vectors; retain the real vector metrics. DP/MP tests verify that profiling
+  does not alter certified factors and that counters reset between calls.
+  Compare complex widths against `5c5eff8` with the same updated driver,
+  and profile the new head before selecting a Similarity optimization.
+  No changes to certification arithmetic or dispatch. CI pending.
+
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
 test-only changes.

@@ -27,7 +27,9 @@
  */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -127,7 +129,7 @@ List<ArgumentParser> arguments(Selection& selection) {
         "", "comparison", "Record inconclusive outcomes instead of requiring success",
         [&selection] { selection.comparison = true; }));
     parsers.append(make_unvalued_argument_parser(
-        "", "widths", "Report validated real eigenvector enclosure widths outside timing",
+        "", "widths", "Report validated real/complex enclosure widths outside timing",
         [&selection] { selection.widths = true; }));
     return parsers;
 }
@@ -359,6 +361,12 @@ struct Datum {
     bool has_widths = false;
     double max_vector_width = 0.0;
     double sum_vector_width = 0.0;
+    bool has_complex_widths = false;
+    double max_complex_value_width = 0.0;
+    double sum_complex_value_width = 0.0;
+    double max_complex_inverse_width = 0.0;
+    double sum_complex_inverse_width = 0.0;
+    std::optional<std::array<double, 4u>> similarity_medians;
 };
 
 /** @brief Human-readable outcome. */
@@ -464,6 +472,27 @@ std::vector<AttemptTiming> collect_attempts(const Diagnostics& diagnostic) {
     return records;
 }
 
+/** @brief Read optional Similarity subtimers, including unsuccessful attempts.
+ *  Older comparison revisions need not expose these diagnostic fields.
+ */
+template<class Diagnostics>
+std::optional<std::array<double, 4u>> similarity_times(const Diagnostics& d) {
+    if constexpr (requires {
+        d.similarity_inverse_time;
+        d.similarity_transform_time;
+        d.similarity_gershgorin_time;
+        d.similarity_lift_time;
+    }) {
+        return std::array<double, 4u>{
+            static_cast<double>(d.similarity_inverse_time.count()),
+            static_cast<double>(d.similarity_transform_time.count()),
+            static_cast<double>(d.similarity_gershgorin_time.count()),
+            static_cast<double>(d.similarity_lift_time.count())};
+    } else {
+        return std::nullopt;
+    }
+}
+
 /** @brief Benchmark full eigendecomposition; verify status outside timing. */
 template<class P, class PR>
 void measure(const char* backend, unsigned bits, PR precision,
@@ -520,6 +549,9 @@ void measure(const char* backend, unsigned bits, PR precision,
     Bench::Samples verification_samples;
     double round_candidate = 0.0;
     double round_verification = 0.0;
+    const bool collect_similarity = options.profile && similarity_times(pilot_diagnostics).has_value();
+    std::array<double, 4u> round_similarity{};
+    std::array<Bench::Samples, 4u> similarity_samples;
     unsigned completed_rounds = 0u;
     auto attempt_timings = options.attempts
         ? collect_attempts(pilot_diagnostics) : std::vector<AttemptTiming>{};
@@ -529,6 +561,7 @@ void measure(const char* backend, unsigned bits, PR precision,
             consistent = true;
             round_candidate = 0.0;
             round_verification = 0.0;
+            round_similarity.fill(0.0);
             for (auto& entry: round_attempts) {
                 entry.elapsed_ns = 0.0;
                 entry.candidate_ns = 0.0;
@@ -548,6 +581,12 @@ void measure(const char* backend, unsigned bits, PR precision,
                         diagnostic.candidate_time.count());
                     round_verification += static_cast<double>(
                         diagnostic.verification_time.count());
+                    if (collect_similarity) {
+                        const auto times = similarity_times(diagnostic);
+                        for (std::size_t k = 0u; k != round_similarity.size(); ++k) {
+                            round_similarity[k] += (*times)[k];
+                        }
+                    }
                     if (options.attempts) {
                         const auto trace = collect_attempts(diagnostic);
                         if (trace.size() != round_attempts.size())
@@ -571,6 +610,11 @@ void measure(const char* backend, unsigned bits, PR precision,
             if(options.profile && completed_rounds >= runner.warmups()) {
                 candidate_samples.add(round_candidate / options.iterations);
                 verification_samples.add(round_verification / options.iterations);
+                if (collect_similarity) {
+                    for (std::size_t k = 0u; k != round_similarity.size(); ++k) {
+                        similarity_samples[k].add(round_similarity[k] / options.iterations);
+                    }
+                }
                 for (std::size_t k = 0u; k != round_attempts.size(); ++k) {
                     attempt_samples[k].elapsed.add(round_attempts[k].elapsed_ns / options.iterations);
                     attempt_samples[k].candidate.add(round_attempts[k].candidate_ns / options.iterations);
@@ -604,16 +648,48 @@ void measure(const char* backend, unsigned bits, PR precision,
     Datum datum{backend, label(workload), size, bits,
                 expected, pilot_diagnostics.strategy, std::move(statistics),
                 candidate_median, verification_median, std::move(attempt_timings)};
+    if (collect_similarity) {
+        std::array<double, 4u> medians{};
+        for (std::size_t k = 0u; k != medians.size(); ++k) {
+            if (similarity_samples[k].size() != options.samples)
+                throw std::runtime_error("incomplete Similarity samples: " + name);
+            medians[k] = Bench::summarize(similarity_samples[k]).median;
+        }
+        datum.similarity_medians = medians;
+    }
     if constexpr (std::is_same_v<P, ValidatedTag>) {
-        if (options.widths && pilot.real_data()) {
-            datum.has_widths = true;
-            const auto& vectors = pilot.real_data()->eigenvectors;
-            for (SizeType r = 0u; r != vectors.row_size(); ++r) {
-                for (SizeType c = 0u; c != vectors.column_size(); ++c) {
-                    const auto& entry = vectors[r][c];
-                    const double width = sub(up, entry.upper_raw(), entry.lower_raw()).get_d();
-                    datum.max_vector_width = std::max(datum.max_vector_width, width);
-                    datum.sum_vector_width += width;
+        if (options.widths) {
+            const auto add_width = [](const X& entry, double& maximum, double& sum) {
+                const double width = sub(up, entry.upper_raw(), entry.lower_raw()).get_d();
+                maximum = std::max(maximum, width);
+                sum += width;
+            };
+            const auto add_complex_width = [&](const Complex<X>& entry, double& maximum, double& sum) {
+                add_width(entry.real_part(), maximum, sum);
+                add_width(entry.imaginary_part(), maximum, sum);
+            };
+            if (const auto* real = pilot.real_data()) {
+                datum.has_widths = true;
+                const auto& vectors = real->eigenvectors;
+                for (SizeType r = 0u; r != vectors.row_size(); ++r) {
+                    for (SizeType c = 0u; c != vectors.column_size(); ++c) {
+                        add_width(vectors[r][c], datum.max_vector_width, datum.sum_vector_width);
+                    }
+                }
+            } else if (const auto* complex = pilot.complex_data()) {
+                datum.has_widths = true;
+                datum.has_complex_widths = true;
+                for (const auto& value: complex->eigenvalues) {
+                    add_complex_width(value, datum.max_complex_value_width, datum.sum_complex_value_width);
+                }
+                const auto& vectors = complex->eigenvectors;
+                const auto& inverse_vectors = complex->inverse_eigenvectors;
+                for (SizeType r = 0u; r != vectors.row_size(); ++r) {
+                    for (SizeType c = 0u; c != vectors.column_size(); ++c) {
+                        add_complex_width(vectors[r][c], datum.max_vector_width, datum.sum_vector_width);
+                        add_complex_width(inverse_vectors[r][c], datum.max_complex_inverse_width,
+                                          datum.sum_complex_inverse_width);
+                    }
                 }
             }
         }
@@ -697,11 +773,15 @@ void report(const std::vector<Datum>& rows, const Selection& options,
             std::cout << "backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns,strategy,candidate_median_ns,verification_median_ns";
             if (options.attempts)
                 std::cout << ",attempt_trace";
+            std::cout << ",similarity_inverse_median_ns,similarity_transform_median_ns"
+                         ",similarity_gershgorin_median_ns,similarity_lift_median_ns";
         } else {
             std::cout << "backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns";
         }
         if (options.widths)
-            std::cout << ",max_vector_width,sum_vector_width";
+            std::cout << ",max_vector_width,sum_vector_width"
+                         ",max_complex_value_width,sum_complex_value_width"
+                         ",max_complex_inverse_width,sum_complex_inverse_width";
         std::cout << '\n';
         for (const auto& row: rows) {
             const auto& s = row.stats;
@@ -727,14 +807,24 @@ void report(const std::vector<Datum>& rows, const Selection& options,
                                << entry.verification_ns;
                     }
                 }
+                for (std::size_t k = 0u; k != 4u; ++k) {
+                    record << ',';
+                    if (row.similarity_medians)
+                        record << (*row.similarity_medians)[k];
+                }
             }
             if (options.widths) {
-                record << ',';
-                if (row.has_widths)
-                    record << std::scientific << std::setprecision(16) << row.max_vector_width;
-                record << ',';
-                if (row.has_widths)
-                    record << std::scientific << std::setprecision(16) << row.sum_vector_width;
+                const auto emit_width = [&](bool present, double value) {
+                    record << ',';
+                    if (present)
+                        record << std::scientific << std::setprecision(16) << value;
+                };
+                emit_width(row.has_widths, row.max_vector_width);
+                emit_width(row.has_widths, row.sum_vector_width);
+                emit_width(row.has_complex_widths, row.max_complex_value_width);
+                emit_width(row.has_complex_widths, row.sum_complex_value_width);
+                emit_width(row.has_complex_widths, row.max_complex_inverse_width);
+                emit_width(row.has_complex_widths, row.sum_complex_inverse_width);
             }
             std::cout << record.str() << '\n';
         }
@@ -754,6 +844,10 @@ void report(const std::vector<Datum>& rows, const Selection& options,
         if (options.widths) {
             columns.push_back({"Max vector width", 0u, Bench::TableAlignment::Right});
             columns.push_back({"Sum vector width", 0u, Bench::TableAlignment::Right});
+            columns.push_back({"Max complex root width", 0u, Bench::TableAlignment::Right});
+            columns.push_back({"Sum complex root width", 0u, Bench::TableAlignment::Right});
+            columns.push_back({"Max complex inverse width", 0u, Bench::TableAlignment::Right});
+            columns.push_back({"Sum complex inverse width", 0u, Bench::TableAlignment::Right});
         }
         for (Bench::SummaryField field: fields) {
             columns.push_back({std::string(Bench::summary_field_heading(field)),
@@ -779,6 +873,10 @@ void report(const std::vector<Datum>& rows, const Selection& options,
                 };
                 cells.push_back(row.has_widths ? display_width(row.max_vector_width) : "-");
                 cells.push_back(row.has_widths ? display_width(row.sum_vector_width) : "-");
+                cells.push_back(row.has_complex_widths ? display_width(row.max_complex_value_width) : "-");
+                cells.push_back(row.has_complex_widths ? display_width(row.sum_complex_value_width) : "-");
+                cells.push_back(row.has_complex_widths ? display_width(row.max_complex_inverse_width) : "-");
+                cells.push_back(row.has_complex_widths ? display_width(row.sum_complex_inverse_width) : "-");
             }
             for (Bench::SummaryField field: fields) {
                 cells.push_back(integer_statistic(row.stats, field));
@@ -796,6 +894,28 @@ void report(const std::vector<Datum>& rows, const Selection& options,
         }
         LOGGING_PRINTLN("EigenDecomposition: nanoseconds per call")
         LOGGING_PRINTLN(table.str())
+        if (options.profile) {
+            Bench::Table similarity_table({
+                {"Backend"}, {"Workload"}, {"n"}, {"Bits"},
+                {"Inverse ns"}, {"Transform ns"}, {"Gershgorin ns"}, {"Lift ns"}});
+            bool any_similarity = false;
+            for (const auto& row: rows) {
+                if (!row.similarity_medians)
+                    continue;
+                const auto& times = *row.similarity_medians;
+                if (std::all_of(times.begin(), times.end(), [](double value) { return value == 0.0; }))
+                    continue;
+                any_similarity = true;
+                similarity_table.add_row({
+                    row.backend, row.workload, std::to_string(row.n), std::to_string(row.bits),
+                    Bench::Table::number(times[0u], 0u), Bench::Table::number(times[1u], 0u),
+                    Bench::Table::number(times[2u], 0u), Bench::Table::number(times[3u], 0u)});
+            }
+            if (any_similarity) {
+                LOGGING_PRINTLN("Similarity verification subtimers; inclusive of failed attempts, not additive to verification.")
+                LOGGING_PRINTLN(similarity_table.str())
+            }
+        }
         if (options.attempts) {
             Bench::Table trace_table({
                 {"Backend"}, {"Workload"}, {"n"}, {"Bits"}, {"Stage"},

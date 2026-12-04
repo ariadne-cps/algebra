@@ -112,6 +112,10 @@ struct EigenDecompositionDiagnostics {
     SizeType complex_schur_cache_hits = 0u; //!< Reuses of its Schur factors on real failure.
     SizeType complex_krawczyk_eigenpair_attempts = 0u; //!< Direct normalized eigenpair proofs, including failed attempts.
     SizeType complex_conjugate_reuses = 0u; //!< Certified eigenpairs obtained by conjugation (including retries).
+    std::chrono::nanoseconds similarity_inverse_time{0}; //!< Point-basis construction and validated inversion.
+    std::chrono::nanoseconds similarity_transform_time{0}; //!< Interval similarity products.
+    std::chrono::nanoseconds similarity_gershgorin_time{0}; //!< Gershgorin proof on transformed family.
+    std::chrono::nanoseconds similarity_lift_time{0}; //!< Lift certified eigenvectors to original coordinates.
 };
 
 namespace detail {

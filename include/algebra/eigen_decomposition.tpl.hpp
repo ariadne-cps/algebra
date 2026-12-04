@@ -3908,6 +3908,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
             EigenDecompositionSectionTimer verified_timer(
                 diagnostics ? &diagnostics->verification_time : nullptr);
+            EigenDecompositionSectionTimer inverse_timer(
+                diagnostics ? &diagnostics->similarity_inverse_time : nullptr);
             // S is a point matrix: its floating-point coefficients are treated
             // as exact dyadic constants when constructing the interval matrix.
             // Nothing relies on the computed Jacobi columns being *exactly*
@@ -3972,8 +3974,15 @@ typename RealEigenDecomposition<P, PR>::ResultType
             // The exact similarity B = S^{-1} A S lies inside the interval
             // evaluation below for every input matrix A. Gershgorin certifies
             // simple real eigenvalues and a basis W of B when it succeeds.
+            inverse_timer.stop();
+            EigenDecompositionSectionTimer transform_timer(
+                diagnostics ? &diagnostics->similarity_transform_time : nullptr);
             const Matrix<X> transformed = inverse * A * similarity;
+            transform_timer.stop();
+            EigenDecompositionSectionTimer gershgorin_timer(
+                diagnostics ? &diagnostics->similarity_gershgorin_time : nullptr);
             auto transformed_result = this->_gershgorin(transformed);
+            gershgorin_timer.stop();
             if (transformed_result.status != Status::SUCCESS) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
@@ -3981,7 +3990,10 @@ typename RealEigenDecomposition<P, PR>::ResultType
             // V=S W is the corresponding eigenvector basis of A.
             // Both S and W are certified invertible; the columns do not
             // necessarily retain the unit-pivot normalization of W.
+            EigenDecompositionSectionTimer lift_timer(
+                diagnostics ? &diagnostics->similarity_lift_time : nullptr);
             Matrix<X> vectors = similarity * transformed_result.data->eigenvectors;
+            lift_timer.stop();
             return {
                 Status::SUCCESS,
                 EigenDecompositionData<P, PR>{
