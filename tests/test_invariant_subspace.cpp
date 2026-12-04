@@ -2125,6 +2125,35 @@ Void test_spectral_subspace_pivots_near_vertical_graph(PR precision) {
     }
 }
 
+
+//! \brief A split needs Schur candidates even when a whole-spectrum proof succeeds.
+template<class PR>
+Void test_spectral_partition_inconclusive_schur(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two(2u, precision), eight(8u, precision), nine(9u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    // The directed three-cycle plus 8I has roots 9 and
+    // 15/2 +/- sqrt(3)i/2. Repeating the midpoint QR shift on this
+    // cycle cannot resolve the proper split; the single-disk
+    // certificate uses a validated root count without that split. The
+    // shift to 8 puts the cycle inside the trace-centered search radius.
+    Matrix<X> matrix(3u, 3u, zero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        matrix[i][i] = eight;
+        matrix[i][(i + 1u) % 3u] = one;
+    }
+    const auto whole = certified_spectral_clusters_from_schur(
+        matrix, Disks{{eight, X(4u, precision)}}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        whole && whole->eigenvalues.size() == 1u && whole->eigenvalues[0u].size() == 3u);
+    const Disks split{{nine, one / X(4u, precision)}, {eight - one / two, one}};
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(matrix, split, precision));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2257,6 +2286,14 @@ int main(int argc, char** argv) {
                                             test_spectral_subspace_pivots_near_vertical_graph(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_spectral_subspace_pivots_near_vertical_graph(MultiplePrecision(80u)));
+    });
+    suite.add("spectral partition with inconclusive midpoint Schur",
+              [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_partition_inconclusive_schur(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_partition_inconclusive_schur(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
