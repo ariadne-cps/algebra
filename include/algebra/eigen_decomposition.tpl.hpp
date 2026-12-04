@@ -3853,6 +3853,72 @@ typename RealEigenDecomposition<P, PR>::ResultType
     }
 }
 
+//! \brief Enclose a matrix product with a finite point operand using directed dot products.
+//! \details If the designated operand is not a finite singleton matrix, or
+//! directed accumulation produces a nonfinite result, use the generic product.
+//! For a point coefficient s, the lower and upper products with [l,u] use
+//! (l,u) for s>=0 and (u,l) otherwise. Directed FMA encloses the exact
+//! accumulated endpoint without separately rounding the product. This
+//! specialization is private to the Similarity certificate.
+template<class PR>
+Matrix<FloatBounds<PR>>
+similarity_point_product(const Matrix<FloatBounds<PR>>& left,
+                         const Matrix<FloatBounds<PR>>& right,
+                         bool point_on_left, PR precision) {
+    using X = FloatBounds<PR>;
+    ARIADNE_PRECONDITION(left.column_size() == right.row_size());
+    const auto& point = point_on_left ? left : right;
+    const auto& interval = point_on_left ? right : left;
+    for (SizeType i = 0u; i != point.row_size(); ++i) {
+        for (SizeType j = 0u; j != point.column_size(); ++j) {
+            const X& entry = point[i][j];
+            if (!is_finite(entry.lower_raw()) ||
+                entry.lower_raw() != entry.upper_raw()) {
+                return left * right;
+            }
+        }
+    }
+    for (SizeType i = 0u; i != interval.row_size(); ++i) {
+        for (SizeType j = 0u; j != interval.column_size(); ++j) {
+            const X& entry = interval[i][j];
+            if (!is_finite(entry.lower_raw()) || !is_finite(entry.upper_raw()) ||
+                !(entry.lower_raw() <= entry.upper_raw())) {
+                return left * right;
+            }
+        }
+    }
+
+    const X zero(0u, precision);
+    Matrix<X> result(left.row_size(), right.column_size(), zero);
+    for (SizeType i = 0u; i != result.row_size(); ++i) {
+        for (SizeType j = 0u; j != result.column_size(); ++j) {
+            auto lower = zero.lower_raw();
+            auto upper = zero.upper_raw();
+            for (SizeType k = 0u; k != left.column_size(); ++k) {
+                const X& a = left[i][k];
+                const X& b = right[k][j];
+                const auto& coefficient = (point_on_left ? a : b).lower_raw();
+                const X& bounds = point_on_left ? b : a;
+                const bool nonnegative = coefficient >= zero.lower_raw();
+                const auto& lo = nonnegative ? bounds.lower_raw() : bounds.upper_raw();
+                const auto& hi = nonnegative ? bounds.upper_raw() : bounds.lower_raw();
+                if (k == 0u) {
+                    lower = mul(down, coefficient, lo);
+                    upper = mul(up, coefficient, hi);
+                } else {
+                    lower = fma(down, coefficient, lo, lower);
+                    upper = fma(up, coefficient, hi, upper);
+                }
+            }
+            if (!is_finite(lower) || !is_finite(upper) || !(lower <= upper)) {
+                return left * right;
+            }
+            result[i][j] = X(lower, upper);
+        }
+    }
+    return result;
+}
+
 /** @brief Certify a dense interval matrix by a validated similarity transform. */
 template<class P, class PR>
 typename RealEigenDecomposition<P, PR>::ResultType
@@ -3975,31 +4041,50 @@ typename RealEigenDecomposition<P, PR>::ResultType
             // evaluation below for every input matrix A. Gershgorin certifies
             // simple real eigenvalues and a basis W of B when it succeeds.
             inverse_timer.stop();
-            EigenDecompositionSectionTimer transform_timer(
-                diagnostics ? &diagnostics->similarity_transform_time : nullptr);
-            const Matrix<X> transformed = inverse * A * similarity;
-            transform_timer.stop();
-            EigenDecompositionSectionTimer gershgorin_timer(
-                diagnostics ? &diagnostics->similarity_gershgorin_time : nullptr);
-            auto transformed_result = this->_gershgorin(transformed);
-            gershgorin_timer.stop();
-            if (transformed_result.status != Status::SUCCESS) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
+            const auto certify_transformed = [&](bool use_point_products) -> ResultType {
+                EigenDecompositionSectionTimer transform_timer(
+                    diagnostics ? &diagnostics->similarity_transform_time : nullptr);
+                const Matrix<X> transformed = use_point_products
+                    ? similarity_point_product(
+                        similarity_point_product(inverse, A, false, _precision),
+                        similarity, false, _precision)
+                    : inverse * A * similarity;
+                transform_timer.stop();
+                EigenDecompositionSectionTimer gershgorin_timer(
+                    diagnostics ? &diagnostics->similarity_gershgorin_time : nullptr);
+                auto transformed_result = this->_gershgorin(transformed);
+                gershgorin_timer.stop();
+                if (transformed_result.status != Status::SUCCESS) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
 
-            // V=S W is the corresponding eigenvector basis of A.
-            // Both S and W are certified invertible; the columns do not
-            // necessarily retain the unit-pivot normalization of W.
-            EigenDecompositionSectionTimer lift_timer(
-                diagnostics ? &diagnostics->similarity_lift_time : nullptr);
-            Matrix<X> vectors = similarity * transformed_result.data->eigenvectors;
-            lift_timer.stop();
-            return {
-                Status::SUCCESS,
-                EigenDecompositionData<P, PR>{
-                                              std::move(transformed_result.data->eigenvalues),
-                                              std::move(vectors)}
+                // V=S W is the corresponding eigenvector basis of A.
+                // Both S and W are certified invertible; the columns do not
+                // necessarily retain the unit-pivot normalization of W.
+                EigenDecompositionSectionTimer lift_timer(
+                    diagnostics ? &diagnostics->similarity_lift_time : nullptr);
+                Matrix<X> vectors = use_point_products
+                    ? similarity_point_product(similarity, transformed_result.data->eigenvectors,
+                                               true, _precision)
+                    : similarity * transformed_result.data->eigenvectors;
+                lift_timer.stop();
+                return {
+                    Status::SUCCESS,
+                    EigenDecompositionData<P, PR>{
+                        std::move(transformed_result.data->eigenvalues),
+                        std::move(vectors)}
+                };
             };
+            // Avoid the finite/singleton scans and FMA setup for tiny
+            // matrices. Preserve the original certificate as a fallback
+            // if the changed interval evaluation does not certify.
+            if (n >= 8u) {
+                auto result = certify_transformed(true);
+                if (result.status == Status::SUCCESS) {
+                    return result;
+                }
+            }
+            return certify_transformed(false);
         };
 
         if (midpoint_candidate.status == Status::SUCCESS) {

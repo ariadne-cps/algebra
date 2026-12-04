@@ -2150,6 +2150,63 @@ Void test_dense_nonnormal_validated(PR precision) {
     check(A);
 }
 
+//! \brief Directed products with a point operand must enclose all interval products.
+template<class PR>
+Void test_similarity_point_products(PR precision) {
+    using X = FloatBounds<PR>;
+    using Raw = typename FloatApproximation<PR>::RawType;
+    const X zero(0u, precision), one(1u, precision);
+    Matrix<X> point(2u, 3u, zero), bounds(3u, 2u, zero);
+    point[0u][0u] = X(-2, precision);
+    point[0u][1u] = X(3, precision);
+    point[1u][1u] = X(-1, precision);
+    point[1u][2u] = X(2, precision);
+    bounds[0u][0u] = X(-2, 1, precision);
+    bounds[0u][1u] = X(1, 3, precision);
+    bounds[1u][0u] = X(-3, -1, precision);
+    bounds[1u][1u] = X(-1, 2, precision);
+    bounds[2u][0u] = X(2, 4, precision);
+    bounds[2u][1u] = X(-2, 0, precision);
+    const auto equal = [&](const Matrix<X>& a, const Matrix<X>& b) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            a.row_size() == b.row_size() && a.column_size() == b.column_size());
+        for (SizeType i = 0u; i != a.row_size(); ++i) {
+            for (SizeType j = 0u; j != a.column_size(); ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    a[i][j].lower_raw() == b[i][j].lower_raw() &&
+                    a[i][j].upper_raw() == b[i][j].upper_raw());
+            }
+        }
+    };
+    // Small exact integer products exercise positive, negative, zero
+    // and sign-changing intervals, and both rectangular orientations.
+    equal(detail::similarity_point_product(point, bounds, true, precision), point * bounds);
+    equal(detail::similarity_point_product(bounds, point, false, precision), bounds * point);
+    // The designated operand is not a point matrix: preserve generic evaluation.
+    equal(detail::similarity_point_product(point, bounds, false, precision), point * bounds);
+
+    // Fused accumulation retains the exact cancellation
+    // -1 + (1+eps)*(1-eps) = -eps^2, unlike separate rounding.
+    const X eps(Raw::eps(precision));
+    Matrix<X> row(1u, 2u, zero), col(2u, 1u, zero);
+    row[0u][0u] = -one;
+    row[0u][1u] = one + eps;
+    col[0u][0u] = one;
+    col[1u][0u] = one - eps;
+    const X exact = -(eps * eps);
+    const auto reference = row * col;
+    const auto fused_left = detail::similarity_point_product(row, col, true, precision);
+    const auto fused_right = detail::similarity_point_product(row, col, false, precision);
+    equal(fused_left, fused_right);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        fused_left[0u][0u].lower_raw() == exact.lower_raw() &&
+        fused_left[0u][0u].upper_raw() == exact.upper_raw() &&
+        reference[0u][0u].lower_raw() <= exact.lower_raw() &&
+        reference[0u][0u].upper_raw() >= exact.upper_raw() &&
+        (reference[0u][0u].lower_raw() < exact.lower_raw() ||
+         reference[0u][0u].upper_raw() > exact.upper_raw()));
+}
+
 //! \brief Compare the fast enclosure and unchanged Gaussian fallback on dense families.
 template<class PR>
 Void test_gershgorin_neumann_columns(PR precision, SizeType n) {
@@ -2909,6 +2966,9 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_gershgorin_neumann_columns(dp, n));
             ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_gershgorin_neumann_columns(MultiplePrecision(80u), n));
         }
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_similarity_point_products(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_similarity_point_products(MultiplePrecision(53u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_similarity_point_products(MultiplePrecision(128u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_diagnostics(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_diagnostics(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonsymmetric_approximate(dp));

@@ -514,6 +514,31 @@ contracts. This roadmap records development status and outstanding verification.
   and profile the new head before selecting a Similarity optimization.
   No changes to certification arithmetic or dispatch. CI pending.
 
+- Correct the benchmark aggregate initializer at `706898e`; all five
+  functional workflows passed. In the profiled `c056ac9` runs, all 99
+  configurations succeeded. For rotated 16x16, the combined transform
+  and lift represented 38.6%, 45.4%, and 42.5% of end-to-end time (DP,
+  MP53, MP128), whereas inverse construction represented 32.0%, 16.1%,
+  and 13.0%. The pinned Numeric backend already uses two directed
+  multiplications for point-times-interval arithmetic; its interval
+  FMA is a separate multiply and add. The raw DP/MP APIs provide genuine
+  directed FMA, so test directed point/interval dot-product accumulation
+  rather than duplicating the scalar multiplication sign cases.
+- At order >=8, try the directed point-product helper for Similarity's
+  two transformation products and basis lift. Verify singleton and
+  finite operands; preserve the generic product for nonpoint input or
+  nonfinite/invalid results and the original generic certificate on a
+  failed transformed Gershgorin proof. Leave inversion, candidate
+  generation and all proof criteria unchanged. DP/MP53/MP128 tests
+  compare exact signed interval products and verify cancellation with
+  directed FMA. Existing decomposition tests remain; CI and matched
+  unprofiled benchmark comparison pending. Retain the change only for
+  a representative >=20% end-to-end benefit with acceptable widths and
+  no material regressions. Use `0745cdf` as timing baseline and the
+  `c056ac9` profile for subphase analysis; compare widths with the
+  updated C++ driver on the previous revision. Complex width comparison
+  against `5c5eff8` also remains open.
+
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
 test-only changes.
