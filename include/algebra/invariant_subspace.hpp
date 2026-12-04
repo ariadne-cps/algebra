@@ -30,6 +30,7 @@
 
 #include <exception>
 #include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -249,6 +250,9 @@ std::optional<CertifiedInvariantGraphData<PR>>
 
     // B(A)=A11+A12*X. The interval matrix encloses restrictions
     // coherently induced by each point matrix A in the input family.
+    // On finite operands, FloatMP returns finite arithmetic results
+    // or throws on exponent overflow. Binary64 can instead return
+    // a nonfinite enclosure, which cannot certify a restriction.
     Matrix<X> restriction(k, k, exact_zero);
     for (SizeType row = 0u; row != k; ++row) {
         for (SizeType col = 0u; col != k; ++col) {
@@ -256,8 +260,10 @@ std::optional<CertifiedInvariantGraphData<PR>>
             for (SizeType j = 0u; j != m; ++j) {
                 entry += A[row][k + j] * graph[j][col];
             }
-            if (!valid_bounds(entry)) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!valid_bounds(entry)) {
+                    return std::nullopt;
+                }
             }
             restriction[row][col] = entry;
         }
@@ -275,8 +281,7 @@ std::optional<CertifiedInvariantGraphData<PR>>
             for (SizeType j = 0u; j != k; ++j) {
                 residual -= graph[row][j] * restriction[j][col];
             }
-            if (!valid_bounds(residual) ||
-                residual.lower_raw() != exact_zero.lower_raw() ||
+            if (residual.lower_raw() != exact_zero.lower_raw() ||
                 residual.upper_raw() != exact_zero.upper_raw()) {
                 return std::nullopt;
             }
