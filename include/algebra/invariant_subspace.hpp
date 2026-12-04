@@ -783,6 +783,8 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
         return std::nullopt;
     }
     const AX zero(0u, precision);
+    // The midpoint sum of finite bounds can return infinity in
+    // binary64. FloatMP reports exponent overflow by throwing.
     Matrix<AX> midpoint(n, n, zero);
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
@@ -792,8 +794,10 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
                 return std::nullopt;
             }
             midpoint[i][j] = AX(A[i][j]);
-            if (!is_finite(midpoint[i][j].raw())) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!is_finite(midpoint[i][j].raw())) {
+                    return std::nullopt;
+                }
             }
         }
     }
@@ -877,8 +881,10 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
                 return std::nullopt;
             }
             midpoint[i][j] = AX(input[i][j]);
-            if (!is_finite(midpoint[i][j].raw())) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!is_finite(midpoint[i][j].raw())) {
+                    return std::nullopt;
+                }
             }
         }
     }
@@ -1287,8 +1293,10 @@ certified_spectral_decomposition_from_schur(
         midpoint_rhs[i] = AX(rhs[i]);
         for (SizeType j = 0u; j != unknowns; ++j) {
             midpoint[i][j] = AX(L[i][j]);
-            if (!is_finite(midpoint[i][j].raw())) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!is_finite(midpoint[i][j].raw())) {
+                    return std::nullopt;
+                }
             }
         }
     }
@@ -1486,8 +1494,10 @@ certified_spectral_clusters_from_schur(
                     return std::nullopt;
                 }
                 midpoint[i][j] = AX(remainder[i][j]);
-                if (!is_finite(midpoint[i][j].raw())) {
-                    return std::nullopt;
+                if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                    if (!is_finite(midpoint[i][j].raw())) {
+                        return std::nullopt;
+                    }
                 }
             }
         }
