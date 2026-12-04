@@ -1065,17 +1065,31 @@ Void test_schur_graph_rejection_paths(PR precision) {
                                           !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
     }
 
-    if constexpr (std::is_same_v<PR, DoublePrecision>) {
-        // A denormal Jacobian pivot in binary64 makes the reciprocal
-        // overflow to infinity even though no exception is raised
-        // (the 1x1 case has no second elimination stage).
-        {
-            Matrix<X> A(2u, 2u, zero);
-            A[1u][1u] = X(ExactDouble(5e-324), precision);
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
+    // A nonzero subnormal gap has a reciprocal outside the binary64
+    // range. MP still has a nonsingular scalar Riccati Jacobian and
+    // can certify the invariant line spanned by the first coordinate.
+    {
+        Matrix<X> A(2u, 2u, zero);
+        A[1u][1u] = X(ExactDouble(std::ldexp(1.0, -1070)), precision);
+        const auto result = certified_invariant_graph_from_schur(A, {0u}, precision);
+        if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+            if (result) {
+                const X& image = result->graph_enclosure[0u][0u];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                  image.lower_raw() < zero.lower_raw() &&
+                                                      zero.upper_raw() < image.upper_raw());
+                const X& restriction = result->restriction_enclosure[0u][0u];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                  restriction.lower_raw() == zero.lower_raw() &&
+                                                      restriction.upper_raw() == zero.upper_raw());
+            }
+        } else {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !result);
         }
+    }
 
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
         // A huge A21 interval makes the predicted Newton correction
         // overflow the binary64 radius computation.
         {
