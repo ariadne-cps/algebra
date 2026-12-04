@@ -105,6 +105,9 @@ struct EigenDecompositionDiagnostics {
     std::chrono::nanoseconds candidate_time{0};
     std::chrono::nanoseconds verification_time{0};
     std::vector<EigenDecompositionAttempt> attempts; //!< Completion order; REAL_PATH is inclusive.
+    SizeType real_midpoint_seed_solves = 0u; //!< Direct dense validated real-path seed computations.
+    SizeType real_symmetrized_seed_solves = 0u; //!< Direct symmetrized seed computations.
+    SizeType real_seed_cache_hits = 0u; //!< Reuses of either seed result, including failures.
 };
 
 namespace detail {
@@ -363,6 +366,40 @@ struct EigenDecompositionResult {
     std::optional<EigenDecompositionData<P, PR>> data; //!< Present on successful decomposition.
 };
 
+//! \brief Lazily share identical numerical seed results within one dense real attempt.
+//! \details The cache belongs to one fixed input and working precision.
+//! Empty slots mean not attempted; an inconclusive result is cached too.
+//! Neither certificate stores or reuses proof state.
+template<class PR>
+struct RealEigenSeedCache {
+    using SeedResult = EigenDecompositionResult<ApproximateTag, PR>;
+    std::optional<SeedResult> midpoint;
+    std::optional<SeedResult> symmetrized;
+
+    //! \brief Generate a candidate at most once per slot.
+    template<class Generator>
+    const SeedResult& get(bool use_symmetrized,
+                          EigenDecompositionDiagnostics* diagnostics,
+                          Generator&& generate) {
+        auto& slot = use_symmetrized ? symmetrized : midpoint;
+        if (slot) {
+            if (diagnostics) {
+                ++diagnostics->real_seed_cache_hits;
+            }
+        } else {
+            slot.emplace(generate());
+            if (diagnostics) {
+                if (use_symmetrized) {
+                    ++diagnostics->real_symmetrized_seed_solves;
+                } else {
+                    ++diagnostics->real_midpoint_seed_solves;
+                }
+            }
+        }
+        return *slot;
+    }
+};
+
 //! \brief Compute a real eigendecomposition in the requested paradigm and precision.
 //! \details Real diagonal matrices of arbitrary positive dimension support
 //! repeated real eigenvalues, including exact repetitions in ValidatedTag.
@@ -506,7 +543,8 @@ class RealEigenDecomposition {
     //! Gershgorin on the rigorously transformed original matrix
     //! determines whether the eigenpairs can be certified.
     ResultType _preconditioned(const Matrix<NumericType>& A,
-                               EigenDecompositionDiagnostics* diagnostics) const;
+                               EigenDecompositionDiagnostics* diagnostics,
+                               RealEigenSeedCache<PR>& seeds) const;
 
     //! \brief Certify a real simple eigenpair with an interval Krawczyk operator.
     //! \details Treats the normalized eigenpair equations
@@ -520,7 +558,8 @@ class RealEigenDecomposition {
     //! Fehlerschranken", Computing 4, 187-201 (1969).
     //! Uncertified candidates remain INCONCLUSIVE.
     ResultType _krawczyk(const Matrix<NumericType>& A,
-                         EigenDecompositionDiagnostics* diagnostics) const;
+                         EigenDecompositionDiagnostics* diagnostics,
+                         RealEigenSeedCache<PR>& seeds) const;
 
     PR _precision;
 };

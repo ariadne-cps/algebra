@@ -309,7 +309,19 @@ contracts. This roadmap records development status and outstanding verification.
   Its result could never supply complex seeds. Keep all existing numerical
   paths and original-input certificates. DP/MP regressions distinguish
   skipped real recovery from successful public approximate recovery and
-  check unchanged complex candidates. CI and measured speedup pending.
+  check unchanged complex candidates. All five functional workflows passed
+  at `22658bf`. User dispatch-level profiling retained 99/99 successes;
+  validated dense repeated real medians fell from 179.1 to 151.0 us (DP),
+  386.7 to 314.5 us (MP53), and 460.4 to 382.1 us (MP128). The unsuccessful
+  complex Krawczyk attempt became about 41–50% shorter.
+- Share lazy numerical seed results between Similarity and real Krawczyk
+  within each dense validated real attempt. Cache failures as well as
+  successful numerical factors; do not cache interval proof state. Keep
+  both certificate attempts and their order unchanged. DP/MP regressions
+  check zero seed solves for direct Gershgorin, one reuse for symmetric
+  input and two reuses for dense repeated real input; the public exact
+  fallback must still succeed. CI and new timing measurements pending.
+  Cross-stage Schur reuse with the complex consumer remains separate.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

@@ -2179,7 +2179,10 @@ Void test_eigen_diagnostics(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       diagnostics.strategy == EigenDecompositionStrategy::GERSHGORIN);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        diagnostics.attempts.size() == 1u);
+        diagnostics.attempts.size() == 1u &&
+        diagnostics.real_midpoint_seed_solves == 0u &&
+        diagnostics.real_symmetrized_seed_solves == 0u &&
+        diagnostics.real_seed_cache_hits == 0u);
     if (diagnostics.attempts.size() == 1u) {
         const auto& entry = diagnostics.attempts.front();
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -2245,7 +2248,10 @@ Void test_eigen_diagnostics(PR precision) {
                                           diagnostics.strategy == EigenDecompositionStrategy::KRAWCZYK);
     // Reusing the diagnostics object must not retain previous traces.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        diagnostics.attempts.size() == 3u);
+        diagnostics.attempts.size() == 3u &&
+        diagnostics.real_midpoint_seed_solves == 1u &&
+        diagnostics.real_symmetrized_seed_solves == 0u &&
+        diagnostics.real_seed_cache_hits == 1u);
     if (diagnostics.attempts.size() == 3u) {
         const EigenDecompositionStage expected_stages[] = {
             EigenDecompositionStage::GERSHGORIN, EigenDecompositionStage::SIMILARITY,
@@ -2265,6 +2271,33 @@ Void test_eigen_diagnostics(PR precision) {
             candidate_sum == diagnostics.candidate_time &&
             verification_sum == diagnostics.verification_time);
     }
+
+    // Both actual-midpoint QR and symmetrized Jacobi are attempted once
+    // on a nonsymmetric repeated-root matrix. Their results are reused
+    // even when one numerical solve is inconclusive.
+    const Int repeated_entries[3][3] = {{2, 1, -1}, {1, 2, -1}, {1, 1, 0}};
+    Matrix<VX> repeated(3u, 3u, zero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        for (SizeType j = 0u; j != 3u; ++j) {
+            repeated[i][j] = VX(repeated_entries[i][j], precision);
+        }
+    }
+    const auto unresolved_repeated = solver(repeated, &diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        unresolved_repeated.status == EigenDecompositionStatus::INCONCLUSIVE &&
+        !unresolved_repeated.data &&
+        diagnostics.real_midpoint_seed_solves == 1u &&
+        diagnostics.real_symmetrized_seed_solves == 1u &&
+        diagnostics.real_seed_cache_hits == 2u);
+    const auto repeated_public = EigenDecomposition<ValidatedTag, PR>(precision)(
+        repeated, &diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        repeated_public.status == EigenDecompositionStatus::SUCCESS &&
+        repeated_public.real_data() != nullptr &&
+        diagnostics.strategy == EigenDecompositionStrategy::REAL_SQUAREFREE &&
+        diagnostics.real_midpoint_seed_solves == 1u &&
+        diagnostics.real_symmetrized_seed_solves == 1u &&
+        diagnostics.real_seed_cache_hits == 2u);
 
     Matrix<AX> symmetric(3u, 3u, AX(0u, precision));
     symmetric[0u][0u] = AX(2u, precision);

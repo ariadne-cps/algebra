@@ -3028,9 +3028,13 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 if (diagnostics) {
                     diagnostics->strategy = EigenDecompositionStrategy::SIMILARITY;
                 }
+                // Both certificates use the same numerical midpoint
+                // and symmetrized-midpoint decompositions. Keep even
+                // inconclusive candidates until this dense attempt ends.
+                RealEigenSeedCache<PR> seeds;
                 const auto preconditioned = record_eigen_attempt(
                     diagnostics, EigenDecompositionStage::SIMILARITY, [&] {
-                        return this->_preconditioned(M, diagnostics);
+                        return this->_preconditioned(M, diagnostics, seeds);
                     });
                 if (preconditioned.status == Status::SUCCESS) {
                     return preconditioned;
@@ -3040,7 +3044,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 }
                 return record_eigen_attempt(
                     diagnostics, EigenDecompositionStage::KRAWCZYK, [&] {
-                        return this->_krawczyk(M, diagnostics);
+                        return this->_krawczyk(M, diagnostics, seeds);
                     });
             }
         }
@@ -3533,7 +3537,8 @@ template<class P, class PR>
 typename RealEigenDecomposition<P, PR>::ResultType
     RealEigenDecomposition<P, PR>::_preconditioned(
         const Matrix<NumericType>& A,
-        EigenDecompositionDiagnostics* diagnostics) const {
+        EigenDecompositionDiagnostics* diagnostics,
+        RealEigenSeedCache<PR>& seeds) const {
     using Status = EigenDecompositionStatus;
     if constexpr (!std::is_same_v<P, ValidatedTag>) {
         return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
@@ -3568,7 +3573,9 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
         }
         RealEigenDecomposition<ApproximateTag, PR> approximate(_precision);
-        const auto midpoint_candidate = approximate(midpoint);
+        const auto& midpoint_candidate = seeds.get(false, diagnostics, [&] {
+            return approximate(midpoint);
+        });
         candidate_timer.stop();
 
         // All certificate operations are independent of the approximate
@@ -3677,19 +3684,21 @@ typename RealEigenDecomposition<P, PR>::ResultType
         // fixed-basis Gershgorin certificate is too conservative.
         EigenDecompositionSectionTimer fallback_timer(
             diagnostics ? &diagnostics->candidate_time : nullptr);
-        const ApproximateX half = ApproximateX(1u, _precision) /
-                                  ApproximateX(2u, _precision);
-        Matrix<ApproximateX> symmetric_seed(n, n, azero);
-        for (SizeType row = 0u; row != n; ++row) {
-            symmetric_seed[row][row] = midpoint[row][row];
-            for (SizeType col = row + 1u; col != n; ++col) {
-                const ApproximateX center =
-                    (midpoint[row][col] + midpoint[col][row]) * half;
-                symmetric_seed[row][col] = center;
-                symmetric_seed[col][row] = center;
+        const auto& symmetric_candidate = seeds.get(true, diagnostics, [&] {
+            const ApproximateX half = ApproximateX(1u, _precision) /
+                                      ApproximateX(2u, _precision);
+            Matrix<ApproximateX> symmetric_seed(n, n, azero);
+            for (SizeType row = 0u; row != n; ++row) {
+                symmetric_seed[row][row] = midpoint[row][row];
+                for (SizeType col = row + 1u; col != n; ++col) {
+                    const ApproximateX center =
+                        (midpoint[row][col] + midpoint[col][row]) * half;
+                    symmetric_seed[row][col] = center;
+                    symmetric_seed[col][row] = center;
+                }
             }
-        }
-        const auto symmetric_candidate = approximate(symmetric_seed);
+            return approximate(symmetric_seed);
+        });
         fallback_timer.stop();
         return certify_similarity(symmetric_candidate);
     }
@@ -3700,7 +3709,8 @@ template<class P, class PR>
 typename RealEigenDecomposition<P, PR>::ResultType
     RealEigenDecomposition<P, PR>::_krawczyk(
         const Matrix<NumericType>& A,
-        EigenDecompositionDiagnostics* diagnostics) const {
+        EigenDecompositionDiagnostics* diagnostics,
+        RealEigenSeedCache<PR>& seeds) const {
     using Status = EigenDecompositionStatus;
     if constexpr (!std::is_same_v<P, ValidatedTag>) {
         return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
@@ -3737,7 +3747,9 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
         }
         const RealEigenDecomposition<ApproximateTag, PR> approximate(_precision);
-        const auto midpoint_candidates = approximate(midpoint);
+        const auto& midpoint_candidates = seeds.get(false, diagnostics, [&] {
+            return approximate(midpoint);
+        });
         candidate_timer.stop();
 
         // One self-contained attempt. Approximate candidates and Newton
@@ -3982,17 +3994,19 @@ typename RealEigenDecomposition<P, PR>::ResultType
         // inconclusive even though another candidate basis can certify.
         EigenDecompositionSectionTimer fallback_candidate_timer(
             diagnostics ? &diagnostics->candidate_time : nullptr);
-        const AX half = approximate_one / AX(2u, _precision);
-        Matrix<AX> symmetric_seed(n, n, approximate_zero);
-        for (SizeType row = 0u; row != n; ++row) {
-            symmetric_seed[row][row] = midpoint[row][row];
-            for (SizeType col = row + 1u; col != n; ++col) {
-                const AX value = (midpoint[row][col] + midpoint[col][row]) * half;
-                symmetric_seed[row][col] = value;
-                symmetric_seed[col][row] = value;
+        const auto& symmetric_candidates = seeds.get(true, diagnostics, [&] {
+            const AX half = approximate_one / AX(2u, _precision);
+            Matrix<AX> symmetric_seed(n, n, approximate_zero);
+            for (SizeType row = 0u; row != n; ++row) {
+                symmetric_seed[row][row] = midpoint[row][row];
+                for (SizeType col = row + 1u; col != n; ++col) {
+                    const AX value = (midpoint[row][col] + midpoint[col][row]) * half;
+                    symmetric_seed[row][col] = value;
+                    symmetric_seed[col][row] = value;
+                }
             }
-        }
-        const auto symmetric_candidates = approximate(symmetric_seed);
+            return approximate(symmetric_seed);
+        });
         fallback_candidate_timer.stop();
         return certify_candidates(symmetric_candidates);
     }
