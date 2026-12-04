@@ -362,9 +362,26 @@ contracts. This roadmap records development status and outstanding verification.
   order for overlapping real blocks. Independent repeated rotations
   now select the direct-sum strategy; the exact quadratic certificate
   remains directly tested and selected for dense repeated rotations.
-  CI and unprofiled comparison with `27769cb` pending. Target at least
-  20% end-to-end median reduction on the affected varying-block workload
-  without loss of certified outcomes or material regressions.
+  At `09b0750`, the user measured 99/99 successful configurations in
+  the unprofiled Release benchmark. Varying independent interval blocks
+  improved from 228.158 to 143.725 us (DP, 37.01%), 476.375 to 334.292 us
+  (MP53, 29.83%), and 541.458 to 389.300 us (MP128, 28.10%). No other
+  configuration regressed by 20% or more; the only regression of at
+  least 10% was the DP approximate triangular 3x3 case (1.250 to 1.400
+  us, new MAD 0.158 us), consistent with measurement variability on an
+  unchanged path. The intervention meets the performance target.
+  macOS, Ubuntu, Sanitizers and Coverage passed; Windows was in progress
+  when checked. Use `09b0750` as the unprofiled baseline for the next
+  algorithmic intervention.
+- Keep benchmarking C++-only. Remove the Python CSV comparator; use the
+  existing C++ benchmark executable and retain its raw CSV results.
+  Compare matching configurations and successful outcomes, never count
+  a quick inconclusive result as a speedup. Require at least 20% reduction
+  in the end-to-end median on a representative affected workload for
+  performance-only complexity, with no material regressions or weaker
+  certification. Investigate Gershgorin's repeated reduced interval
+  linear solves next; retain the Gaussian certificate as a fallback
+  and assess eigenvector enclosure widths as well as running times.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
