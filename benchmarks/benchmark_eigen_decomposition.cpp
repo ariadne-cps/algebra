@@ -366,7 +366,7 @@ struct Datum {
     double sum_complex_value_width = 0.0;
     double max_complex_inverse_width = 0.0;
     double sum_complex_inverse_width = 0.0;
-    std::optional<std::array<double, 4u>> similarity_medians;
+    std::optional<std::array<double, 4u>> similarity_medians = std::nullopt;
 };
 
 /** @brief Human-readable outcome. */
