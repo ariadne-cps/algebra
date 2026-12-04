@@ -1975,8 +1975,8 @@ Void test_spectral_partition_exhausts_remainder(PR precision) {
     matrix[1u][1u] = two_value;
     matrix[2u][2u] = five;
     const Disks complete{
-        { two_value, radius},
-        {five, radius}
+        {two_value, radius},
+        {     five, radius}
     };
     const auto partition = certified_spectral_clusters_from_schur(matrix, complete, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
@@ -2281,16 +2281,16 @@ Void test_certificate_dimension_limits(PR precision) {
     // of roots available to fill them, including the zero-order case.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                       certified_spectral_clusters_from_schur(matrix, Disks{
-                                                                                         { two_value, radius},
-                                                                                         {five, radius}
+                                                                                         {two_value, radius},
+                                                                                         {     five, radius}
     },
                                                                              precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                       !certified_spectral_clusters_from_schur(
                                           matrix, Disks{
-                                                      {  two_value, radius},
-                                                      { five, radius},
-                                                      {eight, radius}
+                                                      {two_value, radius},
+                                                      {     five, radius},
+                                                      {    eight, radius}
     },
                                           precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
@@ -2328,8 +2328,8 @@ Void test_unbounded_invariant_subspace_input(PR precision) {
                                       !certified_invariant_graph_from_schur(family, {0u}, box, preconditioner, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                       !certified_spectral_clusters_from_schur(family, Disks{
-                                                                                          { two_value, one},
-                                                                                          {five, one}
+                                                                                          {two_value, one},
+                                                                                          {     five, one}
     },
                                                                               precision));
 
@@ -2388,8 +2388,8 @@ Void test_spectral_disk_geometry_range(PR precision) {
     // in binary64, but summing the radii overflows in that precision.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                       !certified_spectral_clusters_from_schur(matrix, Disks{
-                                                                                          { two_value, limit},
-                                                                                          {five, limit}
+                                                                                          {two_value, limit},
+                                                                                          {     five, limit}
     },
                                                                               precision));
 
@@ -2412,7 +2412,6 @@ Void test_spectral_disk_geometry_range(PR precision) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !separated);
     }
 }
-
 
 //! \brief Scaling a matrix preserves its eigenline, including in a steep chart.
 template<class PR>
@@ -2453,7 +2452,6 @@ Void test_schur_graph_residual_limit_range(PR precision) {
     }
 }
 
-
 //! \brief The Riccati residual at the center need not bound the full box.
 template<class PR>
 Void test_invariant_graph_box_restriction_range(PR precision) {
@@ -2484,7 +2482,6 @@ Void test_invariant_graph_box_restriction_range(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                       !certified_invariant_graph_near(matrix, center, wide_box, preconditioner, precision));
 }
-
 
 //! \brief The inverse of a nonzero chart coefficient may exceed binary64.
 template<class PR>

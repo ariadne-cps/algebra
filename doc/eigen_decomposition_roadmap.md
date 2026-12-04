@@ -652,6 +652,26 @@ contracts. This roadmap records development status and outstanding verification.
   50 lines and 79 branch outcomes include numerical intermediate and
   certification checks whose reachability still needs investigation.
 
+- MSVC Debug reported C4459 because test locals hid `Ariadne::two` and
+  `Ariadne::infinity`. Renaming the locals restored the x86 and Arm Debug
+  builds under warnings as errors. All five functional workflows passed
+  on the correction `c261028`.
+- The next local coverage pass started from `c3f7d5e`. Tests added eight
+  covered branch outcomes and two executed lines for inverted intervals,
+  invalid Schur requests in both precisions, and the graph residual
+  tolerance beyond binary64's range. The fixed-chart inverse and box
+  restriction cases exercised distinct numerical failures without
+  changing the official summary. Five redundant checks followed from
+  finite powers of two derived from machine epsilon, the positive
+  Sylvester radius floor, finite input midpoints under negation, and
+  strict disjointness with an infinite sum of radii.
+- This pass measured 18/18 functions, 1000/1044 lines and 600/666 branch
+  outcomes with the same local build configuration. All 33 tests passed.
+  The last two measured test commits covered subnormal Riccati gaps and
+  large Newton graph enclosures with multiprecision controls. Both valid
+  reports left the summary metrics unchanged. The remaining 44 lines
+  and 66 outcomes still include unresolved numerical checks.
+
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
 test-only changes.
