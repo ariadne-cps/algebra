@@ -1737,6 +1737,90 @@ Void test_spectral_certificate_boundaries(PR precision) {
             crossing, {0u, 1u}, two_value, three / two_value, precision));
 }
 
+//! \brief The inside graph can be certified when the quotient spectrum cannot.
+template<class PR>
+Void test_unresolved_quotient_spectrum(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two_value(2u, precision), three(3u, precision), five(5u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    // Direct sum of the isolated scalar 5 and D(t)=[2,1;t,2].
+    // The outside roots 2 +/- sqrt(t) stay outside the disk (5,1)
+    // for -1 <= t <= 1, but the discriminant changes sign.
+    Matrix<X> family(3u, 3u, zero);
+    family[0u][0u] = five;
+    family[1u][1u] = two_value;
+    family[2u][2u] = two_value;
+    family[1u][2u] = one;
+    family[2u][1u] = one;
+    const std::vector<SizeType> blocks{0u};
+    const auto resolved = certified_spectral_subspace_from_schur(
+        family, blocks, five, one, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, resolved.has_value());
+    if (resolved) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            resolved->inside_eigenvalues.size() == 1u &&
+            resolved->outside_eigenvalues.size() == 2u);
+        for (const X& expected: {one, three}) {
+            SizeType hits = 0u;
+            for (const auto& root: resolved->outside_eigenvalues) {
+                if (root.real_part().lower_raw() <= expected.lower_raw() &&
+                    root.real_part().upper_raw() >= expected.upper_raw() &&
+                    root.imaginary_part().lower_raw() <= zero.lower_raw() &&
+                    root.imaginary_part().upper_raw() >= zero.upper_raw()) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, hits == 1u);
+        }
+    }
+
+    family[2u][1u] = X(-1, 1, precision);
+    // Verify the exact invariant graph independently, so a failed
+    // spectral certificate cannot be attributed to an invalid graph.
+    Matrix<X> zero_graph(2u, 1u, zero);
+    const auto graph = certified_invariant_graph(family, zero_graph, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, graph.has_value());
+    const auto automatic_graph = certified_invariant_graph_from_schur(
+        family, blocks, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, automatic_graph.has_value());
+    if (automatic_graph) {
+        const auto inside = Spectrum<ValidatedTag, PR>(precision)(
+            automatic_graph->restriction_enclosure);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            inside.status == SpectralStatus::SUCCESS && inside.data.has_value());
+        if (inside.data) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                inside.data->eigenvalues.size() == 1u &&
+                inside.data->eigenvalues[0u].real_part().lower_raw() <= five.lower_raw() &&
+                inside.data->eigenvalues[0u].real_part().upper_raw() >= five.upper_raw());
+        }
+    }
+    Matrix<X> quotient(2u, 2u, zero);
+    for (SizeType i = 0u; i != 2u; ++i) {
+        for (SizeType j = 0u; j != 2u; ++j) {
+            quotient[i][j] = family[i + 1u][j + 1u];
+        }
+    }
+    const auto outside = Spectrum<ValidatedTag, PR>(precision)(quotient);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        outside.status == SpectralStatus::INCONCLUSIVE && !outside.data);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(
+            family, blocks, five, one, precision));
+
+    // The whole spectrum is mathematically within (3,3). Even a
+    // one-disk partition must not report success without certified roots.
+    const auto whole_spectrum = Spectrum<ValidatedTag, PR>(precision)(family);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        whole_spectrum.status == SpectralStatus::INCONCLUSIVE && !whole_spectrum.data);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(
+            family, Disks{{three, three}}, precision));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1804,6 +1888,11 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_spectral_certificate_boundaries(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_spectral_certificate_boundaries(MultiplePrecision(80u)));
+    });
+    suite.add("unresolved outside and final spectra", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_unresolved_quotient_spectrum(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_unresolved_quotient_spectrum(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

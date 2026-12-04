@@ -589,6 +589,35 @@ contracts. This roadmap records development status and outstanding verification.
   optimization targets. Obtain line-level coverage before further
   targeted regressions. PR #22 remains open; no merge yet.
 
+### Coverage campaign: invariant_subspace.hpp
+
+- Follow the supplied Coverage Engineering Playbook: one file at a time,
+  target 100% functions, lines and branches (not regions), or stop after
+  two consecutive error-free commits with valid reports and no improvement
+  in any of those metrics. Classify each residual outcome, use semantic
+  fixtures, and verify the delivered branch. Work on `eigen`, not main.
+- At `eadd0c6` all five functional workflows passed; Codecov project
+  coverage 92.79%, patch 83.40%. User's local LCOV baseline supplied on
+  2026-12-04: invariant_subspace.hpp functions 18/18, lines 988/1052,
+  branches 562/690. Report files do not embed the checkout SHA or build
+  configuration; treat as the supplied baseline, not proven commit-level
+  provenance. The Sylvester norm rejection (1327:13) still has zero
+  true counts in both DP/MP records; reconcile with the preceding
+  proof-boundary regression in the next report rather than repeat it.
+- Next hypothesis: exercise outside spectrum failure in
+  certified_spectral_subspace_from_schur (1166:9, true 0/false 38 in
+  each DP and MP instantiation), and final spectrum failure in
+  certified_spectral_clusters_from_schur (1532:9, true 0/false 9 in each).
+  These are reachable conservative failures, not invalid input or
+  impossible success-without-data invariants. Test an isolated scalar
+  5 and D(t)=[2,1;t,2], first t=1 with successful separation and exact
+  outside roots 1 and 3, then t in [-1,1] with verified invariant graph
+  and inside root but an unresolved quotient discriminant. A single
+  disk containing the full spectrum must also fail without certified
+  root labels. Expected new coverage: both true outcomes and their
+  rejection lines; do not predict exact aggregate delta from template
+  records. No production changes. CI and coverage comparison pending.
+
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
 test-only changes.
