@@ -543,6 +543,14 @@ Void test_schur_graph_candidates(PR precision) {
                                                   certified->graph_enclosure[0u][0u].upper_raw());
     }
 
+    // The supplied box must describe exactly the selected graph: here
+    // it has one row and one column, and the block selection is nonempty.
+    const Matrix<VX> extra_column(1u, 2u, box[0u][0u]);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !certified_invariant_graph_from_schur(family, {1u}, extra_column, preconditioner, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !certified_invariant_graph_from_schur(family, {}, box, preconditioner, precision));
+
     // A candidate alone cannot certify an uncertain family.
     // A box that excludes the true graph for some input A
     // must fail the strict inclusion test.
