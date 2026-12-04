@@ -2150,6 +2150,110 @@ Void test_dense_nonnormal_validated(PR precision) {
     check(A);
 }
 
+//! \brief Compare the fast enclosure and unchanged Gaussian fallback on dense families.
+template<class PR>
+Void test_gershgorin_neumann_columns(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const SizeType n = 16u;
+    detail::RealEigenDecomposition<ValidatedTag, PR> solver(precision);
+    // The weakly coupled cases must exercise the fast path, the strongly
+    // coupled case must exercise Gaussian without changing the result.
+    for (unsigned scenario = 0u; scenario != 3u; ++scenario) {
+        const bool weak = scenario != 2u;
+        const X off = one / X(weak ? 512u : 32u, precision);
+        Matrix<X> input(n, n, off);
+        for (SizeType r = 0u; r != n; ++r) {
+            input[r][r] = X(static_cast<unsigned>(4u * r + 1u), precision);
+        }
+        if (scenario == 1u) {
+            input[0u][1u] = X(-off.upper_raw(), off.upper_raw());
+            input[2u][2u] += X(0, 1, precision) / X(1024u, precision);
+        }
+
+        std::vector<X> radii;
+        Vector<X> disks(n, zero);
+        for (SizeType r = 0u; r != n; ++r) {
+            X radius(zero);
+            for (SizeType c = 0u; c != n; ++c) {
+                if (r != c) {
+                    radius += abs(input[r][c]);
+                }
+            }
+            radii.emplace_back(radius.upper_raw());
+            disks[r] = input[r][r] + X(-radius.upper_raw(), radius.upper_raw());
+        }
+        EigenDecompositionDiagnostics diagnostics;
+        const auto result = solver(input, &diagnostics);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            result.status == EigenDecompositionStatus::SUCCESS && result.data.has_value() &&
+            diagnostics.strategy == EigenDecompositionStrategy::GERSHGORIN);
+        if (!result.data) {
+            continue;
+        }
+        const auto& data = *result.data;
+        for (SizeType pivot = 0u; pivot != n; ++pivot) {
+            const auto gaussian = detail::gershgorin_gaussian_column(input, pivot, disks[pivot], precision);
+            const auto fast = detail::gershgorin_neumann_column(input, radii, pivot, disks[pivot], precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                gaussian.has_value() && fast.has_value() == weak);
+            if (!gaussian || (weak && !fast)) {
+                continue;
+            }
+            const auto& chosen = weak ? *fast : *gaussian;
+            double fast_width = 0.0, gaussian_width = 0.0;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                data.eigenvalues[pivot].lower_raw() == disks[pivot].lower_raw() &&
+                data.eigenvalues[pivot].upper_raw() == disks[pivot].upper_raw() &&
+                data.eigenvectors[pivot][pivot].lower_raw() == one.lower_raw() &&
+                data.eigenvectors[pivot][pivot].upper_raw() == one.upper_raw());
+            for (SizeType r = 0u; r != n - 1u; ++r) {
+                const SizeType original_row = r < pivot ? r : r + 1u;
+                const X& actual = data.eigenvectors[original_row][pivot];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    actual.lower_raw() == chosen[r].lower_raw() &&
+                    actual.upper_raw() == chosen[r].upper_raw() &&
+                    actual.lower_raw() <= (*gaussian)[r].upper_raw() &&
+                    actual.upper_raw() >= (*gaussian)[r].lower_raw());
+                fast_width += sub(up, actual.upper_raw(), actual.lower_raw()).get_d();
+                gaussian_width += sub(up, (*gaussian)[r].upper_raw(), (*gaussian)[r].lower_raw()).get_d();
+            }
+            // Width is a quality regression, not part of the proof gate.
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                fast_width <= 2.0 * gaussian_width);
+        }
+        const auto inv = data.inverse_eigenvector_matrix();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), inv.has_value());
+        const Matrix<X> action = input * data.eigenvectors;
+        for (SizeType r = 0u; r != n; ++r) {
+            for (SizeType c = 0u; c != n; ++c) {
+                const X residual = action[r][c] - data.eigenvalues[c] * data.eigenvectors[r][c];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    residual.lower_raw() <= zero.lower_raw() &&
+                    residual.upper_raw() >= zero.upper_raw());
+            }
+        }
+        if (inv) {
+            const Matrix<X> left = data.eigenvectors * (*inv);
+            const Matrix<X> right = (*inv) * data.eigenvectors;
+            for (SizeType r = 0u; r != n; ++r) {
+                for (SizeType c = 0u; c != n; ++c) {
+                    const X exact = r == c ? one : zero;
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                        left[r][c].lower_raw() <= exact.lower_raw() && left[r][c].upper_raw() >= exact.upper_raw() &&
+                        right[r][c].lower_raw() <= exact.lower_raw() && right[r][c].upper_raw() >= exact.upper_raw());
+                }
+            }
+        }
+    }
+
+    // An interval diagonal containing zero cannot be divided by.
+    Matrix<X> singular(2u, 2u, one);
+    const std::vector<X> radii{one, one};
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !detail::gershgorin_neumann_column(singular, radii, 0u, one, precision));
+}
+
 //! \brief Optional profiling must not alter eigenpairs or certification.
 template<class PR>
 Void test_eigen_diagnostics(PR precision) {
@@ -2758,6 +2862,8 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_nonsymmetric_qr_seeds(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_dense_nonnormal_validated(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_dense_nonnormal_validated(MultiplePrecision(80u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_gershgorin_neumann_columns(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_gershgorin_neumann_columns(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_diagnostics(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_diagnostics(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonsymmetric_approximate(dp));

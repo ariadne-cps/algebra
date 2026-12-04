@@ -41,6 +41,16 @@ Use the C++ benchmark executable only. Record identical iteration counts,
 warm-ups, compiler options and hardware alongside the data. A successful timing is not itself a numerical proof;
 the functional regression suite remains the correctness gate.
 
+## Enclosure quality
+
+Add `--widths` to the same C++ driver to report the maximum and sum of
+validated real eigenvector entry widths from the untimed pilot result.
+Widths are computed from directed interval endpoints before conversion
+to double for reporting. Other configurations leave the fields empty.
+This option works with `--csv` and does not change the timed operation.
+Use the identical driver on the comparison revision to compare widths;
+these are numerical quality metrics, not mathematical proof gates.
+
 ## Dispatch-level profiling
 
 On the eigen implementation, add --attempts to collect a second table of

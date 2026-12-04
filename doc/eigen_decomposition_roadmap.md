@@ -370,8 +370,7 @@ contracts. This roadmap records development status and outstanding verification.
   least 10% was the DP approximate triangular 3x3 case (1.250 to 1.400
   us, new MAD 0.158 us), consistent with measurement variability on an
   unchanged path. The intervention meets the performance target.
-  macOS, Ubuntu, Sanitizers and Coverage passed; Windows was in progress
-  when checked. Use `09b0750` as the unprofiled baseline for the next
+  All five functional workflows passed. Use `09b0750` as the unprofiled baseline for the next
   algorithmic intervention.
 - Keep benchmarking C++-only. Remove the Python CSV comparator; use the
   existing C++ benchmark executable and retain its raw CSV results.
@@ -382,6 +381,21 @@ contracts. This roadmap records development status and outstanding verification.
   certification. Investigate Gershgorin's repeated reduced interval
   linear solves next; retain the Gaussian certificate as a fallback
   and assess eigenvector enclosure widths as well as running times.
+
+- Add a strongly dominant reduced-system fast path to Gershgorin using
+  one Neumann correction and an outward componentwise tail bound.
+  Reuse the full row radii, preserve the eigenvalue disks and strict
+  basis norm gate, and fall back per column to the original interval
+  Gaussian elimination. Attempt the fast proof at orders >= 12 and
+  q <= 1/16; these provisional cutoffs avoid small-system overhead and
+  overly wide enclosures. DP/MP regressions compare accepted and
+  rejected fast columns with the actual Gaussian reference, check
+  residual and inverse enclosures, and bound total column-width growth
+  on weakly coupled point and interval examples. The C++ benchmark
+  optionally reports real validated eigenvector widths from the untimed
+  pilot. CI, enclosure-quality comparison and unprofiled performance
+  measurements pending; require at least 20% end-to-end improvement on
+  a representative affected workload to retain the optimization.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

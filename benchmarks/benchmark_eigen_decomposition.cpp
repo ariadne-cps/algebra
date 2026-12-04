@@ -56,6 +56,7 @@ struct Selection {
     bool profile = false;
     bool attempts = false;
     bool comparison = false;
+    bool widths = false;
 };
 
 /** @brief Parse distinct integral configuration values. */
@@ -125,6 +126,9 @@ List<ArgumentParser> arguments(Selection& selection) {
     parsers.append(make_unvalued_argument_parser(
         "", "comparison", "Record inconclusive outcomes instead of requiring success",
         [&selection] { selection.comparison = true; }));
+    parsers.append(make_unvalued_argument_parser(
+        "", "widths", "Report validated real eigenvector enclosure widths outside timing",
+        [&selection] { selection.widths = true; }));
     return parsers;
 }
 
@@ -352,6 +356,9 @@ struct Datum {
     double candidate_median_ns = 0.0;
     double verification_median_ns = 0.0;
     std::vector<AttemptTiming> attempts;
+    bool has_widths = false;
+    double max_vector_width = 0.0;
+    double sum_vector_width = 0.0;
 };
 
 /** @brief Human-readable outcome. */
@@ -594,9 +601,24 @@ void measure(const char* backend, unsigned bits, PR precision,
         attempt_timings[k].candidate_ns = Bench::summarize(measured.candidate).median;
         attempt_timings[k].verification_ns = Bench::summarize(measured.verification).median;
     }
-    results.push_back({backend, label(workload), size, bits,
-                       expected, pilot_diagnostics.strategy, std::move(statistics),
-                       candidate_median, verification_median, std::move(attempt_timings)});
+    Datum datum{backend, label(workload), size, bits,
+                expected, pilot_diagnostics.strategy, std::move(statistics),
+                candidate_median, verification_median, std::move(attempt_timings)};
+    if constexpr (std::is_same_v<P, ValidatedTag>) {
+        if (options.widths && pilot.real_data()) {
+            datum.has_widths = true;
+            const auto& vectors = pilot.real_data()->eigenvectors;
+            for (SizeType r = 0u; r != vectors.row_size(); ++r) {
+                for (SizeType c = 0u; c != vectors.column_size(); ++c) {
+                    const auto& entry = vectors[r][c];
+                    const double width = sub(up, entry.upper_raw(), entry.lower_raw()).get_d();
+                    datum.max_vector_width = std::max(datum.max_vector_width, width);
+                    datum.sum_vector_width += width;
+                }
+            }
+        }
+    }
+    results.push_back(std::move(datum));
 }
 
 /** @brief Build the ordered workload plan for one paradigm.
@@ -675,10 +697,12 @@ void report(const std::vector<Datum>& rows, const Selection& options,
             std::cout << "backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns,strategy,candidate_median_ns,verification_median_ns";
             if (options.attempts)
                 std::cout << ",attempt_trace";
-            std::cout << '\n';
         } else {
-            std::cout << "backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns\n";
+            std::cout << "backend,workload,n,bits,status,median_ns,mad_ns,min_ns,max_ns,p95_ns";
         }
+        if (options.widths)
+            std::cout << ",max_vector_width,sum_vector_width";
+        std::cout << '\n';
         for (const auto& row: rows) {
             const auto& s = row.stats;
             std::ostringstream record;
@@ -704,6 +728,14 @@ void report(const std::vector<Datum>& rows, const Selection& options,
                     }
                 }
             }
+            if (options.widths) {
+                record << ',';
+                if (row.has_widths)
+                    record << std::scientific << std::setprecision(16) << row.max_vector_width;
+                record << ',';
+                if (row.has_widths)
+                    record << std::scientific << std::setprecision(16) << row.sum_vector_width;
+            }
             std::cout << record.str() << '\n';
         }
     } else {
@@ -718,6 +750,10 @@ void report(const std::vector<Datum>& rows, const Selection& options,
             columns.push_back({"Strategy"});
             columns.push_back({"Candidate ns", 0u, Bench::TableAlignment::Right});
             columns.push_back({"Verify ns", 0u, Bench::TableAlignment::Right});
+        }
+        if (options.widths) {
+            columns.push_back({"Max vector width", 0u, Bench::TableAlignment::Right});
+            columns.push_back({"Sum vector width", 0u, Bench::TableAlignment::Right});
         }
         for (Bench::SummaryField field: fields) {
             columns.push_back({std::string(Bench::summary_field_heading(field)),
@@ -734,6 +770,15 @@ void report(const std::vector<Datum>& rows, const Selection& options,
                 cells.push_back(strategy_name(row.strategy));
                 cells.push_back(Bench::Table::number(row.candidate_median_ns, 0u));
                 cells.push_back(Bench::Table::number(row.verification_median_ns, 0u));
+            }
+            if (options.widths) {
+                const auto display_width = [](double value) {
+                    std::ostringstream stream;
+                    stream << std::scientific << std::setprecision(6) << value;
+                    return stream.str();
+                };
+                cells.push_back(row.has_widths ? display_width(row.max_vector_width) : "-");
+                cells.push_back(row.has_widths ? display_width(row.sum_vector_width) : "-");
             }
             for (Bench::SummaryField field: fields) {
                 cells.push_back(integer_statistic(row.stats, field));

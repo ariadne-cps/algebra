@@ -3509,6 +3509,149 @@ typename RealEigenDecomposition<P, PR>::ResultType
     }
 }
 
+//! \brief Original interval Gaussian solve of the normalized Gershgorin eigenvector equations.
+//! \details The returned coordinates omit the unit pivot. Preserve the original
+//! elimination order and interval operations for the general fallback.
+template<class PR>
+std::optional<Vector<FloatBounds<PR>>>
+gershgorin_gaussian_column(const Matrix<FloatBounds<PR>>& input, SizeType pivot,
+                           const FloatBounds<PR>& eigenvalue, PR precision) {
+    using X = FloatBounds<PR>;
+    const SizeType m = input.row_size() - 1u;
+    const X zero(0u, precision);
+    Matrix<X> system(m, m, zero);
+    Vector<X> right(m, zero);
+
+    for (SizeType r = 0u; r != m; ++r) {
+        const SizeType original_row = r < pivot ? r : r + 1u;
+        right[r] = input[original_row][pivot];
+        for (SizeType c = 0u; c != m; ++c) {
+            const SizeType original_col = c < pivot ? c : c + 1u;
+            system[r][c] = (r == c ? eigenvalue : zero) -
+                           input[original_row][original_col];
+        }
+    }
+
+    for (SizeType k = 0u; k != m; ++k) {
+        const X diagonal = system[k][k];
+        if (!(diagonal.lower_raw() > zero.lower_raw() ||
+              diagonal.upper_raw() < zero.upper_raw())) {
+            return std::nullopt;
+        }
+        for (SizeType r = k + 1u; r != m; ++r) {
+            const X multiplier = system[r][k] / diagonal;
+            system[r][k] = zero;
+            for (SizeType c = k + 1u; c != m; ++c) {
+                system[r][c] -= multiplier * system[k][c];
+            }
+            right[r] -= multiplier * right[k];
+        }
+    }
+
+    Vector<X> solution(m, zero);
+    for (SizeType r = m; r > 0u;) {
+        --r;
+        X numerator = right[r];
+        for (SizeType c = r + 1u; c != m; ++c) {
+            numerator -= system[r][c] * solution[c];
+        }
+        // The forward sweep above already verified every
+        // system[k][k] nonzero, and later stages never modify an
+        // earlier diagonal, so this division has a nonzero divisor.
+        solution[r] = numerator / system[r][r];
+    }
+    return solution;
+}
+
+//! \brief Fast enclosure of one normalized eigenvector using a Neumann tail.
+//! \details row_radii contains outward upper bounds on the full off-diagonal
+//! absolute row sums of input. The reduced system omits pivot, so these
+//! bounds also dominate its off-diagonal sums. For every represented point
+//! system, w=z+Tw, z=D^{-1}b and T=D^{-1}A_reduced_offdiag.
+//! If q bounds ||T||_infinity and q<1, with y=Tz, then
+//! w=z+y+T(I-T)^{-1}y. Component r of the remainder has magnitude at most
+//! q_r*||y||_infinity/(1-q). All bounds below use interval arithmetic.
+template<class PR>
+std::optional<Vector<FloatBounds<PR>>>
+gershgorin_neumann_column(const Matrix<FloatBounds<PR>>& input,
+                          const std::vector<FloatBounds<PR>>& row_radii,
+                          SizeType pivot, const FloatBounds<PR>& eigenvalue,
+                          PR precision) {
+    using X = FloatBounds<PR>;
+    const SizeType m = input.row_size() - 1u;
+    const X zero(0u, precision), one(1u, precision);
+    // A conservative performance/width heuristic, not a proof tolerance.
+    const X ratio_limit = one / X(16u, precision);
+    Vector<X> diagonal(m, zero), z(m, zero), ratios(m, zero);
+    X q(zero);
+    for (SizeType r = 0u; r != m; ++r) {
+        const SizeType original_row = r < pivot ? r : r + 1u;
+        const X divisor = eigenvalue - input[original_row][original_row];
+        if (!finite(divisor) ||
+            !(divisor.lower_raw() > zero.lower_raw() ||
+              divisor.upper_raw() < zero.upper_raw())) {
+            return std::nullopt;
+        }
+        const X ratio = row_radii[original_row] / abs(divisor);
+        if (!finite(ratio) || ratio.upper_raw() > ratio_limit.lower_raw()) {
+            return std::nullopt;
+        }
+        ratios[r] = X(ratio.upper_raw());
+        if (ratio.upper_raw() > q.upper_raw()) {
+            q = X(ratio.upper_raw());
+        }
+        diagonal[r] = divisor;
+        z[r] = input[original_row][pivot] / divisor;
+        if (!finite(z[r])) {
+            return std::nullopt;
+        }
+    }
+
+    Vector<X> correction(m, zero);
+    X max_correction(zero);
+    for (SizeType r = 0u; r != m; ++r) {
+        const SizeType original_row = r < pivot ? r : r + 1u;
+        X action(zero);
+        for (SizeType c = 0u; c != m; ++c) {
+            if (r != c) {
+                const SizeType original_col = c < pivot ? c : c + 1u;
+                action += input[original_row][original_col] * z[c];
+            }
+        }
+        correction[r] = action / diagonal[r];
+        if (!finite(correction[r])) {
+            return std::nullopt;
+        }
+        const X magnitude = abs(correction[r]);
+        if (magnitude.upper_raw() > max_correction.upper_raw()) {
+            max_correction = X(magnitude.upper_raw());
+        }
+    }
+
+    const X tail_scale = max_correction / (one - q);
+    if (!finite(tail_scale)) {
+        return std::nullopt;
+    }
+    X column_sum(zero);
+    for (SizeType r = 0u; r != m; ++r) {
+        const X tail = ratios[r] * tail_scale;
+        if (!finite(tail)) {
+            return std::nullopt;
+        }
+        z[r] = z[r] + correction[r] + X(-tail.upper_raw(), tail.upper_raw());
+        if (!finite(z[r])) {
+            return std::nullopt;
+        }
+        column_sum += abs(z[r]);
+    }
+    // A wider fast enclosure must not cause rejection at the original
+    // whole-basis invertibility gate: retry this column with Gaussian.
+    if (!(column_sum.upper_raw() < one.lower_raw())) {
+        return std::nullopt;
+    }
+    return z;
+}
+
 /** @brief Certify dense interval eigenpairs using separated Gershgorin disks. */
 template<class P, class PR>
 typename RealEigenDecomposition<P, PR>::ResultType
@@ -3522,6 +3665,13 @@ typename RealEigenDecomposition<P, PR>::ResultType
         const X zero(0u, _precision);
         const X one(1u, _precision);
         Vector<X> disks(n, zero);
+        // Avoid fast-path setup for small systems; the crossover is a
+        // conservative performance choice and does not affect validity.
+        const bool try_neumann = n >= 12u;
+        std::vector<X> row_radii;
+        if (try_neumann) {
+            row_radii.reserve(n);
+        }
 
         // Every entry of the input interval matrix varies independently.
         // The real projection of Gershgorin disk i is contained in
@@ -3538,6 +3688,9 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
             disks[row] = input[row][row] +
                          X(-radius.upper_raw(), radius.upper_raw());
+            if (try_neumann) {
+                row_radii.emplace_back(radius.upper_raw());
+            }
         }
 
         // Strictly separated *real projections* imply separated complex
@@ -3564,56 +3717,32 @@ typename RealEigenDecomposition<P, PR>::ResultType
         // For the eigenvalue in disk i, the principal submatrix obtained by
         // deleting row and column i has no eigenvalue in that disk. Thus the
         // ith eigenvector component is nonzero and may be fixed to exactly
-        // one. Solve the remaining equations with interval Gaussian
-        // elimination; if an interval pivot contains zero, do not certify.
+        // one. For strongly dominant large systems, try an O(n^2)
+        // Neumann enclosure per column; retain interval Gaussian elimination
+        // for every column that the fast certificate cannot enclose.
         Matrix<X> unsorted(n, n, zero);
         const SizeType m = n - 1u;
         for (SizeType pivot = 0u; pivot != n; ++pivot) {
             unsorted[pivot][pivot] = one;
             const X eigenvalue = disks[pivot];
-            Matrix<X> system(m, m, zero);
-            Vector<X> right(m, zero);
-
-            for (SizeType r = 0u; r != m; ++r) {
-                const SizeType original_row = r < pivot ? r : r + 1u;
-                right[r] = input[original_row][pivot];
-                for (SizeType c = 0u; c != m; ++c) {
-                    const SizeType original_col = c < pivot ? c : c + 1u;
-                    system[r][c] = (r == c ? eigenvalue : zero) -
-                                   input[original_row][original_col];
+            std::optional<Vector<X>> solution;
+            if (try_neumann) {
+                try {
+                    solution = gershgorin_neumann_column(input, row_radii, pivot, eigenvalue, _precision);
+                } catch (const std::exception&) {
+                    // Backend arithmetic failure is not a certificate.
+                    // Preserve the original Gaussian fallback.
                 }
             }
-
-            for (SizeType k = 0u; k != m; ++k) {
-                const X diagonal = system[k][k];
-                if (!this->_nonzero(diagonal)) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
-                for (SizeType r = k + 1u; r != m; ++r) {
-                    const X multiplier = system[r][k] / diagonal;
-                    system[r][k] = zero;
-                    for (SizeType c = k + 1u; c != m; ++c) {
-                        system[r][c] -= multiplier * system[k][c];
-                    }
-                    right[r] -= multiplier * right[k];
-                }
+            if (!solution) {
+                solution = gershgorin_gaussian_column(input, pivot, eigenvalue, _precision);
             }
-
-            Vector<X> solution(m, zero);
-            for (SizeType r = m; r > 0u;) {
-                --r;
-                X numerator = right[r];
-                for (SizeType c = r + 1u; c != m; ++c) {
-                    numerator -= system[r][c] * solution[c];
-                }
-                // The forward sweep above already verified every
-                // system[k][k] nonzero, and later stages never modify an
-                // earlier diagonal, so this division has a nonzero divisor.
-                solution[r] = numerator / system[r][r];
+            if (!solution) {
+                return {Status::INCONCLUSIVE, std::nullopt};
             }
             for (SizeType r = 0u; r != m; ++r) {
                 const SizeType original_row = r < pivot ? r : r + 1u;
-                unsorted[original_row][pivot] = solution[r];
+                unsorted[original_row][pivot] = (*solution)[r];
             }
         }
 
