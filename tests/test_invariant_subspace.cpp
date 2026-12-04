@@ -1089,16 +1089,26 @@ Void test_schur_graph_rejection_paths(PR precision) {
         }
     }
 
-    if constexpr (std::is_same_v<PR, DoublePrecision>) {
-        // A huge A21 interval makes the predicted Newton correction
-        // overflow the binary64 radius computation.
-        {
-            Matrix<X> A(3u, 3u, zero);
-            A[1u][0u] = X(ExactDouble(-1e308), ExactDouble(1e308), precision);
-            A[1u][1u] = X(1u, precision);
-            A[2u][2u] = X(2u, precision);
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
+    // A21 moves the first graph coefficient through [-extent, extent].
+    // The proposed proof radius overflows in DP, while MP can enclose
+    // both endpoints of the family with a finite box.
+    {
+        const X extent(ExactDouble(std::ldexp(1.0, 1022)), precision);
+        Matrix<X> A(3u, 3u, zero);
+        A[1u][0u] = X(-extent.upper_raw(), extent.upper_raw());
+        A[1u][1u] = X(1u, precision);
+        A[2u][2u] = X(2u, precision);
+        const auto result = certified_invariant_graph_from_schur(A, {0u}, precision);
+        if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+            if (result) {
+                const X& image = result->graph_enclosure[0u][0u];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                  image.lower_raw() <= -extent.upper_raw() &&
+                                                      extent.upper_raw() <= image.upper_raw());
+            }
+        } else {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !result);
         }
     }
 }
