@@ -108,6 +108,8 @@ struct EigenDecompositionDiagnostics {
     SizeType real_midpoint_seed_solves = 0u; //!< Direct dense validated real-path seed computations.
     SizeType real_symmetrized_seed_solves = 0u; //!< Direct symmetrized seed computations.
     SizeType real_seed_cache_hits = 0u; //!< Reuses of either seed result, including failures.
+    SizeType complex_midpoint_cache_hits = 0u; //!< Reuses of the actual-midpoint real result.
+    SizeType complex_schur_cache_hits = 0u; //!< Reuses of its Schur factors on real failure.
 };
 
 namespace detail {
@@ -375,6 +377,7 @@ struct RealEigenSeedCache {
     using SeedResult = EigenDecompositionResult<ApproximateTag, PR>;
     std::optional<SeedResult> midpoint;
     std::optional<SeedResult> symmetrized;
+    std::optional<SchurDecompositionData<ApproximateTag, PR>> midpoint_schur; //!< Actual midpoint only; never the symmetrized seed.
 
     //! \brief Generate a candidate at most once per slot.
     template<class Generator>
@@ -460,14 +463,16 @@ class RealEigenDecomposition {
     ResultType operator()(const Matrix<NumericType>& M,
                           EigenDecompositionDiagnostics* diagnostics) const;
 
-    //! \brief Forward a nonreal Schur decomposition on real-path failure.
-    //! \details A detected nonreal 2x2 block permits moving Q,T to
-    //! the caller, avoiding duplicate Hessenberg/QR work. The
-    //! output-only cache remains empty on successful real paths.
+    //! \brief Forward available Schur factors on real-path failure.
+    //! \details Move Q,T even for an all-real partition if real basis
+    //! construction fails. The output-only Schur cache remains empty on
+    //! successful real paths. The optional seed cache belongs only to
+    //! this input and is populated by the dense validated real path.
     ResultType operator()(const Matrix<NumericType>& M,
                           EigenDecompositionDiagnostics* diagnostics,
                           std::optional<SchurDecompositionData<P, PR>>*
-                              complex_candidate) const;
+                              complex_candidate,
+                          RealEigenSeedCache<PR>* shared_seeds = nullptr) const;
 
   private:
     //! \brief Execute decomposition strategies before final output checks.
@@ -476,7 +481,8 @@ class RealEigenDecomposition {
     ResultType _attempt(const Matrix<NumericType>& M,
                         EigenDecompositionDiagnostics* diagnostics,
                         std::optional<SchurDecompositionData<P, PR>>*
-                            complex_candidate) const;
+                            complex_candidate,
+                        RealEigenSeedCache<PR>* shared_seeds) const;
 
     //! \brief Decide strict positivity using the requested paradigm.
     bool _positive(const NumericType& x) const;
@@ -620,7 +626,8 @@ template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
 validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
                                        PR precision,
-                                       EigenDecompositionDiagnostics* diagnostics);
+                                       EigenDecompositionDiagnostics* diagnostics,
+                                       const RealEigenSeedCache<PR>* seeds = nullptr);
 
 } // namespace detail
 

@@ -51,10 +51,11 @@ eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
     using RealData = typename ResultType::RealData;
     using ComplexData = typename ResultType::ComplexData;
     using Data = typename ResultType::Data;
-    // An output-only cache, filled ONLY if real nonsymmetric
-    // Schur detects nonreal eigenvalues and cannot return a
-    // complete real basis. Successful real paths never copy Q,T.
+    // Schur factors may be moved on failed real basis construction.
+    // The validated dense path also shares its numerical midpoint seeds
+    // with the complex certificate. No cache escapes this call.
     std::optional<SchurDecompositionData<P, PR>> complex_candidate;
+    RealEigenSeedCache<PR> shared_seeds;
     // The real solver resets diagnostics on entry. Start the
     // inclusive attempt from zero, even when the caller reuses it.
     if (diagnostics) {
@@ -63,7 +64,8 @@ eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
     auto real = detail::record_eigen_attempt(
         diagnostics, EigenDecompositionStage::REAL_PATH, [&] {
             return detail::RealEigenDecomposition<P, PR>(precision)(
-                A, diagnostics, &complex_candidate);
+                A, diagnostics, &complex_candidate,
+                std::is_same_v<P, ValidatedTag> ? &shared_seeds : nullptr);
         });
     if (real.status == EigenDecompositionStatus::SUCCESS) {
         return {EigenDecompositionStatus::SUCCESS,
@@ -130,7 +132,8 @@ eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
         }
     } else if constexpr (std::is_same_v<P, ValidatedTag>) {
         if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
-            auto fallback = detail::validated_eigen_decomposition_fallback(A, precision, diagnostics);
+            auto fallback = detail::validated_eigen_decomposition_fallback(
+                A, precision, diagnostics, &shared_seeds);
             if (fallback.status == EigenDecompositionStatus::SUCCESS) {
                 return fallback;
             }
@@ -680,7 +683,8 @@ template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
 validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
                                       PR precision,
-                                      EigenDecompositionDiagnostics* diagnostics) {
+                                      EigenDecompositionDiagnostics* diagnostics,
+                                      const RealEigenSeedCache<PR>* seeds = nullptr) {
     using X = FloatBounds<PR>;
     using AX = FloatApproximation<PR>;
     using CX = Complex<X>;
@@ -720,9 +724,51 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
     // A real square-free recovery would be discarded, so defer exact
     // polynomial work to the validated fallbacks on the original input.
     // A floating Schur result is never itself a certificate.
-    const auto candidates = eigen_decomposition_impl<ApproximateTag, PR>(
-        midpoint, precision, nullptr, false);
-    const auto* approximate = candidates.complex_data();
+    const auto candidates = [&]() -> ComplexEigenDecompositionResult<ApproximateTag, PR> {
+        if (seeds && seeds->midpoint) {
+            if (diagnostics) {
+                ++diagnostics->complex_midpoint_cache_hits;
+            }
+            // The uncached facade only tries complex extraction after
+            // an inconclusive real result. A real success (or unsupported
+            // dimension) must still reject this complex certificate.
+            if (seeds->midpoint->status != EigenDecompositionStatus::INCONCLUSIVE) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            const auto extract = [&](const auto& schur_data)
+                -> ComplexEigenDecompositionResult<ApproximateTag, PR> {
+                for (const SizeType width: schur_data.block_sizes) {
+                    if (width == 2u) {
+                        return ComplexEigenDecomposition<ApproximateTag, PR>(
+                            precision)(midpoint, schur_data);
+                    }
+                }
+                return {Status::INCONCLUSIVE, std::nullopt};
+            };
+            if (seeds->midpoint_schur) {
+                if (diagnostics) {
+                    ++diagnostics->complex_schur_cache_hits;
+                }
+                return extract(*seeds->midpoint_schur);
+            }
+            // The real path might have failed structurally without
+            // computing Schur. Preserve the old on-demand Schur probe.
+            const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(midpoint);
+            if (schur.data) {
+                return extract(*schur.data);
+            }
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        auto uncached = eigen_decomposition_impl<ApproximateTag, PR>(
+            midpoint, precision, nullptr, false);
+        if (uncached.complex_data()) {
+            return {Status::SUCCESS,
+                std::get<ComplexEigenDecompositionData<ApproximateTag, PR>>(
+                    std::move(*uncached.data))};
+        }
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }();
+    const auto* approximate = candidates.data ? &*candidates.data : nullptr;
     if (!approximate || approximate->eigenvalues.size() != n) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }
@@ -2291,12 +2337,13 @@ template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
 validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
                                        PR precision,
-                                       EigenDecompositionDiagnostics* diagnostics) {
+                                       EigenDecompositionDiagnostics* diagnostics,
+                                       const RealEigenSeedCache<PR>* seeds) {
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
     using ComplexStatus = ComplexEigenDecompositionStatus;
     using Status = EigenDecompositionStatus;
     auto simple = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_KRAWCZYK, [&] {
-        return validated_simple_complex_eigen_decomposition(A, precision, diagnostics);
+        return validated_simple_complex_eigen_decomposition(A, precision, diagnostics, seeds);
     });
     if (simple.status == ComplexStatus::SUCCESS) {
         return {Status::SUCCESS, typename Result::Data(
@@ -2373,12 +2420,16 @@ typename RealEigenDecomposition<P, PR>::ResultType
         const Matrix<NumericType>& M,
         EigenDecompositionDiagnostics* diagnostics,
         std::optional<SchurDecompositionData<P, PR>>*
-            complex_candidate) const {
+            complex_candidate,
+        RealEigenSeedCache<PR>* shared_seeds) const {
     using Status = EigenDecompositionStatus;
+    if (shared_seeds) {
+        *shared_seeds = {};
+    }
     if (complex_candidate) {
         complex_candidate->reset();
     }
-    auto result = this->_attempt(M, diagnostics, complex_candidate);
+    auto result = this->_attempt(M, diagnostics, complex_candidate, shared_seeds);
     if (result.status != Status::SUCCESS) {
         return result;
     }
@@ -2414,7 +2465,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
         const Matrix<NumericType>& M,
         EigenDecompositionDiagnostics* diagnostics,
         std::optional<SchurDecompositionData<P, PR>>*
-            complex_candidate) const {
+            complex_candidate,
+        RealEigenSeedCache<PR>* shared_seeds) const {
     if (diagnostics) {
         *diagnostics = {};
     }
@@ -3031,7 +3083,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 // Both certificates use the same numerical midpoint
                 // and symmetrized-midpoint decompositions. Keep even
                 // inconclusive candidates until this dense attempt ends.
-                RealEigenSeedCache<PR> seeds;
+                RealEigenSeedCache<PR> local_seeds;
+                auto& seeds = shared_seeds ? *shared_seeds : local_seeds;
                 const auto preconditioned = record_eigen_attempt(
                     diagnostics, EigenDecompositionStage::SIMILARITY, [&] {
                         return this->_preconditioned(M, diagnostics, seeds);
@@ -3574,7 +3627,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
         }
         RealEigenDecomposition<ApproximateTag, PR> approximate(_precision);
         const auto& midpoint_candidate = seeds.get(false, diagnostics, [&] {
-            return approximate(midpoint);
+            return approximate(midpoint, nullptr, &seeds.midpoint_schur);
         });
         candidate_timer.stop();
 
@@ -3748,7 +3801,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
         }
         const RealEigenDecomposition<ApproximateTag, PR> approximate(_precision);
         const auto& midpoint_candidates = seeds.get(false, diagnostics, [&] {
-            return approximate(midpoint);
+            return approximate(midpoint, nullptr, &seeds.midpoint_schur);
         });
         candidate_timer.stop();
 
@@ -4073,6 +4126,15 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
         }
+        // For an all-real Schur partition, preserve the factors only if
+        // subsequent real eigenvector construction fails. The caller
+        // can then reject complex extraction without repeating QR.
+        const auto inconclusive_with_schur = [&]() -> ResultType {
+            if (complex_candidate) {
+                *complex_candidate = std::move(*schur.data);
+            }
+            return {Status::INCONCLUSIVE, std::nullopt};
+        };
         const Matrix<X>& triangular = schur.data->quasi_triangular;
         const Matrix<X>& orthogonal = schur.data->orthogonal;
 
@@ -4098,7 +4160,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 const X divisor = initial_value - triangular[row][row];
                 if (!is_finite(divisor.raw()) ||
                     abs(divisor).raw() <= separation.raw()) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
+                    return inconclusive_with_schur();
                 }
                 schur_vector[row] = numerator / divisor;
             }
@@ -4155,13 +4217,13 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 try {
                     inverted = inverse(jacobian);
                 } catch (const std::exception&) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
+                    return inconclusive_with_schur();
                 }
                 const Vector<X> correction = inverted * residual;
                 for (SizeType k = 0u; k != n; ++k) {
                     z[k] -= correction[k];
                     if (!is_finite(z[k].raw())) {
-                        return {Status::INCONCLUSIVE, std::nullopt};
+                        return inconclusive_with_schur();
                     }
                 }
             }
@@ -4192,7 +4254,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
             if (col != 0u) {
                 const X gap = sorted_values[col] - sorted_values[col - 1u];
                 if (gap.raw() <= separation.raw()) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
+                    return inconclusive_with_schur();
                 }
             }
             for (SizeType row = 0u; row != n; ++row) {
@@ -4219,7 +4281,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
                                        sorted_values[col] * sorted_vectors[row][col]);
                 if (!is_finite(residual.raw()) ||
                     residual.raw() > (residual_budget * vector_scale).raw()) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
+                    return inconclusive_with_schur();
                 }
             }
         }
@@ -4228,7 +4290,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
         try {
             inverse_vectors = inverse(sorted_vectors);
         } catch (const std::exception&) {
-            return {Status::INCONCLUSIVE, std::nullopt};
+            return inconclusive_with_schur();
         }
         const Matrix<X> product = sorted_vectors * inverse_vectors;
         const X basis_budget = X(8192u, _precision) * epsilon *
@@ -4239,7 +4301,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
                                          (row == col ? one : zero));
                 if (!is_finite(difference.raw()) ||
                     difference.raw() > basis_budget.raw()) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
+                    return inconclusive_with_schur();
                 }
             }
         }

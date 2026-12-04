@@ -692,6 +692,38 @@ Void test_validated_complex_basis(PR precision) {
         }
     }
     check(mixed, {{9, 0}, {0, -3}, {0, 3}});
+    // Compare the shared-seed certificate with the uncached complex
+    // certificate, including every interval endpoint of the factors.
+    EigenDecompositionDiagnostics reuse_diagnostics;
+    const auto cached = solver(mixed, &reuse_diagnostics);
+    const auto uncached = detail::validated_simple_complex_eigen_decomposition(
+        mixed, precision, nullptr);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        cached.status == Status::SUCCESS && cached.complex_data() != nullptr &&
+        uncached.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
+        uncached.data.has_value() &&
+        reuse_diagnostics.complex_midpoint_cache_hits == 1u &&
+        reuse_diagnostics.complex_schur_cache_hits == 1u);
+    if (cached.complex_data() && uncached.data) {
+        const auto& left = *cached.complex_data();
+        const auto& right = *uncached.data;
+        const auto equal_box = [](const X& a, const X& b) {
+            return a.lower_raw() == b.lower_raw() && a.upper_raw() == b.upper_raw();
+        };
+        const auto equal_complex = [&](const Complex<X>& a, const Complex<X>& b) {
+            return equal_box(a.real_part(), b.real_part()) &&
+                   equal_box(a.imaginary_part(), b.imaginary_part());
+        };
+        for (SizeType j = 0u; j != 3u; ++j) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                equal_complex(left.eigenvalues[j], right.eigenvalues[j]));
+            for (SizeType i = 0u; i != 3u; ++i) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    equal_complex(left.eigenvectors[i][j], right.eigenvectors[i][j]) &&
+                    equal_complex(left.inverse_eigenvectors[i][j], right.inverse_eigenvectors[i][j]));
+            }
+        }
+    }
     const Int four[4][4] = {
         {0, 0, -1, 2},
         {0, 0, -2, 1},

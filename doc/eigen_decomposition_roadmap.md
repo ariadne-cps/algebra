@@ -320,8 +320,18 @@ contracts. This roadmap records development status and outstanding verification.
   both certificate attempts and their order unchanged. DP/MP regressions
   check zero seed solves for direct Gershgorin, one reuse for symmetric
   input and two reuses for dense repeated real input; the public exact
-  fallback must still succeed. CI and new timing measurements pending.
-  Cross-stage Schur reuse with the complex consumer remains separate.
+  fallback must still succeed. At `043ab07` all five functional workflows
+  passed and the user measured 99/99 successes. Validated dense repeated
+  real medians fell from 151.0 to 116.8 us (DP), 314.5 to 247.3 us (MP53)
+  and 382.1 to 305.6 us (MP128). The real Krawczyk attempt fell 61–65%.
+  Codecov reported 93.16% project and 82.71605% patch coverage.
+- Keep the actual-midpoint seed cache through the complex Krawczyk
+  attempt, and move available Schur factors on all-real basis failure as
+  well as on nonreal blocks. Reuse the numerical result and factors,
+  never the symmetrized seed or interval proof state. Preserve the
+  uncached dispatch and on-demand Schur probe where needed. DP/MP
+  regressions require cache hits and compare the complex certificate
+  endpoints with the uncached certificate. CI and timings pending.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

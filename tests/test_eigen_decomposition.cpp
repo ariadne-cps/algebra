@@ -2297,7 +2297,31 @@ Void test_eigen_diagnostics(PR precision) {
         diagnostics.strategy == EigenDecompositionStrategy::REAL_SQUAREFREE &&
         diagnostics.real_midpoint_seed_solves == 1u &&
         diagnostics.real_symmetrized_seed_solves == 1u &&
-        diagnostics.real_seed_cache_hits == 2u);
+        diagnostics.real_seed_cache_hits == 2u &&
+        diagnostics.complex_midpoint_cache_hits == 1u &&
+        diagnostics.complex_schur_cache_hits == 1u);
+
+    // All-real Schur factors are available after the isolated-root
+    // numerical path rejects this repeated spectrum.
+    Matrix<AX> repeated_point(3u, 3u, AX(0u, precision));
+    for (SizeType i = 0u; i != 3u; ++i) {
+        for (SizeType j = 0u; j != 3u; ++j) {
+            repeated_point[i][j] = AX(repeated_entries[i][j], precision);
+        }
+    }
+    std::optional<SchurDecompositionData<ApproximateTag, PR>> schur_cache;
+    const auto point_result = detail::RealEigenDecomposition<ApproximateTag, PR>(precision)(
+        repeated_point, nullptr, &schur_cache);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        point_result.status == EigenDecompositionStatus::INCONCLUSIVE &&
+        !point_result.data && schur_cache.has_value());
+    if (schur_cache) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            schur_cache->block_sizes.size() == 3u);
+        for (const SizeType width: schur_cache->block_sizes) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), width == 1u);
+        }
+    }
 
     Matrix<AX> symmetric(3u, 3u, AX(0u, precision));
     symmetric[0u][0u] = AX(2u, precision);
