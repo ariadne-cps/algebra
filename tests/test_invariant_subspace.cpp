@@ -1995,6 +1995,42 @@ Void test_invariant_graph_near_domain(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, box, nonfinite));
 }
 
+
+//! \brief Spectral separation requires finite singleton disks.
+template<class PR>
+Void test_spectral_disk_parameters(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), radius(1u, precision);
+    const X two(2u, precision), five(5u, precision);
+    const X center_range(2, 3, precision), radius_range(1, 2, precision);
+    const auto infinity = X::RawType::inf(precision);
+    const X unbounded_above(two.lower_raw(), infinity);
+    const X unbounded_below(-infinity, two.upper_raw());
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = two;
+    matrix[1u][1u] = five;
+    const auto subspace = [&](const X& center, const X& width) {
+        return certified_spectral_subspace_from_schur(matrix, {0u}, center, width, precision);
+    };
+    const auto clusters = [&](const X& center, const X& width) {
+        return certified_spectral_clusters_from_schur(
+            matrix, Disks{{center, width}, {five, radius}}, precision);
+    };
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(two, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, clusters(two, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(center_range, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(center_range, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(two, radius_range));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(two, radius_range));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(unbounded_below, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(unbounded_below, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(two, unbounded_above));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(two, unbounded_above));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2095,6 +2131,14 @@ int main(int argc, char** argv) {
                                             test_invariant_graph_near_domain(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_invariant_graph_near_domain(MultiplePrecision(80u)));
+    });
+    suite.add("spectral disk parameters must be finite singletons",
+              [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_disk_parameters(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_disk_parameters(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
