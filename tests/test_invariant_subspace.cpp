@@ -553,6 +553,8 @@ Void test_schur_graph_candidates(PR precision) {
                                       !certified_invariant_graph_from_schur(family, {1u}, extra_column, preconditioner, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !certified_invariant_graph_from_schur(family, {}, box, preconditioner, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !certified_invariant_graph_from_schur(family, {2u}, box, preconditioner, precision));
 
     // A candidate alone cannot certify an uncertain family.
     // A box that excludes the true graph for some input A
@@ -836,6 +838,33 @@ Void test_rejected_invariant_subspace_inputs(PR precision) {
     const AX approximate_zero(0u, precision);
     const AX approximate_one(1u, precision);
     auto& ctx = AlgebraTesting::context();
+
+    // Degenerate shapes are rejected before any Schur call.
+    {
+        Matrix<AX> A(1u, 1u, AX(1u, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !approximate_invariant_graph_from_schur(A, {0u}, precision).has_value());
+        Matrix<AX> B(2u, 2u, AX(1u, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !approximate_invariant_graph_from_schur(B, {}, precision).has_value());
+    }
+
+    // A non-finite approximate entry is rejected up front.
+    {
+        Matrix<AX> A(2u, 2u, AX(1u, precision));
+        A[0u][0u] = AX(AX::RawType::inf(precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !approximate_invariant_graph_from_schur(A, {0u}, precision).has_value());
+    }
+
+    // The 4-arg from_schur rejects n < 2 before touching the box.
+    {
+        Matrix<X> A(1u, 1u, one);
+        Matrix<X> b(1u, 1u, X(ExactDouble(-1.0), ExactDouble(1.0), precision));
+        Matrix<X> P(1u, 1u, one);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_from_schur(A, {0u}, b, P, precision).has_value());
+    }
 
     // An inverted interval in a coupling coefficient is rejected.
     {
@@ -1143,33 +1172,6 @@ Void test_invariant_graph_overflow_guards(PR precision) {
             Matrix<X> P(1u, 1u, one);
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                               !certified_invariant_graph_near(A, c, b, P, precision).has_value());
-        }
-
-        // Degenerate shapes are rejected before any Schur call.
-        {
-            Matrix<AX> A(1u, 1u, AX(1u, precision));
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !approximate_invariant_graph_from_schur(A, {0u}, precision).has_value());
-            Matrix<AX> B(2u, 2u, AX(1u, precision));
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !approximate_invariant_graph_from_schur(B, {}, precision).has_value());
-        }
-
-        // A non-finite approximate entry is rejected up front.
-        {
-            Matrix<AX> A(2u, 2u, AX(1u, precision));
-            A[0u][0u] = AX(ExactDouble(1e308), precision) * AX(ExactDouble(10), precision);
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !approximate_invariant_graph_from_schur(A, {0u}, precision).has_value());
-        }
-
-        // The 4-arg from_schur rejects n < 2 before touching the box.
-        {
-            Matrix<X> A(1u, 1u, one);
-            Matrix<X> b(1u, 1u, X(ExactDouble(-1.0), ExactDouble(1.0), precision));
-            Matrix<X> P(1u, 1u, one);
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !certified_invariant_graph_from_schur(A, {0u}, b, P, precision).has_value());
         }
 
         // A non-finite input bound is rejected by the 3-arg from_schur.
