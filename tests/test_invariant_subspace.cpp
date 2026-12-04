@@ -2091,6 +2091,40 @@ Void test_spectral_disk_radius_range(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(huge).has_value() == squared_radii_are_representable);
 }
 
+
+//! \brief Pivoting can certify an eigenline that is nearly vertical in the fixed chart.
+template<class PR>
+Void test_spectral_subspace_pivots_near_vertical_graph(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), radius(1u, precision);
+    const X two(2u, precision), three(3u, precision);
+    const X coupling = X(16u, precision) * X(X::RawType::eps(precision));
+    auto& ctx = AlgebraTesting::context();
+
+    // The eigenvector for 3 is (coupling, 1). Its slope in the fixed chart
+    // exceeds the chart's precision-scaled limit. Pivoting produces the
+    // reciprocal slope, which can still be certified.
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = two;
+    matrix[0u][1u] = coupling;
+    matrix[1u][1u] = three;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_invariant_graph_from_schur(matrix, {1u}, precision));
+    const auto result = certified_spectral_subspace_from_schur(
+        matrix, {1u}, three, radius / two, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+    if (result) {
+        const std::vector<SizeType> order{1u, 0u};
+        const X& graph = result->graph.graph_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result->coordinate_order == order);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            graph.lower_raw() <= coupling.lower_raw() && coupling.upper_raw() <= graph.upper_raw());
+        const X& restriction = result->graph.restriction_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            restriction.lower_raw() <= three.lower_raw() && three.upper_raw() <= restriction.upper_raw());
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2215,6 +2249,14 @@ int main(int argc, char** argv) {
                                             test_spectral_disk_radius_range(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_spectral_disk_radius_range(MultiplePrecision(80u)));
+    });
+    suite.add("pivoted spectral chart for a nearly vertical eigenline",
+              [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_subspace_pivots_near_vertical_graph(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_subspace_pivots_near_vertical_graph(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
