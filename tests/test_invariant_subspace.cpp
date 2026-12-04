@@ -2657,6 +2657,51 @@ Void test_sylvester_inclusion_roundoff(PR precision) {
     }
 }
 
+
+//! \brief Finite input endpoints can overflow the binary64 midpoint sum.
+template<class PR>
+Void test_spectral_partition_midpoint_range(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), radius(1u, precision);
+    const X two_value(2u, precision), five(5u, precision);
+    const X three(3u, precision);
+    const X lower_coupling(ExactDouble(std::ldexp(1.125, 1023)), precision);
+    const X upper_coupling(ExactDouble(std::ldexp(1.25, 1023)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = two_value;
+    family[0u][1u] = X(lower_coupling.lower_raw(), upper_coupling.upper_raw());
+    family[1u][1u] = five;
+    const auto clusters = certified_spectral_clusters_from_schur(
+        family, Disks{{two_value, radius}, {five, radius}}, precision);
+
+    // Every matrix has eigenvalues 2 and 5. The MP precision keeps
+    // the norm-squared Schur block tolerance small enough to select
+    // the first root. The complementary column has top entry c/3.
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          clusters && clusters->eigenvalues.size() == 2u &&
+                                              clusters->eigenvalues[0u].size() == 1u &&
+                                              clusters->eigenvalues[1u].size() == 1u);
+        if (clusters) {
+            const X lower_graph = lower_coupling / three;
+            const X upper_graph = upper_coupling / three;
+            const X& image = clusters->basis_enclosure[0u][1u];
+            const X& inverse_image = clusters->inverse_basis_enclosure[0u][1u];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              image.lower_raw() <= lower_graph.lower_raw() &&
+                                                  upper_graph.upper_raw() <= image.upper_raw());
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              inverse_image.lower_raw() <= -upper_graph.upper_raw() &&
+                                                  -lower_graph.lower_raw() <= inverse_image.upper_raw());
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2876,6 +2921,14 @@ int main(int argc, char** argv) {
                                                       test_sylvester_inclusion_roundoff(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_sylvester_inclusion_roundoff(MultiplePrecision(80u)));
+              });
+    suite.add("spectral partition midpoint sum at the binary64 exponent limit",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_partition_midpoint_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_partition_midpoint_range(MultiplePrecision(2200u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
