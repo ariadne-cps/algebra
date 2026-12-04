@@ -2141,6 +2141,19 @@ Void test_spectral_disk_radius_range(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(huge).has_value() == squared_radii_are_representable);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(tiny).has_value() == squared_radii_are_representable);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(huge).has_value() == squared_radii_are_representable);
+
+    // Keep the outside root close enough that its squared distance
+    // stays finite. The radius 2^-537 squares exactly to the smallest
+    // positive binary64 number. Halving it gives a zero lower bound
+    // in binary64, but still a strictly positive MP square.
+    separated[1u][1u] = X(5u, precision);
+    const X least_radius(ExactDouble(std::ldexp(1.0, -537)), precision);
+    const X half_radius(ExactDouble(std::ldexp(1.0, -538)), precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(least_radius).has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(least_radius).has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(half_radius).has_value() == squared_radii_are_representable);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      whole_spectrum(half_radius).has_value() == squared_radii_are_representable);
 }
 
 //! \brief Pivoting can certify an eigenline that is nearly vertical in the fixed chart.
