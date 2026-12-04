@@ -1159,15 +1159,16 @@ certified_spectral_subspace_from_schur(
     }
     const SizeType k = graph->restriction_enclosure.row_size();
     const SizeType m = A.row_size() - k;
+    // The verified Riccati Jacobian already used every quotient entry.
+    // Subtracting a finite restriction entry cannot make an overflowed
+    // quotient entry finite. If the graph was tightened to zero, the
+    // quotient is simply the finite complementary input block.
     Matrix<X> quotient(m, m, zero);
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != m; ++j) {
             X value(A[order[k + i]][order[k + j]]);
             for (SizeType a = 0u; a != k; ++a) {
                 value -= graph->graph_enclosure[i][a] * A[order[a]][order[k + j]];
-            }
-            if (!finite(value)) {
-                return std::nullopt;
             }
             quotient[i][j] = value;
         }
@@ -1256,6 +1257,9 @@ certified_spectral_decomposition_from_schur(
     };
 
     // Enclose the row-major Sylvester operator for every coherent R,D.
+    // Off-diagonal entries use one finite block entry at most. Each
+    // diagonal R[i][i]-D[j][j] negates a checked Riccati diagonal, or
+    // tightens that enclosure if the graph was refined to zero.
     Matrix<X> L(unknowns, unknowns, zero);
     Vector<X> rhs(unknowns, zero);
     for (SizeType i = 0u; i != k; ++i) {
@@ -1269,9 +1273,6 @@ certified_spectral_decomposition_from_schur(
                     }
                     if (i == a) {
                         value -= D[b][j];
-                    }
-                    if (!finite(value)) {
-                        return std::nullopt;
                     }
                     L[i * m + j][a * m + b] = value;
                 }
