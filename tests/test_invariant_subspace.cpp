@@ -2154,6 +2154,45 @@ Void test_spectral_partition_inconclusive_schur(PR precision) {
         !certified_spectral_clusters_from_schur(matrix, split, precision));
 }
 
+
+//! \brief A finite eigenvalue can have an unrepresentable squared distance.
+template<class PR>
+Void test_spectral_squared_distance_range(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), radius(1u, precision), two(2u, precision);
+    const X far_root(ExactDouble(std::ldexp(1.0, 600)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> separated(2u, 2u, zero);
+    separated[0u][0u] = two;
+    separated[1u][1u] = far_root;
+    const auto near_disk = certified_spectral_subspace_from_schur(
+        separated, {0u}, two, radius, precision);
+
+    // The chosen root is at the center. Only the exclusion proof for
+    // the other root needs a squared distance beyond binary64's range.
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, near_disk.has_value());
+        if (near_disk) {
+            const X& quotient = near_disk->quotient_enclosure[0u][0u];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                quotient.lower_raw() <= far_root.lower_raw() &&
+                far_root.upper_raw() <= quotient.upper_raw());
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !near_disk);
+    }
+
+    // Center 2 excludes the chosen far root itself. A proof must
+    // reject it whether the distance can be represented or not.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(separated, {1u}, two, radius, precision));
+    const Matrix<X> scalar(1u, 1u, far_root);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(scalar, Disks{{two, radius}}, precision));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2294,6 +2333,14 @@ int main(int argc, char** argv) {
                                             test_spectral_partition_inconclusive_schur(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_spectral_partition_inconclusive_schur(MultiplePrecision(80u)));
+    });
+    suite.add("spectral squared distances beyond binary64 range",
+              [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_squared_distance_range(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_squared_distance_range(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
