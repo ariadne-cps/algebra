@@ -429,6 +429,9 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
 
     // B0=A11+A12*X0 and Bbox=A11+A12*Xbox. Both are computed
     // from the ORIGINAL interval family (no midpoint substitution).
+    // The inputs above are finite and ordered. FloatMP sums and products
+    // return finite values or throw, so only the binary64 path needs to
+    // reject a returned nonfinite Riccati intermediate.
     Matrix<X> base_center(k, k, zero);
     Matrix<X> base_box(k, k, zero);
     for (SizeType i = 0u; i != k; ++i) {
@@ -439,8 +442,10 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
                 c += A[i][k + a] * graph_center[a][j];
                 b += A[i][k + a] * graph_box[a][j];
             }
-            if (!finite(c) || !finite(b)) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(c) || !finite(b)) {
+                    return std::nullopt;
+                }
             }
             base_center[i][j] = c;
             base_box[i][j] = b;
@@ -459,8 +464,10 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
             for (SizeType b = 0u; b != k; ++b) {
                 value -= graph_center[i][b] * base_center[b][j];
             }
-            if (!finite(value)) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(value)) {
+                    return std::nullopt;
+                }
             }
             residual[row] = value;
 
@@ -478,8 +485,10 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
                     if (i == a) {
                         derivative -= base_box[b][j];
                     }
-                    if (!finite(derivative)) {
-                        return std::nullopt;
+                    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                        if (!finite(derivative)) {
+                            return std::nullopt;
+                        }
                     }
                     jacobian[row][a * k + b] = derivative;
                 }
