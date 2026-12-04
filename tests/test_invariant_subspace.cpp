@@ -2530,6 +2530,73 @@ Void test_schur_graph_inverse_range(PR precision) {
     }
 }
 
+
+//! \brief Left and right preconditioning of a nonnormal block have different range limits.
+template<class PR>
+Void test_sylvester_defect_range(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), two_value(2u, precision);
+    const X outside_root(ExactDouble(1.5), precision);
+    const X far_inside_root(ExactDouble(17.5), precision);
+    const X disk_center(10u, precision);
+    const X disk_radius(ExactDouble(8.25), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> family(5u, 5u, zero);
+    family[0u][0u] = two_value;
+    family[1u][1u] = two_value;
+    family[2u][2u] = far_inside_root;
+    family[3u][3u] = far_inside_root;
+    family[4u][4u] = outside_root;
+    family[0u][1u] = X(ExactDouble(std::ldexp(1.0, 1020)), precision);
+    const std::vector<SizeType> blocks{0u, 1u, 2u, 3u};
+    const auto set_uncertainty = [&](const X& width) {
+        const X uncertain(-width.upper_raw(), width.upper_raw());
+        family[1u][2u] = uncertain;
+        family[1u][3u] = uncertain;
+    };
+    const auto subspace = [&] {
+        return certified_spectral_subspace_from_schur(family, blocks, disk_center, disk_radius, precision);
+    };
+    const auto split = [&] {
+        return certified_spectral_decomposition_from_schur(family, blocks, disk_center, disk_radius, precision);
+    };
+
+    // The Schur graph G and the complementary graph H are exactly zero
+    // because the matrix is block diagonal. In the first two coordinates
+    // the inverse of the midpoint Sylvester operator has a 2^1022
+    // off-diagonal magnitude. Left preconditioning amplifies each
+    // uncertain entry by that factor. On the right these entries are
+    // divided by 16, which permits the graph certificate in all cases.
+    set_uncertainty(X(ExactDouble(std::ldexp(1.0, -1025)), precision));
+    const auto narrow = split();
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, narrow.has_value());
+    if (narrow) {
+        const auto& complementary = narrow->sylvester_enclosure;
+        for (SizeType i = 0u; i != 4u; ++i) {
+            const X& image = complementary[i][0u];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              image.lower_raw() < zero.lower_raw() &&
+                                                  zero.upper_raw() < image.upper_raw());
+        }
+        const X& quotient = narrow->subspace.quotient_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          quotient.lower_raw() == outside_root.lower_raw() &&
+                                              quotient.upper_raw() == outside_root.upper_raw());
+    }
+
+    // Width 3 keeps each entry finite in binary64, but summing the
+    // two amplified absolute bounds overflows. Width 8 overflows an
+    // individual entry. MP can form both defects and rejects them
+    // through the same contraction requirement.
+    set_uncertainty(X(3u, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace().has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !split());
+    set_uncertainty(X(8u, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace().has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !split());
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2733,6 +2800,14 @@ int main(int argc, char** argv) {
                                                       test_schur_graph_inverse_range(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_schur_graph_inverse_range(MultiplePrecision(1152u)));
+              });
+    suite.add("Sylvester defect entry and row sum at exponent limits",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_sylvester_defect_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_sylvester_defect_range(MultiplePrecision(80u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
