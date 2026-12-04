@@ -378,6 +378,10 @@ struct RealEigenSeedCache {
     std::optional<SeedResult> midpoint;
     std::optional<SeedResult> symmetrized;
     std::optional<SchurDecompositionData<ApproximateTag, PR>> midpoint_schur; //!< Actual midpoint only; never the symmetrized seed.
+    // The structural partition belongs to the original input, not its
+    // midpoint. Disengaged means not inspected; an empty vector means
+    // the graph was inspected and is connected.
+    std::optional<std::vector<std::vector<SizeType>>> independent_components;
 
     //! \brief Generate a candidate at most once per slot.
     template<class Generator>

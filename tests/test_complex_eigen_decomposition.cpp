@@ -880,7 +880,16 @@ Void test_validated_complex_basis(PR precision) {
     varying_blocks[4u][4u] = X(2, 3, precision);
     check(varying_blocks, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
           EigenDecompositionStrategy::COMPLEX_BLOCK_DIAGONAL);
-    const auto varying_result = solver(varying_blocks);
+    EigenDecompositionDiagnostics varying_diagnostics;
+    const auto varying_result = solver(varying_blocks, &varying_diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !varying_diagnostics.attempts.empty() &&
+        varying_diagnostics.attempts.back().stage == EigenDecompositionStage::INDEPENDENT_BLOCKS &&
+        varying_diagnostics.attempts.back().status == Status::SUCCESS);
+    for (const auto& entry: varying_diagnostics.attempts) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            entry.stage != EigenDecompositionStage::SQUAREFREE);
+    }
     if (const auto* factors = varying_result.complex_data()) {
         const X upper_frequency = sqrt(upper_frequency_squared);
         for (const X& imaginary: {-upper_frequency, upper_frequency}) {
@@ -909,6 +918,12 @@ Void test_validated_complex_basis(PR precision) {
     Matrix<X> coupled_blocks(varying_blocks);
     coupled_blocks[0u][1u] = coupling;
     coupled_blocks[2u][3u] = coupling;
+    // A cached partition must not hide an uncertain off-block coupling.
+    const std::vector<std::vector<SizeType>> original_partition{{0u, 2u}, {1u, 3u}, {4u}};
+    const auto stale_partition = detail::validated_independent_eigen_blocks(
+        coupled_blocks, precision, nullptr, true, &original_partition);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        stale_partition.status == Status::INCONCLUSIVE && !stale_partition.data);
     const auto rejected_coupled_blocks = solver(coupled_blocks);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
         rejected_coupled_blocks.status == Status::INCONCLUSIVE &&

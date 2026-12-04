@@ -2670,6 +2670,16 @@ Void test_validated_squarefree_real_basis(PR precision) {
         block_result.status == EigenDecompositionStatus::SUCCESS &&
         block_result.real_data() != nullptr && block_result.complex_data() == nullptr &&
         block_diagnostics.strategy == EigenDecompositionStrategy::BLOCK_DIAGONAL);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !block_diagnostics.attempts.empty() &&
+        block_diagnostics.attempts.back().stage == EigenDecompositionStage::INDEPENDENT_BLOCKS &&
+        block_diagnostics.attempts.back().status == EigenDecompositionStatus::SUCCESS);
+    for (const auto& entry: block_diagnostics.attempts) {
+        // The smaller repeated block still uses its own square-free
+        // certificate; the global polynomial must not be computed.
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            entry.stage != EigenDecompositionStage::SQUAREFREE);
+    }
     if (const auto* block_data = block_result.real_data()) {
         const std::vector<X> expected{one, one, X(2u, precision), X(4, 5, precision)};
         const auto inv = block_data->inverse_eigenvector_matrix();
@@ -2690,9 +2700,20 @@ Void test_validated_squarefree_real_basis(PR precision) {
     // A variable real root crosses the other block's fixed root 2.
     // The API requires a fixed ascending order of coherent eigenpairs.
     independent[1u][1u] = X(1, 3, precision);
-    const auto unordered = solver(independent);
+    const auto unordered = solver(independent, &block_diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
         unordered.status == EigenDecompositionStatus::INCONCLUSIVE && !unordered.data);
+    const auto& unordered_trace = block_diagnostics.attempts;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        unordered_trace.size() >= 2u);
+    if (unordered_trace.size() >= 2u) {
+        const auto& structural = unordered_trace[unordered_trace.size() - 2u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            structural.stage == EigenDecompositionStage::INDEPENDENT_BLOCKS &&
+            structural.status == EigenDecompositionStatus::INCONCLUSIVE &&
+            unordered_trace.back().stage == EigenDecompositionStage::SQUAREFREE &&
+            unordered_trace.back().status == EigenDecompositionStatus::INCONCLUSIVE);
+    }
 
 
     // Dense similarity with spectrum {-sqrt(2),sqrt(2),2,2}.

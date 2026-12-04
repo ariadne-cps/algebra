@@ -331,7 +331,22 @@ contracts. This roadmap records development status and outstanding verification.
   never the symmetrized seed or interval proof state. Preserve the
   uncached dispatch and on-demand Schur probe where needed. DP/MP
   regressions require cache hits and compare the complex certificate
-  endpoints with the uncached certificate. CI and timings pending.
+  endpoints with the uncached certificate. At `7ab2ae9` all five functional
+  workflows passed; the user measured 99/99 successes. Validated dense
+  repeated real medians fell from 116.8 to 89.6 us (DP), 247.3 to 183.5 us
+  (MP53), and 305.6 to 220.8 us (MP128). The complex Krawczyk failed attempt
+  took less than 1 us in each precision. Codecov reported 93.12% project
+  and 82.71605% patch coverage.
+- Reuse the original-input independent coordinate partition found by
+  the validated real path. After simple complex and quadratic attempts,
+  try the direct-sum certificate before global square-free work when
+  a split is already known; retain square-free after structural failure.
+  Avoid a redundant structural attempt on a known connected graph.
+  Revalidate cached partition coverage and exact-zero cross-block entries.
+  Retain the old late fallback when structure was not inspected and in
+  the internal complex-only solver. DP/MP regressions verify the new
+  attempt order, real ordering and rejection of stale coupled partitions.
+  CI and performance measurements pending.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

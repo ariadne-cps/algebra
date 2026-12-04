@@ -2120,7 +2120,8 @@ Ariadne::EigenDecompositionResult<ValidatedTag, PR>
 validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
                                   PR precision,
                                   EigenDecompositionDiagnostics* diagnostics,
-                                  bool allow_real) {
+                                  bool allow_real,
+                                  const std::vector<std::vector<SizeType>>* known_components = nullptr) {
     using X = FloatBounds<PR>;
     using CX = Complex<X>;
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
@@ -2146,27 +2147,60 @@ validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
             }
         }
     }
-    std::vector<bool> reached(n, false);
-    std::vector<std::vector<SizeType>> components;
-    for (SizeType start = 0u; start != n; ++start) {
-        if (reached[start]) {
-            continue;
+    std::vector<std::vector<SizeType>> discovered_components;
+    if (!known_components) {
+        std::vector<bool> reached(n, false);
+        for (SizeType start = 0u; start != n; ++start) {
+            if (reached[start]) {
+                continue;
+            }
+            std::vector<SizeType> component{start};
+            reached[start] = true;
+            for (SizeType i = 0u; i != component.size(); ++i) {
+                const SizeType row = component[i];
+                for (SizeType col = 0u; col != n; ++col) {
+                    if (!reached[col] &&
+                        (!exact_zero(A[row][col]) || !exact_zero(A[col][row]))) {
+                        reached[col] = true;
+                        component.push_back(col);
+                    }
+                }
+            }
+            std::sort(component.begin(), component.end());
+            discovered_components.push_back(std::move(component));
         }
-        std::vector<SizeType> component{start};
-        reached[start] = true;
-        for (SizeType i = 0u; i != component.size(); ++i) {
-            const SizeType row = component[i];
-            for (SizeType col = 0u; col != n; ++col) {
-                if (!reached[col] &&
-                    (!exact_zero(A[row][col]) || !exact_zero(A[col][row]))) {
-                    reached[col] = true;
-                    component.push_back(col);
+    } else {
+        // Even a supplied internal partition must cover each coordinate
+        // exactly once and separate only exact-zero cross-block entries.
+        // This also guards against accidentally passing a stale partition.
+        if (known_components->size() < 2u) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        std::vector<SizeType> membership(n, n);
+        for (SizeType b = 0u; b != known_components->size(); ++b) {
+            const auto& component = (*known_components)[b];
+            if (component.empty()) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            for (const SizeType index: component) {
+                if (index >= n || membership[index] != n) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                membership[index] = b;
+            }
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            if (membership[i] == n) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            for (SizeType j = 0u; j != n; ++j) {
+                if (membership[i] != membership[j] && !exact_zero(A[i][j])) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
                 }
             }
         }
-        std::sort(component.begin(), component.end());
-        components.push_back(std::move(component));
     }
+    const auto& components = known_components ? *known_components : discovered_components;
     if (components.size() < 2u) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }
@@ -2356,11 +2390,28 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
         return {Status::SUCCESS, typename Result::Data(
             std::in_place_type<typename Result::ComplexData>, std::move(*quadratic.data))};
     }
+    const auto* partition = seeds && seeds->independent_components
+        ? &*seeds->independent_components : nullptr;
+    if (partition && partition->size() > 1u) {
+        auto independent = record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
+            return validated_independent_eigen_blocks(A, precision, diagnostics, true, partition);
+        });
+        if (independent.status == Status::SUCCESS) {
+            return independent;
+        }
+    }
+    // A failed local certificate does not rule out a global certificate.
     auto squarefree = record_eigen_attempt(diagnostics, EigenDecompositionStage::SQUAREFREE, [&] {
         return validated_squarefree_eigen_decomposition(A, precision, diagnostics, true);
     });
     if (squarefree.status == Status::SUCCESS) {
         return squarefree;
+    }
+    // A known connected graph has no independent split, and a known
+    // disconnected graph has already tried the very same certificate.
+    // If structure was not inspected, keep the original late fallback.
+    if (partition) {
+        return {Status::INCONCLUSIVE, std::nullopt};
     }
     return record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
         return validated_independent_eigen_blocks(A, precision, diagnostics, true);
@@ -2583,6 +2634,14 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
             std::sort(component.begin(), component.end());
             components.push_back(std::move(component));
+        }
+        // Remember the exact structural partition for this same input.
+        // Do not retain a full coordinate list for a connected graph.
+        if (shared_seeds) {
+            shared_seeds->independent_components.emplace();
+            if (components.size() > 1u) {
+                *shared_seeds->independent_components = components;
+            }
         }
         if (components.size() > 1u) {
             if (diagnostics) {
