@@ -2031,6 +2031,33 @@ Void test_spectral_disk_parameters(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(two, unbounded_above));
 }
 
+
+//! \brief A zero lower endpoint alone cannot prove exact invariance.
+template<class PR>
+Void test_exact_zero_required_for_invariance(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = X(2u, precision);
+    family[1u][1u] = X(5u, precision);
+    const Matrix<X> zero_graph(1u, 1u, zero);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        certified_coordinate_invariant_subspace(family, {0u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        certified_invariant_graph(family, zero_graph, precision));
+
+    // The chosen coordinate spans an invariant subspace when the
+    // coupling is zero, but fails for every positive member of [0,1].
+    // The corresponding Riccati residual for X=0 is exactly [0,1].
+    family[1u][0u] = X(0, 1, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_coordinate_invariant_subspace(family, {0u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_invariant_graph(family, zero_graph, precision));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2139,6 +2166,14 @@ int main(int argc, char** argv) {
                                             test_spectral_disk_parameters(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_spectral_disk_parameters(MultiplePrecision(80u)));
+    });
+    suite.add("exact invariance requires both residual endpoints to vanish",
+              [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_exact_zero_required_for_invariance(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_exact_zero_required_for_invariance(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
