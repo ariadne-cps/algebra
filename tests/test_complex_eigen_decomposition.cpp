@@ -624,6 +624,61 @@ Void test_validated_complex_basis(PR precision) {
         if (!dimensions_ok) {
             return;
         }
+        if (strategy == EigenDecompositionStrategy::COMPLEX_KRAWCZYK) {
+            SizeType pairs = 0u;
+            for (const auto& root: expected) {
+                if (root.second > 0) {
+                    ++pairs;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                diagnostics.complex_conjugate_reuses == pairs &&
+                diagnostics.complex_krawczyk_eigenpair_attempts == n - pairs);
+            // Compare against the original independent certification on
+            // exactly the same input and precision, with reuse disabled.
+            EigenDecompositionDiagnostics reference_diagnostics;
+            const auto reference = detail::validated_simple_complex_eigen_decomposition<PR>(
+                input, precision, &reference_diagnostics, nullptr, false);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                reference.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
+                reference.data.has_value() &&
+                reference_diagnostics.complex_conjugate_reuses == 0u &&
+                reference_diagnostics.complex_krawczyk_eigenpair_attempts == n);
+            const auto equal_box = [](const X& a, const X& b) {
+                return a.lower_raw() == b.lower_raw() && a.upper_raw() == b.upper_raw();
+            };
+            const auto overlaps = [](const X& a, const X& b) {
+                return a.lower_raw() <= b.upper_raw() && b.lower_raw() <= a.upper_raw();
+            };
+            for (SizeType i = 0u; i != n; ++i) {
+                const auto& root = factors.eigenvalues[i];
+                if (reference.data) {
+                    const auto& original = reference.data->eigenvalues[i];
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                        overlaps(root.real_part(), original.real_part()) &&
+                        overlaps(root.imaginary_part(), original.imaginary_part()));
+                }
+                if (!(root.imaginary_part().lower_raw() > zero.upper_raw())) {
+                    continue;
+                }
+                SizeType hits = 0u;
+                for (SizeType j = 0u; j != n; ++j) {
+                    const auto& other = factors.eigenvalues[j];
+                    if (equal_box(root.real_part(), other.real_part()) &&
+                        equal_box(root.imaginary_part(), -other.imaginary_part())) {
+                        ++hits;
+                        for (SizeType row = 0u; row != n; ++row) {
+                            const auto& v = factors.eigenvectors[row][i];
+                            const auto& w = factors.eigenvectors[row][j];
+                            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                equal_box(v.real_part(), w.real_part()) &&
+                                equal_box(v.imaginary_part(), -w.imaginary_part()));
+                        }
+                    }
+                }
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+            }
+        }
         for (const auto& root: expected) {
             SizeType hits = 0u;
             for (const auto& lambda: factors.eigenvalues) {

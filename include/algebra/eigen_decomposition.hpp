@@ -110,6 +110,8 @@ struct EigenDecompositionDiagnostics {
     SizeType real_seed_cache_hits = 0u; //!< Reuses of either seed result, including failures.
     SizeType complex_midpoint_cache_hits = 0u; //!< Reuses of the actual-midpoint real result.
     SizeType complex_schur_cache_hits = 0u; //!< Reuses of its Schur factors on real failure.
+    SizeType complex_krawczyk_eigenpair_attempts = 0u; //!< Direct normalized eigenpair proofs, including failed attempts.
+    SizeType complex_conjugate_reuses = 0u; //!< Certified eigenpairs obtained by conjugation (including retries).
 };
 
 namespace detail {

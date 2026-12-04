@@ -460,6 +460,29 @@ contracts. This roadmap records development status and outstanding verification.
   this change. No further reduction of the order cutoff is planned
   without evidence of a worthwhile benefit.
 
+- Profiled `f293a32` after the order-eight Gershgorin optimization:
+  all 99 outcomes successful. Validated dense rotated 16x16 totals
+  1.790, 5.947 and 8.974 ms (DP, MP53, MP128), of which 85.8%, 88.7%
+  and 86.1% were verification. The current Similarity timer combines
+  inversion, transformation, Gershgorin and lifting; separate these
+  costs before selecting the next Similarity optimization. Complex
+  Krawczyk consumed 88.4%, 93.0%, 95.0% of validated complex pairs
+  4x4 and 85.3%, 87.1%, 84.8% of mixed 3x3; repeated mixed 5x5 spent
+  42.3%, 48.8%, 46.5% in an unsuccessful complex Krawczyk attempt.
+- Reuse certified conjugate eigenpairs in the complex Krawczyk proof
+  on real input families. Match only mutually unique exact conjugate
+  numerical roots, require a strictly nonreal certified source in its
+  seed half-plane, preserve column order and normalization, and retain
+  the original disjointness and inverse proof. Retry independent proofs
+  using the same numerical seeds if a reused basis fails either final
+  gate. Direct counters and DP/MP regressions check the number of
+  individual proofs and reuses, conjugate endpoint identities, and
+  overlap with independently certified eigenvalue boxes. Existing
+  residual, inverse, repeated-root and defective-family checks remain.
+  Compare against `5c5eff8` with the unchanged C++ benchmark driver;
+  CI and unprofiled measurements pending. Target at least 20% reduction
+  for the complex pairs workload without certification regressions.
+
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
 test-only changes.
