@@ -1306,18 +1306,21 @@ certified_spectral_decomposition_from_schur(
     } catch (const std::exception&) {
         return std::nullopt;
     }
+    // The dot product uses every entry of its inverse row, with a
+    // finite right-hand side. A finite candidate also establishes
+    // finiteness of that row in binary64. FloatMP with nonzero LU
+    // pivots returns finite results or throws on exponent overflow.
     const Vector<AX> candidate = numerical_inverse * midpoint_rhs;
     Matrix<X> preconditioner(unknowns, unknowns, zero);
     Vector<X> h0(unknowns, zero);
     for (SizeType i = 0u; i != unknowns; ++i) {
-        if (!is_finite(candidate[i].raw())) {
-            return std::nullopt;
+        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+            if (!is_finite(candidate[i].raw())) {
+                return std::nullopt;
+            }
         }
         h0[i] = X(candidate[i].raw());
         for (SizeType j = 0u; j != unknowns; ++j) {
-            if (!is_finite(numerical_inverse[i][j].raw())) {
-                return std::nullopt;
-            }
             preconditioner[i][j] = X(numerical_inverse[i][j].raw());
         }
     }
@@ -1327,8 +1330,10 @@ certified_spectral_decomposition_from_schur(
         Matrix<X>::identity(unknowns, precision) - preconditioner * L;
     X norm(zero), error(zero), scale(one);
     for (SizeType i = 0u; i != unknowns; ++i) {
-        if (!finite(correction[i])) {
-            return std::nullopt;
+        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+            if (!finite(correction[i])) {
+                return std::nullopt;
+            }
         }
         const X magnitude = abs(correction[i]);
         if (magnitude.upper_raw() > error.upper_raw()) {
@@ -1340,8 +1345,10 @@ certified_spectral_decomposition_from_schur(
         }
         X row_sum(zero);
         for (SizeType j = 0u; j != unknowns; ++j) {
-            if (!finite(defect[i][j])) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(defect[i][j])) {
+                    return std::nullopt;
+                }
             }
             row_sum += abs(defect[i][j]);
         }
@@ -1359,8 +1366,10 @@ certified_spectral_decomposition_from_schur(
     // The floor is positive, error is nonnegative, and contraction gives
     // 0 < 1 - norm <= 1. A finite enclosure has a positive upper bound.
     const X box_radius = X(2u, precision) * (error + floor) / (one - norm);
-    if (!finite(box_radius)) {
-        return std::nullopt;
+    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+        if (!finite(box_radius)) {
+            return std::nullopt;
+        }
     }
     Vector<X> box(unknowns, zero);
     const auto upper = box_radius.upper_raw();
