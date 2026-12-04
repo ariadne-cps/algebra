@@ -2274,6 +2274,40 @@ Void test_unbounded_invariant_subspace_input(PR precision) {
         !certified_coordinate_invariant_subspace(family, {0u}, precision));
 }
 
+
+//! \brief An exact invariant line can need a wider exponent range to certify.
+template<class PR>
+Void test_fixed_graph_residual_range(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), two(2u, precision);
+    const X diagonal(ExactDouble(std::ldexp(1.0, 1023)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = diagonal;
+    matrix[1u][1u] = diagonal;
+    const Matrix<X> coordinate_graph(1u, 1u, zero);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        certified_invariant_graph(matrix, coordinate_graph, precision));
+
+    // The scalar matrix leaves the line (1,2) invariant. The two
+    // residual products both equal 2^1024 and cannot be cancelled by
+    // binary64 interval arithmetic. Multiprecision certifies the line.
+    const Matrix<X> inclined_graph(1u, 1u, two);
+    const auto result = certified_invariant_graph(matrix, inclined_graph, precision);
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+        if (result) {
+            const X& restriction = result->restriction[0u][0u];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                restriction.lower_raw() == diagonal.lower_raw() &&
+                restriction.upper_raw() == diagonal.upper_raw());
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !result);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2437,6 +2471,14 @@ int main(int argc, char** argv) {
                                             test_unbounded_invariant_subspace_input(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_unbounded_invariant_subspace_input(MultiplePrecision(80u)));
+    });
+    suite.add("exact invariant graph with unrepresentable residual products",
+              [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_fixed_graph_residual_range(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_fixed_graph_residual_range(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
