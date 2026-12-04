@@ -1919,6 +1919,38 @@ Void test_steep_negative_invariant_graph(PR precision) {
     }
 }
 
+
+//! \brief Every disk needs a nonempty cluster after the preceding splits.
+template<class PR>
+Void test_spectral_partition_exhausts_remainder(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), radius(1u, precision);
+    const X two(2u, precision), five(5u, precision), eight(8u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(3u, 3u, zero);
+    matrix[0u][0u] = two;
+    matrix[1u][1u] = two;
+    matrix[2u][2u] = five;
+    const Disks complete{{two, radius}, {five, radius}};
+    const auto partition = certified_spectral_clusters_from_schur(matrix, complete, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        partition && partition->eigenvalues.size() == 2u);
+    if (partition && partition->eigenvalues.size() == 2u) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            partition->eigenvalues[0u].size() == 2u &&
+            partition->eigenvalues[1u].size() == 1u);
+    }
+
+    // The disk count fits the original dimension, but the first disk
+    // consumes both copies of 2. The scalar remainder cannot be split.
+    Disks extra(complete);
+    extra.emplace_back(eight, radius);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(matrix, extra, precision));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2004,6 +2036,14 @@ int main(int argc, char** argv) {
                                             test_steep_negative_invariant_graph(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_steep_negative_invariant_graph(MultiplePrecision(80u)));
+    });
+    suite.add("spectral partition exhausts the remaining cluster dimension",
+              [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_partition_exhausts_remainder(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_partition_exhausts_remainder(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
