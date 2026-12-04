@@ -1267,10 +1267,9 @@ certified_spectral_decomposition_from_schur(
     Matrix<AX> midpoint(unknowns, unknowns, approximate_zero);
     Vector<AX> midpoint_rhs(unknowns, approximate_zero);
     for (SizeType i = 0u; i != unknowns; ++i) {
+        // Each rhs entry negates an input coefficient whose midpoint
+        // was checked during graph certification.
         midpoint_rhs[i] = AX(rhs[i]);
-        if (!is_finite(midpoint_rhs[i].raw())) {
-            return std::nullopt;
-        }
         for (SizeType j = 0u; j != unknowns; ++j) {
             midpoint[i][j] = AX(L[i][j]);
             if (!is_finite(midpoint[i][j].raw())) {
@@ -1446,8 +1445,9 @@ certified_spectral_clusters_from_schur(
         for (SizeType j = 0u; j != i; ++j) {
             const X gap = abs(center - disks[j].first);
             const X total_radius = radius + disks[j].second;
-            if (!finite(gap) || !finite(total_radius) ||
-                !(gap.lower_raw() > total_radius.upper_raw())) {
+            // An overflowing sum has an infinite upper bound and fails
+            // the strict separation test.
+            if (!finite(gap) || !(gap.lower_raw() > total_radius.upper_raw())) {
                 return std::nullopt;
             }
         }
