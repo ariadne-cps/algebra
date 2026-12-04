@@ -3580,6 +3580,10 @@ gershgorin_neumann_column(const Matrix<FloatBounds<PR>>& input,
     using X = FloatBounds<PR>;
     const SizeType m = input.row_size() - 1u;
     const X zero(0u, precision), one(1u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
     // A conservative performance/width heuristic, not a proof tolerance.
     const X ratio_limit = one / X(16u, precision);
     Vector<X> diagonal(m, zero), z(m, zero), ratios(m, zero);
