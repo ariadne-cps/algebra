@@ -1951,6 +1951,50 @@ Void test_spectral_partition_exhausts_remainder(PR precision) {
         !certified_spectral_clusters_from_schur(matrix, extra, precision));
 }
 
+
+//! \brief The supplied Krawczyk box and inverse must match the graph chart.
+template<class PR>
+Void test_invariant_graph_near_domain(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = one;
+    matrix[1u][1u] = X(2u, precision);
+    const Matrix<X> center(1u, 1u, zero);
+    const Matrix<X> box(1u, 1u, X(-1, 1, precision));
+    const Matrix<X> inverse_jacobian(1u, 1u, one);
+    const auto certify = [&](const Matrix<X>& at, const Matrix<X>& domain,
+                             const Matrix<X>& inverse) {
+        return certified_invariant_graph_near(matrix, at, domain, inverse, precision);
+    };
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, certify(center, box, inverse_jacobian));
+
+    // A full-width chart has no complement. A proper chart requires one
+    // graph row, one graph column, and one preconditioner column here.
+    const Matrix<X> full_chart(0u, 2u, zero);
+    const Matrix<X> wrong_center_rows(2u, 1u, zero);
+    const Matrix<X> wrong_box_rows(2u, 1u, box[0u][0u]);
+    const Matrix<X> wrong_box_columns(1u, 2u, box[0u][0u]);
+    const Matrix<X> rectangular_inverse(1u, 2u, one);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(full_chart, box, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(wrong_center_rows, box, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, wrong_box_rows, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, wrong_box_columns, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, box, rectangular_inverse));
+
+    // The true graph is zero. It must lie strictly inside the box,
+    // including when it sits on the upper rather than the lower face.
+    const Matrix<X> upper_face(1u, 1u, X(-1, 0, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, upper_face, inverse_jacobian));
+
+    const Matrix<X> nonfinite(1u, 1u, X(X::RawType::nan(precision), precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(nonfinite, box, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, nonfinite, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, box, nonfinite));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2044,6 +2088,13 @@ int main(int argc, char** argv) {
                                             test_spectral_partition_exhausts_remainder(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_spectral_partition_exhausts_remainder(MultiplePrecision(80u)));
+    });
+    suite.add("supplied invariant graph proof domain", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_invariant_graph_near_domain(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_invariant_graph_near_domain(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
