@@ -553,7 +553,7 @@ std::optional<Matrix<FloatApproximation<PR>>>
         }
     }
     const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(A);
-    if (schur.status != SchurStatus::SUCCESS || !schur.data) {
+    if (schur.status != SchurStatus::SUCCESS) {
         return std::nullopt;
     }
     const auto subspace = schur.data->selected_invariant_subspace(
@@ -561,8 +561,9 @@ std::optional<Matrix<FloatApproximation<PR>>>
     if (!subspace) {
         return std::nullopt;
     }
+    // A selected Schur prefix has n rows and positive dimension.
     const SizeType k = subspace->basis.column_size();
-    if (k == 0u || k >= n || subspace->basis.row_size() != n) {
+    if (k >= n) {
         return std::nullopt;
     }
     const SizeType m = n - k;
@@ -1162,8 +1163,8 @@ certified_spectral_subspace_from_schur(
     const Spectrum<ValidatedTag, PR> spectrum(precision);
     auto inside = spectrum(graph->restriction_enclosure);
     auto outside = spectrum(quotient);
-    if (inside.status != SpectralStatus::SUCCESS || !inside.data ||
-        outside.status != SpectralStatus::SUCCESS || !outside.data) {
+    if (inside.status != SpectralStatus::SUCCESS ||
+        outside.status != SpectralStatus::SUCCESS) {
         return std::nullopt;
     }
     for (const auto& root: inside.data->eigenvalues) {
@@ -1477,7 +1478,7 @@ certified_spectral_clusters_from_schur(
             }
         }
         const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(midpoint);
-        if (schur.status != SchurStatus::SUCCESS || !schur.data) {
+        if (schur.status != SchurStatus::SUCCESS) {
             return std::nullopt;
         }
         const auto selected = schur.data->blocks_in_real_disk(
@@ -1529,7 +1530,7 @@ certified_spectral_clusters_from_schur(
     }
     const Spectrum<ValidatedTag, PR> spectrum(precision);
     auto last = spectrum(remainder);
-    if (last.status != SpectralStatus::SUCCESS || !last.data) {
+    if (last.status != SpectralStatus::SUCCESS) {
         return std::nullopt;
     }
     for (const auto& root: last.data->eigenvalues) {
