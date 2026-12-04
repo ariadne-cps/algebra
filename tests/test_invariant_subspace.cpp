@@ -2543,7 +2543,6 @@ Void test_schur_graph_inverse_range(PR precision) {
     }
 }
 
-
 //! \brief Left and right preconditioning of a nonnormal block have different range limits.
 template<class PR>
 Void test_sylvester_defect_range(PR precision) {
@@ -2610,7 +2609,6 @@ Void test_sylvester_defect_range(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !split());
 }
 
-
 //! \brief A norm strictly below one need not give an interior rounded image.
 template<class PR>
 Void test_sylvester_inclusion_roundoff(PR precision) {
@@ -2670,7 +2668,6 @@ Void test_sylvester_inclusion_roundoff(PR precision) {
     }
 }
 
-
 //! \brief Finite input endpoints can overflow the binary64 midpoint sum.
 template<class PR>
 Void test_spectral_partition_midpoint_range(PR precision) {
@@ -2688,7 +2685,11 @@ Void test_spectral_partition_midpoint_range(PR precision) {
     family[0u][1u] = X(lower_coupling.lower_raw(), upper_coupling.upper_raw());
     family[1u][1u] = five;
     const auto clusters = certified_spectral_clusters_from_schur(
-        family, Disks{{two_value, radius}, {five, radius}}, precision);
+        family, Disks{
+                    {two_value, radius},
+                    {     five, radius}
+    },
+        precision);
 
     // The automatic and caller-supplied Schur graph paths use the
     // same input midpoint. The supplied box is narrow enough for

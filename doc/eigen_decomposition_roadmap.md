@@ -672,6 +672,28 @@ contracts. This roadmap records development status and outstanding verification.
   reports left the summary metrics unchanged. The remaining 44 lines
   and 66 outcomes still include unresolved numerical checks.
 
+- A third pass started from `8652192` at 18/18 functions, 1000/1044
+  lines and 600/666 branch outcomes. In the fixed and nearby graph
+  proofs and the Schur and Sylvester arithmetic, returned finite
+  FloatMP intermediates follow from finite operands and checked
+  nonzero divisors. FloatMP exponent overflow still propagates as
+  before. Binary64 range checks and input validation remain active.
+  The checked Riccati Jacobian also establishes finiteness of the
+  quotient entries and the Sylvester diagonal differences.
+- Tests with an upper triangular nonnormal restriction made binary64
+  overflow a single Sylvester defect entry or the sum of two finite
+  entries, while preserving the spectral subspace certificate. A
+  separate test reached the strict-inclusion gate with contraction
+  norm 1 - 2^-53. Binary64 could not prove interior inclusion and MP
+  certified the complementary graph. A finite coupling interval also
+  overflowed the binary64 midpoint sum during cluster selection.
+- The local LLVM summary reached 18/18 functions, 1055/1087 lines
+  and 583/622 branch outcomes (93.73%). All 33 tests passed. The
+  remaining uncovered counts are 32 lines and 39 branch outcomes.
+  The last two test reports left the summary metrics unchanged while
+  checking the same extreme midpoint through both Schur graph APIs
+  and the smallest positive binary64 squared disk radius.
+
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
 test-only changes.
