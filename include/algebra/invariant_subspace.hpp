@@ -1337,15 +1337,14 @@ certified_spectral_decomposition_from_schur(
             }
             row_sum += abs(defect[i][j]);
         }
-        if (!finite(row_sum)) {
+        // The infinity norm is contractive only if every row sum is
+        // strictly below one. This rejects an overflowing upper bound.
+        if (!(row_sum.upper_raw() < one.lower_raw())) {
             return std::nullopt;
         }
         if (row_sum.upper_raw() > norm.upper_raw()) {
             norm = row_sum;
         }
-    }
-    if (!(norm.upper_raw() < one.lower_raw())) {
-        return std::nullopt;
     }
     // A norm-based radius proposes a box; only the rigorous gate accepts it.
     const X floor = X(4096u, precision) * X(Raw::eps(precision)) * scale;
