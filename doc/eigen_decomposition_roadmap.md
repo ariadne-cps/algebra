@@ -561,6 +561,34 @@ contracts. This roadmap records development status and outstanding verification.
   DP for narrower enclosures, pending CI. Avoid further algorithmic
   complexity unless supported by a representative 20% end-to-end gain.
 
+## Phase 6 stabilization
+
+- Stop exploratory performance optimization. At `086a8ee` all five
+  functional workflows passed; Codecov reported 92.74% project coverage
+  (base 96.40%) and 82.71605% patch coverage (126 lines missing full
+  coverage). The PR report lists invariant_subspace.hpp at 79.72%
+  (28 missing, 45 partial), spectrum.hpp at 83.06% (21 missing,
+  31 partial), and determinant.tpl.hpp at 95.65% (one partial).
+  Coverage generation success does not imply threshold compliance.
+- Add DP/MP80 proof-boundary regression for a triangular restriction
+  with three repeated roots and two independent uncertain upper-row
+  couplings: compare narrow and wide families for which the graph
+  and Sylvester contraction bounds differ. Require successful narrow
+  complementary basis, successful wide spectral subspace, and
+  conservative failure of the wide complementary/complete partition
+  certificate; the single-disk partition still succeeds. Also test
+  a coordinate graph with a sign-changing restriction discriminant:
+  the graph can be certified while the spectral subspace proof cannot.
+  These are semantic tests, not coverage-only guard manipulations.
+  CI and measured coverage pending. No algorithm or thresholds changed.
+- Public DP/MP approximate/validated Spectrum and EigenDecomposition,
+  and the three certified spectral partition APIs are exposed in Python.
+  Audit remaining public diagnostic and tutorial parity separately.
+  The outstanding complex width baseline and persistent DP approximate
+  triangular timing discrepancy are comparison tasks, not new
+  optimization targets. Obtain line-level coverage before further
+  targeted regressions. PR #22 remains open; no merge yet.
+
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
 test-only changes.
