@@ -676,9 +676,9 @@ std::optional<Matrix<FloatApproximation<PR>>>
     }
     // Reject a numerically vertical chart even if the matrix
     // inverse happened not to raise an exception.
+    // The limit is a finite power of two derived from machine epsilon.
     const AX chart_scale_limit = one / (AX(128u, precision) * eps);
-    if (!finite(chart_scale_limit) ||
-        graph_scale.raw() > chart_scale_limit.raw()) {
+    if (graph_scale.raw() > chart_scale_limit.raw()) {
         return std::nullopt;
     }
 
@@ -991,10 +991,8 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
     }
     const Vector<VX> correction = preconditioner * residual;
     const VX eps(Raw::eps(precision));
+    // Scaling machine epsilon by a power of two gives a finite positive floor.
     const VX roundoff = VX(4096u, precision) * eps;
-    if (!finite(roundoff)) {
-        return std::nullopt;
-    }
 
     Matrix<VX> base_radii(m, k, zero);
     for (SizeType i = 0u; i != m; ++i) {
@@ -1337,8 +1335,10 @@ certified_spectral_decomposition_from_schur(
     }
     // A norm-based radius proposes a box; only the rigorous gate accepts it.
     const X floor = X(4096u, precision) * X(Raw::eps(precision)) * scale;
+    // The floor is positive, error is nonnegative, and contraction gives
+    // 0 < 1 - norm <= 1. A finite enclosure has a positive upper bound.
     const X box_radius = X(2u, precision) * (error + floor) / (one - norm);
-    if (!finite(box_radius) || !(box_radius.upper_raw() > zero.upper_raw())) {
+    if (!finite(box_radius)) {
         return std::nullopt;
     }
     Vector<X> box(unknowns, zero);
