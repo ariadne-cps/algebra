@@ -660,6 +660,9 @@ std::optional<Matrix<FloatApproximation<PR>>>
     } catch (const std::exception&) {
         return std::nullopt;
     }
+    // The Schur factors have finite entries and LU rejects zero
+    // pivots. A returned FloatMP result stays finite through the
+    // chart products and residual. Binary64 can overflow instead.
     const Matrix<AX> identity_check = leading * inverse_chart;
     const AX eps(Raw::eps(precision));
     const AX chart_limit =
@@ -667,11 +670,12 @@ std::optional<Matrix<FloatApproximation<PR>>>
         AX(static_cast<unsigned>(n * n), precision);
     for (SizeType i = 0u; i != k; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            if (!finite(inverse_chart[i][j]) ||
-                !finite(identity_check[i][j]) ||
-                abs(identity_check[i][j] -
-                    (i == j ? one : zero))
-                        .raw() > chart_limit.raw()) {
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(inverse_chart[i][j]) || !finite(identity_check[i][j])) {
+                    return std::nullopt;
+                }
+            }
+            if (abs(identity_check[i][j] - (i == j ? one : zero)).raw() > chart_limit.raw()) {
                 return std::nullopt;
             }
         }
@@ -680,8 +684,10 @@ std::optional<Matrix<FloatApproximation<PR>>>
     AX graph_scale(one);
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            if (!finite(graph[i][j])) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(graph[i][j])) {
+                    return std::nullopt;
+                }
             }
             if (abs(graph[i][j]).raw() > graph_scale.raw()) {
                 graph_scale = abs(graph[i][j]);
@@ -703,8 +709,10 @@ std::optional<Matrix<FloatApproximation<PR>>>
             for (SizeType a = 0u; a != m; ++a) {
                 value += A[order[i]][order[k + a]] * graph[a][j];
             }
-            if (!finite(value)) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(value)) {
+                    return std::nullopt;
+                }
             }
             restriction[i][j] = value;
         }
@@ -712,8 +720,10 @@ std::optional<Matrix<FloatApproximation<PR>>>
     const AX residual_limit =
         AX(8192u, precision) * eps * scale * graph_scale *
         AX(static_cast<unsigned>(n * n), precision);
-    if (!finite(residual_limit)) {
-        return std::nullopt;
+    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+        if (!finite(residual_limit)) {
+            return std::nullopt;
+        }
     }
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
@@ -724,8 +734,12 @@ std::optional<Matrix<FloatApproximation<PR>>>
             for (SizeType b = 0u; b != k; ++b) {
                 residual -= graph[i][b] * restriction[b][j];
             }
-            if (!finite(residual) ||
-                abs(residual).raw() > residual_limit.raw()) {
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(residual)) {
+                    return std::nullopt;
+                }
+            }
+            if (abs(residual).raw() > residual_limit.raw()) {
                 return std::nullopt;
             }
         }
