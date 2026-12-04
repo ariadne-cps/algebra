@@ -539,6 +539,28 @@ contracts. This roadmap records development status and outstanding verification.
   updated C++ driver on the previous revision. Complex width comparison
   against `5c5eff8` also remains open.
 
+- At `086a8ee`, the unprofiled C++ benchmark returned 99/99 successes.
+  Against `0745cdf`, validated rotated 8x8 medians decreased from
+  222.433, 790.067, 1188.517 us to 205.575, 556.342, 956.100 us
+  (DP, MP53, MP128; reductions 7.58%, 29.58%, 19.56%). Rotated 16x16
+  decreased from 1831.067, 5865.525, 8884.850 us to 1685.642, 3979.658,
+  7060.142 us (7.94%, 32.15%, 20.54%). Three configurations meet the
+  20% target. The sum of 99 medians fell by 7.89%, from 61.126 to
+  56.305 ms (equal weight per configuration, not an application speedup).
+  All six target configurations have narrower vector enclosures:
+  maximum width decreases by 7.80--14.38%, summed width by 7.03--9.32%.
+  All other reported widths are unchanged, including the 15 validated
+  complex configurations compared with the profiled `c056ac9` pilot
+  widths. This does not resolve the complex width comparison against
+  pre-conjugate-reuse `5c5eff8`. One configuration regressed >=20%:
+  DP approximate triangular 3x3, 2.075 to 2.933 us (+41.35%), with
+  MAD rising from 0.033 to 0.375 us. The path does not use fused products;
+  historical measurements vary considerably and the cause remains
+  unconfirmed. DP approximate triangular 16x16 also rose by 11.55%
+  (33.250 to 37.092 us). Retain fused products provisionally, including
+  DP for narrower enclosures, pending CI. Avoid further algorithmic
+  complexity unless supported by a representative 20% end-to-end gain.
+
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
 test-only changes.
