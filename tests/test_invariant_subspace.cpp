@@ -2389,6 +2389,46 @@ Void test_spectral_disk_geometry_range(PR precision) {
     }
 }
 
+
+//! \brief Scaling a matrix preserves its eigenline, including in a steep chart.
+template<class PR>
+Void test_schur_graph_residual_limit_range(PR precision) {
+    using AX = FloatApproximation<PR>;
+    const AX approximate_zero(0u, precision);
+    const double expected_slope = std::ldexp(1.0, 42);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<AX> matrix(2u, 2u, approximate_zero);
+    matrix[0u][1u] = AX(1u, precision);
+    matrix[1u][1u] = AX(ExactDouble(expected_slope), precision);
+    const auto check_slope = [&](const Matrix<AX>& graph) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          std::abs(graph[0u][0u].get_d() / expected_slope - 1.0) < 1e-8);
+    };
+    const auto normalized = approximate_invariant_graph_from_schur(matrix, {1u}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, normalized.has_value());
+    if (normalized) {
+        check_slope(*normalized);
+    }
+
+    // The Schur block itself remains finite. In binary64 the residual
+    // tolerance, which includes both the matrix norm and the graph slope,
+    // overflows after replacing the matrix by 2^979 times itself.
+    matrix[0u][1u] = AX(ExactDouble(std::ldexp(1.0, 979)), precision);
+    matrix[1u][1u] = AX(ExactDouble(std::ldexp(1.0, 1021)), precision);
+    const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(matrix);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, schur.status == SchurStatus::SUCCESS);
+    const auto graph = approximate_invariant_graph_from_schur(matrix, {1u}, precision);
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, graph.has_value());
+        if (graph) {
+            check_slope(*graph);
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !graph);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2568,6 +2608,14 @@ int main(int argc, char** argv) {
                                                       test_spectral_disk_geometry_range(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_spectral_disk_geometry_range(MultiplePrecision(80u)));
+              });
+    suite.add("Schur graph residual tolerance at exponent limits",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_residual_limit_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_residual_limit_range(MultiplePrecision(80u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
