@@ -254,6 +254,9 @@ Void test_invariant_graph_certificates(PR precision) {
     Matrix<X> uncertain_graph(1u, 1u, X(0, 1, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !certified_invariant_graph(A, uncertain_graph, precision));
+    const Matrix<X> inverted_graph(1u, 1u, X(1, 0, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !certified_invariant_graph(A, inverted_graph, precision));
     const Matrix<X> wrong_graph(2u, 1u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !certified_invariant_graph(A, wrong_graph, precision));
@@ -842,6 +845,12 @@ Void test_rejected_invariant_subspace_inputs(PR precision) {
         A[1u][0u] = X(1u, 0u, precision);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                           !certified_coordinate_invariant_subspace(A, {0u}, precision));
+        const Matrix<X> box(1u, 1u, X(-1, 1, precision));
+        const Matrix<X> preconditioner(1u, 1u, one);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_from_schur(A, {0u}, box, preconditioner, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_from_schur(A, {0u}, precision));
     }
 
     // Degenerate dimensions are rejected by the near-variant gate.
@@ -2011,6 +2020,7 @@ Void test_spectral_disk_parameters(PR precision) {
     const X zero(0u, precision), radius(1u, precision);
     const X two_value(2u, precision), five(5u, precision);
     const X center_range(2, 3, precision), radius_range(1, 2, precision);
+    const X inverted_disk(2, 1, precision);
     const auto infinite_endpoint = X::RawType::inf(precision);
     const X unbounded_above(two_value.lower_raw(), infinite_endpoint);
     const X unbounded_below(-infinite_endpoint, two_value.upper_raw());
@@ -2040,6 +2050,10 @@ Void test_spectral_disk_parameters(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(unbounded_below, radius));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(two_value, unbounded_above));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(two_value, unbounded_above));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(inverted_disk, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(inverted_disk, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(two_value, inverted_disk));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(two_value, inverted_disk));
 }
 
 //! \brief A zero lower endpoint alone cannot prove exact invariance.
