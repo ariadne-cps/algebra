@@ -442,8 +442,23 @@ contracts. This roadmap records development status and outstanding verification.
   with the same C++ benchmark driver and --widths; retain this change only
   if representative order-8 workloads meet the 20% median reduction
   target without material regressions or loss of enclosure quality.
-  CI and measurements pending. The approximate triangular slowdown remains
-  a separate investigation.
+  At `5c5eff8`, all five functional workflows passed and the unprofiled
+  benchmark returned 99/99 successes. Against the repeat of `7f85f91`,
+  validated separated 8x8 medians decreased from 43.683, 353.983,
+  504.658 us to 24.342, 176.075, 244.275 us (DP, MP53, MP128;
+  reductions 44.28%, 50.26%, 51.60%). Rotated 8x8 decreased from
+  251.758, 1014.317, 1705.500 us to 221.058, 801.192, 1196.058 us
+  (12.19%, 21.01%, 29.87%). Five of six targeted configurations met
+  the 20% target and none of the 99 configurations regressed by 20%
+  or more. The sum of medians decreased by 2.37% (equal weight per
+  configuration). Only separated 8x8 width metrics changed: maximum
+  and summed widths increased by approximately 0.244% and 0.366%,
+  respectively, in all three precisions. Retain the order-eight cutoff.
+  The DP approximate triangular 16x16 slowdown persists relative to
+  the matched Gaussian baseline (24.908 vs 33.483 us, +34.4%), and
+  remains a separate investigation; it is not a new regression of
+  this change. No further reduction of the order cutoff is planned
+  without evidence of a worthwhile benefit.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
