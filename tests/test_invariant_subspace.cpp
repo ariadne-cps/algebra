@@ -2429,6 +2429,38 @@ Void test_schur_graph_residual_limit_range(PR precision) {
     }
 }
 
+
+//! \brief The Riccati residual at the center need not bound the full box.
+template<class PR>
+Void test_invariant_graph_box_restriction_range(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision);
+    const X scale_value(ExactDouble(std::ldexp(1.0, 1022)), precision);
+    const X reciprocal_scale(ExactDouble(std::ldexp(1.0, -1022)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][1u] = scale_value;
+    matrix[1u][1u] = scale_value;
+    const Matrix<X> center(1u, 1u, zero);
+    const Matrix<X> preconditioner(1u, 1u, reciprocal_scale);
+    const Matrix<X> tight_box(1u, 1u, X(-1, 1, precision) / X(8u, precision));
+    const auto unique_graph = certified_invariant_graph_near(matrix, center, tight_box, preconditioner, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, unique_graph.has_value());
+    if (unique_graph) {
+        const X& image = unique_graph->graph_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          image.lower_raw() < zero.lower_raw() && zero.upper_raw() < image.upper_raw());
+    }
+
+    // F(g) = scale_value * g * (1 - g). The wide box contains both
+    // roots. In binary64 it also overflows the restriction on the
+    // box, although that restriction at the center is exactly zero.
+    const Matrix<X> wide_box(1u, 1u, X(-8, 8, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_invariant_graph_near(matrix, center, wide_box, preconditioner, precision));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2616,6 +2648,14 @@ int main(int argc, char** argv) {
                                                       test_schur_graph_residual_limit_range(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_schur_graph_residual_limit_range(MultiplePrecision(80u)));
+              });
+    suite.add("finite graph center with unbounded box restriction in binary64",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_invariant_graph_box_restriction_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_invariant_graph_box_restriction_range(MultiplePrecision(80u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
