@@ -480,8 +480,25 @@ contracts. This roadmap records development status and outstanding verification.
   overlap with independently certified eigenvalue boxes. Existing
   residual, inverse, repeated-root and defective-family checks remain.
   Compare against `5c5eff8` with the unchanged C++ benchmark driver;
-  CI and unprofiled measurements pending. Target at least 20% reduction
-  for the complex pairs workload without certification regressions.
+  At `0745cdf`, all five functional workflows passed and the unprofiled
+  benchmark returned 99/99 successes. Against `5c5eff8`, mixed complex
+  3x3 medians decreased from 224.542, 680.883, 898.183 us to 182.433,
+  521.033, 694.675 us (DP, MP53, MP128; 18.75%, 23.48%, 22.66%).
+  Complex pairs 4x4 decreased from 543.400, 1819.850, 2562.817 us to
+  348.842, 1122.208, 1593.392 us (35.80%, 38.34%, 37.83%). Varying
+  independent interval blocks decreased from 144.042, 315.808,
+  367.025 us to 92.500, 199.517, 236.342 us (35.78%, 36.82%, 35.61%).
+  Eight configurations met the 20% target and none regressed by 20%
+  or more. Sum of medians decreased from 63.497740 to 61.125931 ms
+  (3.74%, equal weight per configuration). All reported real validated
+  eigenvector width metrics are unchanged; the benchmark does not yet
+  report complex eigenvector widths. The DP/MP proof regressions passed,
+  but quantitative complex enclosure quality comparison remains open.
+  Retain conjugate reuse provisionally. Before optimizing Similarity,
+  profile its inversion, transformation products, Gershgorin proof and
+  basis lifting separately; extend the optional untimed width metrics
+  to complex validated factors to compare reuse against independent
+  certification. No further algorithmic change in this milestone.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
