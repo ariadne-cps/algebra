@@ -1821,6 +1821,57 @@ Void test_unresolved_quotient_spectrum(PR precision) {
             family, Disks{{three, three}}, precision));
 }
 
+//! \brief Separated scalar spectra with a large complementary graph.
+template<class PR>
+Void test_large_complementary_graph(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two_value(2u, precision), five(5u, precision), four(4u, precision);
+    auto& ctx = AlgebraTesting::context();
+    // A=[2,c;0,5]. The inside graph is exactly zero and the
+    // complementary graph is H=c/3. Unlike the small-coupling
+    // fixtures, c in [12,15] requires |H|>1 throughout the family.
+    // The Sylvester operator is the constant -3, so its inverse
+    // remains well conditioned despite the nonorthogonal basis.
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = two_value;
+    family[1u][1u] = five;
+    family[0u][1u] = X(12, 15, precision);
+    const auto result = certified_spectral_decomposition_from_schur(
+        family, {0u}, two_value, one, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+    if (!result) {
+        return;
+    }
+    const auto encloses = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               box.upper_raw() >= value.upper_raw();
+    };
+    const X& h = result->sylvester_enclosure[0u][0u];
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        encloses(h, four) && encloses(h, five) &&
+        encloses(result->basis_enclosure[0u][1u], four) &&
+        encloses(result->basis_enclosure[0u][1u], five) &&
+        encloses(result->inverse_basis_enclosure[0u][1u], -four) &&
+        encloses(result->inverse_basis_enclosure[0u][1u], -five));
+    Matrix<X> diagonal(2u, 2u, zero);
+    diagonal[0u][0u] = two_value;
+    diagonal[1u][1u] = five;
+    const auto residual = family * result->basis_enclosure -
+                          result->basis_enclosure * diagonal;
+    const auto left = result->inverse_basis_enclosure * result->basis_enclosure;
+    const auto right = result->basis_enclosure * result->inverse_basis_enclosure;
+    for (SizeType i = 0u; i != 2u; ++i) {
+        for (SizeType j = 0u; j != 2u; ++j) {
+            const X expected = i == j ? one : zero;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                encloses(residual[i][j], zero) &&
+                encloses(left[i][j], expected) &&
+                encloses(right[i][j], expected));
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1893,6 +1944,11 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_unresolved_quotient_spectrum(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_unresolved_quotient_spectrum(MultiplePrecision(80u)));
+    });
+    suite.add("large complementary spectral graph", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_large_complementary_graph(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_large_complementary_graph(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

@@ -601,9 +601,10 @@ contracts. This roadmap records development status and outstanding verification.
   2026-12-04: invariant_subspace.hpp functions 18/18, lines 988/1052,
   branches 562/690. Report files do not embed the checkout SHA or build
   configuration; treat as the supplied baseline, not proven commit-level
-  provenance. The Sylvester norm rejection (1327:13) still has zero
-  true counts in both DP/MP records; reconcile with the preceding
-  proof-boundary regression in the next report rather than repeat it.
+  provenance. Correction after rereading the source and per-instantiation
+  report: 1327:13 checks nonfinite row sums, not the norm rejection.
+  The actual norm rejection at 1334:9 is covered (true 2/false 17 in
+  each DP/MP instantiation in the latest report); no repeat needed.
 - Next hypothesis: exercise outside spectrum failure in
   certified_spectral_subspace_from_schur (1166:9, true 0/false 38 in
   each DP and MP instantiation), and final spectrum failure in
@@ -616,7 +617,21 @@ contracts. This roadmap records development status and outstanding verification.
   disk containing the full spectrum must also fail without certified
   root labels. Expected new coverage: both true outcomes and their
   rejection lines; do not predict exact aggregate delta from template
-  records. No production changes. CI and coverage comparison pending.
+  records. No production changes.
+- At `d07fb47`, all five functional workflows passed. User reports
+  supplied 2026-12-04 15:50:17: functions 18/18, lines 990/1052,
+  branches 564/690 (+2 lines, +2 branch outcomes). Both intended
+  branches now have true count 1 in each DP/MP instantiation; false
+  counts 39 and 9 respectively. Consecutive no-improvement commits: 0.
+- Next hypothesis: cover 1317:13 in certified_spectral_decomposition_
+  from_schur, true 0/false 48 in each DP/MP instantiation. This is a
+  valid scaling path when the Sylvester candidate has magnitude >1.
+  Use the upper triangular family [2,c;0,5] with c in [12,15], so the
+  exact complementary graph H=c/3 ranges over [4,5]. The midpoint
+  candidate is 4.5, and the Sylvester operator is constant -3. Assert
+  successful certification, enclosure of both endpoints, residual and
+  both inverse products. Expect the missing true outcome and its scale
+  assignment line to become covered. CI and measured delta pending.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
