@@ -2461,6 +2461,54 @@ Void test_invariant_graph_box_restriction_range(PR precision) {
                                       !certified_invariant_graph_near(matrix, center, wide_box, preconditioner, precision));
 }
 
+
+//! \brief The inverse of a nonzero chart coefficient may exceed binary64.
+template<class PR>
+Void test_schur_graph_inverse_range(PR precision) {
+    using AX = FloatApproximation<PR>;
+    using X = FloatBounds<PR>;
+    const AX approximate_zero(0u, precision);
+    const X zero(0u, precision), radius(1u, precision);
+    const X two_value(2u, precision), five(5u, precision);
+    const ExactDouble coupling_value(std::ldexp(3.0, -1070));
+    const X coupling(coupling_value, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<AX> midpoint(2u, 2u, approximate_zero);
+    midpoint[0u][0u] = AX(two_value);
+    midpoint[0u][1u] = AX(coupling_value, precision);
+    midpoint[1u][1u] = AX(five);
+    const auto fixed = approximate_invariant_graph_from_schur(midpoint, {1u}, precision);
+    // The eigenvector for 5 is (2^-1070, 1). Its fixed-chart slope
+    // 2^1070 fits MP at this precision but exceeds binary64's range.
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, fixed.has_value());
+        if (fixed) {
+            const AX normalized = (*fixed)[0u][0u] * AX(coupling_value, precision) / AX(3u, precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(normalized.get_d() - 1.0) < 1e-8);
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !fixed);
+    }
+
+    // Pivoting still certifies the subspace using the reciprocal slope.
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = two_value;
+    family[0u][1u] = coupling;
+    family[1u][1u] = five;
+    const auto pivoted = certified_spectral_subspace_from_schur(family, {1u}, five, radius, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, pivoted.has_value());
+    if (pivoted) {
+        const X exact_coordinate = coupling / X(3u, precision);
+        const X& image = pivoted->graph.graph_enclosure[0u][0u];
+        const std::vector<SizeType> order{1u, 0u};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          pivoted->coordinate_order == order &&
+                                              image.lower_raw() <= exact_coordinate.lower_raw() &&
+                                              exact_coordinate.upper_raw() <= image.upper_raw());
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2656,6 +2704,14 @@ int main(int argc, char** argv) {
                                                       test_invariant_graph_box_restriction_range(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_invariant_graph_box_restriction_range(MultiplePrecision(80u)));
+              });
+    suite.add("Schur near-vertical chart inverse at the binary64 exponent limit",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_inverse_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_inverse_range(MultiplePrecision(1152u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
