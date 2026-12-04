@@ -1872,6 +1872,53 @@ Void test_large_complementary_graph(PR precision) {
     }
 }
 
+
+//! \brief Certify the same steep eigenline in the fixed and pivoted charts.
+template<class PR>
+Void test_steep_negative_invariant_graph(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two(2u, precision), three(3u, precision);
+    const X half = one / two;
+    const X lower(-3, precision);
+    const X upper = X(-47, precision) / X(16u, precision);
+    auto& ctx = AlgebraTesting::context();
+    const auto encloses = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               value.upper_raw() <= box.upper_raw();
+    };
+
+    // [3,0;t,2] has the eigenline span((1,t)) for eigenvalue 3.
+    // The automatic fixed-chart radius must scale with |t|. Pivoting
+    // normalizes the second coordinate instead, producing graphs 1/t < 0.
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = three;
+    family[1u][0u] = X(lower.lower_raw(), upper.upper_raw());
+    family[1u][1u] = two;
+    const auto fixed = certified_invariant_graph_from_schur(family, {0u}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, fixed.has_value());
+    if (fixed) {
+        const X& graph = fixed->graph_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(graph, lower) && encloses(graph, upper));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(fixed->restriction_enclosure[0u][0u], three));
+    }
+
+    const auto pivoted = certified_spectral_subspace_from_schur(
+        family, {0u}, three, half, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, pivoted.has_value());
+    if (pivoted) {
+        const std::vector<SizeType> order{1u, 0u};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, pivoted->coordinate_order == order);
+        const X& graph = pivoted->graph.graph_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            graph.upper_raw() < zero.lower_raw() &&
+            encloses(graph, one / lower) && encloses(graph, one / upper));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            encloses(pivoted->graph.restriction_enclosure[0u][0u], three) &&
+            encloses(pivoted->quotient_enclosure[0u][0u], two));
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1949,6 +1996,14 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_large_complementary_graph(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_large_complementary_graph(MultiplePrecision(80u)));
+    });
+    suite.add("steep negative invariant graph in fixed and pivoted charts",
+              [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_steep_negative_invariant_graph(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_steep_negative_invariant_graph(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
