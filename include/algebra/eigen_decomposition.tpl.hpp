@@ -3671,7 +3671,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
         Vector<X> disks(n, zero);
         // Avoid fast-path setup for small systems; the crossover is a
         // conservative performance choice and does not affect validity.
-        const bool try_neumann = n >= 12u;
+        const bool try_neumann = n >= 8u;
         std::vector<X> row_radii;
         if (try_neumann) {
             row_radii.reserve(n);

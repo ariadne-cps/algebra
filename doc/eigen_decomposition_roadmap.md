@@ -434,8 +434,16 @@ contracts. This roadmap records development status and outstanding verification.
   (+34.2%, +34.8%). This path does not execute the Neumann proof;
   its cause is still undetermined. Investigate independently before
   declaring the performance comparison entirely regression-free.
-  A lower order cutoff (8 rather than 12) is a possible subsequent
-  isolated experiment, not yet implemented.
+  Lower the Neumann order cutoff from 12 to 8 as an isolated experiment.
+  The dominance bound q <= 1/16, Neumann tail enclosure, Gaussian fallback
+  and basis proof are unchanged. DP/MP regressions now cover order 7
+  (Gaussian), 8 (fast path when eligible), and 16, including point and
+  interval families and strongly coupled cases. Compare against `7f85f91`
+  with the same C++ benchmark driver and --widths; retain this change only
+  if representative order-8 workloads meet the 20% median reduction
+  target without material regressions or loss of enclosure quality.
+  CI and measurements pending. The approximate triangular slowdown remains
+  a separate investigation.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
