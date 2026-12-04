@@ -2231,6 +2231,41 @@ Void test_certificate_dimension_limits(PR precision) {
         !certified_spectral_clusters_from_schur(empty, Disks{{two, radius}}, precision));
 }
 
+
+//! \brief A finite lower endpoint does not make an unbounded input admissible.
+template<class PR>
+Void test_unbounded_invariant_subspace_input(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two(2u, precision), five(5u, precision);
+    const auto infinity = X::RawType::inf(precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = two;
+    family[1u][1u] = X(five.lower_raw(), infinity);
+    const Matrix<X> center(1u, 1u, zero);
+    const Matrix<X> box(1u, 1u, X(-1, 1, precision));
+    const Matrix<X> preconditioner(1u, 1u, one);
+
+    // The certificate APIs require finite bounds even when the
+    // unbounded entry lies entirely in the complementary block.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_coordinate_invariant_subspace(family, {0u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph(family, center, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_invariant_graph_near(family, center, box, preconditioner, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_invariant_graph_from_schur(family, {0u}, box, preconditioner, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(family, Disks{{two, one}, {five, one}}, precision));
+
+    family[1u][1u] = X(-infinity, five.upper_raw());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_coordinate_invariant_subspace(family, {0u}, precision));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2387,6 +2422,13 @@ int main(int argc, char** argv) {
                                             test_certificate_dimension_limits(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_certificate_dimension_limits(MultiplePrecision(80u)));
+    });
+    suite.add("unbounded input in the complementary block", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_unbounded_invariant_subspace_input(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_unbounded_invariant_subspace_input(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
