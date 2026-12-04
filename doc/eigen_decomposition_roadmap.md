@@ -631,7 +631,26 @@ contracts. This roadmap records development status and outstanding verification.
   candidate is 4.5, and the Sylvester operator is constant -3. Assert
   successful certification, enclosure of both endpoints, residual and
   both inverse products. Expect the missing true outcome and its scale
-  assignment line to become covered. CI and measured delta pending.
+  assignment line to become covered.
+- A clean local rebuild of `abef40c` measured 18/18 functions, 992/1052
+  lines, and 565/690 branch outcomes. The scaling branch ran once in both
+  DP and MP. The supplied reports measured 18/18, 990/1052, and 564/690.
+- Subsequent tests cover steep and pivoted graph charts, invalid supplied
+  graph domains, exact-zero invariance, disk arguments and proof limits,
+  exhaustion of the remaining spectrum, and inconclusive midpoint Schur.
+  The Schur/Spectrum cleanup removes checks for missing data on success
+  and for a malformed selected basis. The producers always return populated
+  data on success and the leading Schur prefix has n rows and positive width.
+- Final local LLVM summary on AppleClang 21 in Debug with coverage, warnings
+  as errors and Python bindings enabled: 18/18 functions, 1002/1052 lines
+  and 597/676 branch outcomes. All 27 C++ and six Python tests passed.
+  The tests added 39 covered branch outcomes against the rebuilt baseline,
+  and the invariant cleanup removed seven conditions with impossible
+  outcomes from the branch denominator. The last two measured test commits
+  exercised binary64 residual and disk arithmetic limits, with MP controls.
+  Both reports left the three summary metrics unchanged. The remaining
+  50 lines and 79 branch outcomes include numerical intermediate and
+  certification checks whose reachability still needs investigation.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
