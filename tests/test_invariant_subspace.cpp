@@ -2058,6 +2058,39 @@ Void test_exact_zero_required_for_invariance(PR precision) {
         !certified_invariant_graph(family, zero_graph, precision));
 }
 
+
+//! \brief Squaring a finite positive disk radius must preserve a usable bound.
+template<class PR>
+Void test_spectral_disk_radius_range(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), two(2u, precision);
+    const X tiny(ExactDouble(std::ldexp(1.0, -600)), precision);
+    const X huge(ExactDouble(std::ldexp(1.0, 600)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> separated(2u, 2u, zero);
+    separated[0u][0u] = two;
+    separated[1u][1u] = X(ExactDouble(std::ldexp(1.0, 601)), precision);
+    const auto subspace = [&](const X& radius) {
+        return certified_spectral_subspace_from_schur(separated, {0u}, two, radius, precision);
+    };
+    const Matrix<X> scalar(1u, 1u, two);
+    const auto whole_spectrum = [&](const X& radius) {
+        return certified_spectral_clusters_from_schur(scalar, Disks{{two, radius}}, precision);
+    };
+
+    // Both disks contain 2 strictly, and even the larger disk
+    // excludes the other root. In binary64 the squared tiny radius
+    // loses its positive lower bound and the squared huge radius
+    // overflows. Both bounds remain usable in multiprecision.
+    constexpr bool squared_radii_are_representable = std::is_same_v<PR, MultiplePrecision>;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(tiny).has_value() == squared_radii_are_representable);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(huge).has_value() == squared_radii_are_representable);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(tiny).has_value() == squared_radii_are_representable);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(huge).has_value() == squared_radii_are_representable);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2174,6 +2207,14 @@ int main(int argc, char** argv) {
                                             test_exact_zero_required_for_invariance(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_exact_zero_required_for_invariance(MultiplePrecision(80u)));
+    });
+    suite.add("spectral disk squared radius at exponent limits",
+              [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_disk_radius_range(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_spectral_disk_radius_range(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
