@@ -79,7 +79,7 @@ std::pair<FloatType<P, PR>, FloatType<P, PR>>
                           const FloatType<P, PR>& c, const FloatType<P, PR>& d,
                           const FloatType<P, PR>& root, PR precision) {
     using X = FloatType<P, PR>;
-    const X two(2u, precision);
+    const X two_value(2u, precision);
     const auto finite = [](const X& value) {
         if constexpr (std::is_same_v<P, ValidatedTag>) {
             return finite_ordered_interval(value);
@@ -91,8 +91,8 @@ std::pair<FloatType<P, PR>, FloatType<P, PR>>
     const bool finite_trace = finite(trace);
     const X determinant = a * d - b * c;
     if (!finite_trace || !finite(determinant)) {
-        const X center = finite_trace ? trace / two : a / two + d / two;
-        const X offset = root / two;
+        const X center = finite_trace ? trace / two_value : a / two_value + d / two_value;
+        const X offset = root / two_value;
         return {center - offset, center + offset};
     }
     const auto [lower_trace, upper_trace] = [&] {
@@ -104,14 +104,14 @@ std::pair<FloatType<P, PR>, FloatType<P, PR>>
     }();
     const typename X::RawType raw_zero(0u, precision);
     if (lower_trace > raw_zero) {
-        const X upper = (trace + root) / two;
+        const X upper = (trace + root) / two_value;
         return {determinant / upper, upper};
     }
     if (upper_trace < raw_zero) {
-        const X lower = (trace - root) / two;
+        const X lower = (trace - root) / two_value;
         return {lower, determinant / lower};
     }
-    return {(trace - root) / two, (trace + root) / two};
+    return {(trace - root) / two_value, (trace + root) / two_value};
 }
 
 //! \brief Enclose the coefficients of p(center+w), in ascending order.
