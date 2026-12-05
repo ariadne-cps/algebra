@@ -28,6 +28,7 @@
 #ifndef ARIADNE_SPECTRUM_HPP
 #define ARIADNE_SPECTRUM_HPP
 
+#include <algorithm>
 #include <optional>
 #include <set>
 #include <type_traits>
@@ -485,7 +486,21 @@ class Spectrum {
 
     //! \brief Magnitude enclosure of a rectangular complex interval.
     X _magnitude(const Complex<X>& z) const {
-        return sqrt(sqr(z.real_part()) + sqr(z.imaginary_part()));
+        const X direct = sqrt(sqr(z.real_part()) + sqr(z.imaginary_part()));
+        if (this->_finite(direct)) {
+            return direct;
+        }
+        // A squared component may overflow although its modulus is
+        // representable. Scale both components by a common positive
+        // singleton so the squared sum is at most two.
+        const X re = abs(z.real_part());
+        const X im = abs(z.imaginary_part());
+        const auto upper = std::max(re.upper_raw(), im.upper_raw());
+        if (!is_finite(upper)) {
+            return direct;
+        }
+        const X scale(upper);
+        return scale * sqrt(sqr(re / scale) + sqr(im / scale));
     }
 
     //! \brief Count roots in a disk by dominance of one Taylor monomial.

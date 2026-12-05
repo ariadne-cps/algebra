@@ -448,7 +448,8 @@ Void test_validated_dense_spectrum(PR precision) {
     using Status = SpectralStatus;
     const X zero(0u, precision);
     const Spectrum<ValidatedTag, PR> solver(precision);
-    const auto check = [&](const Matrix<X>& A, const std::vector<std::pair<Int, Int>>& expected) {
+    const auto check = [&](const Matrix<X>& A, const std::vector<std::pair<Int, Int>>& expected,
+                           const X& scale) {
         const auto result = solver(A);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           result.status == Status::SUCCESS && result.data.has_value());
@@ -458,10 +459,14 @@ Void test_validated_dense_spectrum(PR precision) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           result.data->eigenvalues.size() == A.row_size());
         for (const auto& root: expected) {
+            const X real = X(root.first, precision) * scale;
+            const X imaginary = X(root.second, precision) * scale;
             SizeType hits = 0u;
             for (const auto& lambda: result.data->eigenvalues) {
-                if (encloses(lambda.real_part(), root.first, precision) &&
-                    encloses(lambda.imaginary_part(), root.second, precision)) {
+                if (lambda.real_part().lower_raw() <= real.lower_raw() &&
+                    lambda.real_part().upper_raw() >= real.upper_raw() &&
+                    lambda.imaginary_part().lower_raw() <= imaginary.lower_raw() &&
+                    lambda.imaginary_part().upper_raw() >= imaginary.upper_raw()) {
                     ++hits;
                 }
             }
@@ -477,7 +482,17 @@ Void test_validated_dense_spectrum(PR precision) {
             real_matrix[i][j] = X(real[i][j], precision);
         }
     }
-    check(real_matrix, {{1, 0}, {3, 0}, {5, 0}});
+    const X unit_scale(1u, precision);
+    const std::vector<std::pair<Int, Int>> real_roots{
+        {1, 0},
+        {3, 0},
+        {5, 0}
+    };
+    check(real_matrix, real_roots, unit_scale);
+    // The scaled coefficients and their shifted moduli still fit in
+    // binary64, even though some of their squares do not.
+    const X real_scale(ExactDouble(std::ldexp(1.0, 200)), precision);
+    check(real_matrix * real_scale, real_roots, real_scale);
 
     // Two separated conjugate pairs with exact roots +/-i and +/-3i.
     const Int four[4][4] = {{0, 0, -1, 2}, {0, 0, -2, 1}, {1, 2, 0, 0}, {-2, -1, 0, 0}};
@@ -487,7 +502,15 @@ Void test_validated_dense_spectrum(PR precision) {
             complex_matrix[i][j] = X(four[i][j], precision);
         }
     }
-    check(complex_matrix, {{0, -1}, {0, 1}, {0, -3}, {0, 3}});
+    const std::vector<std::pair<Int, Int>> complex_roots{
+        {0, -1},
+        {0,  1},
+        {0, -3},
+        {0,  3}
+    };
+    check(complex_matrix, complex_roots, unit_scale);
+    const X complex_scale(ExactDouble(std::ldexp(1.0, 160)), precision);
+    check(complex_matrix * complex_scale, complex_roots, complex_scale);
 
     // The midpoint has roots 0,1,2. The interval family is irreducible
     // structurally and includes the defective double root 1/2 (choose
