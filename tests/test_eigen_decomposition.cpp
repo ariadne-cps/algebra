@@ -2420,6 +2420,51 @@ Void test_gershgorin_neumann_columns(PR precision, SizeType n) {
         !detail::gershgorin_neumann_column(singular, radii, 0u, one, precision));
 }
 
+//! \brief Exercise rejection when a weak column is too broad for the basis certificate.
+template<class PR>
+Void test_gershgorin_column_limits(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const X fraction = one / X(32u, precision);
+    constexpr SizeType order = 34u;
+    Matrix<X> input(order, order, zero);
+    std::vector<X> radii(order, zero);
+    // All non-pivot rows have the small ratio 1/32, but the normalized
+    // eigenvector's off-pivot column sum is 33/32.
+    for (SizeType i = 1u; i != order; ++i) {
+        input[i][i] = X(static_cast<unsigned>(i), precision);
+        input[i][0u] = input[i][i] * fraction;
+        radii[i] = input[i][0u];
+    }
+    auto& ctx = AlgebraTesting::context();
+    const auto fast = detail::gershgorin_neumann_column(input, radii, 0u, zero, precision);
+    const auto gaussian = detail::gershgorin_gaussian_column(input, 0u, zero, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !fast && gaussian);
+    if (gaussian) {
+        const X exact = -fraction;
+        for (SizeType i = 0u; i != gaussian->size(); ++i) {
+            const X entry = (*gaussian)[i];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, entry.lower_raw() <= exact.lower_raw() &&
+                                                       entry.upper_raw() >= exact.upper_raw());
+        }
+    }
+
+    // At lambda=1 the first reduced pivot vanishes.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !detail::gershgorin_gaussian_column(input, 0u, one, precision));
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // A finite negative eigenvalue minus a finite positive diagonal
+        // can exceed the enclosure range used by the fast reduction.
+        const X extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
+        Matrix<X> separated(2u, 2u, zero);
+        separated[0u][0u] = -extent;
+        separated[1u][1u] = extent;
+        const std::vector<X> point_radii{zero, zero};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !detail::gershgorin_neumann_column(separated, point_radii, 0u, -extent, precision));
+    }
+}
+
 //! \brief Optional profiling must not alter eigenpairs or certification.
 template<class PR>
 Void test_eigen_diagnostics(PR precision) {
@@ -3074,6 +3119,8 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_gershgorin_neumann_columns(dp, n));
             ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_gershgorin_neumann_columns(MultiplePrecision(80u), n));
         }
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_gershgorin_column_limits(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_gershgorin_column_limits(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_large_similarity_certificate(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_large_similarity_certificate(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_exact_spectral_polynomial_limits(dp));

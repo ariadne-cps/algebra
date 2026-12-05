@@ -1602,11 +1602,8 @@ select_squarefree_basis_columns(const M& candidates, PR precision, bool normaliz
             if (!excludes_zero) {
                 continue;
             }
-            if (!finite(column_magnitude) ||
-                column_magnitude.lower_raw() != column_magnitude.upper_raw() ||
-                !(column_magnitude.lower_raw() > zero.upper_raw())) {
-                return std::nullopt;
-            }
+            // The inspected components are finite, and one excludes
+            // zero. The maximum absolute endpoint is a positive point.
             divisors[j] = column_magnitude;
         }
         for (SizeType i = 0u; i != n; ++i) {
@@ -3693,16 +3690,13 @@ gershgorin_neumann_column(const Matrix<FloatBounds<PR>>& input,
         }
     }
 
-    const X tail_scale = max_correction / (one - q);
-    if (!finite(tail_scale)) {
-        return std::nullopt;
-    }
+    const X tail_factor = one / (one - q);
     X column_sum(zero);
     for (SizeType r = 0u; r != m; ++r) {
-        const X tail = ratios[r] * tail_scale;
-        if (!finite(tail)) {
-            return std::nullopt;
-        }
+        // Bound the weight before applying it to the correction. With
+        // q <= 1/16, ratios[r] / (1-q) is below one and cannot overflow
+        // when multiplied by the checked finite correction magnitude.
+        const X tail = (ratios[r] * tail_factor) * max_correction;
         z[r] = z[r] + correction[r] + X(-tail.upper_raw(), tail.upper_raw());
         if (!finite(z[r])) {
             return std::nullopt;

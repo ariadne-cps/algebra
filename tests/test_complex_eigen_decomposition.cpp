@@ -26,6 +26,7 @@
  *  @brief Complex Schur eigenvectors, inverse bases and defective refusal.
  */
 #include <cmath>
+#include <limits>
 
 #include "algebra/eigen_decomposition.hpp"
 #include "algebra_testing_context.hpp"
@@ -1557,6 +1558,35 @@ Void test_scaled_squarefree_column_selection(PR precision) {
     const auto deficient = detail::select_squarefree_basis_columns(
         real_candidates, precision, true);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), !deficient);
+
+    // A scaled search is still a search for a basis of the whole space.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !detail::select_squarefree_basis_columns(Matrix<X>(0u, 0u, zero), precision, true));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !detail::select_squarefree_basis_columns(Matrix<X>(3u, 2u, zero), precision, true));
+    auto malformed = complex_candidates;
+    malformed[0u][0u] = CX(one, X(1, 0, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !detail::select_squarefree_basis_columns(malformed, precision, true));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !detail::select_squarefree_basis_columns(malformed, precision, false));
+
+    using Raw = typename X::RawType;
+    real_candidates[2u][2u] = X(Raw::inf(precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !detail::select_squarefree_basis_columns(real_candidates, precision, true));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !detail::select_squarefree_basis_columns(real_candidates, precision, false));
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        const X least(ExactDouble(std::numeric_limits<double>::denorm_min()), precision);
+        real_candidates[2u][2u] = least;
+        const auto subnormal = detail::select_squarefree_basis_columns(real_candidates, precision, true);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), subnormal.has_value());
+        if (subnormal) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                              contains(subnormal->divisors[2u], least));
+        }
+    }
 }
 
 //! \brief Nearly parallel real eigenvectors make the complex Schur eigenbasis
