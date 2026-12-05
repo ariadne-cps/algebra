@@ -2176,28 +2176,20 @@ Void test_spectral_disk_radius_range(PR precision) {
                                                       precision);
     };
 
-    // Both disks contain 2 strictly, and even the larger disk
-    // excludes the other root. In binary64 the squared tiny radius
-    // loses its positive lower bound and the squared huge radius
-    // overflows. Both bounds remain usable in multiprecision.
-    constexpr bool squared_radii_are_representable = std::is_same_v<PR, MultiplePrecision>;
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(tiny).has_value() == squared_radii_are_representable);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(huge).has_value() == squared_radii_are_representable);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(tiny).has_value() == squared_radii_are_representable);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(huge).has_value() == squared_radii_are_representable);
+    // Both disks contain 2 strictly, and even the larger disk excludes
+    // the other root. Neither proof requires representing radius^2.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(tiny).has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(huge).has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(tiny).has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(huge).has_value());
 
-    // Keep the outside root close enough that its squared distance
-    // stays finite. The radius 2^-537 squares exactly to the smallest
-    // positive binary64 number. Halving it gives a zero lower bound
-    // in binary64, but still a strictly positive MP square.
     separated[1u][1u] = X(5u, precision);
     const X least_radius(ExactDouble(std::ldexp(1.0, -537)), precision);
     const X half_radius(ExactDouble(std::ldexp(1.0, -538)), precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(least_radius).has_value());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(least_radius).has_value());
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(half_radius).has_value() == squared_radii_are_representable);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                      whole_spectrum(half_radius).has_value() == squared_radii_are_representable);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(half_radius).has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(half_radius).has_value());
 }
 
 //! \brief Pivoting can certify an eigenline that is nearly vertical in the fixed chart.
@@ -2282,19 +2274,23 @@ Void test_spectral_squared_distance_range(PR precision) {
     const auto near_disk = certified_spectral_subspace_from_schur(
         separated, {0u}, two_value, radius, precision);
 
-    // The chosen root is at the center. Only the exclusion proof for
-    // the other root needs a squared distance beyond binary64's range.
-    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, near_disk.has_value());
-        if (near_disk) {
-            const X& quotient = near_disk->quotient_enclosure[0u][0u];
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              quotient.lower_raw() <= far_root.lower_raw() &&
-                                                  far_root.upper_raw() <= quotient.upper_raw());
-        }
-    } else {
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !near_disk);
+    // The chosen root is at the center. The other root is excluded
+    // even though its unscaled squared distance overflows binary64.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, near_disk.has_value());
+    if (near_disk) {
+        const X& quotient = near_disk->quotient_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          quotient.lower_raw() <= far_root.lower_raw() &&
+                                              far_root.upper_raw() <= quotient.upper_raw());
     }
+
+    const X extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
+    const Matrix<X> distant_scalar(1u, 1u, extent);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_spectral_clusters_from_schur(distant_scalar, Disks{
+                                                                                                  {-extent, extent}
+    },
+                                                                              precision));
 
     // Center 2 excludes the chosen far root itself. A proof must
     // reject it whether the distance can be represented or not.

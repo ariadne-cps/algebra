@@ -28,6 +28,7 @@
 #ifndef ARIADNE_INVARIANT_SUBSPACE_HPP
 #define ARIADNE_INVARIANT_SUBSPACE_HPP
 
+#include <algorithm>
 #include <exception>
 #include <optional>
 #include <type_traits>
@@ -40,6 +41,30 @@
 #include "algebra/validated_root_contractors.hpp"
 
 namespace Ariadne {
+
+namespace detail {
+
+//! \brief Enclose squared distance and radius in common scaled coordinates.
+//! \pre The root and center are finite and the radius is a positive point.
+template<class PR>
+std::pair<FloatBounds<PR>, FloatBounds<PR>> scaled_disk_squares(
+    const Complex<FloatBounds<PR>>& root, const FloatBounds<PR>& center,
+    const FloatBounds<PR>& radius) {
+    using X = FloatBounds<PR>;
+    const X difference = root.real_part() - center;
+    const bool finite_difference = finite_ordered_interval(difference);
+    // Subtract before scaling when possible so that a small separation
+    // between large neighboring endpoints retains its accuracy.
+    const auto real_magnitude = finite_difference
+                                  ? abs(difference).upper_raw()
+                                  : std::max(abs(root.real_part()).upper_raw(), abs(center).upper_raw());
+    const X scale(std::max({radius.upper_raw(), real_magnitude, abs(root.imaginary_part()).upper_raw()}));
+    const X real_offset = finite_difference ? difference / scale
+                                            : root.real_part() / scale - center / scale;
+    return {sqr(real_offset) + sqr(root.imaginary_part() / scale), sqr(radius / scale)};
+}
+
+} // namespace detail
 
 //! \brief A certified coordinate subspace for a family of real matrices.
 //! \details Every member A of the input interval matrix family preserves
@@ -1151,15 +1176,6 @@ certified_spectral_subspace_from_schur(
         !(radius.lower_raw() > zero.upper_raw())) {
         return std::nullopt;
     }
-    // A positive singleton radius has a positive finite MP square
-    // whenever the arithmetic returns. Binary64 can underflow or overflow.
-    const X radius_squared = sqr(radius);
-    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
-        if (!finite(radius_squared) ||
-            !(radius_squared.lower_raw() > zero.upper_raw())) {
-            return std::nullopt;
-        }
-    }
     std::vector<SizeType> order;
     auto graph = certified_invariant_graph_from_schur_impl(
         A, selected_blocks, precision, &order);
@@ -1190,25 +1206,13 @@ certified_spectral_subspace_from_schur(
         return std::nullopt;
     }
     for (const auto& root: inside.data->eigenvalues) {
-        const X distance_squared = sqr(root.real_part() - center) +
-                                   sqr(root.imaginary_part());
-        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
-            if (!finite(distance_squared)) {
-                return std::nullopt;
-            }
-        }
+        const auto [distance_squared, radius_squared] = detail::scaled_disk_squares(root, center, radius);
         if (!(distance_squared.upper_raw() < radius_squared.lower_raw())) {
             return std::nullopt;
         }
     }
     for (const auto& root: outside.data->eigenvalues) {
-        const X distance_squared = sqr(root.real_part() - center) +
-                                   sqr(root.imaginary_part());
-        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
-            if (!finite(distance_squared)) {
-                return std::nullopt;
-            }
-        }
+        const auto [distance_squared, radius_squared] = detail::scaled_disk_squares(root, center, radius);
         if (!(distance_squared.lower_raw() > radius_squared.upper_raw())) {
             return std::nullopt;
         }
@@ -1568,25 +1572,13 @@ certified_spectral_clusters_from_schur(
     // The final remainder must be nonempty and entirely in the last disk.
     // The validated root rectangles, not the midpoint seeds, prove coverage.
     const auto& [center, radius] = disks.back();
-    const X radius_squared = sqr(radius);
-    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
-        if (!finite(radius_squared) || !(radius_squared.lower_raw() > zero.upper_raw())) {
-            return std::nullopt;
-        }
-    }
     const Spectrum<ValidatedTag, PR> spectrum(precision);
     auto last = spectrum(remainder);
     if (last.status != SpectralStatus::SUCCESS) {
         return std::nullopt;
     }
     for (const auto& root: last.data->eigenvalues) {
-        const X distance_squared = sqr(root.real_part() - center) +
-                                   sqr(root.imaginary_part());
-        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
-            if (!finite(distance_squared)) {
-                return std::nullopt;
-            }
-        }
+        const auto [distance_squared, radius_squared] = detail::scaled_disk_squares(root, center, radius);
         if (!(distance_squared.upper_raw() < radius_squared.lower_raw())) {
             return std::nullopt;
         }

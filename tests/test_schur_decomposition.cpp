@@ -1014,18 +1014,16 @@ Void test_malformed_and_extreme_inputs(PR precision) {
     }
 
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
-        // Overflowing magnitudes make intermediate quantities non-finite.
         const AX huge = pow(AX(2u, precision), 600);
         const AX half_huge = pow(AX(2u, precision), 511);
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                          !good.invariant_subspace_in_real_disk(one, huge, precision));
-        // The squared distance of a far block overflows while the
-        // tolerance scale stays finite.
+        const auto whole_disk = good.invariant_subspace_in_real_disk(one, huge, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_disk && whole_disk->basis.column_size() == 2u);
+        // Both roots are outside this small far-away disk.
         {
-            auto bad = good;
-            bad.quasi_triangular[1u][1u] = half_huge;
+            auto distant = good;
+            distant.quasi_triangular[1u][1u] = half_huge;
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !bad.invariant_subspace_in_real_disk(-half_huge, one, precision));
+                                              !distant.invariant_subspace_in_real_disk(-half_huge, one, precision));
         }
         Matrix<AX> big(3u, 3u, zero);
         for (SizeType i = 0u; i != 3u; ++i) {

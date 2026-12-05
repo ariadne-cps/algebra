@@ -690,14 +690,12 @@ struct SchurDecompositionData {
                     }
                 }
             }
+            // Compare distances and the boundary tolerance in common
+            // scaled coordinates without squaring a large Schur entry.
+            const X scaled_center = center / scale;
+            const X radius_squared = sqr(radius / scale);
             const X eps(Raw::eps(precision));
-            const X radius_squared = sqr(radius);
-            const X tolerance = X(512u, precision) * eps *
-                                sqr(scale) * X(static_cast<unsigned>(n), precision);
-            if (!is_finite(radius_squared.raw()) ||
-                !is_finite(tolerance.raw())) {
-                return std::nullopt;
-            }
+            const X tolerance = X(512u, precision) * eps * X(static_cast<unsigned>(n), precision);
             SizeType offset = 0u;
             std::vector<SizeType> selected_blocks;
             selected_blocks.reserve(block_sizes.size());
@@ -710,27 +708,22 @@ struct SchurDecompositionData {
                 X distance_squared(zero);
                 if (width == 1u) {
                     distance_squared = sqr(
-                        quasi_triangular[offset][offset] - center);
+                        quasi_triangular[offset][offset] / scale - scaled_center);
                 } else {
-                    const X a = quasi_triangular[offset][offset];
-                    const X b = quasi_triangular[offset][offset + 1u];
-                    const X c = quasi_triangular[offset + 1u][offset];
-                    const X d = quasi_triangular[offset + 1u][offset + 1u];
+                    const X a = quasi_triangular[offset][offset] / scale;
+                    const X b = quasi_triangular[offset][offset + 1u] / scale;
+                    const X c = quasi_triangular[offset + 1u][offset] / scale;
+                    const X d = quasi_triangular[offset + 1u][offset + 1u] / scale;
                     const X discriminant = sqr(a - d) + four * b * c;
-                    if (!is_finite(discriminant.raw()) ||
-                        !(discriminant.raw() < zero.raw())) {
+                    if (!(discriminant.raw() < zero.raw())) {
                         return std::nullopt;
                     }
                     const X real_part = (a + d) / two_value;
-                    distance_squared = sqr(real_part - center) -
+                    distance_squared = sqr(real_part - scaled_center) -
                                        discriminant / four;
                 }
-                if (!is_finite(distance_squared.raw())) {
-                    return std::nullopt;
-                }
                 const X boundary_gap = abs(distance_squared - radius_squared);
-                if (!is_finite(boundary_gap.raw()) ||
-                    boundary_gap.raw() <= tolerance.raw()) {
+                if (boundary_gap.raw() <= tolerance.raw()) {
                     return std::nullopt;
                 }
                 if (distance_squared.raw() < radius_squared.raw()) {
