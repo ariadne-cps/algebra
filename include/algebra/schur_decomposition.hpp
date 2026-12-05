@@ -131,7 +131,7 @@ struct SchurDecompositionData {
                     dimension = covered;
                 }
             }
-            if (covered != n || dimension == 0u) {
+            if (covered != n) {
                 return std::nullopt;
             }
             const X zero(0u, precision);
@@ -355,11 +355,10 @@ struct SchurDecompositionData {
                         std::swap(system[pivot], system[col]);
                     }
                     for (SizeType row = col + 1u; row != unknowns; ++row) {
+                        // The largest finite column entry is the pivot,
+                        // so this quotient has magnitude at most one.
                         const X multiplier =
                             system[row][col] / system[col][col];
-                        if (!finite(multiplier)) {
-                            return false;
-                        }
                         for (SizeType j = col + 1u; j <= unknowns; ++j) {
                             system[row][j] -= multiplier * system[col][j];
                             if (!finite(system[row][j])) {
@@ -387,17 +386,13 @@ struct SchurDecompositionData {
                 std::vector<std::vector<X>> basis;
                 const auto orthogonalize = [&](std::vector<X> v,
                                                bool required) {
-                    X maximum(zero);
+                    // Each input is a coordinate vector or a checked
+                    // solution column with an identity entry.
+                    X maximum(one);
                     for (const X& x: v) {
-                        if (!finite(x)) {
-                            return false;
-                        }
                         if (abs(x).raw() > maximum.raw()) {
                             maximum = abs(x);
                         }
-                    }
-                    if (!(maximum.raw() > zero.raw())) {
-                        return !required;
                     }
                     for (X& x: v) {
                         x /= maximum;
@@ -489,9 +484,6 @@ struct SchurDecompositionData {
                     }
                     offset += width;
                 }
-                if (offset != n) {
-                    return false;
-                }
                 for (SizeType col = 0u; col != n; ++col) {
                     for (SizeType row = 0u; row != n; ++row) {
                         if (!finite(T[row][col]) || !finite(Q[row][col])) {
@@ -512,12 +504,12 @@ struct SchurDecompositionData {
             };
 
             for (SizeType target = 0u; target != count; ++target) {
+                // Both orders are permutations and their prefixes already
+                // agree, so the requested block is present in this suffix.
                 SizeType from = target;
-                while (from < count && current[from] != block_order[target]) {
+                while (current[from] != block_order[target]) {
                     ++from;
                 }
-                // block_order was validated as a permutation of 0..count-1, so
-                // the wanted block is always present in current.
                 while (from > target) {
                     if (!exchange(from - 1u)) {
                         return std::nullopt;
@@ -600,14 +592,12 @@ struct SchurDecompositionData {
             selected_blocks.size(), precision);
     }
 
-    //! \brief Select real invariant subspaces inside a conjugation-closed disk.
+    //! \brief Select complete approximate Schur blocks inside a conjugation-closed disk.
     //! \param center Real center of a disk in the complex plane.
     //! \param radius Strictly positive real radius.
-    //! \param precision Precision for boundary tests and block swaps.
-    //! \return A real invariant subspace for every Schur block strictly
-    //! inside the disk, or no value if the selection is empty,
-    //! intersects a numerically uncertain boundary, or cannot be
-    //! stably reordered.
+    //! \param precision Precision for boundary tests.
+    //! \return Original indices of selected blocks, or no value if the
+    //! selection is empty or intersects a numerically uncertain boundary.
     //!
     //! \details The eigenvalues in a scalar Schur block are real,
     //! and a nonreal 2x2 real Schur block contains a conjugate pair.
@@ -622,7 +612,7 @@ struct SchurDecompositionData {
     //! Classify complete blocks by d^2 compared with radius^2;
     //! if they approach the boundary within a scale/precision
     //! tolerance, report INCONCLUSIVE instead of guessing inclusion.
-    //! Selected blocks are then reordered before extraction.
+    //! Selected blocks may subsequently be reordered before extraction.
     //!
     //! This is an APPROXIMATE spectral selection, not a verified
     //! eigenvalue-count or contour certificate. In particular the
@@ -631,8 +621,8 @@ struct SchurDecompositionData {
     //! explicitly requested rather than invoked by the real fast path.
     //! See Wilkinson (1965), Chapters 6 and 8, and the Schur
     //! reordering literature cited by reorder_blocks.
-    std::optional<SchurInvariantSubspaceData<P, PR>>
-        invariant_subspace_in_real_disk(
+    std::optional<std::vector<SizeType>>
+        blocks_in_real_disk(
             const X& center, const X& radius, PR precision) const {
         if constexpr (!std::is_same_v<P, ApproximateTag>) {
             return std::nullopt;
@@ -723,9 +713,20 @@ struct SchurDecompositionData {
             if (offset != n || selected_blocks.empty()) {
                 return std::nullopt;
             }
-            return this->selected_invariant_subspace(
-                selected_blocks, precision);
+            return selected_blocks;
         }
+    }
+
+    //! \brief Extract the approximate invariant subspace selected by a real-centered disk.
+    //! \details Candidate block classification is not a validated spectral count.
+    std::optional<SchurInvariantSubspaceData<P, PR>>
+        invariant_subspace_in_real_disk(
+            const X& center, const X& radius, PR precision) const {
+        const auto selected = this->blocks_in_real_disk(center, radius, precision);
+        if (!selected) {
+            return std::nullopt;
+        }
+        return this->selected_invariant_subspace(*selected, precision);
     }
 };
 

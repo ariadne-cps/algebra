@@ -35,6 +35,10 @@ using S = SymmetricMatrix<X>;
 using Status = PositiveDefinitenessStatus;
 
 Void test_empty_and_scalar_matrices() {
+    const Matrix<X> rectangular(2u, 3u, X(0u, dp));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(),
+                                         (void)detail::interval_positive_definiteness(rectangular));
+
     S empty(0u, X(0u, dp));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), validated_positive_definiteness(empty) == Status::POSITIVE_DEFINITE);
 

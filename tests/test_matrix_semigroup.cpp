@@ -26,6 +26,8 @@
  *  @brief Analytic tests of logarithmic norms and dissipative semigroup bounds.
  */
 
+#include <cmath>
+
 #include "algebra/matrix_semigroup.hpp"
 #include "algebra_testing_context.hpp"
 
@@ -53,6 +55,10 @@ void test_logarithmic_norms(PR precision) {
     // D=diag(4,1) removes the misleading positive row measure.
     Vector<Raw> weights(2u, Raw(1u, precision));
     weights[0u] = Raw(4u, precision);
+    const Matrix<X> rectangular(2u, 3u, zero);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)weighted_log_norm(rectangular, weights));
+    const Vector<Raw> short_weights(1u, Raw(1u, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)weighted_log_norm(A, short_weights));
     const auto weighted = weighted_log_norm(A, weights);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, weighted.raw() == Raw(-1, precision));
 
@@ -84,6 +90,20 @@ void test_logarithmic_norms(PR precision) {
     // (-5+sqrt(5))/2 is strictly above -7/5.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, family.raw() > (X(-7, precision) / X(5u, precision)).lower_raw());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, family.raw() <= Raw(-1, precision));
+
+    // The initial bracket [1,1+eps] has no interior representable trial point.
+    const X eps(Raw::eps(precision));
+    A[0u][0u] = zero;
+    A[1u][1u] = one;
+    A[0u][1u] = A[1u][0u] = eps;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, log_norm_2_upper(A).raw() == (one + eps).upper_raw());
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // For the all-h matrix, lambda_max=2h and an infinite upper
+        // bound is required even though every matrix entry is finite.
+        const X extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
+        const Matrix<X> beyond_range(2u, 2u, extent);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, log_norm_2_upper(beyond_range).raw() == Raw::inf(precision));
+    }
 }
 
 //! \brief Test zero, uncertain time, growth, and saturation under contraction.
@@ -106,6 +126,15 @@ void test_semigroup_bounds(PR precision) {
                                       semigroup_integral_bound(decay, zero).raw() == zero.upper_raw());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                       semigroup_integral_bound(neutral, horizon).raw() == horizon.upper_raw());
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        const MultiplePrecision other_precision(precision.bits() + 16u);
+        const U mismatched(Raw(-10, other_precision));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)semigroup_bound(mismatched, horizon));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)semigroup_integral_bound(mismatched, horizon));
+        const Matrix<X> scalar(1u, 1u, one);
+        const Vector<Raw> mismatched_weight(1u, Raw(1u, other_precision));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)weighted_log_norm(scalar, mismatched_weight));
+    }
     const auto decreasing = semigroup_bound(decay, X(1, 2, precision));
     const X earliest = exp(X(-10, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, decreasing.raw() >= earliest.upper_raw());

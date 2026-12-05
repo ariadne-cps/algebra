@@ -115,8 +115,33 @@ Void test_schur(PR precision) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           real_count == 1u && positive_count == 1u && negative_count == 1u);
     }
+    // Spectrum now certifies dense simple roots independently of any
+    // validated Schur factorization. The exact characteristic polynomial
+    // above requires one enclosure for each of 9, -3i and +3i.
+    const auto certified = rigorous(V);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      rigorous(V).status == SpectralStatus::INCONCLUSIVE);
+                                      certified.status == SpectralStatus::SUCCESS &&
+                                          certified.data.has_value());
+    if (certified.data) {
+        const Int real_parts[3] = {9, 0, 0};
+        const Int imaginary_parts[3] = {0, -3, 3};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          certified.data->eigenvalues.size() == 3u);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            const VX real(real_parts[i], precision);
+            const VX imaginary(imaginary_parts[i], precision);
+            SizeType hits = 0u;
+            for (const auto& lambda: certified.data->eigenvalues) {
+                if (lambda.real_part().lower_raw() <= real.lower_raw() &&
+                    lambda.real_part().upper_raw() >= real.upper_raw() &&
+                    lambda.imaginary_part().lower_raw() <= imaginary.lower_raw() &&
+                    lambda.imaginary_part().upper_raw() >= imaginary.upper_raw()) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+    }
 
     // Distinct real eigenvalues from a fully coupled symmetric matrix.
     const Int symmetric[3][3] = {
@@ -969,6 +994,23 @@ Void test_malformed_and_extreme_inputs(PR precision) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, dd.data->block_sizes.size() == 2u &&
                                                        dd.data->block_sizes[0u] == 1u && dd.data->block_sizes[1u] == 2u);
         }
+    }
+
+    // A large Sylvester solution makes the two normalized graph
+    // columns nearly dependent. The trailing conjugate block is valid,
+    // but reordering must reject the unresolved change of basis.
+    {
+        const AX extent(ExactDouble(std::ldexp(1.0, 100)), precision);
+        Matrix<AX> strongly_coupled(3u, 3u, zero);
+        strongly_coupled[0u][0u] = AX(2u, precision);
+        strongly_coupled[0u][1u] = -extent;
+        strongly_coupled[0u][2u] = AX(-3, precision) * extent;
+        strongly_coupled[1u][2u] = -one;
+        strongly_coupled[2u][1u] = one;
+        const Data factors{
+            Matrix<AX>::identity(3u, precision), strongly_coupled, {1u, 2u}
+        };
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !factors.reorder_blocks({1u, 0u}, precision));
     }
 
     if constexpr (std::is_same_v<PR, DoublePrecision>) {

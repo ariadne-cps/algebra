@@ -31,14 +31,116 @@
 
 #include <algorithm>
 #include <exception>
+#include <map>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "algebra/validated_root_contractors.hpp"
+#include "numeric/rational.hpp"
 
 namespace Ariadne {
 namespace detail {
+
+template<class P, class PR>
+Ariadne::EigenDecompositionResult<P, PR>
+eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
+                         EigenDecompositionDiagnostics* diagnostics,
+                         bool allow_approximate_squarefree) {
+    using ResultType = Ariadne::EigenDecompositionResult<P, PR>;
+    using RealData = typename ResultType::RealData;
+    using ComplexData = typename ResultType::ComplexData;
+    using Data = typename ResultType::Data;
+    // Schur factors may be moved on failed real basis construction.
+    // The validated dense path also shares its numerical midpoint seeds
+    // with the complex certificate. No cache escapes this call.
+    std::optional<SchurDecompositionData<P, PR>> complex_candidate;
+    RealEigenSeedCache<PR> shared_seeds;
+    // The real solver resets diagnostics on entry. Start the
+    // inclusive attempt from zero, even when the caller reuses it.
+    if (diagnostics) {
+        *diagnostics = {};
+    }
+    auto real = detail::record_eigen_attempt(
+        diagnostics, EigenDecompositionStage::REAL_PATH, [&] {
+            return detail::RealEigenDecomposition<P, PR>(precision)(
+                A, diagnostics, &complex_candidate,
+                std::is_same_v<P, ValidatedTag> ? &shared_seeds : nullptr);
+        });
+    if (real.status == EigenDecompositionStatus::SUCCESS) {
+        return {EigenDecompositionStatus::SUCCESS,
+                Data(std::in_place_type<RealData>, std::move(*real.data))};
+    }
+    if constexpr (std::is_same_v<P, ApproximateTag>) {
+        if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
+            bool has_nonreal_block = false;
+            auto complex_result = detail::record_eigen_attempt(
+                diagnostics, EigenDecompositionStage::APPROXIMATE_SCHUR,
+                [&]() -> ResultType {
+                    using Clock = std::chrono::steady_clock;
+                    const auto start = diagnostics
+                        ? Clock::now() : Clock::time_point{};
+                    if (!complex_candidate) {
+                        auto schur = SchurDecomposition<P, PR>(precision)(A);
+                        if (schur.data) {
+                            complex_candidate = std::move(*schur.data);
+                        }
+                    }
+                    if (complex_candidate) {
+                        for (const SizeType width: complex_candidate->block_sizes) {
+                            if (width == 2u) {
+                                has_nonreal_block = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (has_nonreal_block) {
+                        if (diagnostics) {
+                            diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_SCHUR;
+                        }
+                        auto complex = detail::ComplexEigenDecomposition<P, PR>(
+                            precision)(A, *complex_candidate);
+                        if (diagnostics) {
+                            diagnostics->candidate_time +=
+                                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                    Clock::now() - start);
+                        }
+                        if (complex.status == detail::ComplexEigenDecompositionStatus::SUCCESS) {
+                            return {EigenDecompositionStatus::SUCCESS,
+                                Data(std::in_place_type<ComplexData>, std::move(*complex.data))};
+                        }
+                    } else if (diagnostics) {
+                        diagnostics->candidate_time +=
+                            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                Clock::now() - start);
+                    }
+                    return {EigenDecompositionStatus::INCONCLUSIVE, std::nullopt};
+                });
+            if (complex_result.status == EigenDecompositionStatus::SUCCESS) {
+                return complex_result;
+            }
+            if (!has_nonreal_block && allow_approximate_squarefree) {
+                auto fallback = detail::record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::APPROXIMATE_SQUAREFREE, [&] {
+                        return detail::approximate_squarefree_real_fallback(
+                            A, precision, diagnostics);
+                    });
+                if (fallback.status == EigenDecompositionStatus::SUCCESS) {
+                    return fallback;
+                }
+            }
+        }
+    } else if constexpr (std::is_same_v<P, ValidatedTag>) {
+        if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
+            auto fallback = detail::validated_eigen_decomposition_fallback(
+                A, precision, diagnostics, &shared_seeds);
+            if (fallback.status == EigenDecompositionStatus::SUCCESS) {
+                return fallback;
+            }
+        }
+    }
+    return {real.status, std::nullopt};
+}
 
 // Complex diagonalization is an implementation detail of the unified solver.
 // Keep its algorithm in this template implementation header.
@@ -50,8 +152,8 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A) const -> R
     if (A.row_size() == 0u) {
         return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
     }
-    if constexpr (!std::is_same_v<P, ApproximateTag>) {
-        return {Status::INCONCLUSIVE, std::nullopt};
+    if constexpr (std::is_same_v<P, ValidatedTag>) {
+        return validated_complex_eigen_decomposition(A, _precision);
     } else {
         const auto schur = SchurDecomposition<P, PR>(_precision)(A);
         if (!schur.data) {
@@ -118,8 +220,7 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
         std::vector<SpectralRootEntry> roots;
         SizeType offset = 0u;
         for (const SizeType width: schur_data.block_sizes) {
-            if ((width != 1u && width != 2u) ||
-                offset >= n || width > n - offset) {
+            if ((width != 1u && width != 2u) || width > n - offset) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
             const SizeType id = blocks.size();
@@ -134,8 +235,7 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
                     }
                 }
                 const auto pair = Spectrum<P, PR>(_precision)(subblock);
-                if (pair.status != SpectralStatus::SUCCESS || !pair.data ||
-                    pair.data->eigenvalues.size() != 2u) {
+                if (pair.status != SpectralStatus::SUCCESS) {
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
                 for (const CX& root: pair.data->eigenvalues) {
@@ -144,94 +244,227 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
             }
             offset += width;
         }
-        if (offset != n || roots.size() != n) {
+        // Each validated block contributed exactly its width in roots.
+        if (offset != n) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
 
-        // A simple-spectrum contract makes every earlier Schur
-        // block nonsingular at each target eigenvalue. Do not
-        // confuse an unresolved cluster with a valid eigenbasis.
+        // Use the ordinary block back-solve only for a separated
+        // spectrum. Otherwise form numerical eigenspaces on A itself.
+        // Closeness is a candidate grouping, not a proof of equality.
         const X min_gap_squared = sqr(separation);
+        std::vector<std::vector<SizeType>> groups;
         for (SizeType i = 0u; i != n; ++i) {
             if (!this->_finite(roots[i].eigenvalue)) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
-            for (SizeType j = 0u; j != i; ++j) {
+            SizeType match = groups.size();
+            for (SizeType g = 0u; g != groups.size(); ++g) {
                 const X distance_squared = this->_norm2(
-                    roots[i].eigenvalue - roots[j].eigenvalue);
-                if (!this->_finite_real(distance_squared) ||
-                    distance_squared.raw() <= min_gap_squared.raw()) {
+                    roots[i].eigenvalue - roots[groups[g].front()].eigenvalue);
+                if (!this->_finite_real(distance_squared)) {
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
+                if (distance_squared.raw() <= min_gap_squared.raw()) {
+                    if (match != groups.size()) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    match = g;
+                }
+            }
+            if (match == groups.size()) {
+                groups.push_back({i});
+            } else {
+                groups[match].push_back(i);
             }
         }
 
         ComplexMatrix<X> V(n, n, complex_zero);
-        for (SizeType col = 0u; col != n; ++col) {
-            const CX& lambda = roots[col].eigenvalue;
-            const SizeType id = roots[col].block;
-            const Block& target = blocks[id];
-            std::vector<CX> w(n, complex_zero);
-            if (target.width == 1u) {
-                w[target.start] = complex_one;
-            } else {
-                const SizeType k = target.start;
-                // The vector (b,lambda-a) solves the first
-                // row of (B-lambda I)w=0 identically. Since
-                // the discriminant is negative, b is nonzero.
-                w[k] = CX(T[k][k + 1u], zero);
-                w[k + 1u] = lambda - CX(T[k][k], zero);
-            }
-
-            for (SizeType before = id; before > 0u;) {
-                --before;
-                const Block& block = blocks[before];
-                const SizeType k = block.start;
-                const SizeType end = k + block.width;
-                CX rhs0(complex_zero);
-                CX rhs1(complex_zero);
-                for (SizeType j = end; j != n; ++j) {
-                    rhs0 += CX(T[k][j], zero) * w[j];
-                    if (block.width == 2u) {
-                        rhs1 += CX(T[k + 1u][j], zero) * w[j];
+        if (groups.size() != n) {
+            // Validate that supplied Schur factors are finite and
+            // consistent with the original input, also on the fallback.
+            const X residual_squared = sqr(residual_limit);
+            const X orthogonal_squared = sqr(basis_limit);
+            for (SizeType i = 0u; i != n; ++i) {
+                for (SizeType j = 0u; j != n; ++j) {
+                    if (!this->_finite_real(T[i][j]) || !this->_finite_real(Q[i][j])) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    X aq(zero), qt(zero), gram(zero);
+                    for (SizeType k = 0u; k != n; ++k) {
+                        aq += A[i][k] * Q[k][j];
+                        qt += Q[i][k] * T[k][j];
+                        gram += Q[k][i] * Q[k][j];
+                    }
+                    const X residual = sqr(aq - qt);
+                    const X orthogonal = sqr(gram - (i == j ? one : zero));
+                    if (!this->_finite_real(residual) ||
+                        !this->_finite_real(orthogonal) ||
+                        residual.raw() > residual_squared.raw() ||
+                        orthogonal.raw() > orthogonal_squared.raw()) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
                     }
                 }
-                if (block.width == 1u) {
-                    const CX divisor = lambda - CX(T[k][k], zero);
-                    w[k] = rhs0 / divisor;
-                } else {
-                    const CX lambda_a = lambda - CX(T[k][k], zero);
-                    const CX lambda_d = lambda - CX(T[k + 1u][k + 1u], zero);
-                    const CX b(T[k][k + 1u], zero);
-                    const CX c(T[k + 1u][k], zero);
-                    const CX determinant = lambda_a * lambda_d - b * c;
-                    w[k] = (lambda_d * rhs0 + b * rhs1) / determinant;
-                    w[k + 1u] = (c * rhs0 + lambda_a * rhs1) / determinant;
-                }
             }
 
-            // Lift the Schur eigenvector through the REAL
-            // orthogonal similarity into the original coordinates.
-            X largest(zero);
-            std::vector<CX> lifted(n, complex_zero);
-            for (SizeType row = 0u; row != n; ++row) {
-                for (SizeType k = 0u; k != n; ++k) {
-                    lifted[row] += CX(Q[row][k], zero) * w[k];
-                }
-                const X size = this->_norm2(lifted[row]);
-                if (!this->_finite_real(size)) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
-                if (size.raw() > largest.raw()) {
-                    largest = size;
-                }
-            }
-            if (!(largest.raw() > zero.raw())) {
+            // Complete-pivot elimination of A-lambda*I. A group of m
+            // roots is accepted only with numerical nullity exactly m.
+            // Free coordinates in the permuted columns give independent
+            // vectors; the common residual and inverse checks below
+            // still apply to every eigenpair and the full basis.
+            const X rank_threshold = separation *
+                X(static_cast<unsigned>(n), _precision);
+            const X rank_squared = sqr(rank_threshold);
+            if (!this->_finite_real(rank_squared) || !this->_finite_real(residual_squared)) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
-            const X magnitude = sqrt(largest);
-            for (SizeType row = 0u; row != n; ++row) {
-                V[row][col] = lifted[row] / CX(magnitude, zero);
+            for (const auto& group: groups) {
+                const CX lambda = roots[group.front()].eigenvalue;
+                const SizeType rank = n - group.size();
+                ComplexMatrix<X> R(n, n, complex_zero);
+                std::vector<SizeType> permutation(n);
+                for (SizeType i = 0u; i != n; ++i) {
+                    permutation[i] = i;
+                    for (SizeType j = 0u; j != n; ++j) {
+                        R[i][j] = CX(A[i][j], zero) - (i == j ? lambda : complex_zero);
+                    }
+                }
+                for (SizeType k = 0u; k != n; ++k) {
+                    X largest(zero);
+                    SizeType pivot_row = k, pivot_col = k;
+                    for (SizeType i = k; i != n; ++i) {
+                        for (SizeType j = k; j != n; ++j) {
+                            const X size = this->_norm2(R[i][j]);
+                            if (!this->_finite_real(size)) {
+                                return {Status::INCONCLUSIVE, std::nullopt};
+                            }
+                            if (size.raw() > largest.raw()) {
+                                largest = size;
+                                pivot_row = i;
+                                pivot_col = j;
+                            }
+                        }
+                    }
+                    if (k == rank) {
+                        // Geometric multiplicity smaller than the group
+                        // cardinality would leave a significant pivot.
+                        if (largest.raw() > rank_squared.raw()) {
+                            return {Status::INCONCLUSIVE, std::nullopt};
+                        }
+                        break;
+                    }
+                    if (!(largest.raw() > rank_squared.raw())) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    std::swap(R[k], R[pivot_row]);
+                    for (SizeType i = 0u; i != n; ++i) {
+                        std::swap(R[i][k], R[i][pivot_col]);
+                    }
+                    std::swap(permutation[k], permutation[pivot_col]);
+                    for (SizeType i = k + 1u; i != n; ++i) {
+                        const CX factor = R[i][k] / R[k][k];
+                        R[i][k] = complex_zero;
+                        for (SizeType j = k + 1u; j != n; ++j) {
+                            R[i][j] -= factor * R[k][j];
+                        }
+                    }
+                }
+
+                for (SizeType f = 0u; f != group.size(); ++f) {
+                    std::vector<CX> v(n, complex_zero);
+                    v[rank + f] = complex_one;
+                    for (SizeType k = rank; k != 0u;) {
+                        --k;
+                        CX rhs(complex_zero);
+                        for (SizeType j = k + 1u; j != n; ++j) {
+                            rhs -= R[k][j] * v[j];
+                        }
+                        v[k] = rhs / R[k][k];
+                    }
+                    X largest(one);
+                    for (const CX& value: v) {
+                        const X size = this->_norm2(value);
+                        if (!this->_finite_real(size)) {
+                            return {Status::INCONCLUSIVE, std::nullopt};
+                        }
+                        if (size.raw() > largest.raw()) {
+                            largest = size;
+                        }
+                    }
+                    const CX magnitude(sqrt(largest), zero);
+                    for (SizeType i = 0u; i != n; ++i) {
+                        V[permutation[i]][group[f]] = v[i] / magnitude;
+                    }
+                    roots[group[f]].eigenvalue = lambda;
+                }
+            }
+        } else {
+            for (SizeType col = 0u; col != n; ++col) {
+                const CX& lambda = roots[col].eigenvalue;
+                const SizeType id = roots[col].block;
+                const Block& target = blocks[id];
+                std::vector<CX> w(n, complex_zero);
+                if (target.width == 1u) {
+                    w[target.start] = complex_one;
+                } else {
+                    const SizeType k = target.start;
+                    // The vector (b,lambda-a) solves the first
+                    // row of (B-lambda I)w=0 identically. Since
+                    // the discriminant is negative, b is nonzero.
+                    w[k] = CX(T[k][k + 1u], zero);
+                    w[k + 1u] = lambda - CX(T[k][k], zero);
+                }
+
+                for (SizeType before = id; before > 0u;) {
+                    --before;
+                    const Block& block = blocks[before];
+                    const SizeType k = block.start;
+                    const SizeType end = k + block.width;
+                    CX rhs0(complex_zero);
+                    CX rhs1(complex_zero);
+                    for (SizeType j = end; j != n; ++j) {
+                        rhs0 += CX(T[k][j], zero) * w[j];
+                        if (block.width == 2u) {
+                            rhs1 += CX(T[k + 1u][j], zero) * w[j];
+                        }
+                    }
+                    if (block.width == 1u) {
+                        const CX divisor = lambda - CX(T[k][k], zero);
+                        w[k] = rhs0 / divisor;
+                    } else {
+                        const CX lambda_a = lambda - CX(T[k][k], zero);
+                        const CX lambda_d = lambda - CX(T[k + 1u][k + 1u], zero);
+                        const CX b(T[k][k + 1u], zero);
+                        const CX c(T[k + 1u][k], zero);
+                        const CX determinant = lambda_a * lambda_d - b * c;
+                        w[k] = (lambda_d * rhs0 + b * rhs1) / determinant;
+                        w[k + 1u] = (c * rhs0 + lambda_a * rhs1) / determinant;
+                    }
+                }
+
+                // Lift the Schur eigenvector through the REAL
+                // orthogonal similarity into the original coordinates.
+                X largest(zero);
+                std::vector<CX> lifted(n, complex_zero);
+                for (SizeType row = 0u; row != n; ++row) {
+                    for (SizeType k = 0u; k != n; ++k) {
+                        lifted[row] += CX(Q[row][k], zero) * w[k];
+                    }
+                    const X size = this->_norm2(lifted[row]);
+                    if (!this->_finite_real(size)) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    if (size.raw() > largest.raw()) {
+                        largest = size;
+                    }
+                }
+                if (!(largest.raw() > zero.raw())) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                const X magnitude = sqrt(largest);
+                for (SizeType row = 0u; row != n; ++row) {
+                    V[row][col] = lifted[row] / CX(magnitude, zero);
+                }
             }
         }
 
@@ -393,6 +626,1858 @@ class EigenDecompositionSectionTimer {
     Clock::time_point _start;
 };
 
+// An interval Krawczyk certificate for all complex eigenpairs of a real
+// matrix with a simple spectrum. Every complex variable is represented by
+// two real variables, so the existing validated real root contractor can be
+// reused without assuming that numerical complex residuals prove anything.
+//! \brief Enclose the inverse of every complex matrix in an interval basis.
+template<class PR>
+std::optional<ComplexMatrix<FloatBounds<PR>>>
+validated_complex_basis_inverse(const ComplexMatrix<FloatBounds<PR>>& V, PR precision) {
+    using X = FloatBounds<PR>;
+    using CX = Complex<X>;
+    const SizeType n = V.row_size();
+    const SizeType m = 2u * n;
+    const X zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw());
+    };
+    // Realify V: [Re V, -Im V; Im V, Re V]. Its verified interval
+    // inverse encloses the inverses of all independently chosen interval
+    // V, a stronger requirement than pointwise coherence.
+    Matrix<X> realified(m, m, zero);
+    for (SizeType row = 0u; row != n; ++row) {
+        for (SizeType col = 0u; col != n; ++col) {
+            const CX& value = V[row][col];
+            realified[row][col] = value.real_part();
+            realified[row][col + n] = -value.imaginary_part();
+            realified[row + n][col] = value.imaginary_part();
+            realified[row + n][col + n] = value.real_part();
+        }
+    }
+    Matrix<X> realified_inverse(m, m, zero);
+    try {
+        realified_inverse = inverse(realified);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    ComplexMatrix<X> inverse_vectors(n, n, CX(zero, zero));
+    for (SizeType row = 0u; row != n; ++row) {
+        for (SizeType col = 0u; col != n; ++col) {
+            const X real = realified_inverse[row][col];
+            const X imaginary = realified_inverse[row + n][col];
+            if (!finite(real) || !finite(imaginary)) {
+                return std::nullopt;
+            }
+            inverse_vectors[row][col] = CX(real, imaginary);
+        }
+    }
+    return inverse_vectors;
+}
+
+template<class PR>
+ComplexEigenDecompositionResult<ValidatedTag, PR>
+validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
+                                      PR precision,
+                                      EigenDecompositionDiagnostics* diagnostics,
+                                      const RealEigenSeedCache<PR>* seeds = nullptr,
+                                      bool reuse_conjugates = true) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    using CX = Complex<X>;
+    using ACX = Complex<AX>;
+    using Raw = typename AX::RawType;
+    using Status = ComplexEigenDecompositionStatus;
+    ARIADNE_PRECONDITION(A.row_size() == A.column_size());
+    const SizeType n = A.row_size();
+    if (n == 0u) {
+        return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
+    }
+    const SizeType m = 2u * n;
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    const AX azero(0u, precision);
+    const AX aone(1u, precision);
+    const X eps(Raw::eps(precision));
+    const auto finite = [](const X& v) {
+        return is_finite(v.lower_raw()) && is_finite(v.upper_raw());
+    };
+    EigenDecompositionSectionTimer candidate_timer(
+        diagnostics ? &diagnostics->candidate_time : nullptr);
+    Matrix<AX> midpoint(n, n, azero);
+    for (SizeType row = 0u; row != n; ++row) {
+        for (SizeType col = 0u; col != n; ++col) {
+            if (!finite(A[row][col])) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            midpoint[row][col] = AX(A[row][col]);
+            if (!is_finite(midpoint[row][col].raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+
+    // Only complex numerical candidates can seed this certificate.
+    // A real square-free recovery would be discarded, so defer exact
+    // polynomial work to the validated fallbacks on the original input.
+    // A floating Schur result is never itself a certificate.
+    const auto candidates = [&]() -> ComplexEigenDecompositionResult<ApproximateTag, PR> {
+        if (seeds && seeds->midpoint) {
+            if (diagnostics) {
+                ++diagnostics->complex_midpoint_cache_hits;
+            }
+            // The uncached facade only tries complex extraction after
+            // an inconclusive real result. A real success (or unsupported
+            // dimension) must still reject this complex certificate.
+            if (seeds->midpoint->status != EigenDecompositionStatus::INCONCLUSIVE) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            const auto extract = [&](const auto& schur_data)
+                -> ComplexEigenDecompositionResult<ApproximateTag, PR> {
+                for (const SizeType width: schur_data.block_sizes) {
+                    if (width == 2u) {
+                        return ComplexEigenDecomposition<ApproximateTag, PR>(
+                            precision)(midpoint, schur_data);
+                    }
+                }
+                return {Status::INCONCLUSIVE, std::nullopt};
+            };
+            if (seeds->midpoint_schur) {
+                if (diagnostics) {
+                    ++diagnostics->complex_schur_cache_hits;
+                }
+                return extract(*seeds->midpoint_schur);
+            }
+            // The real path might have failed structurally without
+            // computing Schur. Preserve the old on-demand Schur probe.
+            const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(midpoint);
+            if (schur.data) {
+                return extract(*schur.data);
+            }
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        auto uncached = eigen_decomposition_impl<ApproximateTag, PR>(
+            midpoint, precision, nullptr, false);
+        if (uncached.complex_data()) {
+            return {Status::SUCCESS,
+                std::get<ComplexEigenDecompositionData<ApproximateTag, PR>>(
+                    std::move(*uncached.data))};
+        }
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }();
+    const auto* approximate = candidates.data ? &*candidates.data : nullptr;
+    if (!approximate || approximate->eigenvalues.size() != n) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    candidate_timer.stop();
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_KRAWCZYK;
+    }
+    // Exact, mutually unique conjugate matches of numerical roots select
+    // reuse candidates only. Their equality is not a spectral proof.
+    std::vector<SizeType> partners;
+    if (reuse_conjugates) {
+        partners.assign(n, n);
+        for (SizeType i = 0u; i != n; ++i) {
+            const auto& root = approximate->eigenvalues[i];
+            if (root.imaginary_part().raw() == azero.raw()) {
+                continue;
+            }
+            const AX opposite = -root.imaginary_part();
+            for (SizeType j = 0u; j != n; ++j) {
+                const auto& other = approximate->eigenvalues[j];
+                if (i != j && root.real_part().raw() == other.real_part().raw() &&
+                    opposite.raw() == other.imaginary_part().raw()) {
+                    if (partners[i] != n) {
+                        partners[i] = n;
+                        break;
+                    }
+                    partners[i] = j;
+                }
+            }
+        }
+    }
+
+    bool retry_independently = false;
+    const auto certify_basis = [&](bool allow_reuse)
+        -> ComplexEigenDecompositionResult<ValidatedTag, PR> {
+        ComplexMatrix<X> V(n, n, CX(zero, zero));
+        std::vector<CX> eigenvalues;
+        eigenvalues.reserve(n);
+        bool reused_any = false;
+
+        for (SizeType col = 0u; col != n; ++col) {
+            if (allow_reuse && partners[col] < col &&
+                partners[partners[col]] == col) {
+                const SizeType source = partners[col];
+                const auto& lambda = eigenvalues[source];
+                const auto& imag = lambda.imaginary_part();
+                // The certified root must be uniformly nonreal and in the
+                // half-plane suggested by the source seed. For real A,
+                // conjugating the coherent certified eigenpair then proves
+                // another eigenpair for every member of the same family.
+                const auto& source_seed = approximate->eigenvalues[source];
+                const bool sign_matches =
+                    (imag.lower_raw() > zero.upper_raw() &&
+                     source_seed.imaginary_part().raw() > azero.raw()) ||
+                    (imag.upper_raw() < zero.lower_raw() &&
+                     source_seed.imaginary_part().raw() < azero.raw());
+                if (sign_matches) {
+                    EigenDecompositionSectionTimer reuse_timer(
+                        diagnostics ? &diagnostics->verification_time : nullptr);
+                    eigenvalues.emplace_back(lambda.real_part(), -imag);
+                    for (SizeType row = 0u; row != n; ++row) {
+                        const auto& v = V[row][source];
+                        V[row][col] = CX(v.real_part(), -v.imaginary_part());
+                    }
+                    reused_any = true;
+                    if (diagnostics) {
+                        ++diagnostics->complex_conjugate_reuses;
+                    }
+                    continue;
+                }
+            }
+            if (diagnostics) {
+                ++diagnostics->complex_krawczyk_eigenpair_attempts;
+            }
+            EigenDecompositionSectionTimer seed_timer(
+                diagnostics ? &diagnostics->candidate_time : nullptr);
+            const auto& seed_lambda = approximate->eigenvalues[col];
+            SizeType pivot = 0u;
+            AX maximum(azero);
+            for (SizeType row = 0u; row != n; ++row) {
+                const ACX& value = approximate->eigenvectors[row][col];
+                const AX size = sqr(value.real_part()) +
+                                sqr(value.imaginary_part());
+                if (!is_finite(size.raw())) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                if (size.raw() > maximum.raw()) {
+                    maximum = size;
+                    pivot = row;
+                }
+            }
+            if (!(maximum.raw() > azero.raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            const ACX pivot_value = approximate->eigenvectors[pivot][col];
+            std::vector<SizeType> other_rows;
+            other_rows.reserve(n - 1u);
+            for (SizeType row = 0u; row != n; ++row) {
+                if (row != pivot) {
+                    other_rows.push_back(row);
+                }
+            }
+
+            // z = (Re lambda, Im lambda, Re v_j, Im v_j for j != pivot),
+            // with v[pivot] = 1 + 0i. Thus F(z)=A v-lambda v consists
+            // of exactly 2n real equations in 2n real unknowns.
+            Vector<AX> seed(m, azero);
+            seed[0u] = seed_lambda.real_part();
+            seed[1u] = seed_lambda.imaginary_part();
+            for (SizeType k = 0u; k != n - 1u; ++k) {
+                const ACX normalized =
+                    approximate->eigenvectors[other_rows[k]][col] / pivot_value;
+                if (!is_finite(normalized.real_part().raw()) ||
+                    !is_finite(normalized.imaginary_part().raw())) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                seed[2u + 2u * k] = normalized.real_part();
+                seed[3u + 2u * k] = normalized.imaginary_part();
+            }
+
+            // Analytic realification of the complex eigenpair Jacobian.
+            // For each component F_i,
+            // d(Re F_i)/d(a,b)=(-Re v_i,+Im v_i),
+            // d(Im F_i)/d(a,b)=(-Im v_i,-Re v_i), lambda=a+ib.
+            // In the v_j coordinate columns the derivative block is
+            // [ A_ij-d_ij*a, +d_ij*b; -d_ij*b, A_ij-d_ij*a ].
+            const auto jacobian_at = [&]<class Y>(
+                const Matrix<Y>& matrix, const Vector<Y>& at,
+                const Y& scalar_zero, const Y& scalar_one) {
+                Matrix<Y> jacobian(m, m, scalar_zero);
+                std::vector<Y> real_vector(n, scalar_zero);
+                std::vector<Y> imaginary_vector(n, scalar_zero);
+                real_vector[pivot] = scalar_one;
+                for (SizeType k = 0u; k != n - 1u; ++k) {
+                    real_vector[other_rows[k]] = at[2u + 2u * k];
+                    imaginary_vector[other_rows[k]] = at[3u + 2u * k];
+                }
+                for (SizeType row = 0u; row != n; ++row) {
+                    jacobian[2u * row][0u] = -real_vector[row];
+                    jacobian[2u * row][1u] = imaginary_vector[row];
+                    jacobian[2u * row + 1u][0u] = -imaginary_vector[row];
+                    jacobian[2u * row + 1u][1u] = -real_vector[row];
+                    for (SizeType k = 0u; k != n - 1u; ++k) {
+                        const SizeType j = other_rows[k];
+                        const Y coefficient = matrix[row][j] -
+                                              (row == j ? at[0u] : scalar_zero);
+                        const Y offdiag = row == j ? at[1u] : scalar_zero;
+                        jacobian[2u * row][2u + 2u * k] = coefficient;
+                        jacobian[2u * row][3u + 2u * k] = offdiag;
+                        jacobian[2u * row + 1u][2u + 2u * k] = -offdiag;
+                        jacobian[2u * row + 1u][3u + 2u * k] = coefficient;
+                    }
+                }
+                return jacobian;
+            };
+            const Matrix<AX> point_jacobian =
+                jacobian_at(midpoint, seed, azero, aone);
+            Matrix<AX> inverse_jacobian(m, m, azero);
+            try {
+                inverse_jacobian = inverse(point_jacobian);
+            } catch (const std::exception&) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            seed_timer.stop();
+            EigenDecompositionSectionTimer verified_timer(
+                diagnostics ? &diagnostics->verification_time : nullptr);
+            Matrix<X> preconditioner(m, m, zero);
+            Vector<X> center(m, zero);
+            for (SizeType row = 0u; row != m; ++row) {
+                if (!is_finite(seed[row].raw())) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                center[row] = X(seed[row].raw());
+                for (SizeType j = 0u; j != m; ++j) {
+                    if (!is_finite(inverse_jacobian[row][j].raw())) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    preconditioner[row][j] =
+                        X(inverse_jacobian[row][j].raw());
+                }
+            }
+
+            std::vector<X> vr(n, zero), vi(n, zero);
+            vr[pivot] = one;
+            for (SizeType k = 0u; k != n - 1u; ++k) {
+                vr[other_rows[k]] = center[2u + 2u * k];
+                vi[other_rows[k]] = center[3u + 2u * k];
+            }
+            Vector<X> residual(m, zero);
+            for (SizeType row = 0u; row != n; ++row) {
+                X real(zero), imaginary(zero);
+                for (SizeType j = 0u; j != n; ++j) {
+                    real += A[row][j] * vr[j];
+                    imaginary += A[row][j] * vi[j];
+                }
+                residual[2u * row] =
+                    real - center[0u] * vr[row] + center[1u] * vi[row];
+                residual[2u * row + 1u] =
+                    imaginary - center[0u] * vi[row] - center[1u] * vr[row];
+                if (!finite(residual[2u * row]) ||
+                    !finite(residual[2u * row + 1u])) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+            }
+
+            const Vector<X> correction = preconditioner * residual;
+            Vector<X> radii(m, zero);
+            for (SizeType k = 0u; k != m; ++k) {
+                const X magnitude = abs(center[k]);
+                const X scale =
+                    magnitude.upper_raw() > one.upper_raw() ? magnitude : one;
+                radii[k] = X(4u, precision) * abs(correction[k]) +
+                           X(4096u, precision) * eps * scale;
+                if (!finite(radii[k])) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+            }
+
+            bool certified = false;
+            Vector<X> certified_box(m, zero);
+            for (SizeType attempt = 0u; attempt != 4u; ++attempt) {
+                Vector<X> box(m, zero);
+                for (SizeType k = 0u; k != m; ++k) {
+                    const X radius = X(1u << attempt, precision) * radii[k];
+                    if (!finite(radius)) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    box[k] = center[k] +
+                             X(-radius.upper_raw(), radius.upper_raw());
+                }
+                const Matrix<X> interval_jacobian =
+                    jacobian_at(A, box, zero, one);
+                if (krawczyk_certifies_unique_root(
+                        center, residual, interval_jacobian, box,
+                        preconditioner)) {
+                    certified_box = std::move(box);
+                    certified = true;
+                    break;
+                }
+            }
+            if (!certified) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            eigenvalues.emplace_back(certified_box[0u],
+                                     certified_box[1u]);
+            V[pivot][col] = CX(one, zero);
+            for (SizeType k = 0u; k != n - 1u; ++k) {
+                V[other_rows[k]][col] =
+                    CX(certified_box[2u + 2u * k],
+                       certified_box[3u + 2u * k]);
+            }
+        }
+
+        EigenDecompositionSectionTimer basis_timer(
+            diagnostics ? &diagnostics->verification_time : nullptr);
+        // Each certified box contains one normalized eigenpair for EVERY
+        // input matrix. Pairwise disjoint complex rectangles imply n distinct
+        // eigenvalues, hence an invertible complex eigenbasis for each matrix.
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != i; ++j) {
+                const auto& a = eigenvalues[i];
+                const auto& b = eigenvalues[j];
+                const bool disjoint =
+                    a.real_part().upper_raw() < b.real_part().lower_raw() ||
+                    b.real_part().upper_raw() < a.real_part().lower_raw() ||
+                    a.imaginary_part().upper_raw() <
+                        b.imaginary_part().lower_raw() ||
+                    b.imaginary_part().upper_raw() <
+                        a.imaginary_part().lower_raw();
+                if (!disjoint) {
+                    retry_independently = reused_any;
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+            }
+        }
+
+        auto inverse_vectors = validated_complex_basis_inverse(V, precision);
+        if (!inverse_vectors) {
+            retry_independently = reused_any;
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        return {
+            Status::SUCCESS,
+            ComplexEigenDecompositionData<ValidatedTag, PR>{
+                std::move(eigenvalues), std::move(V),
+                std::move(*inverse_vectors)}
+        };
+    };
+    auto result = certify_basis(reuse_conjugates);
+    // Reuse may change the enclosure widths or normalization. If the
+    // final separation or inverse proof failed, retain the original
+    // independent certification using the same numerical candidates.
+    // A failed individual proof is unchanged by earlier conjugations.
+    if (retry_independently) {
+        return certify_basis(false);
+    }
+    return result;
+}
+//! \brief Certify a repeated conjugate-pair eigenbasis by a quadratic identity.
+//! \details If B=A-aI satisfies B^2=-b^2 I exactly for the entire input
+//! family, with singleton a and b^2>0, then B has two distinct possible
+//! eigenvalues +/-i*b. For any real coordinate vector e, the vectors
+//! B*e-i*b*e and B*e+i*b*e are exact eigenvectors for a-i*b and
+//! a+i*b, respectively (possibly dependent).
+//! Numerical orthogonalization only chooses coordinates; rigorous
+//! interval inversion proves that the n chosen columns form a basis.
+template<class PR>
+ComplexEigenDecompositionResult<ValidatedTag, PR>
+validated_quadratic_complex_eigen_decomposition(
+    const Matrix<FloatBounds<PR>>& A, PR precision,
+    EigenDecompositionDiagnostics* diagnostics) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    using CX = Complex<X>;
+    using Status = ComplexEigenDecompositionStatus;
+    const SizeType n = A.row_size();
+    if (n < 4u || n % 2u != 0u) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const X zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw());
+    };
+    const auto singleton = [&](const X& value) {
+        return finite(value) && value.lower_raw() == value.upper_raw();
+    };
+    EigenDecompositionSectionTimer identity_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    X trace(zero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            if (!finite(A[i][j])) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+        trace += A[i][i];
+    }
+    const X center = trace / X(static_cast<unsigned>(n), precision);
+    if (!singleton(center)) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    Matrix<X> B(A);
+    for (SizeType i = 0u; i != n; ++i) {
+        B[i][i] -= center;
+    }
+    const Matrix<X> squared = B * B;
+    const X b_squared = -squared[0u][0u];
+    if (!singleton(b_squared) || !(b_squared.lower_raw() > zero.upper_raw())) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const X diagonal = -b_squared;
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X expected = i == j ? diagonal : zero;
+            const X value = squared[i][j];
+            if (!singleton(value) || value.lower_raw() != expected.lower_raw()) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+    const X b = sqrt(b_squared);
+    if (!finite(b) || !(b.lower_raw() > zero.upper_raw())) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    identity_timer.stop();
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_QUADRATIC;
+    }
+
+    // Select e_j such that the real spans of {e_j,B*e_j} successively
+    // extend the preceding B-invariant span. This numerical search
+    // does not certify rank; the interval inverse below does.
+    EigenDecompositionSectionTimer selection_timer(
+        diagnostics ? &diagnostics->candidate_time : nullptr);
+    const AX azero(0u, precision), aone(1u, precision);
+    std::vector<std::vector<AX>> orthonormal;
+    orthonormal.reserve(n);
+    const auto orthogonalize = [&](std::vector<AX> value) {
+        for (const auto& q: orthonormal) {
+            AX dot(azero);
+            for (SizeType i = 0u; i != n; ++i) {
+                dot += q[i] * value[i];
+            }
+            for (SizeType i = 0u; i != n; ++i) {
+                value[i] -= dot * q[i];
+            }
+        }
+        return value;
+    };
+    const auto norm_squared = [&](const std::vector<AX>& value) {
+        AX norm(azero);
+        for (const AX& component: value) {
+            norm += sqr(component);
+        }
+        return norm;
+    };
+    const auto append_normalized = [&](std::vector<AX> value) {
+        const AX norm = norm_squared(value);
+        if (!is_finite(norm.raw()) || !(norm.raw() > azero.raw())) {
+            return false;
+        }
+        const AX length = sqrt(norm);
+        for (AX& component: value) {
+            component /= length;
+            if (!is_finite(component.raw())) {
+                return false;
+            }
+        }
+        orthonormal.push_back(std::move(value));
+        return true;
+    };
+    std::vector<SizeType> selected;
+    selected.reserve(n / 2u);
+    const AX approximate_b(b);
+    for (SizeType pair = 0u; pair != n / 2u; ++pair) {
+        SizeType pivot = n;
+        AX largest(azero);
+        std::vector<AX> best(n, azero);
+        for (SizeType j = 0u; j != n; ++j) {
+            std::vector<AX> coordinate(n, azero);
+            coordinate[j] = aone;
+            auto projected = orthogonalize(std::move(coordinate));
+            const AX norm = norm_squared(projected);
+            if (!is_finite(norm.raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            if (norm.raw() > largest.raw()) {
+                largest = norm;
+                pivot = j;
+                best = std::move(projected);
+            }
+        }
+        if (pivot == n || !append_normalized(std::move(best))) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        std::vector<AX> transformed(n, azero);
+        for (SizeType i = 0u; i != n; ++i) {
+            transformed[i] = AX(B[i][pivot]) / approximate_b;
+        }
+        if (!append_normalized(orthogonalize(std::move(transformed)))) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        selected.push_back(pivot);
+    }
+    selection_timer.stop();
+    EigenDecompositionSectionTimer basis_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    ComplexMatrix<X> V(n, n, CX(zero, zero));
+    std::vector<CX> eigenvalues;
+    eigenvalues.reserve(n);
+    for (SizeType pair = 0u; pair != selected.size(); ++pair) {
+        const SizeType pivot = selected[pair];
+        eigenvalues.emplace_back(center, -b);
+        eigenvalues.emplace_back(center, b);
+        for (SizeType i = 0u; i != n; ++i) {
+            const X imaginary = i == pivot ? b : zero;
+            const X real = B[i][pivot];
+            V[i][2u * pair] = CX(real, -imaginary);
+            V[i][2u * pair + 1u] = CX(real, imaginary);
+        }
+    }
+    auto inverse_vectors = validated_complex_basis_inverse(V, precision);
+    if (!inverse_vectors) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    return {
+        Status::SUCCESS,
+        ComplexEigenDecompositionData<ValidatedTag, PR>{
+            std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)}
+    };
+}
+
+//! \brief Exact square-free part of the characteristic polynomial of a point matrix.
+//! \details Faddeev-LeVerrier over rational coefficients followed by exact
+//! Euclidean polynomial division. Coefficients are in ascending degree order.
+//! Return a polynomial only when repeated roots occur and the square-free
+//! part annihilates the original matrix exactly. No interval or numerical
+//! rank heuristic can establish semisimplicity.
+template<class PR>
+std::optional<std::vector<Rational>>
+exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
+    const SizeType n = A.row_size();
+    const Rational qzero(0u), qone(1u);
+    std::vector<Rational> point(n * n, qzero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const auto& entry = A[i][j];
+            if (!is_finite(entry.lower_raw()) ||
+                entry.lower_raw() != entry.upper_raw()) {
+                return std::nullopt;
+            }
+            point[i * n + j] = Rational(entry.lower_raw());
+        }
+    }
+
+    // Exact multiplication by A, avoiding floating conversions in the proof.
+    const auto multiply = [&](const std::vector<Rational>& right) {
+        std::vector<Rational> product(n * n, qzero);
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType k = 0u; k != n; ++k) {
+                if (point[i * n + k] == qzero) {
+                    continue;
+                }
+                for (SizeType j = 0u; j != n; ++j) {
+                    product[i * n + j] += point[i * n + k] * right[k * n + j];
+                }
+            }
+        }
+        return product;
+    };
+    std::vector<Rational> coefficients(n + 1u, qzero);
+    coefficients[n] = qone;
+    std::vector<Rational> recurrence(n * n, qzero);
+    for (SizeType i = 0u; i != n; ++i) {
+        recurrence[i * n + i] = qone;
+    }
+    for (SizeType k = 1u; k <= n; ++k) {
+        auto product = multiply(recurrence);
+        Rational trace(qzero);
+        for (SizeType i = 0u; i != n; ++i) {
+            trace += product[i * n + i];
+        }
+        const Rational coefficient = -trace / Rational(k);
+        coefficients[n - k] = coefficient;
+        for (SizeType i = 0u; i != n; ++i) {
+            product[i * n + i] += coefficient;
+        }
+        recurrence = std::move(product);
+    }
+
+    const auto trim = [&](std::vector<Rational>& polynomial) {
+        // Rational comparisons return Ariadne::Boolean, whose overloaded
+        // logical operators do not short-circuit. Check emptiness separately
+        // before accessing the leading coefficient.
+        while (!polynomial.empty()) {
+            if (polynomial.back() != qzero) {
+                break;
+            }
+            polynomial.pop_back();
+        }
+    };
+    // Return quotient and remainder of exact polynomial division.
+    const auto divide = [&](std::vector<Rational> dividend,
+                            const std::vector<Rational>& divisor) {
+        std::vector<Rational> quotient(
+            dividend.size() >= divisor.size() ? dividend.size() - divisor.size() + 1u : 0u,
+            qzero);
+        trim(dividend);
+        while (!dividend.empty() && dividend.size() >= divisor.size()) {
+            const SizeType shift = dividend.size() - divisor.size();
+            const Rational factor = dividend.back() / divisor.back();
+            quotient[shift] = factor;
+            for (SizeType j = 0u; j != divisor.size(); ++j) {
+                dividend[shift + j] -= factor * divisor[j];
+            }
+            trim(dividend);
+        }
+        trim(quotient);
+        return std::make_pair(std::move(quotient), std::move(dividend));
+    };
+
+    std::vector<Rational> lhs(coefficients), rhs(n, qzero);
+    for (SizeType i = 1u; i <= n; ++i) {
+        rhs[i - 1u] = Rational(i) * coefficients[i];
+    }
+    while (!rhs.empty()) {
+        auto division = divide(lhs, rhs);
+        lhs = std::move(rhs);
+        rhs = std::move(division.second);
+    }
+    // A constant gcd means there is no repeated root.
+    if (lhs.size() <= 1u) {
+        return std::nullopt;
+    }
+    const Rational leading = lhs.back();
+    for (auto& coefficient: lhs) {
+        coefficient /= leading;
+    }
+    // The monic gcd divides the characteristic polynomial exactly and
+    // has degree at most n-1 because it divides its derivative.
+    auto polynomial = divide(coefficients, lhs).first;
+
+    // Square-free p annihilates A iff A is semisimple over C.
+    // In particular a defective repeated-root matrix fails this exact test.
+    std::vector<Rational> evaluation(n * n, qzero);
+    for (SizeType i = 0u; i != n; ++i) {
+        evaluation[i * n + i] = qone;
+    }
+    for (SizeType k = polynomial.size() - 1u; k != 0u;) {
+        --k;
+        evaluation = multiply(evaluation);
+        for (SizeType i = 0u; i != n; ++i) {
+            evaluation[i * n + i] += polynomial[k];
+        }
+    }
+    for (const auto& entry: evaluation) {
+        if (entry != qzero) {
+            return std::nullopt;
+        }
+    }
+    return polynomial;
+}
+
+//! \brief Certify a common square-free annihilating polynomial for an interval box.
+//! \details Use the exact lower-endpoint matrix to propose p, then expand
+//! p(A_0 + sum x_j E_j) by Horner evaluation over rational coefficients.
+//! Each non-singleton entry has its own independent formal variable;
+//! monomials are sorted lists of variable indices (including repetitions).
+//! Every coefficient matrix must vanish exactly, including mixed terms.
+//! This is an identity proof on the entire box, not sampled verification.
+//! Bound the number of stored rational coefficients and monomials to
+//! avoid combinatorial growth. Exhaustion is inconclusive.
+template<class PR>
+std::optional<std::vector<Rational>>
+exact_common_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A,
+                                            PR precision) {
+    using X = FloatBounds<PR>;
+    const SizeType n = A.row_size();
+    ARIADNE_PRECONDITION(n == A.column_size());
+    if (n == 0u) {
+        return std::nullopt;
+    }
+    const X zero(0u, precision);
+    Matrix<X> anchor_matrix(n, n, zero);
+    std::vector<std::pair<SizeType, SizeType>> variables;
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X entry = A[i][j];
+            if (!is_finite(entry.lower_raw()) || !is_finite(entry.upper_raw()) ||
+                entry.lower_raw() > entry.upper_raw()) {
+                return std::nullopt;
+            }
+            anchor_matrix[i][j] = X(entry.lower_raw());
+            if (entry.lower_raw() != entry.upper_raw()) {
+                variables.emplace_back(i, j);
+            }
+        }
+    }
+    if (variables.empty()) {
+        return exact_semisimple_spectral_polynomial(A);
+    }
+
+    // Only the symbolic extension has these resource limits. A point
+    // input continues to use the original exact rational algorithm.
+    constexpr SizeType coefficient_budget = 65536u;
+    constexpr SizeType monomial_budget = 256u;
+    if (n > coefficient_budget / n) {
+        return std::nullopt;
+    }
+    const SizeType entries = n * n;
+    const SizeType term_limit = std::min(monomial_budget, coefficient_budget / entries);
+    const auto polynomial = exact_semisimple_spectral_polynomial(anchor_matrix);
+    if (!polynomial) {
+        return std::nullopt;
+    }
+
+    using Monomial = std::vector<SizeType>;
+    using CoefficientMatrix = std::vector<Rational>;
+    using Expansion = std::map<Monomial, CoefficientMatrix>;
+    const Rational qzero(0u), qone(1u);
+    std::vector<Rational> point(entries, qzero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X entry = anchor_matrix[i][j];
+            point[i * n + j] = Rational(entry.lower_raw());
+        }
+    }
+    const auto zero_coefficient = [&](const Rational& value) -> bool {
+        return static_cast<bool>(value == qzero);
+    };
+    const auto obtain = [&](Expansion& expansion,
+                            const Monomial& monomial) -> CoefficientMatrix* {
+        auto it = expansion.find(monomial);
+        if (it != expansion.end()) {
+            return &it->second;
+        }
+        if (expansion.size() >= term_limit) {
+            return nullptr;
+        }
+        return &expansion.try_emplace(monomial, entries, qzero).first->second;
+    };
+    const Monomial constant;
+    Expansion evaluation;
+    auto& identity = evaluation.try_emplace(constant, entries, qzero).first->second;
+    for (SizeType i = 0u; i != n; ++i) {
+        identity[i * n + i] = qone;
+    }
+    for (SizeType k = polynomial->size() - 1u; k != 0u;) {
+        --k;
+        Expansion next;
+        for (const auto& [monomial, coefficient]: evaluation) {
+            // Constant A_0 times this coefficient matrix.
+            auto* product = obtain(next, monomial);
+            if (!product) {
+                return std::nullopt;
+            }
+            for (SizeType i = 0u; i != n; ++i) {
+                for (SizeType a = 0u; a != n; ++a) {
+                    const Rational& multiplier = point[i * n + a];
+                    if (zero_coefficient(multiplier)) {
+                        continue;
+                    }
+                    for (SizeType j = 0u; j != n; ++j) {
+                        (*product)[i * n + j] += multiplier * coefficient[a * n + j];
+                    }
+                }
+            }
+
+            // E_(row,col) times the coefficient copies its col-th row
+            // to row. Insert the variable in canonical monomial order
+            // so that different multiplication paths cancel exactly.
+            for (SizeType v = 0u; v != variables.size(); ++v) {
+                const auto [row, col] = variables[v];
+                bool nonzero_row = false;
+                for (SizeType j = 0u; j != n; ++j) {
+                    if (!zero_coefficient(coefficient[col * n + j])) {
+                        nonzero_row = true;
+                        break;
+                    }
+                }
+                if (!nonzero_row) {
+                    continue;
+                }
+                Monomial shifted(monomial);
+                shifted.insert(std::lower_bound(shifted.begin(), shifted.end(), v), v);
+                auto* contribution = obtain(next, shifted);
+                if (!contribution) {
+                    return std::nullopt;
+                }
+                for (SizeType j = 0u; j != n; ++j) {
+                    (*contribution)[row * n + j] += coefficient[col * n + j];
+                }
+            }
+        }
+        auto* diagonal = obtain(next, constant);
+        if (!diagonal) {
+            return std::nullopt;
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            (*diagonal)[i * n + i] += (*polynomial)[k];
+        }
+        for (auto it = next.begin(); it != next.end();) {
+            if (std::all_of(it->second.begin(), it->second.end(), zero_coefficient)) {
+                it = next.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        evaluation = std::move(next);
+    }
+    if (!evaluation.empty()) {
+        return std::nullopt;
+    }
+    return polynomial;
+}
+
+//! \brief Selected original candidate indices and their positive singleton divisors.
+template<class PR>
+struct SquarefreeColumnSelection {
+    std::vector<SizeType> columns;
+    std::vector<FloatBounds<PR>> divisors;
+};
+
+//! \brief Propose square-free basis columns using scaled complete pivoting.
+//! \details Each candidate is a coherent polynomial-quotient eigenvector.
+//! Scaling by a fixed positive singleton preserves its eigenpair identity.
+//! A column whose independent interval components all contain zero cannot
+//! participate in a verified nonsingular interval basis; omit it in the
+//! normalized attempt. The numerical rank is not a certificate. Callers
+//! must verify the inverse of the selected, identically scaled basis.
+template<class PR, class M>
+std::optional<SquarefreeColumnSelection<PR>>
+select_squarefree_basis_columns(const M& candidates, PR precision, bool normalize) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    using ACX = Complex<AX>;
+    constexpr bool is_real_matrix = std::is_same_v<M, Matrix<X>>;
+    using WorkScalar = std::conditional_t<is_real_matrix, AX, ACX>;
+    using WorkMatrix = std::conditional_t<is_real_matrix, Matrix<AX>, ComplexMatrix<AX>>;
+    const SizeType n = candidates.row_size(), count = candidates.column_size();
+    if (n == 0u || count < n) {
+        return std::nullopt;
+    }
+    const X zero(0u, precision), one(1u, precision);
+    const AX azero(0u, precision);
+    const auto work_zero = [&]() -> WorkScalar {
+        if constexpr (is_real_matrix) {
+            return azero;
+        } else {
+            return ACX(azero, azero);
+        }
+    };
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    WorkMatrix work(n, count, work_zero());
+    std::vector<X> divisors(count, one);
+    std::vector<SizeType> rows(n), columns(count);
+    for (SizeType i = 0u; i != n; ++i) {
+        rows[i] = i;
+    }
+    for (SizeType j = 0u; j != count; ++j) {
+        columns[j] = j;
+        if (normalize) {
+            X column_magnitude(zero);
+            bool excludes_zero = false;
+            const auto consider = [&](const X& value) -> bool {
+                if (!finite(value)) {
+                    return false;
+                }
+                if (value.lower_raw() > zero.upper_raw() ||
+                    value.upper_raw() < zero.lower_raw()) {
+                    excludes_zero = true;
+                }
+                const X magnitude = abs(value);
+                if (magnitude.upper_raw() > column_magnitude.upper_raw()) {
+                    column_magnitude = X(magnitude.upper_raw());
+                }
+                return true;
+            };
+            for (SizeType i = 0u; i != n; ++i) {
+                if constexpr (is_real_matrix) {
+                    if (!consider(candidates[i][j])) {
+                        return std::nullopt;
+                    }
+                } else {
+                    if (!consider(candidates[i][j].real_part()) ||
+                        !consider(candidates[i][j].imaginary_part())) {
+                        return std::nullopt;
+                    }
+                }
+            }
+            if (!excludes_zero) {
+                continue;
+            }
+            // The inspected components are finite, and one excludes
+            // zero. The maximum absolute endpoint is a positive point.
+            divisors[j] = column_magnitude;
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            if constexpr (is_real_matrix) {
+                const X entry = candidates[i][j];
+                const X scaled = normalize ? entry / divisors[j] : entry;
+                if (!finite(scaled)) {
+                    return std::nullopt;
+                }
+                work[i][j] = AX(scaled);
+            } else {
+                const auto& entry = candidates[i][j];
+                const X scaled_real = normalize ? entry.real_part() / divisors[j] : entry.real_part();
+                const X scaled_imaginary = normalize ? entry.imaginary_part() / divisors[j] : entry.imaginary_part();
+                if (!finite(scaled_real) || !finite(scaled_imaginary)) {
+                    return std::nullopt;
+                }
+                work[i][j] = ACX(AX(scaled_real), AX(scaled_imaginary));
+            }
+        }
+    }
+    for (SizeType k = 0u; k != n; ++k) {
+        AX largest(azero);
+        SizeType pivot_row = k, pivot_col = k;
+        for (SizeType i = k; i != n; ++i) {
+            for (SizeType j = k; j != count; ++j) {
+                const auto magnitude_of = [&]() -> AX {
+                    if constexpr (is_real_matrix) {
+                        return abs(work[rows[i]][columns[j]]);
+                    } else {
+                        const auto& entry = work[rows[i]][columns[j]];
+                        if (normalize) {
+                            // Avoid squaring a potentially tiny remaining
+                            // pivot or overflowing a large component.
+                            const AX re = abs(entry.real_part()), im = abs(entry.imaginary_part());
+                            return re.raw() > im.raw() ? re : im;
+                        }
+                        return sqr(entry.real_part()) + sqr(entry.imaginary_part());
+                    }
+                };
+                const AX magnitude = magnitude_of();
+                if (!is_finite(magnitude.raw())) {
+                    return std::nullopt;
+                }
+                if (magnitude.raw() > largest.raw()) {
+                    largest = magnitude;
+                    pivot_row = i;
+                    pivot_col = j;
+                }
+            }
+        }
+        if (!(largest.raw() > azero.raw())) {
+            return std::nullopt;
+        }
+        std::swap(rows[k], rows[pivot_row]);
+        std::swap(columns[k], columns[pivot_col]);
+        for (SizeType i = k + 1u; i != n; ++i) {
+            const WorkScalar factor = work[rows[i]][columns[k]] / work[rows[k]][columns[k]];
+            for (SizeType j = k + 1u; j != count; ++j) {
+                work[rows[i]][columns[j]] -= factor * work[rows[k]][columns[j]];
+            }
+        }
+    }
+    columns.resize(n);
+    return SquarefreeColumnSelection<PR>{std::move(columns), std::move(divisors)};
+}
+
+//! \brief Construct a real eigenbasis from already certified square-free roots.
+//! \details The caller has proved exact annihilation, complete distinct roots
+//! and zero imaginary parts. Pivoting proposes columns of q_lambda(A);
+//! interval inversion verifies independence. No complex basis is allocated.
+template<class PR>
+Ariadne::EigenDecompositionResult<ValidatedTag, PR>
+validated_squarefree_real_basis(
+    const Matrix<FloatBounds<PR>>& A,
+    const std::vector<FloatBounds<PR>>& coefficients,
+    const std::vector<Complex<FloatBounds<PR>>>& roots, PR precision,
+    EigenDecompositionDiagnostics* diagnostics) {
+    using X = FloatBounds<PR>;
+    using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
+    using Status = EigenDecompositionStatus;
+    const SizeType n = A.row_size(), degree = roots.size(), count = n * degree;
+    const X zero(0u, precision), one(1u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::REAL_SQUAREFREE;
+    }
+    EigenDecompositionSectionTimer proof_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    Matrix<X> candidates(n, count, zero);
+    for (SizeType root = 0u; root != degree; ++root) {
+        std::vector<X> quotient(degree, zero);
+        quotient.back() = one;
+        for (SizeType k = degree - 1u; k != 0u;) {
+            --k;
+            quotient[k] = coefficients[k + 1u] +
+                          roots[root].real_part() * quotient[k + 1u];
+        }
+        Matrix<X> value = Matrix<X>::identity(n, precision);
+        for (SizeType k = degree - 1u; k != 0u;) {
+            --k;
+            Matrix<X> product = A * value;
+            for (SizeType i = 0u; i != n; ++i) {
+                product[i][i] += quotient[k];
+                for (SizeType j = 0u; j != n; ++j) {
+                    if (!finite(product[i][j])) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                }
+            }
+            value = std::move(product);
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                candidates[i][root * n + j] = value[i][j];
+            }
+        }
+    }
+    proof_timer.stop();
+    const auto attempt = [&](bool normalize) -> Result {
+        EigenDecompositionSectionTimer selection_timer(
+            diagnostics ? &diagnostics->candidate_time : nullptr);
+        auto selected = select_squarefree_basis_columns(candidates, precision, normalize);
+        if (!selected) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        auto& columns = selected->columns;
+        // Distinct real root intervals were proved disjoint; labels from
+        // the same root repeat exactly. Sorting preserves column association.
+        std::stable_sort(columns.begin(), columns.end(), [&](SizeType a, SizeType b) -> bool {
+            return roots[a / n].real_part().lower_raw() < roots[b / n].real_part().lower_raw();
+        });
+        selection_timer.stop();
+        EigenDecompositionSectionTimer basis_timer(
+            diagnostics ? &diagnostics->verification_time : nullptr);
+        Vector<X> eigenvalues(n, zero);
+        Matrix<X> V(n, n, zero);
+        for (SizeType j = 0u; j != n; ++j) {
+            eigenvalues[j] = roots[columns[j] / n].real_part();
+            for (SizeType i = 0u; i != n; ++i) {
+                const X entry = candidates[i][columns[j]];
+                V[i][j] = normalize ? entry / selected->divisors[columns[j]] : entry;
+            }
+        }
+        try {
+            const Matrix<X> inverse_vectors = inverse(V);
+            for (SizeType i = 0u; i != n; ++i) {
+                for (SizeType j = 0u; j != n; ++j) {
+                    if (!finite(inverse_vectors[i][j])) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                }
+            }
+        } catch (const std::exception&) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        return {Status::SUCCESS, typename Result::Data(
+            std::in_place_type<typename Result::RealData>,
+            typename Result::RealData{std::move(eigenvalues), std::move(V)})};
+    };
+    auto normalized = attempt(true);
+    if (normalized.status == Status::SUCCESS) {
+        return normalized;
+    }
+    return attempt(false);
+}
+
+//! \brief Certify a repeated semisimple point spectrum using an exact polynomial.
+//! \details For a square-free annihilating p and a root lambda, every column
+//! of (p(t)/(t-lambda))(A) belongs to its eigenspace. Obtain validated root
+//! rectangles from the companion matrix and enclose those columns using
+//! synthetic division and Horner evaluation. Numerical pivoting proposes n
+//! independent columns; verified complex inversion is the independence proof.
+//! A complete basis then establishes the eigenvalue multiplicities as well.
+template<class PR>
+Ariadne::EigenDecompositionResult<ValidatedTag, PR>
+validated_squarefree_eigen_decomposition(
+    const Matrix<FloatBounds<PR>>& A, PR precision,
+    EigenDecompositionDiagnostics* diagnostics, bool allow_real) {
+    using X = FloatBounds<PR>;
+    using CX = Complex<X>;
+    using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
+    using Status = EigenDecompositionStatus;
+    const SizeType n = A.row_size();
+    if (n < 3u) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    EigenDecompositionSectionTimer proof_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    const auto exact = exact_common_semisimple_spectral_polynomial(A, precision);
+    if (!exact) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const SizeType degree = exact->size() - 1u;
+    const X zero(0u, precision), one(1u, precision);
+    const CX czero(zero, zero), cone(one, zero);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    // The exact annihilation proof concerns A, not a rounded rescaled
+    // interval box. For a positive singleton s, B=A/s has the exact
+    // monic annihilator p_s(t)=p(s*t)/s^degree and the same eigenvectors.
+    // Normalize extreme magnitudes before any coefficient conversion,
+    // companion root isolation or interval matrix powers. Keep ordinary
+    // scales on the original path to avoid perturbing successful cases.
+    X maximum_entry_magnitude(zero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X entry = A[i][j];
+            if (!finite(entry)) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            const X magnitude = abs(entry);
+            if (!finite(magnitude)) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            if (magnitude.upper_raw() > maximum_entry_magnitude.upper_raw()) {
+                maximum_entry_magnitude = X(magnitude.upper_raw());
+            }
+        }
+    }
+    const X two_value(2u, precision), threshold(16u, precision);
+    const X small_threshold = one / threshold;
+    X normalization_factor(one);
+    if (maximum_entry_magnitude.upper_raw() > threshold.upper_raw() ||
+        (maximum_entry_magnitude.upper_raw() > zero.upper_raw() &&
+         maximum_entry_magnitude.upper_raw() < small_threshold.lower_raw())) {
+        X scaled_maximum(maximum_entry_magnitude);
+        // Prefer an exactly representable power of two, so ordinary
+        // binary rescaling does not introduce unnecessary interval width.
+        // Fall back to the exact maximum itself for very large MP exponents.
+        constexpr SizeType scaling_budget = 2048u;
+        SizeType scaling_steps = 0u;
+        while (scaled_maximum.lower_raw() >= two_value.upper_raw() &&
+               scaling_steps < scaling_budget) {
+            scaled_maximum /= two_value;
+            normalization_factor *= two_value;
+            ++scaling_steps;
+        }
+        while (scaled_maximum.upper_raw() < one.lower_raw() &&
+               scaling_steps < scaling_budget) {
+            scaled_maximum *= two_value;
+            normalization_factor /= two_value;
+            ++scaling_steps;
+        }
+        if (scaling_steps == scaling_budget) {
+            normalization_factor = maximum_entry_magnitude;
+        }
+        // Otherwise the factor is the power of two at or below the
+        // positive maximum, including subnormal powers in binary64.
+    }
+    const bool normalized = normalization_factor.lower_raw() != one.lower_raw();
+    std::optional<Matrix<X>> normalized_input;
+    if (normalized) {
+        normalized_input.emplace(n, n, zero);
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                const X entry = A[i][j] / normalization_factor;
+                if (!finite(entry)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                (*normalized_input)[i][j] = entry;
+            }
+        }
+    }
+    const Matrix<X>& B = normalized_input ? *normalized_input : A;
+    // Compute scaled polynomial coefficients in exact rational arithmetic,
+    // never from potentially overflowing floating coefficients or powers.
+    std::vector<X> coefficients(degree + 1u, zero);
+    const Rational rational_factor(normalization_factor.lower_raw());
+    Rational divisor(1u);
+    for (SizeType k = degree + 1u; k != 0u;) {
+        --k;
+        const Rational coefficient = normalized ? (*exact)[k] / divisor : (*exact)[k];
+        const X enclosure(coefficient, precision);
+        if (!finite(enclosure)) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        coefficients[k] = enclosure;
+        if (k != 0u && normalized) {
+            divisor *= rational_factor;
+        }
+    }
+    Matrix<X> companion(degree, degree, zero);
+    for (SizeType i = 0u; i != degree; ++i) {
+        companion[i][degree - 1u] = -coefficients[i];
+        if (i + 1u < degree) {
+            companion[i + 1u][i] = one;
+        }
+    }
+    const auto spectrum = Spectrum<ValidatedTag, PR>(precision)(companion);
+    if (spectrum.status != SpectralStatus::SUCCESS) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const auto& roots = spectrum.data->eigenvalues;
+    const bool all_real = std::all_of(roots.begin(), roots.end(), [&](const CX& root) {
+        return static_cast<bool>(root.imaginary_part().lower_raw() == zero.lower_raw()) &&
+               static_cast<bool>(root.imaginary_part().upper_raw() == zero.upper_raw());
+    });
+    const bool has_nonreal = std::any_of(roots.begin(), roots.end(), [&](const CX& root) {
+        return static_cast<bool>(root.imaginary_part().lower_raw() > zero.upper_raw()) ||
+               static_cast<bool>(root.imaginary_part().upper_raw() < zero.lower_raw());
+    });
+    if ((!allow_real || !all_real) && !has_nonreal) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const auto disjoint = [](const X& a, const X& b) {
+        return a.upper_raw() < b.lower_raw() || b.upper_raw() < a.lower_raw();
+    };
+    for (SizeType i = 0u; i != degree; ++i) {
+        for (SizeType j = 0u; j != i; ++j) {
+            if (!disjoint(roots[i].real_part(), roots[j].real_part()) &&
+                !disjoint(roots[i].imaginary_part(), roots[j].imaginary_part())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+
+    if (all_real) {
+        proof_timer.stop();
+        auto result = validated_squarefree_real_basis(B, coefficients, roots, precision, diagnostics);
+        if (normalized && result.real_data()) {
+            EigenDecompositionSectionTimer rescale_timer(
+                diagnostics ? &diagnostics->verification_time : nullptr);
+            auto& data = std::get<typename Result::RealData>(*result.data);
+            for (SizeType j = 0u; j != n; ++j) {
+                const X original_root = data.eigenvalues[j] * normalization_factor;
+                if (!finite(original_root)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                data.eigenvalues[j] = original_root;
+            }
+        }
+        return result;
+    }
+
+    // One candidate column per coordinate and root. Synthetic division is
+    // valid for the coherent exact root within its certified rectangle.
+    ComplexMatrix<X> candidates(n, n * degree, czero);
+    for (SizeType root = 0u; root != degree; ++root) {
+        std::vector<CX> quotient(degree, czero);
+        quotient.back() = cone;
+        for (SizeType k = degree - 1u; k != 0u;) {
+            --k;
+            quotient[k] = CX(coefficients[k + 1u], zero) +
+                          roots[root] * quotient[k + 1u];
+        }
+        ComplexMatrix<X> value(n, n, czero);
+        for (SizeType i = 0u; i != n; ++i) {
+            value[i][i] = cone;
+        }
+        for (SizeType k = degree - 1u; k != 0u;) {
+            --k;
+            ComplexMatrix<X> product(n, n, czero);
+            for (SizeType i = 0u; i != n; ++i) {
+                for (SizeType j = 0u; j != n; ++j) {
+                    CX entry(czero);
+                    for (SizeType a = 0u; a != n; ++a) {
+                        entry += CX(B[i][a], zero) * value[a][j];
+                    }
+                    if (i == j) {
+                        entry += quotient[k];
+                    }
+                    if (!finite(entry.real_part()) || !finite(entry.imaginary_part())) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    product[i][j] = entry;
+                }
+            }
+            value = std::move(product);
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                candidates[i][root * n + j] = value[i][j];
+            }
+        }
+    }
+    proof_timer.stop();
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_SQUAREFREE;
+    }
+    const auto attempt = [&](bool normalize_columns) -> Result {
+        EigenDecompositionSectionTimer selection_timer(
+            diagnostics ? &diagnostics->candidate_time : nullptr);
+        const auto selected = select_squarefree_basis_columns(
+            candidates, precision, normalize_columns);
+        if (!selected) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        const auto& columns = selected->columns;
+        selection_timer.stop();
+        EigenDecompositionSectionTimer basis_timer(
+            diagnostics ? &diagnostics->verification_time : nullptr);
+        ComplexMatrix<X> V(n, n, czero);
+        std::vector<CX> eigenvalues;
+        eigenvalues.reserve(n);
+        for (SizeType j = 0u; j != n; ++j) {
+            const auto& root = roots[columns[j] / n];
+            if (normalized) {
+                const X real_root = root.real_part() * normalization_factor;
+                const X imaginary_root = root.imaginary_part() * normalization_factor;
+                if (!finite(real_root) || !finite(imaginary_root)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                eigenvalues.emplace_back(real_root, imaginary_root);
+            } else {
+                eigenvalues.push_back(root);
+            }
+            for (SizeType i = 0u; i != n; ++i) {
+                const auto& entry = candidates[i][columns[j]];
+                if (normalize_columns) {
+                    const X& divisor_value = selected->divisors[columns[j]];
+                    V[i][j] = CX(entry.real_part() / divisor_value,
+                                 entry.imaginary_part() / divisor_value);
+                } else {
+                    V[i][j] = entry;
+                }
+            }
+        }
+        auto inverse_vectors = validated_complex_basis_inverse(V, precision);
+        if (!inverse_vectors) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        return {Status::SUCCESS, typename Result::Data(
+            std::in_place_type<typename Result::ComplexData>,
+            typename Result::ComplexData{
+                std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)})};
+    };
+    auto normalized_basis = attempt(true);
+    if (normalized_basis.status == Status::SUCCESS) {
+        return normalized_basis;
+    }
+    return attempt(false);
+}
+
+//! \brief Round a certified repeated real point eigenbasis to approximate factors.
+//! \details The input's stored floating entries are lifted as exact singleton
+//! intervals. The square-free annihilation and basis proof are reused rather
+//! than clustering approximate roots by an arbitrary tolerance. Rounding the
+//! enclosures to their midpoints loses the certificate, so apply the same
+//! scale-relative residual and inverse checks as the nonsymmetric real path.
+//! No call to the public validated facade or real QR recursion is necessary.
+template<class PR>
+Ariadne::EigenDecompositionResult<ApproximateTag, PR>
+approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
+                                     PR precision,
+                                     EigenDecompositionDiagnostics* diagnostics) {
+    using X = FloatApproximation<PR>;
+    using VX = FloatBounds<PR>;
+    using Raw = typename X::RawType;
+    using Result = Ariadne::EigenDecompositionResult<ApproximateTag, PR>;
+    using Status = EigenDecompositionStatus;
+    const SizeType n = A.row_size();
+    if (n < 3u || A.column_size() != n) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    EigenDecompositionSectionTimer candidate_timer(
+        diagnostics ? &diagnostics->candidate_time : nullptr);
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::REAL_SQUAREFREE;
+    }
+    const X zero(0u, precision), one(1u, precision);
+    const X epsilon(Raw::eps(precision));
+    Matrix<VX> point(n, n, VX(0u, precision));
+    X matrix_scale(zero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X entry = A[i][j];
+            if (!is_finite(entry.raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            point[i][j] = VX(entry.raw());
+            const X magnitude = abs(entry);
+            if (magnitude.raw() > matrix_scale.raw()) {
+                matrix_scale = magnitude;
+            }
+        }
+    }
+    // A validated computation used internally to generate approximate
+    // candidates is charged to candidate time for this paradigm.
+    const auto certified = validated_squarefree_eigen_decomposition(
+        point, precision, nullptr, true);
+    const auto* data = certified.real_data();
+    if (certified.status != Status::SUCCESS || !data) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    Vector<X> eigenvalues(n, zero);
+    Matrix<X> vectors(n, n, zero);
+    for (SizeType j = 0u; j != n; ++j) {
+        const X root(data->eigenvalues[j]);
+        const X previous = j == 0u ? root : X(eigenvalues[j - 1u]);
+        if (!is_finite(root.raw()) || root.raw() < previous.raw()) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        eigenvalues[j] = root;
+        for (SizeType i = 0u; i != n; ++i) {
+            const VX entry = data->eigenvectors[i][j];
+            const X candidate(entry);
+            if (!is_finite(candidate.raw())) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            vectors[i][j] = candidate;
+        }
+    }
+    const X basis_budget = X(8192u, precision) * epsilon *
+                           X(static_cast<unsigned>(n), precision);
+    const X residual_budget = basis_budget * matrix_scale;
+    if (!is_finite(basis_budget.raw()) || !is_finite(residual_budget.raw())) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    for (SizeType j = 0u; j != n; ++j) {
+        X vector_scale(one);
+        for (SizeType i = 0u; i != n; ++i) {
+            const X magnitude = abs(vectors[i][j]);
+            if (magnitude.raw() > vector_scale.raw()) {
+                vector_scale = magnitude;
+            }
+        }
+        const X column_budget = residual_budget * vector_scale;
+        if (!is_finite(column_budget.raw())) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            X action(zero);
+            for (SizeType k = 0u; k != n; ++k) {
+                action += A[i][k] * vectors[k][j];
+            }
+            const X residual = abs(action - eigenvalues[j] * vectors[i][j]);
+            if (!is_finite(residual.raw()) || residual.raw() > column_budget.raw()) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+    Matrix<X> inverse_vectors(n, n, zero);
+    try {
+        inverse_vectors = inverse(vectors);
+    } catch (const std::exception&) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const Matrix<X> left = vectors * inverse_vectors;
+    const Matrix<X> right = inverse_vectors * vectors;
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            const X identity = i == j ? one : zero;
+            const X left_error = abs(left[i][j] - identity);
+            const X right_error = abs(right[i][j] - identity);
+            if (!is_finite(left_error.raw()) || !is_finite(right_error.raw()) ||
+                left_error.raw() > basis_budget.raw() ||
+                right_error.raw() > basis_budget.raw()) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+    return {Status::SUCCESS, typename Result::Data(
+        std::in_place_type<typename Result::RealData>,
+        typename Result::RealData{std::move(eigenvalues), std::move(vectors)})};
+}
+
+//! \brief Assemble coherent eigenbases of exactly independent coordinate blocks.
+//! \details The undirected structural graph uses exact zeros only. Each
+//! component is strictly smaller than A and is certified by the public
+//! solver. Eigenvalues of distinct components need not be separated:
+//! the coordinate supports, not spectral gaps, prove independence.
+//! For exclusively real factors retain the fixed ascending-order contract.
+//! For mixed factors assemble the direct sum of the verified inverses.
+template<class PR>
+Ariadne::EigenDecompositionResult<ValidatedTag, PR>
+validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
+                                  PR precision,
+                                  EigenDecompositionDiagnostics* diagnostics,
+                                  bool allow_real,
+                                  const std::vector<std::vector<SizeType>>* known_components = nullptr) {
+    using X = FloatBounds<PR>;
+    using CX = Complex<X>;
+    using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
+    using Status = EigenDecompositionStatus;
+    const SizeType n = A.row_size();
+    ARIADNE_PRECONDITION(n == A.column_size());
+    if (n < 2u) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    const X zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    const auto exact_zero = [&](const X& value) -> bool {
+        return static_cast<bool>(value.lower_raw() == zero.lower_raw()) &&
+               static_cast<bool>(value.upper_raw() == zero.upper_raw());
+    };
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != n; ++j) {
+            if (!finite(A[i][j])) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+        }
+    }
+    std::vector<std::vector<SizeType>> discovered_components;
+    if (!known_components) {
+        std::vector<bool> reached(n, false);
+        for (SizeType start = 0u; start != n; ++start) {
+            if (reached[start]) {
+                continue;
+            }
+            std::vector<SizeType> component{start};
+            reached[start] = true;
+            for (SizeType i = 0u; i != component.size(); ++i) {
+                const SizeType row = component[i];
+                for (SizeType col = 0u; col != n; ++col) {
+                    if (!reached[col] &&
+                        (!exact_zero(A[row][col]) || !exact_zero(A[col][row]))) {
+                        reached[col] = true;
+                        component.push_back(col);
+                    }
+                }
+            }
+            std::sort(component.begin(), component.end());
+            discovered_components.push_back(std::move(component));
+        }
+    } else {
+        // Even a supplied internal partition must cover each coordinate
+        // exactly once and separate only exact-zero cross-block entries.
+        // This also guards against accidentally passing a stale partition.
+        if (known_components->size() < 2u) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        std::vector<SizeType> membership(n, n);
+        for (SizeType b = 0u; b != known_components->size(); ++b) {
+            const auto& component = (*known_components)[b];
+            if (component.empty()) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            for (const SizeType index: component) {
+                if (index >= n || membership[index] != n) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                membership[index] = b;
+            }
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            if (membership[i] == n) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            for (SizeType j = 0u; j != n; ++j) {
+                if (membership[i] != membership[j] && !exact_zero(A[i][j])) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+            }
+        }
+    }
+    const auto& components = known_components ? *known_components : discovered_components;
+    if (components.size() < 2u) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+
+    std::vector<Result> factors;
+    factors.reserve(components.size());
+    bool has_complex = false;
+    for (const auto& component: components) {
+        const SizeType m = component.size();
+        Matrix<X> block(m, m, zero);
+        for (SizeType i = 0u; i != m; ++i) {
+            for (SizeType j = 0u; j != m; ++j) {
+                block[i][j] = A[component[i]][component[j]];
+            }
+        }
+        EigenDecompositionDiagnostics subdiagnostics;
+        auto result = EigenDecomposition<ValidatedTag, PR>(precision)(
+            block, diagnostics ? &subdiagnostics : nullptr);
+        if (diagnostics) {
+            diagnostics->candidate_time += subdiagnostics.candidate_time;
+            diagnostics->verification_time += subdiagnostics.verification_time;
+        }
+        if (result.status != Status::SUCCESS || !result.data) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        has_complex = has_complex || result.complex_data() != nullptr;
+        factors.push_back(std::move(result));
+    }
+    if (!has_complex) {
+        if (!allow_real) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        if (diagnostics) {
+            diagnostics->strategy = EigenDecompositionStrategy::BLOCK_DIAGONAL;
+        }
+        Vector<X> sorted_values(n, zero);
+        Matrix<X> sorted_basis(n, n, zero);
+        std::vector<SizeType> cursor(components.size(), 0u);
+        // Merge already ordered block lists. Do not compare enclosures
+        // inside a block again: its certificate already establishes their
+        // order, even when repeated irrational roots have nonzero width.
+        for (SizeType j = 0u; j != n; ++j) {
+            SizeType selected = components.size();
+            for (SizeType b = 0u; b != components.size(); ++b) {
+                if (cursor[b] == components[b].size()) {
+                    continue;
+                }
+                const X& value = factors[b].real_data()->eigenvalues[cursor[b]];
+                if (!finite(value)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                if (selected == components.size()) {
+                    selected = b;
+                    continue;
+                }
+                const X& current =
+                    factors[selected].real_data()->eigenvalues[cursor[selected]];
+                if (value.upper_raw() < current.lower_raw()) {
+                    selected = b;
+                } else {
+                    const bool strictly_after = value.lower_raw() > current.upper_raw();
+                    const bool equal_singletons =
+                        value.lower_raw() == value.upper_raw() &&
+                        current.lower_raw() == current.upper_raw() &&
+                        value.lower_raw() == current.lower_raw();
+                    if (!strictly_after && !equal_singletons) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                }
+            }
+            const auto& component = components[selected];
+            const auto& data = *factors[selected].real_data();
+            const SizeType source = cursor[selected]++;
+            sorted_values[j] = data.eigenvalues[source];
+            for (SizeType i = 0u; i != component.size(); ++i) {
+                sorted_basis[component[i]][j] = data.eigenvectors[i][source];
+            }
+        }
+        return {Status::SUCCESS, typename Result::Data(
+            std::in_place_type<typename Result::RealData>,
+            typename Result::RealData{std::move(sorted_values), std::move(sorted_basis)})};
+    }
+
+    if (diagnostics) {
+        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_BLOCK_DIAGONAL;
+    }
+    EigenDecompositionSectionTimer inverse_timer(
+        diagnostics ? &diagnostics->verification_time : nullptr);
+    const CX czero(zero, zero);
+    ComplexMatrix<X> V(n, n, czero), W(n, n, czero);
+    std::vector<CX> eigenvalues;
+    eigenvalues.reserve(n);
+    SizeType offset = 0u;
+    for (SizeType b = 0u; b != components.size(); ++b) {
+        const auto& component = components[b];
+        const SizeType m = component.size();
+        if (const auto* data = factors[b].complex_data()) {
+            for (SizeType j = 0u; j != m; ++j) {
+                eigenvalues.push_back(data->eigenvalues[j]);
+                for (SizeType i = 0u; i != m; ++i) {
+                    V[component[i]][offset + j] = data->eigenvectors[i][j];
+                    W[offset + j][component[i]] = data->inverse_eigenvectors[j][i];
+                }
+            }
+        } else {
+            const auto& real_data = *factors[b].real_data();
+            const auto inv = real_data.inverse_eigenvector_matrix();
+            if (!inv) {
+                return {Status::INCONCLUSIVE, std::nullopt};
+            }
+            for (SizeType j = 0u; j != m; ++j) {
+                eigenvalues.emplace_back(real_data.eigenvalues[j], zero);
+                for (SizeType i = 0u; i != m; ++i) {
+                    if (!finite((*inv)[j][i])) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
+                    }
+                    V[component[i]][offset + j] = CX(real_data.eigenvectors[i][j], zero);
+                    W[offset + j][component[i]] = CX((*inv)[j][i], zero);
+                }
+            }
+        }
+        offset += m;
+    }
+    return {Status::SUCCESS, typename Result::Data(
+        std::in_place_type<typename Result::ComplexData>,
+        typename Result::ComplexData{
+            std::move(eigenvalues), std::move(V), std::move(W)})};
+}
+
+//! \brief Try simple eigenpair inclusion, then exact polynomial and structural certificates.
+template<class PR>
+ComplexEigenDecompositionResult<ValidatedTag, PR>
+validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
+                                      PR precision,
+                                      EigenDecompositionDiagnostics* diagnostics) {
+    using Status = ComplexEigenDecompositionStatus;
+    auto simple = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_KRAWCZYK, [&] {
+        return validated_simple_complex_eigen_decomposition(A, precision, diagnostics);
+    });
+    if (simple.status != Status::INCONCLUSIVE) {
+        return simple;
+    }
+    auto quadratic = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_QUADRATIC, [&] {
+        return validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
+    });
+    if (quadratic.status != Status::INCONCLUSIVE) {
+        return quadratic;
+    }
+    auto squarefree = record_eigen_attempt(diagnostics, EigenDecompositionStage::SQUAREFREE, [&] {
+        return validated_squarefree_eigen_decomposition(A, precision, diagnostics, false);
+    });
+    if (squarefree.complex_data()) {
+        return {Status::SUCCESS, std::get<ComplexEigenDecompositionData<ValidatedTag, PR>>(
+            std::move(*squarefree.data))};
+    }
+    auto independent = record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
+        return validated_independent_eigen_blocks(A, precision, diagnostics, false);
+    });
+    if (independent.complex_data()) {
+        return {Status::SUCCESS, std::get<ComplexEigenDecompositionData<ValidatedTag, PR>>(
+            std::move(*independent.data))};
+    }
+    return {Status::INCONCLUSIVE, std::nullopt};
+}
+
+//! \brief Validated public fallback retaining the real result variant.
+template<class PR>
+Ariadne::EigenDecompositionResult<ValidatedTag, PR>
+validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
+                                       PR precision,
+                                       EigenDecompositionDiagnostics* diagnostics,
+                                       const RealEigenSeedCache<PR>* seeds) {
+    using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
+    using ComplexStatus = ComplexEigenDecompositionStatus;
+    using Status = EigenDecompositionStatus;
+    // A known independent split can certify a basis without a global
+    // simple-root or annihilating-polynomial certificate.
+    const auto* partition = seeds && seeds->independent_components
+        ? &*seeds->independent_components : nullptr;
+    if (partition && partition->size() > 1u) {
+        auto independent = record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
+            return validated_independent_eigen_blocks(A, precision, diagnostics, true, partition);
+        });
+        if (independent.status == Status::SUCCESS) {
+            return independent;
+        }
+    }
+    // If the local proof fails, retain every global certificate.
+    auto simple = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_KRAWCZYK, [&] {
+        return validated_simple_complex_eigen_decomposition(A, precision, diagnostics, seeds);
+    });
+    if (simple.status == ComplexStatus::SUCCESS) {
+        return {Status::SUCCESS, typename Result::Data(
+            std::in_place_type<typename Result::ComplexData>, std::move(*simple.data))};
+    }
+    auto quadratic = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_QUADRATIC, [&] {
+        return validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
+    });
+    if (quadratic.status == ComplexStatus::SUCCESS) {
+        return {Status::SUCCESS, typename Result::Data(
+            std::in_place_type<typename Result::ComplexData>, std::move(*quadratic.data))};
+    }
+    auto squarefree = record_eigen_attempt(diagnostics, EigenDecompositionStage::SQUAREFREE, [&] {
+        return validated_squarefree_eigen_decomposition(A, precision, diagnostics, true);
+    });
+    if (squarefree.status == Status::SUCCESS) {
+        return squarefree;
+    }
+    // A known connected graph has no independent split, and a known
+    // disconnected graph has already tried the very same certificate.
+    // If structure was not inspected, keep the original late fallback.
+    if (partition) {
+        return {Status::INCONCLUSIVE, std::nullopt};
+    }
+    return record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
+        return validated_independent_eigen_blocks(A, precision, diagnostics, true);
+    });
+}
+
 template<class P, class PR>
 bool RealEigenDecomposition<P, PR>::_positive(const NumericType& x) const {
     if constexpr (std::is_same_v<P, ValidatedTag>) {
@@ -446,12 +2531,16 @@ typename RealEigenDecomposition<P, PR>::ResultType
         const Matrix<NumericType>& M,
         EigenDecompositionDiagnostics* diagnostics,
         std::optional<SchurDecompositionData<P, PR>>*
-            complex_candidate) const {
+            complex_candidate,
+        RealEigenSeedCache<PR>* shared_seeds) const {
     using Status = EigenDecompositionStatus;
+    if (shared_seeds) {
+        *shared_seeds = {};
+    }
     if (complex_candidate) {
         complex_candidate->reset();
     }
-    auto result = this->_attempt(M, diagnostics, complex_candidate);
+    auto result = this->_attempt(M, diagnostics, complex_candidate, shared_seeds);
     if (result.status != Status::SUCCESS) {
         return result;
     }
@@ -487,7 +2576,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
         const Matrix<NumericType>& M,
         EigenDecompositionDiagnostics* diagnostics,
         std::optional<SchurDecompositionData<P, PR>>*
-            complex_candidate) const {
+            complex_candidate,
+        RealEigenSeedCache<PR>* shared_seeds) const {
     if (diagnostics) {
         *diagnostics = {};
     }
@@ -604,6 +2694,14 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
             std::sort(component.begin(), component.end());
             components.push_back(std::move(component));
+        }
+        // Remember the exact structural partition for this same input.
+        // Do not retain a full coordinate list for a connected graph.
+        if (shared_seeds) {
+            shared_seeds->independent_components.emplace();
+            if (components.size() > 1u) {
+                *shared_seeds->independent_components = components;
+            }
         }
         if (components.size() > 1u) {
             if (diagnostics) {
@@ -1067,40 +3165,59 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 if (diagnostics) {
                     diagnostics->strategy = EigenDecompositionStrategy::JACOBI;
                 }
-                EigenDecompositionSectionTimer candidate(
-                    diagnostics ? &diagnostics->candidate_time : nullptr);
-                const auto symmetric = this->_symmetric(M);
+                const auto symmetric = record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::JACOBI, [&] {
+                        EigenDecompositionSectionTimer candidate(
+                            diagnostics ? &diagnostics->candidate_time : nullptr);
+                        return this->_symmetric(M);
+                    });
                 if (symmetric.status != Status::UNSUPPORTED_DIMENSION) {
                     return symmetric;
                 }
                 if (diagnostics) {
                     diagnostics->strategy = EigenDecompositionStrategy::SHIFTED_QR;
                 }
-                return this->_nonsymmetric(M, complex_candidate);
+                return record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::SHIFTED_QR, [&] {
+                        EigenDecompositionSectionTimer candidate(
+                            diagnostics ? &diagnostics->candidate_time : nullptr);
+                        return this->_nonsymmetric(M, complex_candidate);
+                    });
             } else {
                 if (diagnostics) {
                     diagnostics->strategy = EigenDecompositionStrategy::GERSHGORIN;
                 }
-                ResultType direct;
-                {
-                    EigenDecompositionSectionTimer verified(
-                        diagnostics ? &diagnostics->verification_time : nullptr);
-                    direct = this->_gershgorin(M);
-                }
+                const auto direct = record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::GERSHGORIN, [&] {
+                        EigenDecompositionSectionTimer verified(
+                            diagnostics ? &diagnostics->verification_time : nullptr);
+                        return this->_gershgorin(M);
+                    });
                 if (direct.status == Status::SUCCESS) {
                     return direct;
                 }
                 if (diagnostics) {
                     diagnostics->strategy = EigenDecompositionStrategy::SIMILARITY;
                 }
-                const auto preconditioned = this->_preconditioned(M, diagnostics);
+                // Both certificates use the same numerical midpoint
+                // and symmetrized-midpoint decompositions. Keep even
+                // inconclusive candidates until this dense attempt ends.
+                RealEigenSeedCache<PR> local_seeds;
+                auto& seeds = shared_seeds ? *shared_seeds : local_seeds;
+                const auto preconditioned = record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::SIMILARITY, [&] {
+                        return this->_preconditioned(M, diagnostics, seeds);
+                    });
                 if (preconditioned.status == Status::SUCCESS) {
                     return preconditioned;
                 }
                 if (diagnostics) {
                     diagnostics->strategy = EigenDecompositionStrategy::KRAWCZYK;
                 }
-                return this->_krawczyk(M, diagnostics);
+                return record_eigen_attempt(
+                    diagnostics, EigenDecompositionStage::KRAWCZYK, [&] {
+                        return this->_krawczyk(M, diagnostics, seeds);
+                    });
             }
         }
 
@@ -1450,6 +3567,150 @@ typename RealEigenDecomposition<P, PR>::ResultType
     }
 }
 
+//! \brief Original interval Gaussian solve of the normalized Gershgorin eigenvector equations.
+//! \details The returned coordinates omit the unit pivot. Preserve the original
+//! elimination order and interval operations for the general fallback.
+template<class PR>
+std::optional<Vector<FloatBounds<PR>>>
+gershgorin_gaussian_column(const Matrix<FloatBounds<PR>>& input, SizeType pivot,
+                           const FloatBounds<PR>& eigenvalue, PR precision) {
+    using X = FloatBounds<PR>;
+    const SizeType m = input.row_size() - 1u;
+    const X zero(0u, precision);
+    Matrix<X> system(m, m, zero);
+    Vector<X> right(m, zero);
+
+    for (SizeType r = 0u; r != m; ++r) {
+        const SizeType original_row = r < pivot ? r : r + 1u;
+        right[r] = input[original_row][pivot];
+        for (SizeType c = 0u; c != m; ++c) {
+            const SizeType original_col = c < pivot ? c : c + 1u;
+            system[r][c] = (r == c ? eigenvalue : zero) -
+                           input[original_row][original_col];
+        }
+    }
+
+    for (SizeType k = 0u; k != m; ++k) {
+        const X diagonal = system[k][k];
+        if (!(diagonal.lower_raw() > zero.lower_raw() ||
+              diagonal.upper_raw() < zero.upper_raw())) {
+            return std::nullopt;
+        }
+        for (SizeType r = k + 1u; r != m; ++r) {
+            const X multiplier = system[r][k] / diagonal;
+            system[r][k] = zero;
+            for (SizeType c = k + 1u; c != m; ++c) {
+                system[r][c] -= multiplier * system[k][c];
+            }
+            right[r] -= multiplier * right[k];
+        }
+    }
+
+    Vector<X> solution(m, zero);
+    for (SizeType r = m; r > 0u;) {
+        --r;
+        X numerator = right[r];
+        for (SizeType c = r + 1u; c != m; ++c) {
+            numerator -= system[r][c] * solution[c];
+        }
+        // The forward sweep above already verified every
+        // system[k][k] nonzero, and later stages never modify an
+        // earlier diagonal, so this division has a nonzero divisor.
+        solution[r] = numerator / system[r][r];
+    }
+    return solution;
+}
+
+//! \brief Fast enclosure of one normalized eigenvector using a Neumann tail.
+//! \details row_radii contains outward upper bounds on the full off-diagonal
+//! absolute row sums of input. The reduced system omits pivot, so these
+//! bounds also dominate its off-diagonal sums. For every represented point
+//! system, w=z+Tw, z=D^{-1}b and T=D^{-1}A_reduced_offdiag.
+//! If q bounds ||T||_infinity and q<1, with y=Tz, then
+//! w=z+y+T(I-T)^{-1}y. Component r of the remainder has magnitude at most
+//! q_r*||y||_infinity/(1-q). All bounds below use interval arithmetic.
+template<class PR>
+std::optional<Vector<FloatBounds<PR>>>
+gershgorin_neumann_column(const Matrix<FloatBounds<PR>>& input,
+                          const std::vector<FloatBounds<PR>>& row_radii,
+                          SizeType pivot, const FloatBounds<PR>& eigenvalue,
+                          PR precision) {
+    using X = FloatBounds<PR>;
+    const SizeType m = input.row_size() - 1u;
+    const X zero(0u, precision), one(1u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    // A conservative performance/width heuristic, not a proof tolerance.
+    const X ratio_limit = one / X(16u, precision);
+    Vector<X> diagonal(m, zero), z(m, zero), ratios(m, zero);
+    X q(zero);
+    for (SizeType r = 0u; r != m; ++r) {
+        const SizeType original_row = r < pivot ? r : r + 1u;
+        const X divisor = eigenvalue - input[original_row][original_row];
+        if (!finite(divisor) ||
+            !(divisor.lower_raw() > zero.lower_raw() ||
+              divisor.upper_raw() < zero.upper_raw())) {
+            return std::nullopt;
+        }
+        const X ratio = row_radii[original_row] / abs(divisor);
+        if (!finite(ratio) || ratio.upper_raw() > ratio_limit.lower_raw()) {
+            return std::nullopt;
+        }
+        ratios[r] = X(ratio.upper_raw());
+        if (ratio.upper_raw() > q.upper_raw()) {
+            q = X(ratio.upper_raw());
+        }
+        diagonal[r] = divisor;
+        z[r] = input[original_row][pivot] / divisor;
+        if (!finite(z[r])) {
+            return std::nullopt;
+        }
+    }
+
+    Vector<X> correction(m, zero);
+    X max_correction(zero);
+    for (SizeType r = 0u; r != m; ++r) {
+        const SizeType original_row = r < pivot ? r : r + 1u;
+        X action(zero);
+        for (SizeType c = 0u; c != m; ++c) {
+            if (r != c) {
+                const SizeType original_col = c < pivot ? c : c + 1u;
+                action += input[original_row][original_col] * z[c];
+            }
+        }
+        correction[r] = action / diagonal[r];
+        if (!finite(correction[r])) {
+            return std::nullopt;
+        }
+        const X magnitude = abs(correction[r]);
+        if (magnitude.upper_raw() > max_correction.upper_raw()) {
+            max_correction = X(magnitude.upper_raw());
+        }
+    }
+
+    const X tail_factor = one / (one - q);
+    X column_sum(zero);
+    for (SizeType r = 0u; r != m; ++r) {
+        // Bound the weight before applying it to the correction. With
+        // q <= 1/16, ratios[r] / (1-q) is below one and cannot overflow
+        // when multiplied by the checked finite correction magnitude.
+        const X tail = (ratios[r] * tail_factor) * max_correction;
+        z[r] = z[r] + correction[r] + X(-tail.upper_raw(), tail.upper_raw());
+        if (!finite(z[r])) {
+            return std::nullopt;
+        }
+        column_sum += abs(z[r]);
+    }
+    // A wider fast enclosure must not cause rejection at the original
+    // whole-basis invertibility gate: retry this column with Gaussian.
+    if (!(column_sum.upper_raw() < one.lower_raw())) {
+        return std::nullopt;
+    }
+    return z;
+}
+
 /** @brief Certify dense interval eigenpairs using separated Gershgorin disks. */
 template<class P, class PR>
 typename RealEigenDecomposition<P, PR>::ResultType
@@ -1463,6 +3724,13 @@ typename RealEigenDecomposition<P, PR>::ResultType
         const X zero(0u, _precision);
         const X one(1u, _precision);
         Vector<X> disks(n, zero);
+        // Avoid fast-path setup for small systems; the crossover is a
+        // conservative performance choice and does not affect validity.
+        const bool try_neumann = n >= 8u;
+        std::vector<X> row_radii;
+        if (try_neumann) {
+            row_radii.reserve(n);
+        }
 
         // Every entry of the input interval matrix varies independently.
         // The real projection of Gershgorin disk i is contained in
@@ -1479,6 +3747,9 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
             disks[row] = input[row][row] +
                          X(-radius.upper_raw(), radius.upper_raw());
+            if (try_neumann) {
+                row_radii.emplace_back(radius.upper_raw());
+            }
         }
 
         // Strictly separated *real projections* imply separated complex
@@ -1505,56 +3776,32 @@ typename RealEigenDecomposition<P, PR>::ResultType
         // For the eigenvalue in disk i, the principal submatrix obtained by
         // deleting row and column i has no eigenvalue in that disk. Thus the
         // ith eigenvector component is nonzero and may be fixed to exactly
-        // one. Solve the remaining equations with interval Gaussian
-        // elimination; if an interval pivot contains zero, do not certify.
+        // one. For strongly dominant large systems, try an O(n^2)
+        // Neumann enclosure per column; retain interval Gaussian elimination
+        // for every column that the fast certificate cannot enclose.
         Matrix<X> unsorted(n, n, zero);
         const SizeType m = n - 1u;
         for (SizeType pivot = 0u; pivot != n; ++pivot) {
             unsorted[pivot][pivot] = one;
             const X eigenvalue = disks[pivot];
-            Matrix<X> system(m, m, zero);
-            Vector<X> right(m, zero);
-
-            for (SizeType r = 0u; r != m; ++r) {
-                const SizeType original_row = r < pivot ? r : r + 1u;
-                right[r] = input[original_row][pivot];
-                for (SizeType c = 0u; c != m; ++c) {
-                    const SizeType original_col = c < pivot ? c : c + 1u;
-                    system[r][c] = (r == c ? eigenvalue : zero) -
-                                   input[original_row][original_col];
+            std::optional<Vector<X>> solution;
+            if (try_neumann) {
+                try {
+                    solution = gershgorin_neumann_column(input, row_radii, pivot, eigenvalue, _precision);
+                } catch (const std::exception&) {
+                    // Backend arithmetic failure is not a certificate.
+                    // Preserve the original Gaussian fallback.
                 }
             }
-
-            for (SizeType k = 0u; k != m; ++k) {
-                const X diagonal = system[k][k];
-                if (!this->_nonzero(diagonal)) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
-                for (SizeType r = k + 1u; r != m; ++r) {
-                    const X multiplier = system[r][k] / diagonal;
-                    system[r][k] = zero;
-                    for (SizeType c = k + 1u; c != m; ++c) {
-                        system[r][c] -= multiplier * system[k][c];
-                    }
-                    right[r] -= multiplier * right[k];
-                }
+            if (!solution) {
+                solution = gershgorin_gaussian_column(input, pivot, eigenvalue, _precision);
             }
-
-            Vector<X> solution(m, zero);
-            for (SizeType r = m; r > 0u;) {
-                --r;
-                X numerator = right[r];
-                for (SizeType c = r + 1u; c != m; ++c) {
-                    numerator -= system[r][c] * solution[c];
-                }
-                // The forward sweep above already verified every
-                // system[k][k] nonzero, and later stages never modify an
-                // earlier diagonal, so this division has a nonzero divisor.
-                solution[r] = numerator / system[r][r];
+            if (!solution) {
+                return {Status::INCONCLUSIVE, std::nullopt};
             }
             for (SizeType r = 0u; r != m; ++r) {
                 const SizeType original_row = r < pivot ? r : r + 1u;
-                unsorted[original_row][pivot] = solution[r];
+                unsorted[original_row][pivot] = (*solution)[r];
             }
         }
 
@@ -1587,12 +3834,79 @@ typename RealEigenDecomposition<P, PR>::ResultType
     }
 }
 
+//! \brief Enclose a matrix product with a finite point operand using directed dot products.
+//! \details If the designated operand is not a finite singleton matrix, or
+//! directed accumulation produces a nonfinite result, use the generic product.
+//! For a point coefficient s, the lower and upper products with [l,u] use
+//! (l,u) for s>=0 and (u,l) otherwise. Directed FMA encloses the exact
+//! accumulated endpoint without separately rounding the product. This
+//! specialization is private to the Similarity certificate.
+template<class PR>
+Matrix<FloatBounds<PR>>
+similarity_point_product(const Matrix<FloatBounds<PR>>& left,
+                         const Matrix<FloatBounds<PR>>& right,
+                         bool point_on_left, PR precision) {
+    using X = FloatBounds<PR>;
+    ARIADNE_PRECONDITION(left.column_size() == right.row_size());
+    const auto& point = point_on_left ? left : right;
+    const auto& interval = point_on_left ? right : left;
+    for (SizeType i = 0u; i != point.row_size(); ++i) {
+        for (SizeType j = 0u; j != point.column_size(); ++j) {
+            const X& entry = point[i][j];
+            if (!is_finite(entry.lower_raw()) ||
+                entry.lower_raw() != entry.upper_raw()) {
+                return left * right;
+            }
+        }
+    }
+    for (SizeType i = 0u; i != interval.row_size(); ++i) {
+        for (SizeType j = 0u; j != interval.column_size(); ++j) {
+            const X& entry = interval[i][j];
+            if (!is_finite(entry.lower_raw()) || !is_finite(entry.upper_raw()) ||
+                !(entry.lower_raw() <= entry.upper_raw())) {
+                return left * right;
+            }
+        }
+    }
+
+    const X zero(0u, precision);
+    Matrix<X> result(left.row_size(), right.column_size(), zero);
+    for (SizeType i = 0u; i != result.row_size(); ++i) {
+        for (SizeType j = 0u; j != result.column_size(); ++j) {
+            auto lower = zero.lower_raw();
+            auto upper = zero.upper_raw();
+            for (SizeType k = 0u; k != left.column_size(); ++k) {
+                const X& a = left[i][k];
+                const X& b = right[k][j];
+                const auto& coefficient = (point_on_left ? a : b).lower_raw();
+                const X& bounds = point_on_left ? b : a;
+                const bool nonnegative = coefficient >= zero.lower_raw();
+                const auto& lo = nonnegative ? bounds.lower_raw() : bounds.upper_raw();
+                const auto& hi = nonnegative ? bounds.upper_raw() : bounds.lower_raw();
+                if (k == 0u) {
+                    lower = mul(down, coefficient, lo);
+                    upper = mul(up, coefficient, hi);
+                } else {
+                    lower = fma(down, coefficient, lo, lower);
+                    upper = fma(up, coefficient, hi, upper);
+                }
+            }
+            if (!is_finite(lower) || !is_finite(upper) || !(lower <= upper)) {
+                return left * right;
+            }
+            result[i][j] = X(lower, upper);
+        }
+    }
+    return result;
+}
+
 /** @brief Certify a dense interval matrix by a validated similarity transform. */
 template<class P, class PR>
 typename RealEigenDecomposition<P, PR>::ResultType
     RealEigenDecomposition<P, PR>::_preconditioned(
         const Matrix<NumericType>& A,
-        EigenDecompositionDiagnostics* diagnostics) const {
+        EigenDecompositionDiagnostics* diagnostics,
+        RealEigenSeedCache<PR>& seeds) const {
     using Status = EigenDecompositionStatus;
     if constexpr (!std::is_same_v<P, ValidatedTag>) {
         return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
@@ -1627,7 +3941,11 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
         }
         RealEigenDecomposition<ApproximateTag, PR> approximate(_precision);
-        const auto midpoint_candidate = approximate(midpoint);
+        const auto& midpoint_candidate = seeds.midpoint.emplace(
+            approximate(midpoint, nullptr, &seeds.midpoint_schur));
+        if (diagnostics) {
+            ++diagnostics->real_midpoint_seed_solves;
+        }
         candidate_timer.stop();
 
         // All certificate operations are independent of the approximate
@@ -1639,6 +3957,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
             EigenDecompositionSectionTimer verified_timer(
                 diagnostics ? &diagnostics->verification_time : nullptr);
+            EigenDecompositionSectionTimer inverse_timer(
+                diagnostics ? &diagnostics->similarity_inverse_time : nullptr);
             // S is a point matrix: its floating-point coefficients are treated
             // as exact dyadic constants when constructing the interval matrix.
             // Nothing relies on the computed Jacobi columns being *exactly*
@@ -1703,22 +4023,51 @@ typename RealEigenDecomposition<P, PR>::ResultType
             // The exact similarity B = S^{-1} A S lies inside the interval
             // evaluation below for every input matrix A. Gershgorin certifies
             // simple real eigenvalues and a basis W of B when it succeeds.
-            const Matrix<X> transformed = inverse * A * similarity;
-            auto transformed_result = this->_gershgorin(transformed);
-            if (transformed_result.status != Status::SUCCESS) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
+            inverse_timer.stop();
+            const auto certify_transformed = [&](bool use_point_products) -> ResultType {
+                EigenDecompositionSectionTimer transform_timer(
+                    diagnostics ? &diagnostics->similarity_transform_time : nullptr);
+                const Matrix<X> transformed = use_point_products
+                    ? similarity_point_product(
+                        similarity_point_product(inverse, A, false, _precision),
+                        similarity, false, _precision)
+                    : inverse * A * similarity;
+                transform_timer.stop();
+                EigenDecompositionSectionTimer gershgorin_timer(
+                    diagnostics ? &diagnostics->similarity_gershgorin_time : nullptr);
+                auto transformed_result = this->_gershgorin(transformed);
+                gershgorin_timer.stop();
+                if (transformed_result.status != Status::SUCCESS) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
 
-            // V=S W is the corresponding eigenvector basis of A.
-            // Both S and W are certified invertible; the columns do not
-            // necessarily retain the unit-pivot normalization of W.
-            Matrix<X> vectors = similarity * transformed_result.data->eigenvectors;
-            return {
-                Status::SUCCESS,
-                EigenDecompositionData<P, PR>{
-                                              std::move(transformed_result.data->eigenvalues),
-                                              std::move(vectors)}
+                // V=S W is the corresponding eigenvector basis of A.
+                // Both S and W are certified invertible; the columns do not
+                // necessarily retain the unit-pivot normalization of W.
+                EigenDecompositionSectionTimer lift_timer(
+                    diagnostics ? &diagnostics->similarity_lift_time : nullptr);
+                Matrix<X> vectors = use_point_products
+                    ? similarity_point_product(similarity, transformed_result.data->eigenvectors,
+                                               true, _precision)
+                    : similarity * transformed_result.data->eigenvectors;
+                lift_timer.stop();
+                return {
+                    Status::SUCCESS,
+                    EigenDecompositionData<P, PR>{
+                        std::move(transformed_result.data->eigenvalues),
+                        std::move(vectors)}
+                };
             };
+            // Avoid the finite/singleton scans and FMA setup for tiny
+            // matrices. Preserve the original certificate as a fallback
+            // if the changed interval evaluation does not certify.
+            if (n >= 8u) {
+                auto result = certify_transformed(true);
+                if (result.status == Status::SUCCESS) {
+                    return result;
+                }
+            }
+            return certify_transformed(false);
         };
 
         if (midpoint_candidate.status == Status::SUCCESS) {
@@ -1748,7 +4097,10 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 symmetric_seed[col][row] = center;
             }
         }
-        const auto symmetric_candidate = approximate(symmetric_seed);
+        const auto& symmetric_candidate = seeds.symmetrized.emplace(approximate(symmetric_seed));
+        if (diagnostics) {
+            ++diagnostics->real_symmetrized_seed_solves;
+        }
         fallback_timer.stop();
         return certify_similarity(symmetric_candidate);
     }
@@ -1759,11 +4111,17 @@ template<class P, class PR>
 typename RealEigenDecomposition<P, PR>::ResultType
     RealEigenDecomposition<P, PR>::_krawczyk(
         const Matrix<NumericType>& A,
-        EigenDecompositionDiagnostics* diagnostics) const {
+        EigenDecompositionDiagnostics* diagnostics,
+        const RealEigenSeedCache<PR>& seeds) const {
     using Status = EigenDecompositionStatus;
     if constexpr (!std::is_same_v<P, ValidatedTag>) {
         return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
     } else {
+        // The similarity attempt only leaves the midpoint slot empty
+        // when converting the input midpoint was inconclusive.
+        if (!seeds.midpoint) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
         using X = NumericType;
         using AX = FloatApproximation<PR>;
         using Raw = typename AX::RawType;
@@ -1775,28 +4133,18 @@ typename RealEigenDecomposition<P, PR>::ResultType
         const AX approximate_zero(0u, _precision);
         const AX approximate_one(1u, _precision);
 
-        // QR on the actual midpoint provides real nonsymmetric eigenpairs
-        // when available. This is only candidate generation: every proof
-        // still uses outward-rounded operations on the ORIGINAL intervals.
+        // The Newton iteration uses the same finite midpoint that
+        // supplied the cached candidates for the similarity proof.
         Matrix<AX> midpoint(n, n, approximate_zero);
         for (SizeType row = 0u; row != n; ++row) {
             for (SizeType col = 0u; col != n; ++col) {
                 midpoint[row][col] = AX(A[row][col]);
-                if (!is_finite(midpoint[row][col].raw())) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
             }
         }
-        bool symmetric_midpoint = true;
-        for (SizeType row = 0u; row != n; ++row) {
-            for (SizeType col = row + 1u; col != n; ++col) {
-                if (midpoint[row][col].raw() != midpoint[col][row].raw()) {
-                    symmetric_midpoint = false;
-                }
-            }
+        const auto& midpoint_candidates = *seeds.midpoint;
+        if (diagnostics) {
+            ++diagnostics->real_seed_cache_hits;
         }
-        const RealEigenDecomposition<ApproximateTag, PR> approximate(_precision);
-        const auto midpoint_candidates = approximate(midpoint);
         candidate_timer.stop();
 
         // One self-contained attempt. Approximate candidates and Newton
@@ -2030,30 +4378,16 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 return direct_result;
             }
         }
-        // When the midpoint is symmetric, Jacobi has already been tried:
-        // repeating the same candidates cannot improve certification.
-        if (symmetric_midpoint) {
+        // A nonsymmetric midpoint whose similarity proof failed has
+        // also tried its symmetrized seed. A symmetric midpoint only
+        // needs the candidate already tried above.
+        if (!seeds.symmetrized) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
-
-        // Preserve the original symmetrized-Jacobi seed as a genuine
-        // fallback: QR may fail or its refined eigenpair boxes may be
-        // inconclusive even though another candidate basis can certify.
-        EigenDecompositionSectionTimer fallback_candidate_timer(
-            diagnostics ? &diagnostics->candidate_time : nullptr);
-        const AX half = approximate_one / AX(2u, _precision);
-        Matrix<AX> symmetric_seed(n, n, approximate_zero);
-        for (SizeType row = 0u; row != n; ++row) {
-            symmetric_seed[row][row] = midpoint[row][row];
-            for (SizeType col = row + 1u; col != n; ++col) {
-                const AX value = (midpoint[row][col] + midpoint[col][row]) * half;
-                symmetric_seed[row][col] = value;
-                symmetric_seed[col][row] = value;
-            }
+        if (diagnostics) {
+            ++diagnostics->real_seed_cache_hits;
         }
-        const auto symmetric_candidates = approximate(symmetric_seed);
-        fallback_candidate_timer.stop();
-        return certify_candidates(symmetric_candidates);
+        return certify_candidates(*seeds.symmetrized);
     }
 }
 
@@ -2118,6 +4452,15 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
         }
+        // For an all-real Schur partition, preserve the factors only if
+        // subsequent real eigenvector construction fails. The caller
+        // can then reject complex extraction without repeating QR.
+        const auto inconclusive_with_schur = [&]() -> ResultType {
+            if (complex_candidate) {
+                *complex_candidate = std::move(*schur.data);
+            }
+            return {Status::INCONCLUSIVE, std::nullopt};
+        };
         const Matrix<X>& triangular = schur.data->quasi_triangular;
         const Matrix<X>& orthogonal = schur.data->orthogonal;
 
@@ -2143,7 +4486,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 const X divisor = initial_value - triangular[row][row];
                 if (!is_finite(divisor.raw()) ||
                     abs(divisor).raw() <= separation.raw()) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
+                    return inconclusive_with_schur();
                 }
                 schur_vector[row] = numerator / divisor;
             }
@@ -2200,13 +4543,13 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 try {
                     inverted = inverse(jacobian);
                 } catch (const std::exception&) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
+                    return inconclusive_with_schur();
                 }
                 const Vector<X> correction = inverted * residual;
                 for (SizeType k = 0u; k != n; ++k) {
                     z[k] -= correction[k];
                     if (!is_finite(z[k].raw())) {
-                        return {Status::INCONCLUSIVE, std::nullopt};
+                        return inconclusive_with_schur();
                     }
                 }
             }
@@ -2237,7 +4580,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
             if (col != 0u) {
                 const X gap = sorted_values[col] - sorted_values[col - 1u];
                 if (gap.raw() <= separation.raw()) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
+                    return inconclusive_with_schur();
                 }
             }
             for (SizeType row = 0u; row != n; ++row) {
@@ -2264,7 +4607,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
                                        sorted_values[col] * sorted_vectors[row][col]);
                 if (!is_finite(residual.raw()) ||
                     residual.raw() > (residual_budget * vector_scale).raw()) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
+                    return inconclusive_with_schur();
                 }
             }
         }
@@ -2273,7 +4616,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
         try {
             inverse_vectors = inverse(sorted_vectors);
         } catch (const std::exception&) {
-            return {Status::INCONCLUSIVE, std::nullopt};
+            return inconclusive_with_schur();
         }
         const Matrix<X> product = sorted_vectors * inverse_vectors;
         const X basis_budget = X(8192u, _precision) * epsilon *
@@ -2284,7 +4627,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
                                          (row == col ? one : zero));
                 if (!is_finite(difference.raw()) ||
                     difference.raw() > basis_budget.raw()) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
+                    return inconclusive_with_schur();
                 }
             }
         }

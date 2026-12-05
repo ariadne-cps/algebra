@@ -30,11 +30,13 @@
 
 #include <exception>
 #include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "algebra/matrix.hpp"
 #include "algebra/schur_decomposition.hpp"
+#include "algebra/spectrum.hpp"
 #include "algebra/validated_root_contractors.hpp"
 
 namespace Ariadne {
@@ -248,6 +250,9 @@ std::optional<CertifiedInvariantGraphData<PR>>
 
     // B(A)=A11+A12*X. The interval matrix encloses restrictions
     // coherently induced by each point matrix A in the input family.
+    // On finite operands, FloatMP returns finite arithmetic results
+    // or throws on exponent overflow. Binary64 can instead return
+    // a nonfinite enclosure, which cannot certify a restriction.
     Matrix<X> restriction(k, k, exact_zero);
     for (SizeType row = 0u; row != k; ++row) {
         for (SizeType col = 0u; col != k; ++col) {
@@ -255,8 +260,10 @@ std::optional<CertifiedInvariantGraphData<PR>>
             for (SizeType j = 0u; j != m; ++j) {
                 entry += A[row][k + j] * graph[j][col];
             }
-            if (!valid_bounds(entry)) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!valid_bounds(entry)) {
+                    return std::nullopt;
+                }
             }
             restriction[row][col] = entry;
         }
@@ -274,8 +281,7 @@ std::optional<CertifiedInvariantGraphData<PR>>
             for (SizeType j = 0u; j != k; ++j) {
                 residual -= graph[row][j] * restriction[j][col];
             }
-            if (!valid_bounds(residual) ||
-                residual.lower_raw() != exact_zero.lower_raw() ||
+            if (residual.lower_raw() != exact_zero.lower_raw() ||
                 residual.upper_raw() != exact_zero.upper_raw()) {
                 return std::nullopt;
             }
@@ -423,6 +429,9 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
 
     // B0=A11+A12*X0 and Bbox=A11+A12*Xbox. Both are computed
     // from the ORIGINAL interval family (no midpoint substitution).
+    // The inputs above are finite and ordered. FloatMP sums and products
+    // return finite values or throw, so only the binary64 path needs to
+    // reject a returned nonfinite Riccati intermediate.
     Matrix<X> base_center(k, k, zero);
     Matrix<X> base_box(k, k, zero);
     for (SizeType i = 0u; i != k; ++i) {
@@ -433,8 +442,10 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
                 c += A[i][k + a] * graph_center[a][j];
                 b += A[i][k + a] * graph_box[a][j];
             }
-            if (!finite(c) || !finite(b)) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(c) || !finite(b)) {
+                    return std::nullopt;
+                }
             }
             base_center[i][j] = c;
             base_box[i][j] = b;
@@ -453,8 +464,10 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
             for (SizeType b = 0u; b != k; ++b) {
                 value -= graph_center[i][b] * base_center[b][j];
             }
-            if (!finite(value)) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(value)) {
+                    return std::nullopt;
+                }
             }
             residual[row] = value;
 
@@ -472,8 +485,10 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
                     if (i == a) {
                         derivative -= base_box[b][j];
                     }
-                    if (!finite(derivative)) {
-                        return std::nullopt;
+                    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                        if (!finite(derivative)) {
+                            return std::nullopt;
+                        }
                     }
                     jacobian[row][a * k + b] = derivative;
                 }
@@ -526,10 +541,10 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
 //! Sun, Matrix Perturbation Theory (1990), on invariant graph charts.
 template<class PR>
 std::optional<Matrix<FloatApproximation<PR>>>
-    approximate_invariant_graph_from_schur(
+    approximate_invariant_graph_from_schur_impl(
         const Matrix<FloatApproximation<PR>>& A,
         const std::vector<SizeType>& selected_blocks,
-        PR precision) {
+        PR precision, std::vector<SizeType>* coordinate_order) {
     using AX = FloatApproximation<PR>;
     using Raw = typename AX::RawType;
     ARIADNE_PRECONDITION(A.row_size() == A.column_size());
@@ -552,7 +567,7 @@ std::optional<Matrix<FloatApproximation<PR>>>
         }
     }
     const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(A);
-    if (schur.status != SchurStatus::SUCCESS || !schur.data) {
+    if (schur.status != SchurStatus::SUCCESS) {
         return std::nullopt;
     }
     const auto subspace = schur.data->selected_invariant_subspace(
@@ -560,21 +575,82 @@ std::optional<Matrix<FloatApproximation<PR>>>
     if (!subspace) {
         return std::nullopt;
     }
+    // A selected Schur prefix has n rows and positive dimension.
     const SizeType k = subspace->basis.column_size();
-    if (k == 0u || k >= n || subspace->basis.row_size() != n) {
+    if (k >= n) {
         return std::nullopt;
     }
     const SizeType m = n - k;
+    std::vector<SizeType> order(n);
+    for (SizeType i = 0u; i != n; ++i) {
+        order[i] = i;
+    }
+    if (coordinate_order) {
+        // Complete-pivot elimination on Q1 selects k independent rows.
+        // This is only a numerical heuristic; the verified graph and
+        // spectral separation gates below remain mandatory.
+        Matrix<AX> work(subspace->basis);
+        std::vector<SizeType> columns(k);
+        for (SizeType j = 0u; j != k; ++j) {
+            columns[j] = j;
+        }
+        for (SizeType p = 0u; p != k; ++p) {
+            SizeType pivot_row = p, pivot_column = p;
+            AX best(zero);
+            for (SizeType i = p; i != n; ++i) {
+                for (SizeType j = p; j != k; ++j) {
+                    const AX magnitude = abs(work[order[i]][columns[j]]);
+                    if (!finite(magnitude)) {
+                        return std::nullopt;
+                    }
+                    if (magnitude.raw() > best.raw()) {
+                        best = magnitude;
+                        pivot_row = i;
+                        pivot_column = j;
+                    }
+                }
+            }
+            if (!(best.raw() > zero.raw())) {
+                return std::nullopt;
+            }
+            std::swap(order[p], order[pivot_row]);
+            std::swap(columns[p], columns[pivot_column]);
+            for (SizeType i = p + 1u; i != n; ++i) {
+                const AX factor = work[order[i]][columns[p]] /
+                                  work[order[p]][columns[p]];
+                for (SizeType j = p + 1u; j != k; ++j) {
+                    work[order[i]][columns[j]] -=
+                        factor * work[order[p]][columns[j]];
+                }
+            }
+        }
+        // Keep the relative original coordinate order within both blocks.
+        // This also avoids gratuitous permutations of coordinate subspaces.
+        for (SizeType i = 0u; i != k; ++i) {
+            for (SizeType j = i + 1u; j != k; ++j) {
+                if (order[j] < order[i]) {
+                    std::swap(order[i], order[j]);
+                }
+            }
+        }
+        for (SizeType i = k; i != n; ++i) {
+            for (SizeType j = i + 1u; j != n; ++j) {
+                if (order[j] < order[i]) {
+                    std::swap(order[i], order[j]);
+                }
+            }
+        }
+    }
     Matrix<AX> leading(k, k, zero);
     Matrix<AX> trailing(m, k, zero);
     for (SizeType i = 0u; i != k; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            leading[i][j] = subspace->basis[i][j];
+            leading[i][j] = subspace->basis[order[i]][j];
         }
     }
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            trailing[i][j] = subspace->basis[k + i][j];
+            trailing[i][j] = subspace->basis[order[k + i]][j];
         }
     }
 
@@ -584,6 +660,9 @@ std::optional<Matrix<FloatApproximation<PR>>>
     } catch (const std::exception&) {
         return std::nullopt;
     }
+    // The Schur factors have finite entries and LU rejects zero
+    // pivots. A returned FloatMP result stays finite through the
+    // chart products and residual. Binary64 can overflow instead.
     const Matrix<AX> identity_check = leading * inverse_chart;
     const AX eps(Raw::eps(precision));
     const AX chart_limit =
@@ -591,11 +670,12 @@ std::optional<Matrix<FloatApproximation<PR>>>
         AX(static_cast<unsigned>(n * n), precision);
     for (SizeType i = 0u; i != k; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            if (!finite(inverse_chart[i][j]) ||
-                !finite(identity_check[i][j]) ||
-                abs(identity_check[i][j] -
-                    (i == j ? one : zero))
-                        .raw() > chart_limit.raw()) {
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(inverse_chart[i][j]) || !finite(identity_check[i][j])) {
+                    return std::nullopt;
+                }
+            }
+            if (abs(identity_check[i][j] - (i == j ? one : zero)).raw() > chart_limit.raw()) {
                 return std::nullopt;
             }
         }
@@ -604,8 +684,10 @@ std::optional<Matrix<FloatApproximation<PR>>>
     AX graph_scale(one);
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            if (!finite(graph[i][j])) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(graph[i][j])) {
+                    return std::nullopt;
+                }
             }
             if (abs(graph[i][j]).raw() > graph_scale.raw()) {
                 graph_scale = abs(graph[i][j]);
@@ -614,21 +696,23 @@ std::optional<Matrix<FloatApproximation<PR>>>
     }
     // Reject a numerically vertical chart even if the matrix
     // inverse happened not to raise an exception.
+    // The limit is a finite power of two derived from machine epsilon.
     const AX chart_scale_limit = one / (AX(128u, precision) * eps);
-    if (!finite(chart_scale_limit) ||
-        graph_scale.raw() > chart_scale_limit.raw()) {
+    if (graph_scale.raw() > chart_scale_limit.raw()) {
         return std::nullopt;
     }
 
     Matrix<AX> restriction(k, k, zero);
     for (SizeType i = 0u; i != k; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            AX value(A[i][j]);
+            AX value(A[order[i]][order[j]]);
             for (SizeType a = 0u; a != m; ++a) {
-                value += A[i][k + a] * graph[a][j];
+                value += A[order[i]][order[k + a]] * graph[a][j];
             }
-            if (!finite(value)) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(value)) {
+                    return std::nullopt;
+                }
             }
             restriction[i][j] = value;
         }
@@ -636,25 +720,44 @@ std::optional<Matrix<FloatApproximation<PR>>>
     const AX residual_limit =
         AX(8192u, precision) * eps * scale * graph_scale *
         AX(static_cast<unsigned>(n * n), precision);
-    if (!finite(residual_limit)) {
-        return std::nullopt;
+    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+        if (!finite(residual_limit)) {
+            return std::nullopt;
+        }
     }
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            AX residual(A[k + i][j]);
+            AX residual(A[order[k + i]][order[j]]);
             for (SizeType a = 0u; a != m; ++a) {
-                residual += A[k + i][k + a] * graph[a][j];
+                residual += A[order[k + i]][order[k + a]] * graph[a][j];
             }
             for (SizeType b = 0u; b != k; ++b) {
                 residual -= graph[i][b] * restriction[b][j];
             }
-            if (!finite(residual) ||
-                abs(residual).raw() > residual_limit.raw()) {
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(residual)) {
+                    return std::nullopt;
+                }
+            }
+            if (abs(residual).raw() > residual_limit.raw()) {
                 return std::nullopt;
             }
         }
     }
+    if (coordinate_order) {
+        *coordinate_order = std::move(order);
+    }
     return graph;
+}
+
+//! \brief Approximate the graph in the original first-k coordinate chart.
+template<class PR>
+std::optional<Matrix<FloatApproximation<PR>>>
+    approximate_invariant_graph_from_schur(
+        const Matrix<FloatApproximation<PR>>& A,
+        const std::vector<SizeType>& selected_blocks, PR precision) {
+    return approximate_invariant_graph_from_schur_impl(
+        A, selected_blocks, precision, nullptr);
 }
 
 //! \brief Generate a real Schur graph candidate and certify its enclosure.
@@ -694,6 +797,8 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
         return std::nullopt;
     }
     const AX zero(0u, precision);
+    // The midpoint sum of finite bounds can return infinity in
+    // binary64. FloatMP reports exponent overflow by throwing.
     Matrix<AX> midpoint(n, n, zero);
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
@@ -703,8 +808,10 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
                 return std::nullopt;
             }
             midpoint[i][j] = AX(A[i][j]);
-            if (!is_finite(midpoint[i][j].raw())) {
-                return std::nullopt;
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!is_finite(midpoint[i][j].raw())) {
+                    return std::nullopt;
+                }
             }
         }
     }
@@ -760,14 +867,15 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
 //! Rigorous local existence: Krawczyk, Computing 4 (1969), 187-201.
 template<class PR>
 std::optional<CertifiedInvariantGraphEnclosureData<PR>>
-    certified_invariant_graph_from_schur(
-        const Matrix<FloatBounds<PR>>& A,
-        const std::vector<SizeType>& selected_blocks, PR precision) {
+    certified_invariant_graph_from_schur_impl(
+        const Matrix<FloatBounds<PR>>& input,
+        const std::vector<SizeType>& selected_blocks, PR precision,
+        std::vector<SizeType>* coordinate_order) {
     using AX = FloatApproximation<PR>;
     using VX = FloatBounds<PR>;
     using Raw = typename AX::RawType;
-    ARIADNE_PRECONDITION(A.row_size() == A.column_size());
-    const SizeType n = A.row_size();
+    ARIADNE_PRECONDITION(input.row_size() == input.column_size());
+    const SizeType n = input.row_size();
     if (n < 2u || selected_blocks.empty()) {
         return std::nullopt;
     }
@@ -783,19 +891,33 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
     Matrix<AX> midpoint(n, n, approximate_zero);
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
-            if (!finite(A[i][j])) {
+            if (!finite(input[i][j])) {
                 return std::nullopt;
             }
-            midpoint[i][j] = AX(A[i][j]);
-            if (!is_finite(midpoint[i][j].raw())) {
-                return std::nullopt;
+            midpoint[i][j] = AX(input[i][j]);
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!is_finite(midpoint[i][j].raw())) {
+                    return std::nullopt;
+                }
             }
         }
     }
-    const auto candidate = approximate_invariant_graph_from_schur(
-        midpoint, selected_blocks, precision);
+    std::vector<SizeType> order;
+    const auto candidate = approximate_invariant_graph_from_schur_impl(
+        midpoint, selected_blocks, precision, coordinate_order ? &order : nullptr);
     if (!candidate) {
         return std::nullopt;
+    }
+    Matrix<VX> A(input);
+    if (coordinate_order) {
+        Matrix<AX> permuted_midpoint(midpoint);
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                A[i][j] = input[order[i]][order[j]];
+                permuted_midpoint[i][j] = midpoint[order[i]][order[j]];
+            }
+        }
+        midpoint = std::move(permuted_midpoint);
     }
     const SizeType k = candidate->column_size();
     const SizeType m = candidate->row_size();
@@ -903,10 +1025,8 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
     }
     const Vector<VX> correction = preconditioner * residual;
     const VX eps(Raw::eps(precision));
+    // Scaling machine epsilon by a power of two gives a finite positive floor.
     const VX roundoff = VX(4096u, precision) * eps;
-    if (!finite(roundoff)) {
-        return std::nullopt;
-    }
 
     Matrix<VX> base_radii(m, k, zero);
     for (SizeType i = 0u; i != m; ++i) {
@@ -945,10 +1065,557 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
         }
         if (auto result = certified_invariant_graph_near(
                 A, center, box, preconditioner, precision)) {
+            if (coordinate_order) {
+                // In the spectral path, retain an exact coordinate graph
+                // whenever it is the already certified local root. A
+                // nonzero-width enclosure of an exactly zero graph can
+                // spuriously perturb a defective restriction via A12*G.
+                // Neither a small candidate nor a box containing zero is
+                // sufficient: the fixed graph verifier must prove the
+                // exact residual on the original (permuted) family.
+                bool contains_zero = true;
+                for (SizeType i = 0u; i != m; ++i) {
+                    for (SizeType j = 0u; j != k; ++j) {
+                        if (box[i][j].lower_raw() > zero.lower_raw() ||
+                            box[i][j].upper_raw() < zero.upper_raw()) {
+                            contains_zero = false;
+                        }
+                    }
+                }
+                if (contains_zero) {
+                    const Matrix<VX> zero_graph(m, k, zero);
+                    if (auto exact = certified_invariant_graph(A, zero_graph, precision)) {
+                        // By uniqueness in the verified box this fixed
+                        // graph is the same coherent root for every A.
+                        result->graph_enclosure = std::move(exact->graph);
+                        result->basis_enclosure = std::move(exact->basis);
+                        result->restriction_enclosure = std::move(exact->restriction);
+                    }
+                }
+                *coordinate_order = std::move(order);
+            }
             return result;
         }
     }
     return std::nullopt;
+}
+
+//! \brief Discover and certify an invariant graph in the first-k coordinate chart.
+template<class PR>
+std::optional<CertifiedInvariantGraphEnclosureData<PR>>
+    certified_invariant_graph_from_schur(
+        const Matrix<FloatBounds<PR>>& A,
+        const std::vector<SizeType>& selected_blocks, PR precision) {
+    return certified_invariant_graph_from_schur_impl(
+        A, selected_blocks, precision, nullptr);
+}
+
+//! \brief Uniformly certified proper spectral subspace inside a real-centered disk.
+//! \details The graph certificate uses permuted coordinates with U=[I;G].
+//! basis_enclosure restores the original coordinate order; restriction R
+//! is unchanged. The quotient enclosure describes
+//! the remaining eigenvalues with algebraic multiplicity, not a second
+//! invariant basis. The disk boundary is free of eigenvalues for every A.
+template<class PR>
+struct CertifiedSpectralSubspaceData {
+    using X = FloatBounds<PR>;
+    CertifiedInvariantGraphEnclosureData<PR> graph; //!< Graph in chart coordinates.
+    std::vector<SizeType> coordinate_order; //!< Original row index of each chart coordinate.
+    Matrix<X> basis_enclosure; //!< Invariant basis in original coordinates.
+    Matrix<X> quotient_enclosure;
+    std::vector<Complex<X>> inside_eigenvalues;
+    std::vector<Complex<X>> outside_eigenvalues;
+};
+
+//! \brief Certify a Schur-selected invariant graph as the full spectral
+//! subspace inside a conjugation-closed disk.
+//! \param A Original real interval family.
+//! \param selected_blocks Whole midpoint Schur blocks used as candidates.
+//! \param center Finite singleton real center.
+//! \param radius Finite positive singleton radius.
+//! \param precision Arithmetic precision.
+//! \details For each A, the graph G is certified on the original family.
+//! Under the exact invertible similarity S=[I,0;G,I],
+//! S^{-1} A S=[R,A12;0,D], where R=A11+A12*G and D=A22-G*A12.
+//! Validated Spectrum encloses all roots of both blocks. Strict inclusion
+//! of every R root and strict exclusion of every D root in the specified
+//! disk imply that U=[I;G] spans the full generalized spectral subspace
+//! of the inside roots, including defective or repeated eigenvalues.
+//! The proof does not require either block to be diagonalizable. The
+//! enclosing restriction and quotient can be overestimated independently;
+//! failure to establish separation is inconclusive, never a proof of
+//! nonexistence. Complete-pivot elimination on the selected Schur basis
+//! chooses a coordinate chart; coordinate_order maps chart rows to
+//! original rows. The returned basis_enclosure uses original rows.
+template<class PR>
+std::optional<CertifiedSpectralSubspaceData<PR>>
+certified_spectral_subspace_from_schur(
+    const Matrix<FloatBounds<PR>>& A,
+    const std::vector<SizeType>& selected_blocks,
+    const FloatBounds<PR>& center,
+    const FloatBounds<PR>& radius, PR precision) {
+    using X = FloatBounds<PR>;
+    ARIADNE_PRECONDITION(A.row_size() == A.column_size());
+    const X zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    if (!finite(center) || center.lower_raw() != center.upper_raw() ||
+        !finite(radius) || radius.lower_raw() != radius.upper_raw() ||
+        !(radius.lower_raw() > zero.upper_raw())) {
+        return std::nullopt;
+    }
+    // A positive singleton radius has a positive finite MP square
+    // whenever the arithmetic returns. Binary64 can underflow or overflow.
+    const X radius_squared = sqr(radius);
+    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+        if (!finite(radius_squared) ||
+            !(radius_squared.lower_raw() > zero.upper_raw())) {
+            return std::nullopt;
+        }
+    }
+    std::vector<SizeType> order;
+    auto graph = certified_invariant_graph_from_schur_impl(
+        A, selected_blocks, precision, &order);
+    if (!graph) {
+        return std::nullopt;
+    }
+    const SizeType k = graph->restriction_enclosure.row_size();
+    const SizeType m = A.row_size() - k;
+    // The verified Riccati Jacobian already used every quotient entry.
+    // Subtracting a finite restriction entry cannot make an overflowed
+    // quotient entry finite. If the graph was tightened to zero, the
+    // quotient is simply the finite complementary input block.
+    Matrix<X> quotient(m, m, zero);
+    for (SizeType i = 0u; i != m; ++i) {
+        for (SizeType j = 0u; j != m; ++j) {
+            X value(A[order[k + i]][order[k + j]]);
+            for (SizeType a = 0u; a != k; ++a) {
+                value -= graph->graph_enclosure[i][a] * A[order[a]][order[k + j]];
+            }
+            quotient[i][j] = value;
+        }
+    }
+    const Spectrum<ValidatedTag, PR> spectrum(precision);
+    auto inside = spectrum(graph->restriction_enclosure);
+    auto outside = spectrum(quotient);
+    if (inside.status != SpectralStatus::SUCCESS ||
+        outside.status != SpectralStatus::SUCCESS) {
+        return std::nullopt;
+    }
+    for (const auto& root: inside.data->eigenvalues) {
+        const X distance_squared = sqr(root.real_part() - center) +
+                                   sqr(root.imaginary_part());
+        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+            if (!finite(distance_squared)) {
+                return std::nullopt;
+            }
+        }
+        if (!(distance_squared.upper_raw() < radius_squared.lower_raw())) {
+            return std::nullopt;
+        }
+    }
+    for (const auto& root: outside.data->eigenvalues) {
+        const X distance_squared = sqr(root.real_part() - center) +
+                                   sqr(root.imaginary_part());
+        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+            if (!finite(distance_squared)) {
+                return std::nullopt;
+            }
+        }
+        if (!(distance_squared.lower_raw() > radius_squared.upper_raw())) {
+            return std::nullopt;
+        }
+    }
+    Matrix<X> basis(A.row_size(), k, zero);
+    for (SizeType i = 0u; i != A.row_size(); ++i) {
+        for (SizeType j = 0u; j != k; ++j) {
+            basis[order[i]][j] = graph->basis_enclosure[i][j];
+        }
+    }
+    return CertifiedSpectralSubspaceData<PR>{
+        std::move(*graph), std::move(order), std::move(basis), std::move(quotient),
+        std::move(inside.data->eigenvalues),
+        std::move(outside.data->eigenvalues)};
+}
+
+//! \brief Coherent enclosures of a real two-block spectral decomposition.
+//! \details For every A there exist point factors P, P^{-1}, R, D such that
+//! A P = P diag(R,D). The interval entries are correlated enclosures.
+template<class PR>
+struct CertifiedSpectralDecompositionData {
+    using X = FloatBounds<PR>;
+    CertifiedSpectralSubspaceData<PR> subspace; //!< Inside subspace and both restriction blocks.
+    Matrix<X> sylvester_enclosure; //!< H in chart coordinates.
+    Matrix<X> complementary_basis_enclosure; //!< Outside spectral basis in original coordinates.
+    Matrix<X> basis_enclosure; //!< Combined basis in original coordinates.
+    Matrix<X> inverse_basis_enclosure; //!< Inverse of the coherent combined basis.
+};
+
+//! \brief Certify both spectral subspaces separated by the specified disk.
+//! \details The selected Schur graph G gives the triangular form [R,C;0,D],
+//! with C=A12 in chart coordinates. Certify the solution of R H-H D=-C
+//! using the interval linear system and strict Krawczyk verification.
+//! The exact combined basis in chart coordinates is [I,H;G,I+G H],
+//! with inverse [I+H G,-H;-G,I]. Disjoint spectra guarantee uniqueness
+//! of the point Sylvester solution, without requiring diagonalizable blocks.
+//! Failure is inconclusive; the subspace-only operation remains available.
+template<class PR>
+std::optional<CertifiedSpectralDecompositionData<PR>>
+certified_spectral_decomposition_from_schur(
+    const Matrix<FloatBounds<PR>>& A,
+    const std::vector<SizeType>& selected_blocks,
+    const FloatBounds<PR>& center, const FloatBounds<PR>& radius, PR precision) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    using Raw = typename AX::RawType;
+    auto subspace = certified_spectral_subspace_from_schur(
+        A, selected_blocks, center, radius, precision);
+    if (!subspace) {
+        return std::nullopt;
+    }
+    const auto& R = subspace->graph.restriction_enclosure;
+    const auto& D = subspace->quotient_enclosure;
+    const auto& G = subspace->graph.graph_enclosure;
+    const auto& order = subspace->coordinate_order;
+    const SizeType k = R.row_size(), m = D.row_size(), n = k + m;
+    const SizeType unknowns = k * m;
+    const X zero(0u, precision), one(1u, precision);
+    const AX approximate_zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+
+    // Enclose the row-major Sylvester operator for every coherent R,D.
+    // Off-diagonal entries use one finite block entry at most. Each
+    // diagonal R[i][i]-D[j][j] negates a checked Riccati diagonal, or
+    // tightens that enclosure if the graph was refined to zero.
+    Matrix<X> L(unknowns, unknowns, zero);
+    Vector<X> rhs(unknowns, zero);
+    for (SizeType i = 0u; i != k; ++i) {
+        for (SizeType j = 0u; j != m; ++j) {
+            rhs[i * m + j] = -A[order[i]][order[k + j]];
+            for (SizeType a = 0u; a != k; ++a) {
+                for (SizeType b = 0u; b != m; ++b) {
+                    X value(zero);
+                    if (j == b) {
+                        value += R[i][a];
+                    }
+                    if (i == a) {
+                        value -= D[b][j];
+                    }
+                    L[i * m + j][a * m + b] = value;
+                }
+            }
+        }
+    }
+    Matrix<AX> midpoint(unknowns, unknowns, approximate_zero);
+    Vector<AX> midpoint_rhs(unknowns, approximate_zero);
+    for (SizeType i = 0u; i != unknowns; ++i) {
+        // Each rhs entry negates an input coefficient whose midpoint
+        // was checked during graph certification.
+        midpoint_rhs[i] = AX(rhs[i]);
+        for (SizeType j = 0u; j != unknowns; ++j) {
+            midpoint[i][j] = AX(L[i][j]);
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!is_finite(midpoint[i][j].raw())) {
+                    return std::nullopt;
+                }
+            }
+        }
+    }
+    Matrix<AX> numerical_inverse(unknowns, unknowns, approximate_zero);
+    try {
+        numerical_inverse = inverse(midpoint);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    // The dot product uses every entry of its inverse row, with a
+    // finite right-hand side. A finite candidate also establishes
+    // finiteness of that row in binary64. FloatMP with nonzero LU
+    // pivots returns finite results or throws on exponent overflow.
+    const Vector<AX> candidate = numerical_inverse * midpoint_rhs;
+    Matrix<X> preconditioner(unknowns, unknowns, zero);
+    Vector<X> h0(unknowns, zero);
+    for (SizeType i = 0u; i != unknowns; ++i) {
+        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+            if (!is_finite(candidate[i].raw())) {
+                return std::nullopt;
+            }
+        }
+        h0[i] = X(candidate[i].raw());
+        for (SizeType j = 0u; j != unknowns; ++j) {
+            preconditioner[i][j] = X(numerical_inverse[i][j].raw());
+        }
+    }
+    const Vector<X> residual = L * h0 - rhs;
+    const Vector<X> correction = preconditioner * residual;
+    const Matrix<X> defect =
+        Matrix<X>::identity(unknowns, precision) - preconditioner * L;
+    X norm(zero), error(zero), scale(one);
+    for (SizeType i = 0u; i != unknowns; ++i) {
+        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+            if (!finite(correction[i])) {
+                return std::nullopt;
+            }
+        }
+        const X magnitude = abs(correction[i]);
+        if (magnitude.upper_raw() > error.upper_raw()) {
+            error = magnitude;
+        }
+        const X size = abs(h0[i]);
+        if (size.upper_raw() > scale.upper_raw()) {
+            scale = size;
+        }
+        X row_sum(zero);
+        for (SizeType j = 0u; j != unknowns; ++j) {
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(defect[i][j])) {
+                    return std::nullopt;
+                }
+            }
+            row_sum += abs(defect[i][j]);
+        }
+        // The infinity norm is contractive only if every row sum is
+        // strictly below one. This rejects an overflowing upper bound.
+        if (!(row_sum.upper_raw() < one.lower_raw())) {
+            return std::nullopt;
+        }
+        if (row_sum.upper_raw() > norm.upper_raw()) {
+            norm = row_sum;
+        }
+    }
+    // A norm-based radius proposes a box; only the rigorous gate accepts it.
+    const X floor = X(4096u, precision) * X(Raw::eps(precision)) * scale;
+    // The floor is positive, error is nonnegative, and contraction gives
+    // 0 < 1 - norm <= 1. A finite enclosure has a positive upper bound.
+    const X box_radius = X(2u, precision) * (error + floor) / (one - norm);
+    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+        if (!finite(box_radius)) {
+            return std::nullopt;
+        }
+    }
+    Vector<X> box(unknowns, zero);
+    const auto upper = box_radius.upper_raw();
+    for (SizeType i = 0u; i != unknowns; ++i) {
+        box[i] = h0[i] + X(-upper, upper);
+    }
+    if (!krawczyk_certifies_unique_root(h0, residual, L, box, preconditioner)) {
+        return std::nullopt;
+    }
+
+    Matrix<X> H(k, m, zero);
+    for (SizeType i = 0u; i != k; ++i) {
+        for (SizeType j = 0u; j != m; ++j) {
+            H[i][j] = box[i * m + j];
+        }
+    }
+    const Matrix<X> lower = Matrix<X>::identity(m, precision) + G * H;
+    const Matrix<X> inverse_upper = Matrix<X>::identity(k, precision) + H * G;
+    Matrix<X> complement(n, m, zero), basis(n, n, zero), inverse_basis(n, n, zero);
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != k; ++j) {
+            basis[i][j] = subspace->basis_enclosure[i][j];
+        }
+    }
+    for (SizeType i = 0u; i != n; ++i) {
+        for (SizeType j = 0u; j != m; ++j) {
+            const X value = i < k ? H[i][j] : lower[i - k][j];
+            if (!finite(value)) {
+                return std::nullopt;
+            }
+            complement[order[i]][j] = value;
+            basis[order[i]][k + j] = value;
+        }
+        for (SizeType j = 0u; j != n; ++j) {
+            X value(zero);
+            if (i < k) {
+                value = j < k ? inverse_upper[i][j] : -H[i][j - k];
+            } else {
+                value = j < k ? -G[i - k][j] : (i == j ? one : zero);
+            }
+            if (!finite(value)) {
+                return std::nullopt;
+            }
+            inverse_basis[i][order[j]] = value;
+        }
+    }
+    return CertifiedSpectralDecompositionData<PR>{
+        std::move(*subspace), std::move(H), std::move(complement),
+        std::move(basis), std::move(inverse_basis)};
+}
+
+//! \brief Coherent enclosures of a real multicluster spectral decomposition.
+//! \details The restriction blocks and root lists follow the supplied disk order.
+//! For every A, there are coherent point factors P, P^{-1}, and R_i in the
+//! enclosures with P^{-1} A P = diag(R_1,...,R_q).
+template<class PR>
+struct CertifiedSpectralClustersData {
+    using X = FloatBounds<PR>;
+    std::vector<Matrix<X>> restrictions; //!< One nonempty restriction per disk.
+    std::vector<std::vector<Complex<X>>> eigenvalues; //!< Root lists with multiplicity.
+    Matrix<X> basis_enclosure; //!< Combined invariant basis in original coordinates.
+    Matrix<X> inverse_basis_enclosure; //!< Inverse of the coherent combined basis.
+};
+
+//! \brief Certify a complete spectral partition by disjoint real-centered disks.
+//! \param A Square real interval family.
+//! \param disks Ordered pairs of singleton center and positive singleton radius.
+//! \param precision Arithmetic precision.
+//! \details Each disk must contain a nonempty spectral cluster, and the disks
+//! must be strictly disjoint and cover the entire spectrum. Repeatedly split
+//! the remaining quotient by the next disk and compose the two-block
+//! similarities with outward interval arithmetic. The midpoint Schur block
+//! classification only proposes the next split; the existing validated
+//! spectral and Sylvester gates prove it. The last disk is verified directly.
+//! All intermediate quotient enclosures may be overestimated; success is
+//! sufficient and failure is inconclusive, not proof of no such partition.
+template<class PR>
+std::optional<CertifiedSpectralClustersData<PR>>
+certified_spectral_clusters_from_schur(
+    const Matrix<FloatBounds<PR>>& A,
+    const std::vector<std::pair<FloatBounds<PR>, FloatBounds<PR>>>& disks,
+    PR precision) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    ARIADNE_PRECONDITION(A.row_size() == A.column_size());
+    const SizeType n = A.row_size();
+    if (n == 0u || disks.empty() || disks.size() > n) {
+        return std::nullopt;
+    }
+    const X zero(0u, precision);
+    const AX approximate_zero(0u, precision);
+    const auto finite = [](const X& value) {
+        return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+               value.lower_raw() <= value.upper_raw();
+    };
+    for (SizeType i = 0u; i != disks.size(); ++i) {
+        const auto& [center, radius] = disks[i];
+        if (!finite(center) || !finite(radius) ||
+            center.lower_raw() != center.upper_raw() ||
+            radius.lower_raw() != radius.upper_raw() ||
+            !(radius.lower_raw() > zero.upper_raw())) {
+            return std::nullopt;
+        }
+        for (SizeType j = 0u; j != i; ++j) {
+            const X gap = abs(center - disks[j].first);
+            const X total_radius = radius + disks[j].second;
+            // An overflowing sum has an infinite upper bound and fails
+            // the strict separation test.
+            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                if (!finite(gap)) {
+                    return std::nullopt;
+                }
+            }
+            if (!(gap.lower_raw() > total_radius.upper_raw())) {
+                return std::nullopt;
+            }
+        }
+    }
+
+    std::vector<Matrix<X>> restrictions;
+    std::vector<std::vector<Complex<X>>> roots;
+    Matrix<X> basis = Matrix<X>::identity(n, precision);
+    Matrix<X> inverse_basis = Matrix<X>::identity(n, precision);
+    Matrix<X> remainder(A);
+    SizeType offset = 0u;
+    for (SizeType cluster = 0u; cluster + 1u < disks.size(); ++cluster) {
+        const auto& [center, radius] = disks[cluster];
+        const SizeType m = remainder.row_size();
+        if (m < 2u) {
+            return std::nullopt;
+        }
+        Matrix<AX> midpoint(m, m, approximate_zero);
+        for (SizeType i = 0u; i != m; ++i) {
+            for (SizeType j = 0u; j != m; ++j) {
+                if (!finite(remainder[i][j])) {
+                    return std::nullopt;
+                }
+                midpoint[i][j] = AX(remainder[i][j]);
+                if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+                    if (!is_finite(midpoint[i][j].raw())) {
+                        return std::nullopt;
+                    }
+                }
+            }
+        }
+        const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(midpoint);
+        if (schur.status != SchurStatus::SUCCESS) {
+            return std::nullopt;
+        }
+        const auto selected = schur.data->blocks_in_real_disk(
+            AX(center), AX(radius), precision);
+        if (!selected) {
+            return std::nullopt;
+        }
+        auto split = certified_spectral_decomposition_from_schur(
+            remainder, *selected, center, radius, precision);
+        if (!split) {
+            return std::nullopt;
+        }
+
+        // Compose on the right by diag(I_offset, Q) and on the left
+        // by diag(I_offset, Q^{-1}), using the two coherent enclosures.
+        // Do not transform A again: recurse on the certified quotient.
+        Matrix<X> embedded = Matrix<X>::identity(n, precision);
+        Matrix<X> embedded_inverse = Matrix<X>::identity(n, precision);
+        for (SizeType i = 0u; i != m; ++i) {
+            for (SizeType j = 0u; j != m; ++j) {
+                embedded[offset + i][offset + j] = split->basis_enclosure[i][j];
+                embedded_inverse[offset + i][offset + j] =
+                    split->inverse_basis_enclosure[i][j];
+            }
+        }
+        const Matrix<X> next_basis = basis * embedded;
+        const Matrix<X> next_inverse = embedded_inverse * inverse_basis;
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                if (!finite(next_basis[i][j]) || !finite(next_inverse[i][j])) {
+                    return std::nullopt;
+                }
+            }
+        }
+        basis = next_basis;
+        inverse_basis = next_inverse;
+        offset += split->subspace.graph.restriction_enclosure.row_size();
+        restrictions.push_back(std::move(split->subspace.graph.restriction_enclosure));
+        roots.push_back(std::move(split->subspace.inside_eigenvalues));
+        remainder = std::move(split->subspace.quotient_enclosure);
+    }
+
+    // The final remainder must be nonempty and entirely in the last disk.
+    // The validated root rectangles, not the midpoint seeds, prove coverage.
+    const auto& [center, radius] = disks.back();
+    const X radius_squared = sqr(radius);
+    if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+        if (!finite(radius_squared) || !(radius_squared.lower_raw() > zero.upper_raw())) {
+            return std::nullopt;
+        }
+    }
+    const Spectrum<ValidatedTag, PR> spectrum(precision);
+    auto last = spectrum(remainder);
+    if (last.status != SpectralStatus::SUCCESS) {
+        return std::nullopt;
+    }
+    for (const auto& root: last.data->eigenvalues) {
+        const X distance_squared = sqr(root.real_part() - center) +
+                                   sqr(root.imaginary_part());
+        if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
+            if (!finite(distance_squared)) {
+                return std::nullopt;
+            }
+        }
+        if (!(distance_squared.upper_raw() < radius_squared.lower_raw())) {
+            return std::nullopt;
+        }
+    }
+    restrictions.push_back(std::move(remainder));
+    roots.push_back(std::move(last.data->eigenvalues));
+    return CertifiedSpectralClustersData<PR>{
+        std::move(restrictions), std::move(roots),
+        std::move(basis), std::move(inverse_basis)};
 }
 
 } // namespace Ariadne

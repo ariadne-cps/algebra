@@ -6,6 +6,10 @@ from pyariadne_algebra import (
     EigenDecompositionStatus,
     MultiplePrecision,
     SpectralStatus,
+    refines,
+    certified_spectral_subspace_from_schur,
+    certified_spectral_decomposition_from_schur,
+    certified_spectral_clusters_from_schur,
     FloatDPApproximationEigenDecomposition,
     FloatDPApproximationMatrix,
     FloatDPApproximationSpectrum,
@@ -95,11 +99,303 @@ def test_spectral_real_and_complex():
             assert abs(abs(complex_factors.eigenvalues[i].imaginary_part().get_d()) - 1.0) < 1e-10
             assert complex_factors.eigenvectors[0, i] is not None
 
-        # No validated complex eigenbasis may be fabricated from a real Schur
-        # approximation; a real-only certificate for this rotation is absent.
-        not_certified = validated_eigen(precision)(
-            validated_matrix([[0, -1], [1, 0]], precision)
+        # The same public result type now carries certified complex factors.
+        for entries, roots in (
+            ([[0, -1], [1, 0]], [(0, -1), (0, 1)]),
+            ([[4, 5, 0], [3, 4, -4], [-4, 0, 1]], [(9, 0), (0, -3), (0, 3)]),
+            ([[0, 0, -1, 2], [0, 0, -2, 1], [1, 2, 0, 0], [-2, -1, 0, 0]],
+             [(0, -1), (0, 1), (0, -3), (0, 3)]),
+        ):
+            certified = validated_eigen(precision)(validated_matrix(entries, precision))
+            assert certified.status == EigenDecompositionStatus.SUCCESS
+            assert certified.real_data() is None
+            factors = certified.complex_data()
+            assert factors is not None
+            n = len(entries)
+            assert factors.eigenvectors.row_size() == n
+            assert factors.eigenvectors.column_size() == n
+            assert factors.inverse_eigenvectors.row_size() == n
+            assert factors.inverse_eigenvectors.column_size() == n
+            assert len(factors.eigenvalues) == n
+            spectrum_result = validated_spectrum(precision)(validated_matrix(entries, precision))
+            assert spectrum_result.status == SpectralStatus.SUCCESS
+            assert len(spectrum_result.data.eigenvalues) == n
+            for real, imaginary in roots:
+                spectral_hits = [
+                    z for z in spectrum_result.data.eigenvalues
+                    if refines(type(z.real_part())(real, precision), z.real_part())
+                    and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
+                ]
+                assert len(spectral_hits) == 1
+                hits = [
+                    z for z in factors.eigenvalues
+                    if refines(type(z.real_part())(real, precision), z.real_part())
+                    and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
+                ]
+                assert len(hits) == 1
+        repeated = validated_eigen(precision)(
+            validated_matrix([[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]], precision)
         )
-        assert not_certified.status != EigenDecompositionStatus.SUCCESS
-        assert not_certified.real_data() is None
-        assert not_certified.complex_data() is None
+        assert repeated.status == EigenDecompositionStatus.SUCCESS
+        assert repeated.complex_data() is not None
+        assert len(repeated.complex_data().eigenvalues) == 4
+
+        # Dense clusters retain algebraic multiplicity without implying a basis.
+        for entries, roots in (
+            ([[2, 1, 1], [1, 2, 1], [1, 1, 2]], [(1, 0, 2), (4, 0, 1)]),
+            ([[1, 1, -2], [1, 1, -2], [1, 1, -2]], [(0, 0, 3)]),
+            ([[0, 0, 0, -1], [3, 1, -2, -1], [1, 1, -1, -2], [1, 0, 0, 0]],
+             [(0, -1, 2), (0, 1, 2)]),
+        ):
+            cluster_result = validated_spectrum(precision)(validated_matrix(entries, precision))
+            assert cluster_result.status == SpectralStatus.SUCCESS
+            assert len(cluster_result.data.eigenvalues) == len(entries)
+            for real, imaginary, multiplicity in roots:
+                hits = [
+                    z for z in cluster_result.data.eigenvalues
+                    if refines(type(z.real_part())(real, precision), z.real_part())
+                    and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
+                ]
+                assert len(hits) == multiplicity
+
+        # The public approximate facade recovers the dense repeated real
+        # spectrum even when isolated-root QR/Newton cannot build a basis.
+        approximate_real = approx_eigen(precision)(
+            approx_matrix([[2, 1, -1], [1, 2, -1], [1, 1, 0]], precision)
+        )
+        assert approximate_real.status == EigenDecompositionStatus.SUCCESS
+        assert approximate_real.complex_data() is None
+        approximate_real_factors = approximate_real.real_data()
+        assert approximate_real_factors is not None
+        assert len(approximate_real_factors.eigenvalues) == 3
+        for index, expected in enumerate((1, 1, 2)):
+            assert abs(approximate_real_factors.eigenvalues[index].get_d() - expected) < 1e-8
+        assert approximate_real_factors.inverse_eigenvector_matrix() is not None
+        approximate_jordan = approx_eigen(precision)(
+            approx_matrix([[1, 1, 0], [0, 1, 0], [0, 0, 2]], precision)
+        )
+        assert approximate_jordan.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert approximate_jordan.data is None
+
+        # Repeated real point spectra preserve the real result variant.
+        repeated_real = validated_eigen(precision)(
+            validated_matrix([[2, 1, -1], [1, 2, -1], [1, 1, 0]], precision)
+        )
+        assert repeated_real.status == EigenDecompositionStatus.SUCCESS
+        assert repeated_real.complex_data() is None
+        real_factors = repeated_real.real_data()
+        assert real_factors is not None
+        assert len(real_factors.eigenvalues) == 3
+        for value, expected in zip(real_factors.eigenvalues, (1, 1, 2)):
+            assert refines(type(value)(expected, precision), value)
+        assert real_factors.inverse_eigenvector_matrix() is not None
+        real_defective = validated_eigen(precision)(
+            validated_matrix([[-3, 9, -3, 8], [-2, 5, -1, 3],
+                              [-5, 10, -2, 9], [-1, 3, -1, 4]], precision)
+        )
+        assert real_defective.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert real_defective.data is None
+
+        # Repeated semisimple conjugate pairs have an approximate full basis.
+        repeated_entries = [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]]
+        approximate_repeated = approx_eigen(precision)(approx_matrix(repeated_entries, precision))
+        assert approximate_repeated.status == EigenDecompositionStatus.SUCCESS
+        assert approximate_repeated.real_data() is None
+        repeated_factors = approximate_repeated.complex_data()
+        assert repeated_factors is not None
+        assert len(repeated_factors.eigenvalues) == 4
+        for sign in (-1, 1):
+            assert sum(
+                abs(z.real_part().get_d()) < 1e-8
+                and abs(z.imaginary_part().get_d() - sign) < 1e-8
+                for z in repeated_factors.eigenvalues
+            ) == 2
+        defective_entries = [[0, -1, 1, 0], [1, 0, 0, 1], [0, 0, 0, -1], [0, 0, 1, 0]]
+        defective_complex = approx_eigen(precision)(approx_matrix(defective_entries, precision))
+        assert defective_complex.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert defective_complex.data is None
+
+        for entries in (repeated_entries, [[0, 0, 0, -1], [3, 1, -2, -1], [1, 1, -1, -2], [1, 0, 0, 0]]):
+            certified_repeated = validated_eigen(precision)(validated_matrix(entries, precision))
+            assert certified_repeated.status == EigenDecompositionStatus.SUCCESS
+            factors = certified_repeated.complex_data()
+            assert factors is not None
+            assert len(factors.eigenvalues) == 4
+            for sign in (-1, 1):
+                assert sum(
+                    refines(type(z.real_part())(0, precision), z.real_part())
+                    and refines(type(z.imaginary_part())(sign, precision), z.imaginary_part())
+                    for z in factors.eigenvalues
+                ) == 2
+        mixed_entries = [[3, 2, -5, -2, -1], [1, 4, -3, -1, -2],
+                         [2, -1, -2, -1, 0], [1, 2, -2, -1, 0],
+                         [0, 5, -2, -1, -2]]
+        mixed = validated_eigen(precision)(validated_matrix(mixed_entries, precision))
+        assert mixed.status == EigenDecompositionStatus.SUCCESS
+        factors = mixed.complex_data()
+        assert factors is not None
+        assert len(factors.eigenvalues) == 5
+        for real, imaginary, multiplicity in ((0, -1, 2), (0, 1, 2), (2, 0, 1)):
+            assert sum(
+                refines(type(z.real_part())(real, precision), z.real_part())
+                and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
+                for z in factors.eigenvalues
+            ) == multiplicity
+        # The independent uncertain couplings preserve the fixed roots
+        # but change the eigenvectors throughout the interval box.
+        interval_family = validated_matrix(
+            [[0, -1, 0, 0, {"0": "0.0009765625"}],
+             [1, 0, 0, 0, 0],
+             [0, 0, 0, -1, {"0": "0.0009765625"}],
+             [0, 0, 1, 0, 0],
+             [0, 0, 0, 0, 2]], precision
+        )
+        certified_family = validated_eigen(precision)(interval_family)
+        assert certified_family.status == EigenDecompositionStatus.SUCCESS
+        family_factors = certified_family.complex_data()
+        assert family_factors is not None
+        assert len(family_factors.eigenvalues) == 5
+        for real, imaginary, multiplicity in ((0, -1, 2), (0, 1, 2), (2, 0, 1)):
+            assert sum(
+                refines(type(z.real_part())(real, precision), z.real_part())
+                and refines(type(z.imaginary_part())(imaginary, precision), z.imaginary_part())
+                for z in family_factors.eigenvalues
+            ) == multiplicity
+        # Equal interval bounds in independent rotation blocks allow
+        # coincident or distinct roots. The certified supports are disjoint.
+        varying_entries = [
+            [0, 0, {"-1.0009765625": "-1"}, 0, 0],
+            [0, 0, 0, {"-1.0009765625": "-1"}, 0],
+            [1, 0, 0, 0, 0],
+            [0, 1, 0, 0, 0],
+            [0, 0, 0, 0, {"2": "3"}],
+        ]
+        varying = validated_eigen(precision)(validated_matrix(varying_entries, precision))
+        assert varying.status == EigenDecompositionStatus.SUCCESS
+        assert varying.real_data() is None
+        varying_factors = varying.complex_data()
+        assert varying_factors is not None
+        assert len(varying_factors.eigenvalues) == 5
+        for sign in (-1, 1):
+            assert sum(
+                refines(type(z.real_part())(0, precision), z.real_part())
+                and refines(type(z.imaginary_part())(sign, precision), z.imaginary_part())
+                for z in varying_factors.eigenvalues
+            ) == 2
+        varying_entries[0][1] = {"0": "0.0009765625"}
+        varying_entries[2][3] = {"0": "0.0009765625"}
+        rejected_coupling = validated_eigen(precision)(
+            validated_matrix(varying_entries, precision)
+        )
+        assert rejected_coupling.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert rejected_coupling.data is None
+        # Separate valid coordinate slices do not imply joint validity.
+        defective_family = validated_matrix(
+            [[1, {"0": "0.0009765625"}, 0],
+             [0, 2, {"0": "0.0009765625"}],
+             [0, 0, 1]], precision
+        )
+        rejected_family = validated_eigen(precision)(defective_family)
+        assert rejected_family.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert rejected_family.data is None
+        mixed_defective_entries = [[2, 1, -3, -1, 0], [1, 4, -3, -1, -2],
+                                   [1, -1, -1, 0, 0], [1, 1, -1, -1, 1],
+                                   [1, 5, -3, -2, -2]]
+        mixed_defective = validated_eigen(precision)(
+            validated_matrix(mixed_defective_entries, precision)
+        )
+        assert mixed_defective.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert mixed_defective.data is None
+        certified_defective = validated_eigen(precision)(validated_matrix(defective_entries, precision))
+        assert certified_defective.status == EigenDecompositionStatus.INCONCLUSIVE
+        assert certified_defective.data is None
+
+
+def test_certified_spectral_subspaces():
+    for precision, matrix_type in (
+        (DoublePrecision(), FloatDPBoundsMatrix),
+        (MultiplePrecision(80), FloatMPBoundsMatrix),
+    ):
+        matrix = matrix_type([[2, 1, 0], [0, 2, 0], [0, 0, 5]], precision)
+        scalar = type(matrix[0, 0])
+        center = scalar(2, precision)
+        radius = scalar(1, precision)
+        result = certified_spectral_subspace_from_schur(matrix, [0, 1], center, radius, precision)
+        assert result is not None
+        assert result.basis_enclosure.row_size() == 3
+        assert result.basis_enclosure.column_size() == 2
+        assert result.restriction_enclosure.row_size() == 2
+        assert result.quotient_enclosure.row_size() == 1
+        assert len(result.inside_eigenvalues) == 2
+        assert len(result.outside_eigenvalues) == 1
+        assert all(refines(center, z.real_part()) for z in result.inside_eigenvalues)
+        assert refines(scalar(5, precision), result.outside_eigenvalues[0].real_part())
+        assert certified_spectral_subspace_from_schur(
+            matrix, [0, 1], center, scalar(3, precision), precision
+        ) is None
+
+        vertical = matrix_type([[5, 0, 0], [0, 2, 1], [0, 0, 2]], precision)
+        result = certified_spectral_subspace_from_schur(
+            vertical, [1, 2], center, radius, precision
+        )
+        assert result is not None
+        assert result.coordinate_order == [1, 2, 0]
+        for j in range(2):
+            assert refines(scalar(0, precision), result.basis_enclosure[0, j])
+            for i in range(2):
+                expected = scalar(int(i == j), precision)
+                value = result.basis_enclosure[i + 1, j]
+                assert refines(expected, value) and refines(value, expected)
+        assert len(result.inside_eigenvalues) == 2
+        assert len(result.outside_eigenvalues) == 1
+        assert refines(scalar(5, precision), result.quotient_enclosure[0, 0])
+
+
+def test_certified_spectral_decomposition():
+    for precision, matrix_type in (
+        (DoublePrecision(), FloatDPBoundsMatrix),
+        (MultiplePrecision(80), FloatMPBoundsMatrix),
+    ):
+        matrix = matrix_type([[2, 1, 1], [0, 2, 1], [0, 0, 5]], precision)
+        scalar = type(matrix[0, 0])
+        one = scalar(1, precision)
+        three = scalar(3, precision)
+        result = certified_spectral_decomposition_from_schur(
+            matrix, [0, 1], scalar(2, precision), one, precision
+        )
+        assert result is not None
+        assert result.subspace.coordinate_order == [0, 1, 2]
+        assert result.basis_enclosure.row_size() == 3
+        assert result.basis_enclosure.column_size() == 3
+        assert result.inverse_basis_enclosure.row_size() == 3
+        assert result.complementary_basis_enclosure.column_size() == 1
+        assert refines(one / three, result.sylvester_enclosure[1, 0])
+        assert refines(scalar(4, precision) / scalar(9, precision),
+                       result.complementary_basis_enclosure[0, 0])
+        assert refines(-one / three, result.inverse_basis_enclosure[1, 2])
+        assert certified_spectral_decomposition_from_schur(
+            matrix, [0, 1], scalar(2, precision), three, precision
+        ) is None
+
+
+def test_certified_spectral_clusters():
+    for precision, matrix_type in (
+        (DoublePrecision(), FloatDPBoundsMatrix),
+        (MultiplePrecision(80), FloatMPBoundsMatrix),
+    ):
+        matrix = matrix_type([[2, 1, 1, 0], [0, 2, 1, 0],
+                              [0, 0, 5, 1], [0, 0, 0, 8]], precision)
+        scalar = type(matrix[0, 0])
+        one = scalar(1, precision)
+        disks = [(scalar(center, precision), one) for center in (2, 5, 8)]
+        result = certified_spectral_clusters_from_schur(matrix, disks, precision)
+        assert result is not None
+        assert [block.row_size() for block in result.restrictions] == [2, 1, 1]
+        assert [len(roots) for roots in result.eigenvalues] == [2, 1, 1]
+        for (center, _), roots in zip(disks, result.eigenvalues):
+            assert all(refines(center, root.real_part()) for root in roots)
+        assert result.basis_enclosure.row_size() == 4
+        assert result.inverse_basis_enclosure.column_size() == 4
+        assert refines(scalar(7, precision) / scalar(108, precision),
+                       result.basis_enclosure[0, 3])
+        assert certified_spectral_clusters_from_schur(matrix, disks[:2], precision) is None

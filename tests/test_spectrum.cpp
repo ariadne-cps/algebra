@@ -26,6 +26,7 @@
  *  @brief Independently test complex spectra and defective eigenvalues.
  */
 #include <cmath>
+#include <tuple>
 
 #include "algebra/spectrum.hpp"
 #include "algebra_testing_context.hpp"
@@ -184,9 +185,28 @@ Void test_spectrum(PR precision) {
                                           dense.data->eigenvalues.size() == 3u &&
                                               real_count == 1u && negative_count == 1u && positive_count == 1u);
     }
-    // The interval family has no general complex certification yet.
+    // The original interval family now has a certified dense spectrum.
+    // The point matrix is a member of the family; its independently
+    // computed roots must lie inside the respective certified enclosures.
+    const auto dense_v = validated(triangular_v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(triangular_v).status == Status::INCONCLUSIVE);
+                                      dense_v.status == Status::SUCCESS && dense_v.data.has_value());
+    if (dense_v.data) {
+        const double real[3] = {5.10380340273554, 1.94809829863223, 1.94809829863223};
+        const double imag[3] = {0.0, -0.565235851677171, 0.565235851677171};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), dense_v.data->eigenvalues.size() == 3u);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            SizeType hits = 0u;
+            const VX re(ExactDouble(real[i]), precision), im(ExactDouble(imag[i]), precision);
+            for (const auto& root: dense_v.data->eigenvalues) {
+                if (root.real_part().lower_raw() <= re.lower_raw() && root.real_part().upper_raw() >= re.upper_raw() &&
+                    root.imaginary_part().lower_raw() <= im.lower_raw() && root.imaginary_part().upper_raw() >= im.upper_raw()) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+    }
 }
 
 //! \brief Complex spectra of coupled, interleaved 2x2 structural blocks.
@@ -300,9 +320,26 @@ Void test_structural_complex_spectrum(PR precision) {
                                           dense.data->eigenvalues.size() == 4u &&
                                               real_count == 2u && negative_count == 1u && positive_count == 1u);
     }
-    // The full interval-family complex spectrum is not certified.
+    // A dense interval family containing the original point matrix.
+    const auto dense_v = validated(v);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(v).status == SpectralStatus::INCONCLUSIVE);
+                                      dense_v.status == SpectralStatus::SUCCESS && dense_v.data.has_value());
+    if (dense_v.data) {
+        const double real[4] = {2.90371299040682, 5.07346898592983, 0.0114090118316761, 0.0114090118316761};
+        const double imag[4] = {0.0, 0.0, -1.04208853101622, 1.04208853101622};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), dense_v.data->eigenvalues.size() == 4u);
+        for (SizeType i = 0u; i != 4u; ++i) {
+            SizeType hits = 0u;
+            const VX re(ExactDouble(real[i]), precision), im(ExactDouble(imag[i]), precision);
+            for (const auto& root: dense_v.data->eigenvalues) {
+                if (root.real_part().lower_raw() <= re.lower_raw() && root.real_part().upper_raw() >= re.upper_raw() &&
+                    root.imaginary_part().lower_raw() <= im.lower_raw() && root.imaginary_part().upper_raw() >= im.upper_raw()) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+    }
 }
 
 //! \brief Mixed SCCs: an irreducible 3x3, a 2x2, and a scalar.
@@ -372,17 +409,439 @@ Void test_mixed_schur_components(PR precision) {
         }
     }
 
-    // A numerical Schur factor for the 3x3 block is not a rigorous
-    // enclosure for the corresponding interval matrix family.
+    // The dense 3x3 component is certified independently, together
+    // with the exact scalar and quadratic components.
     const Spectrum<ValidatedTag, PR> validated(precision);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(v).status == SpectralStatus::INCONCLUSIVE);
+    const auto check = [&](const Matrix<VX>& family) {
+        const auto certified = validated(family);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          certified.status == SpectralStatus::SUCCESS && certified.data.has_value());
+        if (!certified.data) {
+            return;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), certified.data->eigenvalues.size() == 6u);
+        const Int re[6] = {9, 0, 0, 0, 0, 7};
+        const Int im[6] = {0, -3, 3, -1, 1, 0};
+        for (SizeType i = 0u; i != 6u; ++i) {
+            SizeType hits = 0u;
+            for (const auto& root: certified.data->eigenvalues) {
+                if (encloses(root.real_part(), re[i], precision) &&
+                    encloses(root.imaginary_part(), im[i], precision)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+    };
+    check(v);
 
-    // An uncertain cross-block coefficient may include zero but
-    // must never create a reverse directed edge in SCC analysis.
+    // Uncertainty in a forward cross-block coefficient cannot change
+    // the spectrum of the diagonal SCCs.
     v[0u][1u] += VX(-1, 1, precision);
+    check(v);
+}
+
+//! \brief Dense real roots, separated complex pairs, and unresolved families.
+template<class PR>
+Void test_validated_dense_spectrum(PR precision) {
+    using X = FloatBounds<PR>;
+    using Status = SpectralStatus;
+    const X zero(0u, precision);
+    const Spectrum<ValidatedTag, PR> solver(precision);
+    const auto check = [&](const Matrix<X>& A, const std::vector<std::pair<Int, Int>>& expected,
+                           const X& scale) {
+        const auto result = solver(A);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.status == Status::SUCCESS && result.data.has_value());
+        if (!result.data) {
+            return;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.data->eigenvalues.size() == A.row_size());
+        for (const auto& root: expected) {
+            const X real = X(root.first, precision) * scale;
+            const X imaginary = X(root.second, precision) * scale;
+            SizeType hits = 0u;
+            for (const auto& lambda: result.data->eigenvalues) {
+                if (lambda.real_part().lower_raw() <= real.lower_raw() &&
+                    lambda.real_part().upper_raw() >= real.upper_raw() &&
+                    lambda.imaginary_part().lower_raw() <= imaginary.lower_raw() &&
+                    lambda.imaginary_part().upper_raw() >= imaginary.upper_raw()) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
+        }
+    };
+
+    // Characteristic polynomial (t-3)((t-3)^2-4); irreducible SCC.
+    const Int real[3][3] = {{3, 1, 1}, {2, 3, 0}, {2, 0, 3}};
+    Matrix<X> real_matrix(3u, 3u, zero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        for (SizeType j = 0u; j != 3u; ++j) {
+            real_matrix[i][j] = X(real[i][j], precision);
+        }
+    }
+    const X unit_scale(1u, precision);
+    const std::vector<std::pair<Int, Int>> real_roots{
+        {1, 0},
+        {3, 0},
+        {5, 0}
+    };
+    check(real_matrix, real_roots, unit_scale);
+    // The scaled coefficients and their shifted moduli still fit in
+    // binary64, even though some of their squares do not.
+    const X real_scale(ExactDouble(std::ldexp(1.0, 200)), precision);
+    check(real_matrix * real_scale, real_roots, real_scale);
+
+    // Two separated conjugate pairs with exact roots +/-i and +/-3i.
+    const Int four[4][4] = {{0, 0, -1, 2}, {0, 0, -2, 1}, {1, 2, 0, 0}, {-2, -1, 0, 0}};
+    Matrix<X> complex_matrix(4u, 4u, zero);
+    for (SizeType i = 0u; i != 4u; ++i) {
+        for (SizeType j = 0u; j != 4u; ++j) {
+            complex_matrix[i][j] = X(four[i][j], precision);
+        }
+    }
+    const std::vector<std::pair<Int, Int>> complex_roots{
+        {0, -1},
+        {0,  1},
+        {0, -3},
+        {0,  3}
+    };
+    check(complex_matrix, complex_roots, unit_scale);
+    const X complex_scale(ExactDouble(std::ldexp(1.0, 160)), precision);
+    check(complex_matrix * complex_scale, complex_roots, complex_scale);
+
+    // The midpoint has roots 0,1,2. The interval family is irreducible
+    // structurally and includes the defective double root 1/2 (choose
+    // A01=1, A10=-1/4 and all other off-diagonals zero). Disjoint
+    // one-root disks cannot uniformly certify this family.
+    Matrix<X> unresolved(3u, 3u, zero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        for (SizeType j = 0u; j != 3u; ++j) {
+            unresolved[i][j] = i == j ? X(static_cast<unsigned>(i), precision)
+                                      : X(-1, 1, precision);
+        }
+    }
+    const auto failure = solver(unresolved);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                      validated(v).status == SpectralStatus::INCONCLUSIVE);
+                                      failure.status == Status::INCONCLUSIVE && !failure.data.has_value());
+}
+
+//! \brief Certify dense repeated and defective spectra without assuming eigenvectors.
+template<class PR>
+Void test_validated_root_clusters(PR precision) {
+    using X = FloatBounds<PR>;
+    using Status = SpectralStatus;
+    const X zero(0u, precision);
+    const Spectrum<ValidatedTag, PR> solver(precision);
+    const auto check = [&](const Matrix<X>& A, const std::vector<std::tuple<Int, Int, SizeType>>& expected) {
+        const auto result = solver(A);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.status == Status::SUCCESS && result.data.has_value());
+        if (!result.data) {
+            return;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.data->eigenvalues.size() == A.row_size());
+        for (const auto& [re, im, multiplicity]: expected) {
+            SizeType hits = 0u;
+            for (const auto& root: result.data->eigenvalues) {
+                if (encloses(root.real_part(), re, precision) &&
+                    encloses(root.imaginary_part(), im, precision)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == multiplicity);
+        }
+    };
+
+    // I+uu^T, u=(1,1,1): eigenvalues 1,1,4, diagonalizable.
+    Matrix<X> semisimple(3u, 3u, X(1u, precision));
+    for (SizeType i = 0u; i != 3u; ++i) {
+        semisimple[i][i] = X(2u, precision);
+    }
+    check(semisimple, {{1, 0, 2u}, {4, 0, 1u}});
+
+    // All entries are nonzero. A=u*v^T, v^T*u=0, hence A^2=0
+    // but A!=0. Its zero eigenvalue has algebraic multiplicity 3
+    // and geometric multiplicity 2. Schur need not supply candidates.
+    Matrix<X> nilpotent(3u, 3u, X(1u, precision));
+    for (SizeType i = 0u; i != 3u; ++i) {
+        nilpotent[i][2u] = X(-2, precision);
+    }
+    check(nilpotent, {{0, 0, 3u}});
+
+    // An irreducible real matrix with A^2=-I: each of +/-i has
+    // algebraic multiplicity two, not four unrelated simple roots.
+    const Int coefficients[4][4] = {
+        {0, 0, 0, -1},
+        {3, 1, -2, -1},
+        {1, 1, -1, -2},
+        {1, 0, 0, 0}
+    };
+    Matrix<X> repeated_complex(4u, 4u, zero);
+    for (SizeType i = 0u; i != 4u; ++i) {
+        for (SizeType j = 0u; j != 4u; ++j) {
+            repeated_complex[i][j] = X(coefficients[i][j], precision);
+        }
+    }
+    check(repeated_complex, {{0, -1, 2u}, {0, 1, 2u}});
+
+    // Every member is close to the defective nilpotent point matrix.
+    // The rank-one matrix itself belongs to the family; the three
+    // certified labels must enclose its triple zero. A perturbation
+    // of A00 to delta has polynomial t(t^2-delta*t-delta).
+    // For delta=-1/1024 the nonzero roots are genuinely nonreal.
+    Matrix<X> family(nilpotent);
+    family[0u][0u] += X(-1, 0, precision) / X(1024u, precision);
+    check(family, {{0, 0, 3u}});
+    const auto perturbed = solver(family);
+    if (perturbed.data) {
+        const X delta = -X(1u, precision) / X(1024u, precision);
+        const X real = delta / X(2u, precision);
+        const X imaginary = sqrt(-sqr(delta) - X(4u, precision) * delta) / X(2u, precision);
+        SizeType positive = 0u, negative = 0u;
+        for (const auto& root: perturbed.data->eigenvalues) {
+            const bool encloses_real = root.real_part().lower_raw() <= real.lower_raw() &&
+                                       root.real_part().upper_raw() >= real.upper_raw();
+            if (encloses_real && root.imaginary_part().lower_raw() <= imaginary.lower_raw() &&
+                root.imaginary_part().upper_raw() >= imaginary.upper_raw()) {
+                ++positive;
+            }
+            if (encloses_real && root.imaginary_part().lower_raw() <= (-imaginary).lower_raw() &&
+                root.imaginary_part().upper_raw() >= (-imaginary).upper_raw()) {
+                ++negative;
+            }
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          positive == 3u && negative == 3u);
+    }
+
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // The large coefficient has a nonfinite binary64 midpoint,
+        // but the weighted three-cycle's characteristic polynomial is
+        // exactly t^3-2^-15. Certify the full cluster without QR seeds.
+        using Raw = typename X::RawType;
+        Matrix<X> cycle(3u, 3u, zero);
+        cycle[0u][1u] = X(ExactDouble(std::ldexp(1.0, 1023)), precision);
+        cycle[1u][2u] = X(ExactDouble(std::ldexp(1.0, -1022)), precision);
+        cycle[2u][0u] = X(ExactDouble(std::ldexp(1.0, -16)), precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), !is_finite(cycle[0u][1u].value_raw()));
+        const auto cluster = solver(cycle);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), cluster.status == Status::SUCCESS && cluster.data);
+        if (cluster.data) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), cluster.data->eigenvalues.size() == 3u);
+            const Raw radius(ExactDouble(std::ldexp(1.0, -5)), precision);
+            for (const auto& value: cluster.data->eigenvalues) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                                  value.real_part().upper_raw() >= radius && value.real_part().lower_raw() <= -radius / Raw(2u, precision));
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                                  value.imaginary_part().lower_raw() <= -radius && value.imaginary_part().upper_raw() >= radius);
+            }
+        }
+    }
+}
+
+//! \brief A small initial radius must not exhaust the complete cluster search.
+Void test_high_precision_cluster_search() {
+    const MultiplePrecision precision(256u);
+    using X = FloatBounds<MultiplePrecision>;
+    const X zero(0u, precision);
+    const X divisor(1024u, precision);
+    // A=u*v^T at the midpoint and A^2=0 since v^T*u=0. Perturbing
+    // A00 by delta gives t(t^2-delta*t-delta). All roots stay in the
+    // fallback disk of radius 1/4, but exceed the tiny trial radii
+    // from the midpoint and the 256-bit precision slack.
+    Matrix<X> family(3u, 3u, X(1u, precision));
+    for (SizeType i = 0u; i != 3u; ++i) {
+        family[i][2u] = X(-2, precision);
+    }
+    family[0u][0u] += X(-1, 1, precision) / divisor;
+    auto& ctx = AlgebraTesting::context();
+    const auto result = Spectrum<ValidatedTag, MultiplePrecision>(precision)(family);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.status == SpectralStatus::SUCCESS && result.data);
+    if (result.data) {
+        const X delta = X(1u, precision) / divisor;
+        const X largest = (delta + sqrt(sqr(delta) + X(4u, precision) * delta)) / X(2u, precision);
+        const X imaginary = sqrt(X(4u, precision) * delta - sqr(delta)) / X(2u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.data->eigenvalues.size() == 3u);
+        for (const auto& root: result.data->eigenvalues) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, root.real_part().lower_raw() <= zero.lower_raw() &&
+                                                       root.real_part().upper_raw() >= largest.upper_raw());
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, root.imaginary_part().lower_raw() <= (-imaginary).lower_raw() &&
+                                                       root.imaginary_part().upper_raw() >= imaginary.upper_raw());
+        }
+    }
+}
+
+//! \brief In-place translation preserves the original two-buffer enclosure.
+template<class PR>
+Void test_shifted_spectral_coefficients(PR precision) {
+    using X = FloatBounds<PR>;
+    using CX = Complex<X>;
+    const X zero(0u, precision), one(1u, precision), two_value(2u, precision);
+    const auto same_interval = [](const X& a, const X& b) -> bool {
+        return a.lower_raw() == b.lower_raw() && a.upper_raw() == b.upper_raw();
+    };
+    const auto same_complex = [&](const CX& a, const CX& b) -> bool {
+        return same_interval(a.real_part(), b.real_part()) &&
+               same_interval(a.imaginary_part(), b.imaginary_part());
+    };
+    const auto check_translation = [&](const std::vector<X>& coefficients,
+                                       const CX& center) {
+        const auto actual = detail::shifted_spectral_coefficients(
+            coefficients, center, precision);
+        // Original allocation-heavy recurrence, independent of the
+        // new in-place indexing. Compare both endpoints, not just
+        // overlap, to detect any change in interval evaluation order.
+        std::vector<CX> expected{CX(coefficients.back(), zero)};
+        for (SizeType j = coefficients.size() - 1u; j != 0u; --j) {
+            std::vector<CX> next(expected.size() + 1u, CX(zero, zero));
+            next[0u] = expected[0u] * center + CX(coefficients[j - 1u], zero);
+            for (SizeType k = 1u; k != expected.size(); ++k) {
+                next[k] = expected[k - 1u] + expected[k] * center;
+            }
+            next.back() = expected.back();
+            expected = std::move(next);
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            actual.size() == expected.size());
+        if (actual.size() == expected.size()) {
+            for (SizeType j = 0u; j != actual.size(); ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                    same_complex(actual[j], expected[j]));
+            }
+        }
+        return actual;
+    };
+
+    // p(t)=(t-2)(t^2+1); p(i+w)=(-2-4i)w+(-2+3i)w^2+w^3.
+    const std::vector<X> polynomial{-two_value, one, -two_value, one};
+    const auto shifted = check_translation(polynomial, CX(zero, one));
+    const std::vector<CX> exact{
+        CX(zero, zero), CX(-two_value, X(-4, precision)),
+        CX(-two_value, X(3u, precision)), CX(one, zero)};
+    if (shifted.size() == exact.size()) {
+        for (SizeType j = 0u; j != shifted.size(); ++j) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                same_complex(shifted[j], exact[j]));
+        }
+    }
+
+    // Uncertain polynomial coefficients at a nonreal singleton center.
+    // The irrational enclosure ensures nontrivial directed rounding.
+    const X root = sqrt(two_value);
+    const CX rounded_center(X(root.lower_raw()), X(-root.upper_raw()));
+    const std::vector<X> family{
+        X(-2, -1, precision), X(0, 1, precision), -root,
+        X(2, 3, precision), zero, one};
+    check_translation(family, rounded_center);
+    check_translation(family, CX(zero, zero));
+    check_translation({X(-1, 1, precision)}, rounded_center);
+    const std::vector<X> empty;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        detail::shifted_spectral_coefficients(empty, rounded_center, precision).empty());
+}
+
+//! \brief Root counts must not depend on representability of a common power of r.
+template<class PR>
+Void test_rouche_monomial_scaling(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision), two_value(2u, precision);
+    const X large_radius(ExactDouble(std::ldexp(1.0, 600)), precision);
+    const X small_radius(ExactDouble(std::ldexp(1.0, -600)), precision);
+    const X four_value(4u, precision);
+    const X half = one / two_value;
+    const auto proves = [&](const std::vector<X>& magnitudes,
+                           const X& radius, SizeType count) {
+        return detail::certifies_rouche_monomial(magnitudes, radius, count, precision);
+    };
+
+    // p(w)=1+w+w^2: both roots lie inside the large disk. For
+    // p(w)=w^2+w^3, precisely the double zero lies in the small disk.
+    // In binary64 the direct r^2 is respectively nonfinite or
+    // underflows, although the relative dominance is unambiguous.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({one, one, one}, large_radius, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({zero, zero, one, one}, small_radius, 2u));
+
+    // Both sides of the dominant term contribute. Their magnitudes
+    // are chosen so the relative sums stay moderate.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({large_radius, one, two_value, small_radius / four_value},
+               large_radius, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({zero, small_radius / four_value, two_value, large_radius},
+               small_radius, 2u));
+
+    // Exact equality cannot certify a count: these polynomials
+    // include a root on the boundary of the corresponding disk.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({zero, large_radius, one}, large_radius, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({zero, zero, one, large_radius}, small_radius, 2u));
+
+    // Multiple nonzero terms on both sides: at r=2 the relative
+    // remainder is 1+1+2+2=6, and at r=1/2 it is 1+1+1+1=4.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({four_value, two_value, X(7u, precision), one, half},
+               two_value, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({four_value, two_value, X(6u, precision), one, half},
+                two_value, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({half * half, half, X(5u, precision), two_value, four_value},
+               half, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({half * half, half, four_value, two_value, four_value},
+                half, 2u));
+
+    // Interval magnitudes require the lower bound of the dominant
+    // coefficient to exceed the sum of all other upper bounds.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({zero, X(0, 1, precision) * small_radius / four_value,
+                X(1, 2, precision), zero}, small_radius, 2u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({zero, X(0, 2, precision) * small_radius,
+                 X(1, 3, precision), zero}, small_radius, 2u));
+
+    // Invalid inputs and a zero dominant lower bound are never proofs.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({}, one, 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one}, one, 1u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one}, zero, 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one}, -one, 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one}, X(1, 2, precision), 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one, -one}, one, 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({zero, X(0, 1, precision)}, one, 1u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        !proves({one, X(0.0_x, inf, precision)}, one, 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !proves({one}, X(0.0_x, inf, precision), 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !proves({X(2, 1, precision)}, one, 0u));
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // Overflow of either relative sum or their addition must
+        // never turn an inconclusive comparison into a root count.
+        const X extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          !proves({extent, one}, one / four_value, 1u));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          !proves({one, extent}, four_value, 0u));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          !proves({extent, extent, extent}, one, 1u));
+    }
+    // The constant term can also dominate, certifying zero roots.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        proves({two_value, one}, half, 0u));
 }
 
 //! \brief Degenerate dimensions, definite/indefinite 2x2 discriminants,
@@ -533,6 +992,15 @@ Void test_small_and_degenerate_cases(PR precision) {
         overflow_trace[1u][1u] = AX(ExactDouble(1.7e308), precision);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_trace).status == Status::INCONCLUSIVE);
 
+        // A weighted three-cycle has p(t)=t^3-h^3. The matrix and
+        // its roots are finite, but its certified coefficients overflow.
+        const VX weight(ExactDouble(std::ldexp(1.0, 400)), precision);
+        Matrix<VX> cycle(3u, 3u, vzero);
+        cycle[0u][1u] = cycle[1u][2u] = cycle[2u][0u] = weight;
+        const auto rejected_cycle = validated(cycle);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          rejected_cycle.status == Status::INCONCLUSIVE && !rejected_cycle.data);
+
         // A 3x3 strongly connected matrix can have a successful real
         // Schur factorization whose trailing conjugate 2x2 block has
         // finite discriminant but an overflowing binary64 trace.
@@ -664,10 +1132,31 @@ int main(int argc, char** argv) {
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_mixed_schur_components(MultiplePrecision(80u)));
               });
+    suite.add("validated dense spectra", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_dense_spectrum(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_dense_spectrum(MultiplePrecision(80u)));
+    });
+    suite.add("validated dense root clusters", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_root_clusters(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_root_clusters(MultiplePrecision(80u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_high_precision_cluster_search());
+    });
     suite.add("small and degenerate cases", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_small_and_degenerate_cases(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_small_and_degenerate_cases(MultiplePrecision(80u)));
+    });
+    suite.add("scale-robust Rouche monomial counts", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_rouche_monomial_scaling(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_rouche_monomial_scaling(MultiplePrecision(80u)));
+    });
+    suite.add("in-place spectral Taylor translation", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_shifted_spectral_coefficients(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_shifted_spectral_coefficients(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

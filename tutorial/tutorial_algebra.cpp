@@ -95,8 +95,7 @@ int main() {
         }
 
         // A real rotation has the nonreal conjugate eigenvalues +/- i.
-        // The unified facade returns complex eigenvectors for the
-        // approximate paradigm; validated complex bases are unsupported.
+        // Both paradigms use the same complex result representation.
         Matrix<AX> rotation(2u, 2u, AX(0u, precision));
         rotation[0u][1u] = AX(-1, precision);
         rotation[1u][0u] = AX(1u, precision);
@@ -108,6 +107,18 @@ int main() {
             }
         } else {
             std::cout << "complex eigendecomposition inconclusive\n";
+        }
+        Matrix<VX> bounded_rotation(2u, 2u, VX(0u, precision));
+        bounded_rotation[0u][1u] = VX(-1, precision);
+        bounded_rotation[1u][0u] = VX(1u, precision);
+        const auto certified_complex = EigenDecomposition<ValidatedTag, PR>(precision)(bounded_rotation);
+        if (const auto* factors = certified_complex.complex_data()) {
+            for (SizeType i = 0u; i != factors->eigenvalues.size(); ++i) {
+                std::cout << "validated complex eigenvalue " << i << " = " << factors->eigenvalues[i] << "\n";
+                std::cout << "validated complex eigenvector " << i << " = (" << factors->eigenvectors[0u][i] << ", " << factors->eigenvectors[1u][i] << ")\n";
+            }
+        } else {
+            std::cout << "validated complex eigendecomposition inconclusive\n";
         }
     };
     show_eigenpairs(dp);

@@ -31,8 +31,44 @@
 
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace Ariadne {
+namespace detail {
+
+//! \brief Coefficients of det(tI-A), in ascending degree order.
+//! \details Faddeev-LeVerrier recurrence, with division only by positive
+//! integers. For interval A the same operations enclose every point
+//! matrix's coefficients, without requiring a nonsingular matrix.
+template<class X>
+std::vector<X> characteristic_polynomial_coefficients(const Matrix<X>& A) {
+    ARIADNE_PRECONDITION(A.row_size() == A.column_size());
+    const SizeType n = A.row_size();
+    const auto precision = A.element_characteristics();
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    std::vector<X> coefficients(n + 1u, zero);
+    coefficients[n] = one;
+    Matrix<X> B = Matrix<X>::identity(n, precision);
+    for (SizeType k = 1u; k <= n; ++k) {
+        Matrix<X> product = A * B;
+        X trace(zero);
+        for (SizeType i = 0u; i != n; ++i) {
+            trace += product[i][i];
+        }
+        const X coefficient = -trace / X(static_cast<unsigned>(k), precision);
+        coefficients[n - k] = coefficient;
+        if (k != n) {
+            for (SizeType i = 0u; i != n; ++i) {
+                product[i][i] += coefficient;
+            }
+            B = std::move(product);
+        }
+    }
+    return coefficients;
+}
+
+} // namespace detail
 
 template<class X>
 X determinant(const Matrix<X>& A) {
@@ -85,27 +121,8 @@ X determinant(const Matrix<X>& A) {
         }
         return odd_permutation ? -result : result;
     } else {
-        // Coefficient c_n of det(tI-A) is (-1)^n det(A).
-        // B_0=I; B_k=A B_(k-1)+c_k I and
-        // c_k= -trace(A B_(k-1))/k. All operations enclose the
-        // corresponding exact matrices for every interval input member.
-        Matrix<X> B = Matrix<X>::identity(n, precision);
-        X coefficient(zero);
-        for (SizeType k = 1u; k <= n; ++k) {
-            Matrix<X> product = A * B;
-            X trace(zero);
-            for (SizeType i = 0u; i != n; ++i) {
-                trace += product[i][i];
-            }
-            coefficient = -trace / X(static_cast<unsigned>(k), precision);
-            if (k != n) {
-                for (SizeType i = 0u; i != n; ++i) {
-                    product[i][i] += coefficient;
-                }
-                B = std::move(product);
-            }
-        }
-        return n % 2u == 0u ? coefficient : -coefficient;
+        const auto coefficients = detail::characteristic_polynomial_coefficients(A);
+        return n % 2u == 0u ? coefficients[0u] : -coefficients[0u];
     }
 }
 

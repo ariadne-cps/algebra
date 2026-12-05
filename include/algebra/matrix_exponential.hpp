@@ -256,7 +256,8 @@ class MatrixExponential {
         // after each division so any underflow is also covered by the bound.
         unsigned scalings = 0u;
         auto radius = this->_radius(B);
-        while (!radius || _upper(*radius) > _upper(half)) {
+        // Force short-circuit evaluation before dereferencing an absent radius.
+        while (!radius || static_cast<bool>(_upper(*radius) > _upper(half))) {
             if (scalings == maximum_scalings) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
@@ -266,23 +267,17 @@ class MatrixExponential {
                 }
             }
             ++scalings;
-            if (!_finite_matrix(B)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
             radius = this->_radius(B);
         }
 
         Matrix<X> term(E);
         // bound >= r^m/m! at the beginning of each iteration.
         X bound(one);
-        bool converged = false;
-        for (unsigned m = 0u; m <= maximum_degree; ++m) {
+        for (unsigned m = 0u;; ++m) {
             const X divisor(m + 1u, _precision);
             const X next_bound = bound * (*radius) / divisor;
+            // Scaling and the recurrence keep the tail in [0,1].
             const X tail = two_value * next_bound;
-            if (!_finite(tail)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
             if (_upper(tail) <= _upper(target)) {
                 if constexpr (std::is_same_v<P, ValidatedTag>) {
                     const Raw error = tail.upper_raw();
@@ -293,11 +288,10 @@ class MatrixExponential {
                         }
                     }
                 }
-                converged = true;
                 break;
             }
             if (m == maximum_degree) {
-                break;
+                return {Status::INCONCLUSIVE, std::nullopt};
             }
             term = term * B;
             for (SizeType i = 0u; i != n; ++i) {
@@ -311,7 +305,7 @@ class MatrixExponential {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
         }
-        if (!converged || !_finite_matrix(E)) {
+        if (!_finite_matrix(E)) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
         _restore_triangular(E, B, upper, lower, zero);

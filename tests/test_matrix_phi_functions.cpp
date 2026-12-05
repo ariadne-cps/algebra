@@ -27,6 +27,8 @@
  */
 
 #include <cmath>
+#include <limits>
+#include <stdexcept>
 
 #include "algebra/matrix_phi_functions.hpp"
 #include "algebra_testing_context.hpp"
@@ -259,6 +261,61 @@ void test_backend_agreement(PR precision) {
     }
 }
 
+//! \brief Check rejection before allocating an unrepresentable augmentation.
+template<class PR>
+void test_phi_limits(PR precision) {
+    using VX = FloatBounds<PR>;
+    using Raw = typename VX::RawType;
+    using Status = MatrixExponentialStatus;
+    using Method = MatrixPhiFunctionsMethod;
+    auto& ctx = AlgebraTesting::context();
+    const VX zero(0u, precision);
+    const MatrixPhiFunctions<ValidatedTag, PR> direct(precision, Method::DIRECT);
+    const MatrixPhiFunctions<ValidatedTag, PR> augmented(precision, Method::AUGMENTED);
+    const auto rejects = [](const auto& result) {
+        return result.status == Status::INCONCLUSIVE && !result.data;
+    };
+
+    const Matrix<VX> empty_dynamics(2u, 2u, zero);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      rejects(augmented(empty_dynamics, std::numeric_limits<unsigned>::max())));
+    const MatrixPhiFunctions<ValidatedTag, PR> unknown(precision, static_cast<Method>(-1));
+    ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::invalid_argument, unknown(empty_dynamics, 1u));
+
+    Matrix<VX> unbounded(empty_dynamics);
+    unbounded[0u][1u] = VX(Raw(0u, precision), Raw::inf(precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(direct(unbounded, 0u)));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(direct(unbounded, 1u)));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(augmented(unbounded, 1u)));
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        Matrix<VX> nilpotent(empty_dynamics);
+        nilpotent[0u][1u] = VX(shft(Raw(1u, precision), Int(2050)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(direct(nilpotent, 1u)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(augmented(nilpotent, 1u)));
+    } else {
+        const Matrix<VX> rapid_growth(1u, 1u, VX(1024u, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(direct(rapid_growth, 1u)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(augmented(rapid_growth, 1u)));
+
+        // The row sum of A overflows, yet A^2=0 and phi_1(A)=I+A/2
+        // fits in binary64. The direct method must rescale before Taylor.
+        using AX = FloatApproximation<PR>;
+        const AX extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
+        Matrix<AX> nilpotent(3u, 3u, AX(0u, precision));
+        nilpotent[0u][1u] = nilpotent[0u][2u] = extent;
+        const MatrixPhiFunctions<ApproximateTag, PR> approximate(precision, Method::DIRECT);
+        const auto recovered = approximate(nilpotent, 1u);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, recovered.status == Status::SUCCESS && recovered.data);
+        if (recovered.data) {
+            const auto& phi = (*recovered.data)[1u];
+            const AX half_extent = extent / AX(2u, precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, phi[0u][0u].get_d() == 1.0 &&
+                                                       phi[0u][1u].raw() == half_extent.raw() &&
+                                                       phi[0u][2u].raw() == half_extent.raw());
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -281,6 +338,11 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_backend_agreement(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_backend_agreement(MultiplePrecision(80u)));
+    });
+    suite.add("invalid inputs and phi resource limits", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_phi_limits(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_phi_limits(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

@@ -203,6 +203,69 @@ void test_dense(PR precision) {
     }
 }
 
+//! \brief Distinguish invalid inputs, exponential range, and scaling limits.
+template<class PR>
+void test_exponential_limits(PR precision) {
+    using AX = FloatApproximation<PR>;
+    using VX = FloatBounds<PR>;
+    using Raw = typename AX::RawType;
+    using Status = MatrixExponentialStatus;
+    auto& ctx = AlgebraTesting::context();
+    const MatrixExponential<ApproximateTag, PR> approximate(precision);
+    const MatrixExponential<ValidatedTag, PR> validated(precision);
+    const Raw raw_zero(0u, precision);
+    const auto rejects = [](const auto& result) {
+        return result.status == Status::INCONCLUSIVE && !result.data;
+    };
+
+    const Matrix<AX> invalid_point(1u, 1u, AX(Raw::nan(precision)));
+    const Matrix<VX> unbounded(1u, 1u, VX(raw_zero, Raw::inf(precision)));
+    const Matrix<VX> inverted(1u, 1u, VX(1, 0, precision));
+    const Matrix<VX> unbounded_below(1u, 1u, VX(neg(Raw::inf(precision)), raw_zero));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(approximate(invalid_point)));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(unbounded)));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(inverted)));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(unbounded_below)));
+
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        // This finite scalar exceeds the scalar MP exponential's
+        // argument-reduction budget. An equally large nilpotent has
+        // a finite mathematical exponential but exceeds the matrix budget.
+        const Raw extent = shft(Raw(1u, precision), Int(2050));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(approximate(Matrix<AX>(1u, 1u, AX(extent)))));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(Matrix<VX>(1u, 1u, VX(extent)))));
+        Matrix<AX> nilpotent(2u, 2u, AX(raw_zero));
+        nilpotent[0u][1u] = AX(extent);
+        Matrix<VX> family(2u, 2u, VX(raw_zero));
+        family[0u][1u] = VX(extent);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(approximate(nilpotent)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(family)));
+    } else {
+        const Raw diagonal(1024u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(approximate(Matrix<AX>(1u, 1u, AX(diagonal)))));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(Matrix<VX>(1u, 1u, VX(diagonal)))));
+
+        // The largest eigenvalue of [[1024,1],[1,1024]] is 1025.
+        // Its dense exponential exceeds the output range only on squaring.
+        Matrix<VX> dense(2u, 2u, VX(1u, precision));
+        dense[0u][0u] = dense[1u][1u] = VX(diagonal);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(dense)));
+
+        // The first row sum overflows, but A^2=0 and the entries of I+A
+        // are representable. The row sum must be recomputed after scaling.
+        const AX extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
+        Matrix<AX> nilpotent(3u, 3u, AX(raw_zero));
+        nilpotent[0u][1u] = nilpotent[0u][2u] = extent;
+        const auto result = approximate(nilpotent);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.status == Status::SUCCESS && result.data);
+        if (result.data) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, (*result.data)[0u][0u].get_d() == 1.0);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, (*result.data)[0u][1u].raw() == extent.raw());
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, (*result.data)[0u][2u].raw() == extent.raw());
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -216,6 +279,11 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_dense(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_dense(MultiplePrecision(80u)));
+    });
+    suite.add("finite exponential range and scaling budgets", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_exponential_limits(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_exponential_limits(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

@@ -33,6 +33,7 @@
 #include <pybind11/stl.h>
 
 #include "algebra/eigen_decomposition.hpp"
+#include "algebra/invariant_subspace.hpp"
 #include "algebra/spectrum.hpp"
 #include "pybind11.hpp"
 
@@ -127,6 +128,47 @@ void export_spectral_solver(pybind11::module& module, const std::string& prefix)
         });
 }
 
+template<class PR>
+void export_certified_spectral_subspace(pybind11::module& module, const std::string& prefix) {
+    using X = FloatBounds<PR>;
+    using D = CertifiedSpectralSubspaceData<PR>;
+    pybind11::class_<D>(module, (prefix + "CertifiedSpectralSubspaceData").c_str())
+        .def_property_readonly("graph_enclosure", [](const D& data) { return data.graph.graph_enclosure; })
+        .def_readonly("coordinate_order", &D::coordinate_order)
+        .def_readonly("basis_enclosure", &D::basis_enclosure)
+        .def_property_readonly("restriction_enclosure", [](const D& data) { return data.graph.restriction_enclosure; })
+        .def_readonly("quotient_enclosure", &D::quotient_enclosure)
+        .def_readonly("inside_eigenvalues", &D::inside_eigenvalues)
+        .def_readonly("outside_eigenvalues", &D::outside_eigenvalues);
+    module.def("certified_spectral_subspace_from_schur",
+        [](const Matrix<X>& A, const std::vector<SizeType>& blocks,
+           const X& center, const X& radius, PR precision) {
+            return certified_spectral_subspace_from_schur(A, blocks, center, radius, precision);
+        });
+    using B = CertifiedSpectralDecompositionData<PR>;
+    pybind11::class_<B>(module, (prefix + "CertifiedSpectralDecompositionData").c_str())
+        .def_readonly("subspace", &B::subspace)
+        .def_readonly("sylvester_enclosure", &B::sylvester_enclosure)
+        .def_readonly("complementary_basis_enclosure", &B::complementary_basis_enclosure)
+        .def_readonly("basis_enclosure", &B::basis_enclosure)
+        .def_readonly("inverse_basis_enclosure", &B::inverse_basis_enclosure);
+    module.def("certified_spectral_decomposition_from_schur",
+        [](const Matrix<X>& A, const std::vector<SizeType>& blocks,
+           const X& center, const X& radius, PR precision) {
+            return certified_spectral_decomposition_from_schur(A, blocks, center, radius, precision);
+        });
+    using C = CertifiedSpectralClustersData<PR>;
+    pybind11::class_<C>(module, (prefix + "CertifiedSpectralClustersData").c_str())
+        .def_readonly("restrictions", &C::restrictions)
+        .def_readonly("eigenvalues", &C::eigenvalues)
+        .def_readonly("basis_enclosure", &C::basis_enclosure)
+        .def_readonly("inverse_basis_enclosure", &C::inverse_basis_enclosure);
+    module.def("certified_spectral_clusters_from_schur",
+        [](const Matrix<X>& A, const std::vector<std::pair<X, X>>& disks, PR precision) {
+            return certified_spectral_clusters_from_schur(A, disks, precision);
+        });
+}
+
 } // namespace
 
 /** @brief Export full eigenvalue/eigenvector APIs for DP/MP approximate and validated arithmetic. */
@@ -150,4 +192,6 @@ void spectral_submodule(pybind11::module& module) {
     export_spectral_solver<ValidatedTag, DoublePrecision>(module, "FloatDPBounds");
     export_spectral_solver<ApproximateTag, MultiplePrecision>(module, "FloatMPApproximation");
     export_spectral_solver<ValidatedTag, MultiplePrecision>(module, "FloatMPBounds");
+    export_certified_spectral_subspace<DoublePrecision>(module, "FloatDPBounds");
+    export_certified_spectral_subspace<MultiplePrecision>(module, "FloatMPBounds");
 }

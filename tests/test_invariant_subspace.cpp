@@ -254,6 +254,9 @@ Void test_invariant_graph_certificates(PR precision) {
     Matrix<X> uncertain_graph(1u, 1u, X(0, 1, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !certified_invariant_graph(A, uncertain_graph, precision));
+    const Matrix<X> inverted_graph(1u, 1u, X(1, 0, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !certified_invariant_graph(A, inverted_graph, precision));
     const Matrix<X> wrong_graph(2u, 1u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !certified_invariant_graph(A, wrong_graph, precision));
@@ -543,6 +546,16 @@ Void test_schur_graph_candidates(PR precision) {
                                                   certified->graph_enclosure[0u][0u].upper_raw());
     }
 
+    // The supplied box must describe exactly the selected graph: here
+    // it has one row and one column, and the block selection is nonempty.
+    const Matrix<VX> extra_column(1u, 2u, box[0u][0u]);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !certified_invariant_graph_from_schur(family, {1u}, extra_column, preconditioner, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !certified_invariant_graph_from_schur(family, {}, box, preconditioner, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !certified_invariant_graph_from_schur(family, {2u}, box, preconditioner, precision));
+
     // A candidate alone cannot certify an uncertain family.
     // A box that excludes the true graph for some input A
     // must fail the strict inclusion test.
@@ -826,6 +839,33 @@ Void test_rejected_invariant_subspace_inputs(PR precision) {
     const AX approximate_one(1u, precision);
     auto& ctx = AlgebraTesting::context();
 
+    // Degenerate shapes are rejected before any Schur call.
+    {
+        Matrix<AX> A(1u, 1u, AX(1u, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !approximate_invariant_graph_from_schur(A, {0u}, precision).has_value());
+        Matrix<AX> B(2u, 2u, AX(1u, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !approximate_invariant_graph_from_schur(B, {}, precision).has_value());
+    }
+
+    // A non-finite approximate entry is rejected up front.
+    {
+        Matrix<AX> A(2u, 2u, AX(1u, precision));
+        A[0u][0u] = AX(AX::RawType::inf(precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !approximate_invariant_graph_from_schur(A, {0u}, precision).has_value());
+    }
+
+    // The 4-arg from_schur rejects n < 2 before touching the box.
+    {
+        Matrix<X> A(1u, 1u, one);
+        Matrix<X> b(1u, 1u, X(ExactDouble(-1.0), ExactDouble(1.0), precision));
+        Matrix<X> P(1u, 1u, one);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_from_schur(A, {0u}, b, P, precision).has_value());
+    }
+
     // An inverted interval in a coupling coefficient is rejected.
     {
         Matrix<X> A(2u, 2u, zero);
@@ -834,6 +874,12 @@ Void test_rejected_invariant_subspace_inputs(PR precision) {
         A[1u][0u] = X(1u, 0u, precision);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                           !certified_coordinate_invariant_subspace(A, {0u}, precision));
+        const Matrix<X> box(1u, 1u, X(-1, 1, precision));
+        const Matrix<X> preconditioner(1u, 1u, one);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_from_schur(A, {0u}, box, preconditioner, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          !certified_invariant_graph_from_schur(A, {0u}, precision));
     }
 
     // Degenerate dimensions are rejected by the near-variant gate.
@@ -1019,26 +1065,50 @@ Void test_schur_graph_rejection_paths(PR precision) {
                                           !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
     }
 
-    if constexpr (std::is_same_v<PR, DoublePrecision>) {
-        // A denormal Jacobian pivot in binary64 makes the reciprocal
-        // overflow to infinity even though no exception is raised
-        // (the 1x1 case has no second elimination stage).
-        {
-            Matrix<X> A(2u, 2u, zero);
-            A[1u][1u] = X(ExactDouble(5e-324), precision);
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
+    // A nonzero subnormal gap has a reciprocal outside the binary64
+    // range. MP still has a nonsingular scalar Riccati Jacobian and
+    // can certify the invariant line spanned by the first coordinate.
+    {
+        Matrix<X> A(2u, 2u, zero);
+        A[1u][1u] = X(ExactDouble(std::ldexp(1.0, -1070)), precision);
+        const auto result = certified_invariant_graph_from_schur(A, {0u}, precision);
+        if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+            if (result) {
+                const X& image = result->graph_enclosure[0u][0u];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                  image.lower_raw() < zero.lower_raw() &&
+                                                      zero.upper_raw() < image.upper_raw());
+                const X& restriction = result->restriction_enclosure[0u][0u];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                  restriction.lower_raw() == zero.lower_raw() &&
+                                                      restriction.upper_raw() == zero.upper_raw());
+            }
+        } else {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !result);
         }
+    }
 
-        // A huge A21 interval makes the predicted Newton correction
-        // overflow the binary64 radius computation.
-        {
-            Matrix<X> A(3u, 3u, zero);
-            A[1u][0u] = X(ExactDouble(-1e308), ExactDouble(1e308), precision);
-            A[1u][1u] = X(1u, precision);
-            A[2u][2u] = X(2u, precision);
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !certified_invariant_graph_from_schur(A, {0u}, precision).has_value());
+    // A21 moves the first graph coefficient through [-extent, extent].
+    // The proposed proof radius overflows in DP, while MP can enclose
+    // both endpoints of the family with a finite box.
+    {
+        const X extent(ExactDouble(std::ldexp(1.0, 1022)), precision);
+        Matrix<X> A(3u, 3u, zero);
+        A[1u][0u] = X(-extent.upper_raw(), extent.upper_raw());
+        A[1u][1u] = X(1u, precision);
+        A[2u][2u] = X(2u, precision);
+        const auto result = certified_invariant_graph_from_schur(A, {0u}, precision);
+        if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+            if (result) {
+                const X& image = result->graph_enclosure[0u][0u];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                  image.lower_raw() <= -extent.upper_raw() &&
+                                                      extent.upper_raw() <= image.upper_raw());
+            }
+        } else {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !result);
         }
     }
 }
@@ -1128,33 +1198,6 @@ Void test_invariant_graph_overflow_guards(PR precision) {
                                               !certified_invariant_graph_near(A, c, b, P, precision).has_value());
         }
 
-        // Degenerate shapes are rejected before any Schur call.
-        {
-            Matrix<AX> A(1u, 1u, AX(1u, precision));
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !approximate_invariant_graph_from_schur(A, {0u}, precision).has_value());
-            Matrix<AX> B(2u, 2u, AX(1u, precision));
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !approximate_invariant_graph_from_schur(B, {}, precision).has_value());
-        }
-
-        // A non-finite approximate entry is rejected up front.
-        {
-            Matrix<AX> A(2u, 2u, AX(1u, precision));
-            A[0u][0u] = AX(ExactDouble(1e308), precision) * AX(ExactDouble(10), precision);
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !approximate_invariant_graph_from_schur(A, {0u}, precision).has_value());
-        }
-
-        // The 4-arg from_schur rejects n < 2 before touching the box.
-        {
-            Matrix<X> A(1u, 1u, one);
-            Matrix<X> b(1u, 1u, X(ExactDouble(-1.0), ExactDouble(1.0), precision));
-            Matrix<X> P(1u, 1u, one);
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                                              !certified_invariant_graph_from_schur(A, {0u}, b, P, precision).has_value());
-        }
-
         // A non-finite input bound is rejected by the 3-arg from_schur.
         {
             Matrix<X> A(2u, 2u, one);
@@ -1240,6 +1283,1465 @@ Void test_invariant_graph_overflow_guards(PR precision) {
     (void)approximate_zero;
 }
 
+//! \brief Certify the full disk-selected generalized eigenspace, not just invariance.
+template<class PR>
+Void test_certified_spectral_subspace(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two_value(2u, precision), five(5u, precision);
+    const X half = one / two_value;
+    const auto encloses = [](const X& box, const X& point) {
+        return box.lower_raw() <= point.lower_raw() &&
+               box.upper_raw() >= point.upper_raw();
+    };
+    auto& ctx = AlgebraTesting::context();
+
+    // A defective double root 2 and a separated scalar root 5.
+    // The full generalized eigenspace is two-dimensional. With
+    // A12=0 the restriction stays exactly Jordan even when A21 varies.
+    Matrix<X> jordan(3u, 3u, zero);
+    jordan[0u][0u] = two_value;
+    jordan[0u][1u] = one;
+    jordan[1u][1u] = two_value;
+    jordan[2u][2u] = five;
+    const auto check_jordan = [&](const Matrix<X>& A) {
+        const auto result = certified_spectral_subspace_from_schur(
+            A, {0u, 1u}, two_value, half, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+        if (!result) {
+            return;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            result->graph.basis_enclosure.row_size() == 3u &&
+            result->graph.basis_enclosure.column_size() == 2u &&
+            result->inside_eigenvalues.size() == 2u &&
+            result->outside_eigenvalues.size() == 1u &&
+            encloses(result->graph.restriction_enclosure[0u][1u], one) &&
+            encloses(result->quotient_enclosure[0u][0u], five));
+        for (const auto& root: result->inside_eigenvalues) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                encloses(root.real_part(), two_value) &&
+                encloses(root.imaginary_part(), zero));
+        }
+        for (const auto& root: result->outside_eigenvalues) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                encloses(root.real_part(), five) &&
+                encloses(root.imaginary_part(), zero));
+        }
+    };
+    check_jordan(jordan);
+    jordan[2u][0u] = X(-1, 1, precision) / X(1024u, precision);
+    check_jordan(jordan);
+
+    // A vertical Jordan subspace: the first two coordinate rows are
+    // singular, but rows 1 and 2 give a valid graph chart.
+    Matrix<X> vertical(3u, 3u, zero);
+    vertical[0u][0u] = five;
+    vertical[1u][1u] = two_value;
+    vertical[1u][2u] = one;
+    vertical[2u][2u] = two_value;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_invariant_graph_from_schur(vertical, {1u, 2u}, precision));
+    const auto check_vertical = [&](const Matrix<X>& A) {
+        const auto result = certified_spectral_subspace_from_schur(
+            A, {1u, 2u}, two_value, half, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+        if (!result) {
+            return;
+        }
+        const std::vector<SizeType> expected_order{1u, 2u, 0u};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            result->coordinate_order == expected_order &&
+            result->inside_eigenvalues.size() == 2u &&
+            result->outside_eigenvalues.size() == 1u &&
+            encloses(result->quotient_enclosure[0u][0u], five) &&
+            encloses(result->graph.restriction_enclosure[0u][1u], one));
+        for (SizeType j = 0u; j != 2u; ++j) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                encloses(result->basis_enclosure[0u][j], zero));
+            for (SizeType i = 0u; i != 2u; ++i) {
+                const X expected = i == j ? one : zero;
+                const X& value = result->basis_enclosure[i + 1u][j];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    value.lower_raw() == expected.lower_raw() &&
+                    value.upper_raw() == expected.upper_raw());
+            }
+        }
+        for (const auto& root: result->inside_eigenvalues) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                encloses(root.real_part(), two_value) &&
+                encloses(root.imaginary_part(), zero));
+        }
+    };
+    check_vertical(vertical);
+    vertical[0u][1u] = X(-1, 1, precision) / X(1024u, precision);
+    check_vertical(vertical);
+
+    // Non-coordinate real conjugate plane, with interval coupling.
+    Matrix<X> rotation(3u, 3u, zero);
+    rotation[0u][0u] = two_value;
+    rotation[0u][1u] = one;
+    rotation[0u][2u] = -two_value;
+    rotation[1u][2u] = -one;
+    rotation[2u][1u] = one;
+    rotation[0u][1u] += X(-1, 1, precision) / X(1048576u, precision);
+    const X radius = X(3u, precision) / two_value;
+    const auto plane = certified_spectral_subspace_from_schur(
+        rotation, {1u}, zero, radius, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, plane.has_value());
+    if (plane) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            plane->inside_eigenvalues.size() == 2u &&
+            plane->outside_eigenvalues.size() == 1u &&
+            plane->graph.basis_enclosure.column_size() == 2u);
+        for (const X& imaginary: {-one, one}) {
+            SizeType hits = 0u;
+            for (const auto& root: plane->inside_eigenvalues) {
+                if (encloses(root.real_part(), zero) &&
+                    encloses(root.imaginary_part(), imaginary)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, hits == 1u);
+        }
+    }
+
+    // A locally certified graph is not enough: reject the wrong disk,
+    // a disk containing the quotient, or touching the conjugate pair.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, half, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, five, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, one, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {0u}, zero, radius, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {}, zero, radius, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, zero, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(rotation, {1u}, X(-1, 1, precision), radius, precision));
+}
+
+//! \brief Verify the outside spectral basis and coherent block similarity.
+template<class PR>
+Void test_certified_spectral_decomposition(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision), two_value(2u, precision);
+    const X three(3u, precision), five(5u, precision);
+    const auto encloses = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               box.upper_raw() >= value.upper_raw();
+    };
+    auto& ctx = AlgebraTesting::context();
+    Matrix<X> A(3u, 3u, zero);
+    A[0u][0u] = two_value;
+    A[0u][1u] = one;
+    A[1u][1u] = two_value;
+    A[2u][2u] = five;
+    A[0u][2u] = one;
+    A[1u][2u] = one;
+    const auto check = [&](const Matrix<X>& input, const X& c) {
+        // The graph is exactly zero for the whole family, including
+        // uncertain upper-right coupling. Preserve that structural fact
+        // before asking Spectrum to certify the defective restriction.
+        const auto spectral = certified_spectral_subspace_from_schur(
+            input, {0u, 1u}, two_value, one, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, spectral.has_value());
+        if (spectral) {
+            for (SizeType j = 0u; j != 2u; ++j) {
+                const X& g = spectral->graph.graph_enclosure[0u][j];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    g.lower_raw() == zero.lower_raw() &&
+                    g.upper_raw() == zero.upper_raw());
+                for (SizeType i = 0u; i != 2u; ++i) {
+                    const X& entry = spectral->graph.restriction_enclosure[i][j];
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                        entry.lower_raw() == input[i][j].lower_raw() &&
+                        entry.upper_raw() == input[i][j].upper_raw());
+                }
+            }
+        }
+        const auto result = certified_spectral_decomposition_from_schur(
+            input, {0u, 1u}, two_value, one, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+        if (!result) {
+            return;
+        }
+        const X h1 = one / three;
+        const X h0 = (c + h1) / three;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            encloses(result->sylvester_enclosure[0u][0u], h0) &&
+            encloses(result->sylvester_enclosure[1u][0u], h1) &&
+            encloses(result->complementary_basis_enclosure[0u][0u], h0) &&
+            encloses(result->complementary_basis_enclosure[1u][0u], h1) &&
+            encloses(result->complementary_basis_enclosure[2u][0u], one) &&
+            encloses(result->inverse_basis_enclosure[0u][2u], -h0) &&
+            encloses(result->inverse_basis_enclosure[1u][2u], -h1));
+        const Matrix<X> product = result->inverse_basis_enclosure * result->basis_enclosure;
+        Matrix<X> diagonal(3u, 3u, zero);
+        diagonal[0u][0u] = two_value;
+        diagonal[0u][1u] = one;
+        diagonal[1u][1u] = two_value;
+        diagonal[2u][2u] = five;
+        const Matrix<X> defect =
+            input * result->basis_enclosure - result->basis_enclosure * diagonal;
+        for (SizeType i = 0u; i != 3u; ++i) {
+            for (SizeType j = 0u; j != 3u; ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    encloses(product[i][j], i == j ? one : zero) &&
+                    encloses(defect[i][j], zero));
+            }
+        }
+    };
+    check(A, one);
+    const X delta = one / X(1024u, precision);
+    A[0u][2u] = one + X(-1, 1, precision) * delta;
+    check(A, one - delta);
+    check(A, one + delta);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_decomposition_from_schur(A, {0u, 1u}, two_value, three, precision));
+
+    // The inside basis requires a nonidentity chart permutation.
+    Matrix<X> vertical(3u, 3u, zero);
+    vertical[0u][0u] = five;
+    vertical[1u][1u] = two_value;
+    vertical[1u][2u] = one;
+    vertical[2u][2u] = two_value;
+    const auto split = certified_spectral_decomposition_from_schur(
+        vertical, {1u, 2u}, two_value, one, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, split.has_value());
+    if (split) {
+        const std::vector<SizeType> order{1u, 2u, 0u};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            split->subspace.coordinate_order == order &&
+            encloses(split->complementary_basis_enclosure[0u][0u], one) &&
+            encloses(split->complementary_basis_enclosure[1u][0u], zero) &&
+            encloses(split->complementary_basis_enclosure[2u][0u], zero) &&
+            encloses(split->inverse_basis_enclosure[2u][0u], one) &&
+            encloses(split->inverse_basis_enclosure[0u][1u], one));
+    }
+
+    // Both graph factors nonzero: eigenvalues 2 and 5, eigenvectors (2,1),(1,2).
+    Matrix<X> dense(2u, 2u, zero);
+    dense[0u][0u] = one;
+    dense[0u][1u] = two_value;
+    dense[1u][0u] = -two_value;
+    dense[1u][1u] = X(6u, precision);
+    const auto first = certified_spectral_decomposition_from_schur(
+        dense, {0u}, two_value, one, precision);
+    const auto second = certified_spectral_decomposition_from_schur(
+        dense, {1u}, two_value, one, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, first.has_value() != second.has_value());
+    const auto& pair = first ? first : second;
+    if (pair) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            pair->subspace.coordinate_order[0u] == 0u &&
+            encloses(pair->subspace.graph.graph_enclosure[0u][0u], one / two_value) &&
+            encloses(pair->sylvester_enclosure[0u][0u], two_value / three) &&
+            encloses(pair->complementary_basis_enclosure[0u][0u], two_value / three) &&
+            encloses(pair->complementary_basis_enclosure[1u][0u], X(4u, precision) / three) &&
+            encloses(pair->inverse_basis_enclosure[0u][0u], X(4u, precision) / three) &&
+            encloses(pair->inverse_basis_enclosure[1u][0u], -one / two_value));
+    }
+}
+
+//! \brief Certify a complete spectral partition and compose its similarities.
+template<class PR>
+Void test_certified_spectral_clusters(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), one(1u, precision), two_value(2u, precision);
+    const X three(3u, precision), five(5u, precision), eight(8u, precision);
+    const auto encloses = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               box.upper_raw() >= value.upper_raw();
+    };
+    auto& ctx = AlgebraTesting::context();
+    Matrix<X> A(4u, 4u, zero);
+    A[0u][0u] = two_value;
+    A[1u][1u] = two_value;
+    A[2u][2u] = five;
+    A[3u][3u] = eight;
+    A[0u][1u] = one;
+    A[0u][2u] = one;
+    A[1u][2u] = one;
+    A[2u][3u] = one;
+    const Disks disks{{two_value, one}, {five, one}, {eight, one}};
+    const auto check = [&](const Matrix<X>& input) {
+        const auto result = certified_spectral_clusters_from_schur(input, disks, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+        if (!result) {
+            return;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            result->restrictions.size() == 3u && result->eigenvalues.size() == 3u);
+        if (result->restrictions.size() != 3u || result->eigenvalues.size() != 3u) {
+            return;
+        }
+        SizeType offset = 0u;
+        Matrix<X> diagonal(4u, 4u, zero);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            const auto& R = result->restrictions[i];
+            const SizeType width = i == 0u ? 2u : 1u;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                R.row_size() == width && R.column_size() == width &&
+                result->eigenvalues[i].size() == width);
+            if (R.row_size() != width || R.column_size() != width) {
+                return;
+            }
+            for (SizeType row = 0u; row != width; ++row) {
+                for (SizeType col = 0u; col != width; ++col) {
+                    diagonal[offset + row][offset + col] = R[row][col];
+                }
+            }
+            for (const auto& root: result->eigenvalues[i]) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    encloses(root.real_part(), disks[i].first) &&
+                    encloses(root.imaginary_part(), zero));
+            }
+            offset += width;
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            encloses(diagonal[0u][1u], one) &&
+            encloses(result->basis_enclosure[0u][2u], X(4u, precision) / X(9u, precision)) &&
+            encloses(result->basis_enclosure[0u][3u], X(7u, precision) / X(108u, precision)) &&
+            encloses(result->basis_enclosure[1u][3u], one / X(18u, precision)) &&
+            encloses(result->basis_enclosure[2u][3u], one / three));
+        const Matrix<X> residual = input * result->basis_enclosure -
+                                   result->basis_enclosure * diagonal;
+        const Matrix<X> product = result->inverse_basis_enclosure * result->basis_enclosure;
+        for (SizeType i = 0u; i != 4u; ++i) {
+            for (SizeType j = 0u; j != 4u; ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    encloses(residual[i][j], zero) &&
+                    encloses(product[i][j], i == j ? one : zero));
+            }
+        }
+    };
+    check(A);
+    A[0u][2u] = one + X(-1, 1, precision) / X(1024u, precision);
+    check(A);
+
+    // One disk is a valid trivial partition; incomplete, overlapping,
+    // boundary-touching and empty selections cannot certify a partition.
+    const auto whole = certified_spectral_clusters_from_schur(
+        A, Disks{{five, X(4u, precision)}}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        whole && whole->restrictions.size() == 1u && whole->eigenvalues[0u].size() == 4u);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(A, Disks{}, precision) &&
+        !certified_spectral_clusters_from_schur(A, Disks{{two_value, one}, {five, one}}, precision) &&
+        !certified_spectral_clusters_from_schur(A, Disks{{two_value, three}, {five, one}}, precision) &&
+        !certified_spectral_clusters_from_schur(A, Disks{{zero, one}, {five, one}, {eight, one}}, precision) &&
+        !certified_spectral_clusters_from_schur(A, Disks{{two_value, zero}}, precision) &&
+        !certified_spectral_clusters_from_schur(A, Disks{{five, three}}, precision));
+
+    // A conjugate pair stays together, even when its disk is requested
+    // after a scalar block. Check a nontrivial ordering of the clusters.
+    Matrix<X> rotation(4u, 4u, zero);
+    rotation[0u][1u] = -one;
+    rotation[1u][0u] = one;
+    rotation[2u][2u] = five;
+    rotation[3u][3u] = eight;
+    const X radius = three / two_value;
+    const auto reordered = certified_spectral_clusters_from_schur(
+        rotation, Disks{{five, one}, {zero, radius}, {eight, one}}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, reordered.has_value());
+    if (reordered && reordered->eigenvalues.size() == 3u) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            reordered->restrictions[0u].row_size() == 1u &&
+            reordered->restrictions[1u].row_size() == 2u &&
+            reordered->restrictions[2u].row_size() == 1u &&
+            reordered->eigenvalues[1u].size() == 2u);
+        for (const X& imaginary: {-one, one}) {
+            SizeType hits = 0u;
+            for (const auto& root: reordered->eigenvalues[1u]) {
+                if (encloses(root.real_part(), zero) &&
+                    encloses(root.imaginary_part(), imaginary)) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, hits == 1u);
+        }
+    }
+}
+
+//! \brief Distinguish graph, spectrum and complementary-basis proof obligations.
+template<class PR>
+Void test_spectral_certificate_boundaries(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), one(1u, precision), two_value(2u, precision);
+    const X three(3u, precision), five(5u, precision);
+    auto& ctx = AlgebraTesting::context();
+    const auto encloses = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               box.upper_raw() >= value.upper_raw();
+    };
+
+    // R=2I+N, N[0,1]=t, N[0,2]=u; D=5 and C=(1,1,1).
+    // For every t,u the exact graph is zero and the restriction has
+    // three roots equal to two, even when it is defective. At midpoint
+    // t=u=0 the graph Jacobian is 3I; its uncertain off-diagonal part
+    // is N^T. The complementary Sylvester operator is -3I+N.
+    // Thus for |t|,|u|<=2 the graph defect has infinity norm <=2/3,
+    // while the Sylvester defect can have infinity norm 4/3.
+    Matrix<X> family(4u, 4u, zero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        family[i][i] = two_value;
+        family[i][3u] = one;
+    }
+    family[3u][3u] = five;
+    const std::vector<SizeType> blocks{0u, 1u, 2u};
+    const Disks disks{{two_value, one}, {five, one}};
+    family[0u][1u] = X(-1, 1, precision);
+    family[0u][2u] = X(-1, 1, precision);
+    const auto narrow = certified_spectral_decomposition_from_schur(
+        family, blocks, two_value, one, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, narrow.has_value());
+    if (narrow) {
+        // H=( (1+(t+u)/3)/3, 1/3, 1/3 )^T.
+        const X third = one / three;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            encloses(narrow->sylvester_enclosure[0u][0u], one / X(9u, precision)) &&
+            encloses(narrow->sylvester_enclosure[0u][0u], five / X(9u, precision)) &&
+            encloses(narrow->sylvester_enclosure[1u][0u], third) &&
+            encloses(narrow->sylvester_enclosure[2u][0u], third));
+        const auto inverse_product = narrow->inverse_basis_enclosure * narrow->basis_enclosure;
+        Matrix<X> block_diagonal(family);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            block_diagonal[i][3u] = zero;
+        }
+        const auto residual = family * narrow->basis_enclosure -
+                              narrow->basis_enclosure * block_diagonal;
+        for (SizeType i = 0u; i != 4u; ++i) {
+            for (SizeType j = 0u; j != 4u; ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                    encloses(inverse_product[i][j], i == j ? one : zero) &&
+                    encloses(residual[i][j], zero));
+            }
+        }
+    }
+    family[0u][1u] = X(-2, 2, precision);
+    family[0u][2u] = X(-2, 2, precision);
+    const auto subspace = certified_spectral_subspace_from_schur(
+        family, blocks, two_value, one, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace.has_value());
+    if (subspace) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            subspace->inside_eigenvalues.size() == 3u &&
+            subspace->outside_eigenvalues.size() == 1u);
+        for (const auto& root: subspace->inside_eigenvalues) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                encloses(root.real_part(), two_value) &&
+                encloses(root.imaginary_part(), zero));
+        }
+        for (SizeType j = 0u; j != 3u; ++j) {
+            const X& g = subspace->graph.graph_enclosure[0u][j];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                g.lower_raw() == zero.lower_raw() &&
+                g.upper_raw() == zero.upper_raw());
+        }
+    }
+    // A conservative failure of the sufficient Sylvester contraction
+    // is not a failure of the already certified spectral subspace.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_decomposition_from_schur(
+            family, blocks, two_value, one, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(family, disks, precision));
+    const auto whole = certified_spectral_clusters_from_schur(
+        family, Disks{{three, three}}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        whole.has_value() && whole->eigenvalues.size() == 1u &&
+        whole->eigenvalues[0u].size() == 4u);
+
+    // An exact coordinate graph need not give a certified spectrum:
+    // the 2x2 restriction crosses from real roots to conjugate roots.
+    // Its discriminant changes sign over the interval family.
+    Matrix<X> crossing(3u, 3u, zero);
+    crossing[0u][0u] = two_value;
+    crossing[1u][1u] = two_value;
+    crossing[2u][2u] = five;
+    crossing[0u][1u] = one;
+    crossing[1u][0u] = X(-1, 1, precision);
+    const auto graph = certified_invariant_graph_from_schur(
+        crossing, {0u, 1u}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, graph.has_value());
+    if (graph) {
+        const auto roots = Spectrum<ValidatedTag, PR>(precision)(graph->restriction_enclosure);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            roots.status == SpectralStatus::INCONCLUSIVE && !roots.data);
+    }
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(
+            crossing, {0u, 1u}, two_value, three / two_value, precision));
+}
+
+//! \brief The inside graph can be certified when the quotient spectrum cannot.
+template<class PR>
+Void test_unresolved_quotient_spectrum(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two_value(2u, precision), three(3u, precision), five(5u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    // Direct sum of the isolated scalar 5 and D(t)=[2,1;t,2].
+    // The outside roots 2 +/- sqrt(t) stay outside the disk (5,1)
+    // for -1 <= t <= 1, but the discriminant changes sign.
+    Matrix<X> family(3u, 3u, zero);
+    family[0u][0u] = five;
+    family[1u][1u] = two_value;
+    family[2u][2u] = two_value;
+    family[1u][2u] = one;
+    family[2u][1u] = one;
+    const std::vector<SizeType> blocks{0u};
+    const auto resolved = certified_spectral_subspace_from_schur(
+        family, blocks, five, one, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, resolved.has_value());
+    if (resolved) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            resolved->inside_eigenvalues.size() == 1u &&
+            resolved->outside_eigenvalues.size() == 2u);
+        for (const X& expected: {one, three}) {
+            SizeType hits = 0u;
+            for (const auto& root: resolved->outside_eigenvalues) {
+                if (root.real_part().lower_raw() <= expected.lower_raw() &&
+                    root.real_part().upper_raw() >= expected.upper_raw() &&
+                    root.imaginary_part().lower_raw() <= zero.lower_raw() &&
+                    root.imaginary_part().upper_raw() >= zero.upper_raw()) {
+                    ++hits;
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, hits == 1u);
+        }
+    }
+
+    family[2u][1u] = X(-1, 1, precision);
+    // Verify the exact invariant graph independently, so a failed
+    // spectral certificate cannot be attributed to an invalid graph.
+    Matrix<X> zero_graph(2u, 1u, zero);
+    const auto graph = certified_invariant_graph(family, zero_graph, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, graph.has_value());
+    const auto automatic_graph = certified_invariant_graph_from_schur(
+        family, blocks, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, automatic_graph.has_value());
+    if (automatic_graph) {
+        const auto inside = Spectrum<ValidatedTag, PR>(precision)(
+            automatic_graph->restriction_enclosure);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+            inside.status == SpectralStatus::SUCCESS && inside.data.has_value());
+        if (inside.data) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                inside.data->eigenvalues.size() == 1u &&
+                inside.data->eigenvalues[0u].real_part().lower_raw() <= five.lower_raw() &&
+                inside.data->eigenvalues[0u].real_part().upper_raw() >= five.upper_raw());
+        }
+    }
+    Matrix<X> quotient(2u, 2u, zero);
+    for (SizeType i = 0u; i != 2u; ++i) {
+        for (SizeType j = 0u; j != 2u; ++j) {
+            quotient[i][j] = family[i + 1u][j + 1u];
+        }
+    }
+    const auto outside = Spectrum<ValidatedTag, PR>(precision)(quotient);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        outside.status == SpectralStatus::INCONCLUSIVE && !outside.data);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_subspace_from_schur(
+            family, blocks, five, one, precision));
+
+    // The whole spectrum is mathematically within (3,3). Even a
+    // one-disk partition must not report success without certified roots.
+    const auto whole_spectrum = Spectrum<ValidatedTag, PR>(precision)(family);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        whole_spectrum.status == SpectralStatus::INCONCLUSIVE && !whole_spectrum.data);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        !certified_spectral_clusters_from_schur(
+            family, Disks{{three, three}}, precision));
+}
+
+//! \brief Separated scalar spectra with a large complementary graph.
+template<class PR>
+Void test_large_complementary_graph(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two_value(2u, precision), five(5u, precision), four(4u, precision);
+    auto& ctx = AlgebraTesting::context();
+    // A=[2,c;0,5]. The inside graph is exactly zero and the
+    // complementary graph is H=c/3. Unlike the small-coupling
+    // fixtures, c in [12,15] requires |H|>1 throughout the family.
+    // The Sylvester operator is the constant -3, so its inverse
+    // remains well conditioned despite the nonorthogonal basis.
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = two_value;
+    family[1u][1u] = five;
+    family[0u][1u] = X(12, 15, precision);
+    const auto result = certified_spectral_decomposition_from_schur(
+        family, {0u}, two_value, one, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+    if (!result) {
+        return;
+    }
+    const auto encloses = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               box.upper_raw() >= value.upper_raw();
+    };
+    const X& h = result->sylvester_enclosure[0u][0u];
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+        encloses(h, four) && encloses(h, five) &&
+        encloses(result->basis_enclosure[0u][1u], four) &&
+        encloses(result->basis_enclosure[0u][1u], five) &&
+        encloses(result->inverse_basis_enclosure[0u][1u], -four) &&
+        encloses(result->inverse_basis_enclosure[0u][1u], -five));
+    Matrix<X> diagonal(2u, 2u, zero);
+    diagonal[0u][0u] = two_value;
+    diagonal[1u][1u] = five;
+    const auto residual = family * result->basis_enclosure -
+                          result->basis_enclosure * diagonal;
+    const auto left = result->inverse_basis_enclosure * result->basis_enclosure;
+    const auto right = result->basis_enclosure * result->inverse_basis_enclosure;
+    for (SizeType i = 0u; i != 2u; ++i) {
+        for (SizeType j = 0u; j != 2u; ++j) {
+            const X expected = i == j ? one : zero;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                encloses(residual[i][j], zero) &&
+                encloses(left[i][j], expected) &&
+                encloses(right[i][j], expected));
+        }
+    }
+}
+
+//! \brief Certify the same steep eigenline in the fixed and pivoted charts.
+template<class PR>
+Void test_steep_negative_invariant_graph(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two_value(2u, precision), three(3u, precision);
+    const X half = one / two_value;
+    const X lower(-3, precision);
+    const X upper = X(-47, precision) / X(16u, precision);
+    auto& ctx = AlgebraTesting::context();
+    const auto encloses = [](const X& box, const X& value) {
+        return box.lower_raw() <= value.lower_raw() &&
+               value.upper_raw() <= box.upper_raw();
+    };
+
+    // [3,0;t,2] has the eigenline span((1,t)) for eigenvalue 3.
+    // The automatic fixed-chart radius must scale with |t|. Pivoting
+    // normalizes the second coordinate instead, producing graphs 1/t < 0.
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = three;
+    family[1u][0u] = X(lower.lower_raw(), upper.upper_raw());
+    family[1u][1u] = two_value;
+    const auto fixed = certified_invariant_graph_from_schur(family, {0u}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, fixed.has_value());
+    if (fixed) {
+        const X& graph = fixed->graph_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(graph, lower) && encloses(graph, upper));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(fixed->restriction_enclosure[0u][0u], three));
+    }
+
+    const auto pivoted = certified_spectral_subspace_from_schur(
+        family, {0u}, three, half, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, pivoted.has_value());
+    if (pivoted) {
+        const std::vector<SizeType> order{1u, 0u};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, pivoted->coordinate_order == order);
+        const X& graph = pivoted->graph.graph_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          graph.upper_raw() < zero.lower_raw() &&
+                                              encloses(graph, one / lower) && encloses(graph, one / upper));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          encloses(pivoted->graph.restriction_enclosure[0u][0u], three) &&
+                                              encloses(pivoted->quotient_enclosure[0u][0u], two_value));
+    }
+}
+
+//! \brief Every disk needs a nonempty cluster after the preceding splits.
+template<class PR>
+Void test_spectral_partition_exhausts_remainder(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), radius(1u, precision);
+    const X two_value(2u, precision), five(5u, precision), eight(8u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(3u, 3u, zero);
+    matrix[0u][0u] = two_value;
+    matrix[1u][1u] = two_value;
+    matrix[2u][2u] = five;
+    const Disks complete{
+        {two_value, radius},
+        {     five, radius}
+    };
+    const auto partition = certified_spectral_clusters_from_schur(matrix, complete, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      partition && partition->eigenvalues.size() == 2u);
+    if (partition && partition->eigenvalues.size() == 2u) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          partition->eigenvalues[0u].size() == 2u &&
+                                              partition->eigenvalues[1u].size() == 1u);
+    }
+
+    // The disk count fits the original dimension, but the first disk
+    // consumes both copies of 2. The scalar remainder cannot be split.
+    Disks extra(complete);
+    extra.emplace_back(eight, radius);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_spectral_clusters_from_schur(matrix, extra, precision));
+}
+
+//! \brief The supplied Krawczyk box and inverse must match the graph chart.
+template<class PR>
+Void test_invariant_graph_near_domain(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = one;
+    matrix[1u][1u] = X(2u, precision);
+    const Matrix<X> center(1u, 1u, zero);
+    const Matrix<X> box(1u, 1u, X(-1, 1, precision));
+    const Matrix<X> inverse_jacobian(1u, 1u, one);
+    const auto certify = [&](const Matrix<X>& at, const Matrix<X>& domain,
+                             const Matrix<X>& inverse) {
+        return certified_invariant_graph_near(matrix, at, domain, inverse, precision);
+    };
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, certify(center, box, inverse_jacobian));
+
+    // A full-width chart has no complement. A proper chart requires one
+    // graph row, one graph column, and one preconditioner column here.
+    const Matrix<X> full_chart(0u, 2u, zero);
+    const Matrix<X> wrong_center_rows(2u, 1u, zero);
+    const Matrix<X> wrong_box_rows(2u, 1u, box[0u][0u]);
+    const Matrix<X> wrong_box_columns(1u, 2u, box[0u][0u]);
+    const Matrix<X> rectangular_inverse(1u, 2u, one);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(full_chart, box, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(wrong_center_rows, box, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, wrong_box_rows, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, wrong_box_columns, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, box, rectangular_inverse));
+
+    // The true graph is zero. It must lie strictly inside the box,
+    // including when it sits on the upper rather than the lower face.
+    const Matrix<X> upper_face(1u, 1u, X(-1, 0, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, upper_face, inverse_jacobian));
+
+    const Matrix<X> nonfinite(1u, 1u, X(X::RawType::nan(precision), precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(nonfinite, box, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, nonfinite, inverse_jacobian));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, box, nonfinite));
+}
+
+//! \brief Spectral separation requires finite singleton disks.
+template<class PR>
+Void test_spectral_disk_parameters(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), radius(1u, precision);
+    const X two_value(2u, precision), five(5u, precision);
+    const X center_range(2, 3, precision), radius_range(1, 2, precision);
+    const X inverted_disk(2, 1, precision);
+    const auto infinite_endpoint = X::RawType::inf(precision);
+    const X unbounded_above(two_value.lower_raw(), infinite_endpoint);
+    const X unbounded_below(-infinite_endpoint, two_value.upper_raw());
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = two_value;
+    matrix[1u][1u] = five;
+    const auto subspace = [&](const X& center, const X& width) {
+        return certified_spectral_subspace_from_schur(matrix, {0u}, center, width, precision);
+    };
+    const auto clusters = [&](const X& center, const X& width) {
+        return certified_spectral_clusters_from_schur(
+            matrix, Disks{
+                        {center,  width},
+                        {  five, radius}
+        },
+            precision);
+    };
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(two_value, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, clusters(two_value, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(center_range, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(center_range, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(two_value, radius_range));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(two_value, radius_range));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(unbounded_below, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(unbounded_below, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(two_value, unbounded_above));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(two_value, unbounded_above));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(inverted_disk, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(inverted_disk, radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !subspace(two_value, inverted_disk));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters(two_value, inverted_disk));
+}
+
+//! \brief A zero lower endpoint alone cannot prove exact invariance.
+template<class PR>
+Void test_exact_zero_required_for_invariance(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = X(2u, precision);
+    family[1u][1u] = X(5u, precision);
+    const Matrix<X> zero_graph(1u, 1u, zero);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      certified_coordinate_invariant_subspace(family, {0u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      certified_invariant_graph(family, zero_graph, precision));
+
+    // The chosen coordinate spans an invariant subspace when the
+    // coupling is zero, but fails for every positive member of [0,1].
+    // The corresponding Riccati residual for X=0 is exactly [0,1].
+    family[1u][0u] = X(0, 1, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_coordinate_invariant_subspace(family, {0u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_invariant_graph(family, zero_graph, precision));
+}
+
+//! \brief Squaring a finite positive disk radius must preserve a usable bound.
+template<class PR>
+Void test_spectral_disk_radius_range(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), two_value(2u, precision);
+    const X tiny(ExactDouble(std::ldexp(1.0, -600)), precision);
+    const X huge(ExactDouble(std::ldexp(1.0, 600)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> separated(2u, 2u, zero);
+    separated[0u][0u] = two_value;
+    separated[1u][1u] = X(ExactDouble(std::ldexp(1.0, 601)), precision);
+    const auto subspace = [&](const X& radius) {
+        return certified_spectral_subspace_from_schur(separated, {0u}, two_value, radius, precision);
+    };
+    const Matrix<X> scalar(1u, 1u, two_value);
+    const auto whole_spectrum = [&](const X& radius) {
+        return certified_spectral_clusters_from_schur(scalar, Disks{
+                                                                  {two_value, radius}
+        },
+                                                      precision);
+    };
+
+    // Both disks contain 2 strictly, and even the larger disk
+    // excludes the other root. In binary64 the squared tiny radius
+    // loses its positive lower bound and the squared huge radius
+    // overflows. Both bounds remain usable in multiprecision.
+    constexpr bool squared_radii_are_representable = std::is_same_v<PR, MultiplePrecision>;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(tiny).has_value() == squared_radii_are_representable);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(huge).has_value() == squared_radii_are_representable);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(tiny).has_value() == squared_radii_are_representable);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(huge).has_value() == squared_radii_are_representable);
+
+    // Keep the outside root close enough that its squared distance
+    // stays finite. The radius 2^-537 squares exactly to the smallest
+    // positive binary64 number. Halving it gives a zero lower bound
+    // in binary64, but still a strictly positive MP square.
+    separated[1u][1u] = X(5u, precision);
+    const X least_radius(ExactDouble(std::ldexp(1.0, -537)), precision);
+    const X half_radius(ExactDouble(std::ldexp(1.0, -538)), precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(least_radius).has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, whole_spectrum(least_radius).has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace(half_radius).has_value() == squared_radii_are_representable);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      whole_spectrum(half_radius).has_value() == squared_radii_are_representable);
+}
+
+//! \brief Pivoting can certify an eigenline that is nearly vertical in the fixed chart.
+template<class PR>
+Void test_spectral_subspace_pivots_near_vertical_graph(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), radius(1u, precision);
+    const X two_value(2u, precision), three(3u, precision);
+    const X coupling = X(16u, precision) * X(X::RawType::eps(precision));
+    auto& ctx = AlgebraTesting::context();
+
+    // The eigenvector for 3 is (coupling, 1). Its slope in the fixed chart
+    // exceeds the chart's precision-scaled limit. Pivoting produces the
+    // reciprocal slope, which can still be certified.
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = two_value;
+    matrix[0u][1u] = coupling;
+    matrix[1u][1u] = three;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_invariant_graph_from_schur(matrix, {1u}, precision));
+    const auto result = certified_spectral_subspace_from_schur(
+        matrix, {1u}, three, radius / two_value, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+    if (result) {
+        const std::vector<SizeType> order{1u, 0u};
+        const X& graph = result->graph.graph_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result->coordinate_order == order);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          graph.lower_raw() <= coupling.lower_raw() && coupling.upper_raw() <= graph.upper_raw());
+        const X& restriction = result->graph.restriction_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          restriction.lower_raw() <= three.lower_raw() && three.upper_raw() <= restriction.upper_raw());
+    }
+}
+
+//! \brief A split needs Schur candidates even when a whole-spectrum proof succeeds.
+template<class PR>
+Void test_spectral_partition_inconclusive_schur(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two_value(2u, precision), eight(8u, precision), nine(9u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    // The directed three-cycle plus 8I has roots 9 and
+    // 15/2 +/- sqrt(3)i/2. Repeating the midpoint QR shift on this
+    // cycle cannot resolve the proper split; the single-disk
+    // certificate uses a validated root count without that split. The
+    // shift to 8 puts the cycle inside the trace-centered search radius.
+    Matrix<X> matrix(3u, 3u, zero);
+    for (SizeType i = 0u; i != 3u; ++i) {
+        matrix[i][i] = eight;
+        matrix[i][(i + 1u) % 3u] = one;
+    }
+    const auto whole = certified_spectral_clusters_from_schur(
+        matrix, Disks{
+                    {eight, X(4u, precision)}
+    },
+        precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      whole && whole->eigenvalues.size() == 1u && whole->eigenvalues[0u].size() == 3u);
+    const Disks split{
+        {nine, one / X(4u, precision)},
+        {eight - one / two_value, one}
+    };
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_spectral_clusters_from_schur(matrix, split, precision));
+}
+
+//! \brief A finite eigenvalue can have an unrepresentable squared distance.
+template<class PR>
+Void test_spectral_squared_distance_range(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), radius(1u, precision), two_value(2u, precision);
+    const X far_root(ExactDouble(std::ldexp(1.0, 600)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> separated(2u, 2u, zero);
+    separated[0u][0u] = two_value;
+    separated[1u][1u] = far_root;
+    const auto near_disk = certified_spectral_subspace_from_schur(
+        separated, {0u}, two_value, radius, precision);
+
+    // The chosen root is at the center. Only the exclusion proof for
+    // the other root needs a squared distance beyond binary64's range.
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, near_disk.has_value());
+        if (near_disk) {
+            const X& quotient = near_disk->quotient_enclosure[0u][0u];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              quotient.lower_raw() <= far_root.lower_raw() &&
+                                                  far_root.upper_raw() <= quotient.upper_raw());
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !near_disk);
+    }
+
+    // Center 2 excludes the chosen far root itself. A proof must
+    // reject it whether the distance can be represented or not.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_spectral_subspace_from_schur(separated, {1u}, two_value, radius, precision));
+    const Matrix<X> scalar(1u, 1u, far_root);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_spectral_clusters_from_schur(scalar, Disks{
+                                                                                          {two_value, radius}
+    },
+                                                                              precision));
+}
+
+//! \brief A requested split needs nonempty subspaces on both sides.
+template<class PR>
+Void test_certificate_dimension_limits(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), radius(1u, precision);
+    const X two_value(2u, precision), five(5u, precision), eight(8u, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = two_value;
+    matrix[1u][1u] = five;
+    const Matrix<X> empty(0u, 0u, zero);
+    const Matrix<X> no_columns(2u, 0u, zero);
+    const Matrix<X> no_rows(0u, 2u, zero);
+
+    // All coordinates may be selected once, but selecting more than the
+    // dimension cannot describe a coordinate basis. The fixed graph API
+    // instead requires a proper, nonempty subspace.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      certified_coordinate_invariant_subspace(matrix, {0u, 1u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_coordinate_invariant_subspace(matrix, {0u, 1u, 0u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph(matrix, no_columns, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph(matrix, no_rows, precision));
+
+    // The disks are pairwise disjoint. The failure here is the number
+    // of roots available to fill them, including the zero-order case.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      certified_spectral_clusters_from_schur(matrix, Disks{
+                                                                                         {two_value, radius},
+                                                                                         {     five, radius}
+    },
+                                                                             precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_spectral_clusters_from_schur(
+                                          matrix, Disks{
+                                                      {two_value, radius},
+                                                      {     five, radius},
+                                                      {    eight, radius}
+    },
+                                          precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_spectral_clusters_from_schur(empty, Disks{
+                                                                                         {two_value, radius}
+    },
+                                                                              precision));
+}
+
+//! \brief A finite lower endpoint does not make an unbounded input admissible.
+template<class PR>
+Void test_unbounded_invariant_subspace_input(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), one(1u, precision);
+    const X two_value(2u, precision), five(5u, precision);
+    const auto infinite_endpoint = X::RawType::inf(precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = two_value;
+    family[1u][1u] = X(five.lower_raw(), infinite_endpoint);
+    const Matrix<X> center(1u, 1u, zero);
+    const Matrix<X> box(1u, 1u, X(-1, 1, precision));
+    const Matrix<X> preconditioner(1u, 1u, one);
+
+    // The certificate APIs require finite bounds even when the
+    // unbounded entry lies entirely in the complementary block.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_coordinate_invariant_subspace(family, {0u}, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph(family, center, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_invariant_graph_near(family, center, box, preconditioner, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_invariant_graph_from_schur(family, {0u}, box, preconditioner, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_spectral_clusters_from_schur(family, Disks{
+                                                                                          {two_value, one},
+                                                                                          {     five, one}
+    },
+                                                                              precision));
+
+    family[1u][1u] = X(-infinite_endpoint, five.upper_raw());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_coordinate_invariant_subspace(family, {0u}, precision));
+}
+
+//! \brief An exact invariant line can need a wider exponent range to certify.
+template<class PR>
+Void test_fixed_graph_residual_range(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), two_value(2u, precision);
+    const X diagonal(ExactDouble(std::ldexp(1.0, 1023)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = diagonal;
+    matrix[1u][1u] = diagonal;
+    const Matrix<X> coordinate_graph(1u, 1u, zero);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      certified_invariant_graph(matrix, coordinate_graph, precision));
+
+    // The scalar matrix leaves the line (1,2) invariant. The two
+    // residual products both equal 2^1024 and cannot be cancelled by
+    // binary64 interval arithmetic. Multiprecision certifies the line.
+    const Matrix<X> inclined_graph(1u, 1u, two_value);
+    const auto result = certified_invariant_graph(matrix, inclined_graph, precision);
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
+        if (result) {
+            const X& restriction = result->restriction[0u][0u];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              restriction.lower_raw() == diagonal.lower_raw() &&
+                                                  restriction.upper_raw() == diagonal.upper_raw());
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !result);
+    }
+}
+
+//! \brief Pairwise separation may exceed the exponent range of finite parameters.
+template<class PR>
+Void test_spectral_disk_geometry_range(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), two_value(2u, precision), five(5u, precision);
+    const X limit(ExactDouble(std::ldexp(1.0, 1023)), precision);
+    const X narrow(ExactDouble(std::ldexp(1.0, 1000)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][0u] = two_value;
+    matrix[1u][1u] = five;
+    // The disks overlap. Their centers have finite separation even
+    // in binary64, but summing the radii overflows in that precision.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_spectral_clusters_from_schur(matrix, Disks{
+                                                                                          {two_value, limit},
+                                                                                          {     five, limit}
+    },
+                                                                              precision));
+
+    // Here the radii sum is representable but the gap between the
+    // two centers exceeds binary64's range. Both disks truly are
+    // disjoint and each contains one root, which MP can certify.
+    matrix[0u][0u] = -limit;
+    matrix[1u][1u] = limit;
+    const auto separated = certified_spectral_clusters_from_schur(
+        matrix, Disks{
+                    {-limit, narrow},
+                    { limit, narrow}
+    },
+        precision);
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          separated && separated->eigenvalues.size() == 2u &&
+                                              separated->eigenvalues[0u].size() == 1u && separated->eigenvalues[1u].size() == 1u);
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !separated);
+    }
+}
+
+//! \brief Scaling a matrix preserves its eigenline, including in a steep chart.
+template<class PR>
+Void test_schur_graph_residual_limit_range(PR precision) {
+    using AX = FloatApproximation<PR>;
+    const AX approximate_zero(0u, precision);
+    const double expected_slope = std::ldexp(1.0, 42);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<AX> matrix(2u, 2u, approximate_zero);
+    matrix[0u][1u] = AX(1u, precision);
+    matrix[1u][1u] = AX(ExactDouble(expected_slope), precision);
+    const auto check_slope = [&](const Matrix<AX>& graph) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          std::abs(graph[0u][0u].get_d() / expected_slope - 1.0) < 1e-8);
+    };
+    const auto normalized = approximate_invariant_graph_from_schur(matrix, {1u}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, normalized.has_value());
+    if (normalized) {
+        check_slope(*normalized);
+    }
+
+    // The Schur block itself remains finite. In binary64 the residual
+    // tolerance, which includes both the matrix norm and the graph slope,
+    // overflows after replacing the matrix by 2^979 times itself.
+    matrix[0u][1u] = AX(ExactDouble(std::ldexp(1.0, 979)), precision);
+    matrix[1u][1u] = AX(ExactDouble(std::ldexp(1.0, 1021)), precision);
+    const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(matrix);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, schur.status == SchurStatus::SUCCESS);
+    const auto graph = approximate_invariant_graph_from_schur(matrix, {1u}, precision);
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, graph.has_value());
+        if (graph) {
+            check_slope(*graph);
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !graph);
+    }
+}
+
+//! \brief The Riccati residual at the center need not bound the full box.
+template<class PR>
+Void test_invariant_graph_box_restriction_range(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision);
+    const X scale_value(ExactDouble(std::ldexp(1.0, 1022)), precision);
+    const X reciprocal_scale(ExactDouble(std::ldexp(1.0, -1022)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> matrix(2u, 2u, zero);
+    matrix[0u][1u] = scale_value;
+    matrix[1u][1u] = scale_value;
+    const Matrix<X> center(1u, 1u, zero);
+    const Matrix<X> preconditioner(1u, 1u, reciprocal_scale);
+    const Matrix<X> tight_box(1u, 1u, X(-1, 1, precision) / X(8u, precision));
+    const auto unique_graph = certified_invariant_graph_near(matrix, center, tight_box, preconditioner, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, unique_graph.has_value());
+    if (unique_graph) {
+        const X& image = unique_graph->graph_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          image.lower_raw() < zero.lower_raw() && zero.upper_raw() < image.upper_raw());
+    }
+
+    // F(g) = scale_value * g * (1 - g). The wide box contains both
+    // roots. In binary64 it also overflows the restriction on the
+    // box, although that restriction at the center is exactly zero.
+    const Matrix<X> wide_box(1u, 1u, X(-8, 8, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      !certified_invariant_graph_near(matrix, center, wide_box, preconditioner, precision));
+}
+
+//! \brief The inverse of a nonzero chart coefficient may exceed binary64.
+template<class PR>
+Void test_schur_graph_inverse_range(PR precision) {
+    using AX = FloatApproximation<PR>;
+    using X = FloatBounds<PR>;
+    const AX approximate_zero(0u, precision);
+    const X zero(0u, precision), radius(1u, precision);
+    const X two_value(2u, precision), five(5u, precision);
+    const ExactDouble coupling_value(std::ldexp(3.0, -1070));
+    const X coupling(coupling_value, precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<AX> midpoint(2u, 2u, approximate_zero);
+    midpoint[0u][0u] = AX(two_value);
+    midpoint[0u][1u] = AX(coupling_value, precision);
+    midpoint[1u][1u] = AX(five);
+    const auto fixed = approximate_invariant_graph_from_schur(midpoint, {1u}, precision);
+    // The eigenvector for 5 is (2^-1070, 1). Its fixed-chart slope
+    // 2^1070 fits MP at this precision but exceeds binary64's range.
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, fixed.has_value());
+        if (fixed) {
+            const AX normalized = (*fixed)[0u][0u] * AX(coupling_value, precision) / AX(3u, precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(normalized.get_d() - 1.0) < 1e-8);
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !fixed);
+    }
+
+    // Pivoting still certifies the subspace using the reciprocal slope.
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = two_value;
+    family[0u][1u] = coupling;
+    family[1u][1u] = five;
+    const auto pivoted = certified_spectral_subspace_from_schur(family, {1u}, five, radius, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, pivoted.has_value());
+    if (pivoted) {
+        const X exact_coordinate = coupling / X(3u, precision);
+        const X& image = pivoted->graph.graph_enclosure[0u][0u];
+        const std::vector<SizeType> order{1u, 0u};
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          pivoted->coordinate_order == order &&
+                                              image.lower_raw() <= exact_coordinate.lower_raw() &&
+                                              exact_coordinate.upper_raw() <= image.upper_raw());
+    }
+}
+
+//! \brief Left and right preconditioning of a nonnormal block have different range limits.
+template<class PR>
+Void test_sylvester_defect_range(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), two_value(2u, precision);
+    const X outside_root(ExactDouble(1.5), precision);
+    const X far_inside_root(ExactDouble(17.5), precision);
+    const X disk_center(10u, precision);
+    const X disk_radius(ExactDouble(8.25), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> family(5u, 5u, zero);
+    family[0u][0u] = two_value;
+    family[1u][1u] = two_value;
+    family[2u][2u] = far_inside_root;
+    family[3u][3u] = far_inside_root;
+    family[4u][4u] = outside_root;
+    family[0u][1u] = X(ExactDouble(std::ldexp(1.0, 1020)), precision);
+    const std::vector<SizeType> blocks{0u, 1u, 2u, 3u};
+    const auto set_uncertainty = [&](const X& width) {
+        const X uncertain(-width.upper_raw(), width.upper_raw());
+        family[1u][2u] = uncertain;
+        family[1u][3u] = uncertain;
+    };
+    const auto subspace = [&] {
+        return certified_spectral_subspace_from_schur(family, blocks, disk_center, disk_radius, precision);
+    };
+    const auto split = [&] {
+        return certified_spectral_decomposition_from_schur(family, blocks, disk_center, disk_radius, precision);
+    };
+
+    // The Schur graph G and the complementary graph H are exactly zero
+    // because the matrix is block diagonal. In the first two coordinates
+    // the inverse of the midpoint Sylvester operator has a 2^1022
+    // off-diagonal magnitude. Left preconditioning amplifies each
+    // uncertain entry by that factor. On the right these entries are
+    // divided by 16, which permits the graph certificate in all cases.
+    set_uncertainty(X(ExactDouble(std::ldexp(1.0, -1025)), precision));
+    const auto narrow = split();
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, narrow.has_value());
+    if (narrow) {
+        const auto& complementary = narrow->sylvester_enclosure;
+        for (SizeType i = 0u; i != 4u; ++i) {
+            const X& image = complementary[i][0u];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              image.lower_raw() < zero.lower_raw() &&
+                                                  zero.upper_raw() < image.upper_raw());
+        }
+        const X& quotient = narrow->subspace.quotient_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          quotient.lower_raw() == outside_root.lower_raw() &&
+                                              quotient.upper_raw() == outside_root.upper_raw());
+    }
+
+    // Width 3 keeps each entry finite in binary64, but summing the
+    // two amplified absolute bounds overflows. Width 8 overflows an
+    // individual entry. MP can form both defects and rejects them
+    // through the same contraction requirement.
+    set_uncertainty(X(3u, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace().has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !split());
+    set_uncertainty(X(8u, precision));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace().has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !split());
+}
+
+//! \brief A norm strictly below one need not give an interior rounded image.
+template<class PR>
+Void test_sylvester_inclusion_roundoff(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), two_value(2u, precision);
+    const X disk_center(10u, precision);
+    const X disk_radius(ExactDouble(8.25), precision);
+    const X span(ExactDouble(0.125), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> family(4u, 4u, zero);
+    family[0u][0u] = two_value;
+    family[1u][1u] = two_value;
+    family[2u][2u] = X(ExactDouble(17.5), precision);
+    family[3u][3u] = X(ExactDouble(1.5), precision);
+    family[0u][1u] = X(ExactDouble(std::ldexp(1.0, 30)), precision);
+    family[0u][3u] = X(ExactDouble(-0.0625), ExactDouble(0.0625), precision);
+    const std::vector<SizeType> blocks{0u, 1u, 2u};
+    const auto set_uncertainty = [&](double width) {
+        family[1u][2u] = X(ExactDouble(-width), ExactDouble(width), precision);
+    };
+    const auto split = [&] {
+        return certified_spectral_decomposition_from_schur(family, blocks, disk_center, disk_radius, precision);
+    };
+    const auto check_endpoints = [&](const Matrix<X>& complementary) {
+        const X& image = complementary[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          image.lower_raw() <= -span.upper_raw() &&
+                                              span.upper_raw() <= image.upper_raw());
+    };
+
+    // The true first complementary coefficient is -2*A[0][3].
+    // The midpoint preconditioner multiplies the uncertain A[1][2]
+    // by 2^32. With width 2^-33 the defect norm is 1/2.
+    set_uncertainty(std::ldexp(1.0, -33));
+    const auto narrow = split();
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, narrow.has_value());
+    if (narrow) {
+        check_endpoints(narrow->sylvester_enclosure);
+    }
+
+    // One binary64 step below 2^-32 yields norm 1 - 2^-53.
+    // The proposed radius then rounds the image up to the box
+    // boundary in binary64, while MP retains strict inclusion.
+    set_uncertainty(std::nextafter(std::ldexp(1.0, -32), 0.0));
+    const auto separated = certified_spectral_subspace_from_schur(
+        family, blocks, disk_center, disk_radius, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, separated.has_value());
+    const auto borderline = split();
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, borderline.has_value());
+        if (borderline) {
+            check_endpoints(borderline->sylvester_enclosure);
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !borderline);
+    }
+}
+
+//! \brief Finite input endpoints can overflow the binary64 midpoint sum.
+template<class PR>
+Void test_spectral_partition_midpoint_range(PR precision) {
+    using X = FloatBounds<PR>;
+    using Disks = std::vector<std::pair<X, X>>;
+    const X zero(0u, precision), radius(1u, precision);
+    const X two_value(2u, precision), five(5u, precision);
+    const X three(3u, precision);
+    const X lower_coupling(ExactDouble(std::ldexp(1.125, 1023)), precision);
+    const X upper_coupling(ExactDouble(std::ldexp(1.25, 1023)), precision);
+    auto& ctx = AlgebraTesting::context();
+
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][0u] = two_value;
+    family[0u][1u] = X(lower_coupling.lower_raw(), upper_coupling.upper_raw());
+    family[1u][1u] = five;
+    const auto clusters = certified_spectral_clusters_from_schur(
+        family, Disks{
+                    {two_value, radius},
+                    {     five, radius}
+    },
+        precision);
+
+    // The automatic and caller-supplied Schur graph paths use the
+    // same input midpoint. The supplied box is narrow enough for
+    // the Riccati proof at the multiprecision working precision.
+    const X graph_radius = X(4096u, precision) * X(X::RawType::eps(precision));
+    const Matrix<X> graph_box(1u, 1u, X(-graph_radius.upper_raw(), graph_radius.upper_raw()));
+    const Matrix<X> inverse_jacobian(1u, 1u, radius / three);
+    const auto supplied = certified_invariant_graph_from_schur(
+        family, {0u}, graph_box, inverse_jacobian, precision);
+    const auto automatic = certified_invariant_graph_from_schur(family, {0u}, precision);
+    const auto check_zero_graph = [&](const Matrix<X>& graph) {
+        const X& image = graph[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          image.lower_raw() < zero.lower_raw() &&
+                                              zero.upper_raw() < image.upper_raw());
+    };
+
+    // Every matrix has eigenvalues 2 and 5. The MP precision keeps
+    // the norm-squared Schur block tolerance small enough to select
+    // the first root. The complementary column has top entry c/3.
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, supplied.has_value());
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, automatic.has_value());
+        if (supplied) {
+            check_zero_graph(supplied->graph_enclosure);
+        }
+        if (automatic) {
+            check_zero_graph(automatic->graph_enclosure);
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          clusters && clusters->eigenvalues.size() == 2u &&
+                                              clusters->eigenvalues[0u].size() == 1u &&
+                                              clusters->eigenvalues[1u].size() == 1u);
+        if (clusters) {
+            const X lower_graph = lower_coupling / three;
+            const X upper_graph = upper_coupling / three;
+            const X& image = clusters->basis_enclosure[0u][1u];
+            const X& inverse_image = clusters->inverse_basis_enclosure[0u][1u];
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              image.lower_raw() <= lower_graph.lower_raw() &&
+                                                  upper_graph.upper_raw() <= image.upper_raw());
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              inverse_image.lower_raw() <= -upper_graph.upper_raw() &&
+                                                  -lower_graph.lower_raw() <= inverse_image.upper_raw());
+        }
+    } else {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !supplied);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !automatic);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !clusters);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1287,6 +2789,186 @@ int main(int argc, char** argv) {
                                                       test_invariant_graph_overflow_guards(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_invariant_graph_overflow_guards(MultiplePrecision(80u)));
+              });
+    suite.add("certified spectral subspaces", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_subspace(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_subspace(MultiplePrecision(80u)));
+    });
+    suite.add("certified spectral decompositions", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_decomposition(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_decomposition(MultiplePrecision(80u)));
+    });
+    suite.add("certified spectral clusters", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_clusters(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_certified_spectral_clusters(MultiplePrecision(80u)));
+    });
+    suite.add("spectral certificate proof boundaries", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_spectral_certificate_boundaries(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_spectral_certificate_boundaries(MultiplePrecision(80u)));
+    });
+    suite.add("unresolved outside and final spectra", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_unresolved_quotient_spectrum(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_unresolved_quotient_spectrum(MultiplePrecision(80u)));
+    });
+    suite.add("large complementary spectral graph", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_large_complementary_graph(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_large_complementary_graph(MultiplePrecision(80u)));
+    });
+    suite.add("steep negative invariant graph in fixed and pivoted charts",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_steep_negative_invariant_graph(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_steep_negative_invariant_graph(MultiplePrecision(80u)));
+              });
+    suite.add("spectral partition exhausts the remaining cluster dimension",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_partition_exhausts_remainder(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_partition_exhausts_remainder(MultiplePrecision(80u)));
+              });
+    suite.add("supplied invariant graph proof domain", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_invariant_graph_near_domain(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_invariant_graph_near_domain(MultiplePrecision(80u)));
+    });
+    suite.add("spectral disk parameters must be finite singletons",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_disk_parameters(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_disk_parameters(MultiplePrecision(80u)));
+              });
+    suite.add("exact invariance requires both residual endpoints to vanish",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_exact_zero_required_for_invariance(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_exact_zero_required_for_invariance(MultiplePrecision(80u)));
+              });
+    suite.add("spectral disk squared radius at exponent limits",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_disk_radius_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_disk_radius_range(MultiplePrecision(80u)));
+              });
+    suite.add("pivoted spectral chart for a nearly vertical eigenline",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_subspace_pivots_near_vertical_graph(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_subspace_pivots_near_vertical_graph(MultiplePrecision(80u)));
+              });
+    suite.add("spectral partition with inconclusive midpoint Schur",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_partition_inconclusive_schur(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_partition_inconclusive_schur(MultiplePrecision(80u)));
+              });
+    suite.add("spectral squared distances beyond binary64 range",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_squared_distance_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_squared_distance_range(MultiplePrecision(80u)));
+              });
+    suite.add("dimension limits for subspace and partition certificates",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_certificate_dimension_limits(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_certificate_dimension_limits(MultiplePrecision(80u)));
+              });
+    suite.add("unbounded input in the complementary block", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_unbounded_invariant_subspace_input(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                            test_unbounded_invariant_subspace_input(MultiplePrecision(80u)));
+    });
+    suite.add("exact invariant graph with unrepresentable residual products",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_fixed_graph_residual_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_fixed_graph_residual_range(MultiplePrecision(80u)));
+              });
+    suite.add("spectral disk gap and radius sum at exponent limits",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_disk_geometry_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_disk_geometry_range(MultiplePrecision(80u)));
+              });
+    suite.add("Schur graph residual tolerance at exponent limits",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_residual_limit_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_residual_limit_range(MultiplePrecision(80u)));
+              });
+    suite.add("finite graph center with unbounded box restriction in binary64",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_invariant_graph_box_restriction_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_invariant_graph_box_restriction_range(MultiplePrecision(80u)));
+              });
+    suite.add("Schur near-vertical chart inverse at the binary64 exponent limit",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_inverse_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_schur_graph_inverse_range(MultiplePrecision(1152u)));
+              });
+    suite.add("Sylvester defect entry and row sum at exponent limits",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_sylvester_defect_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_sylvester_defect_range(MultiplePrecision(80u)));
+              });
+    suite.add("Sylvester strict inclusion when the defect is almost one",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_sylvester_inclusion_roundoff(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_sylvester_inclusion_roundoff(MultiplePrecision(80u)));
+              });
+    suite.add("spectral partition midpoint sum at the binary64 exponent limit",
+              [](Ariadne::Testing::Context& ctx) {
+                  AlgebraTesting::CaseScope capture(ctx);
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_partition_midpoint_range(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
+                                                      test_spectral_partition_midpoint_range(MultiplePrecision(2200u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

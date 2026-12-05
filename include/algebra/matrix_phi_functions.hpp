@@ -147,20 +147,17 @@ class MatrixPhiFunctions {
         if (n == 0u) {
             return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
         }
-        // Check the augmented dimension and its entry count before
-        // allocating, including the addition of the phi_0 block.
+        // Bound the total entry count of the requested matrices. The
+        // augmented backend checks its larger work matrix separately.
         const SizeType limit = std::numeric_limits<SizeType>::max();
-        if (maximum_order >= limit / n) {
+        if (n > limit / n || maximum_order >= limit / (n * n)) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
         const SizeType block_count = static_cast<SizeType>(maximum_order) + 1u;
-        if (n > limit / n || block_count > limit / (n * n)) {
-            return {Status::INCONCLUSIVE, std::nullopt};
-        }
         const MatrixExponential<P, PR> exponential(_precision);
         if (maximum_order == 0u) {
             auto result = exponential(A);
-            if (result.status != Status::SUCCESS || !result.data) {
+            if (result.status != Status::SUCCESS) {
                 return {result.status, std::nullopt};
             }
             std::vector<Matrix<X>> matrices;
@@ -209,7 +206,7 @@ class MatrixPhiFunctions {
             }
         }
         const auto result = exponential(augmented);
-        if (result.status != Status::SUCCESS || !result.data) {
+        if (result.status != Status::SUCCESS) {
             return {result.status, std::nullopt};
         }
         std::vector<Matrix<X>> matrices;
@@ -300,7 +297,8 @@ class MatrixPhiFunctions {
         }
         unsigned scalings = 0u;
         auto radius = exponential._radius(B);
-        while (!radius || Exponential::_upper(*radius) > Exponential::_upper(half)) {
+        // Force short-circuit evaluation before dereferencing an absent radius.
+        while (!radius || static_cast<bool>(Exponential::_upper(*radius) > Exponential::_upper(half))) {
             if (scalings == maximum_scalings) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
@@ -310,9 +308,6 @@ class MatrixPhiFunctions {
                 }
             }
             ++scalings;
-            if (!Exponential::_finite_matrix(B)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
             radius = exponential._radius(B);
         }
 
@@ -340,14 +335,11 @@ class MatrixPhiFunctions {
 
         Matrix<X> term = Matrix<X>::identity(n, _precision);
         X bound(one);
-        bool converged = false;
-        for (unsigned m = 0u; m <= maximum_degree; ++m) {
+        for (unsigned m = 0u;; ++m) {
             const X divisor(m + 1u, _precision);
             const X next_bound = bound * (*radius) / divisor;
+            // Scaling and the recurrence keep the tail in [0,1].
             const X tail = two_value * next_bound;
-            if (!Exponential::_finite(tail)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
             if (Exponential::_upper(tail) <= Exponential::_upper(target)) {
                 if constexpr (std::is_same_v<P, ValidatedTag>) {
                     // For order k the first omitted denominator is
@@ -358,9 +350,6 @@ class MatrixPhiFunctions {
                         if (k != 0u) {
                             order_tail /= divisor + X(static_cast<unsigned>(k), _precision);
                         }
-                        if (!Exponential::_finite(order_tail)) {
-                            return {Status::INCONCLUSIVE, std::nullopt};
-                        }
                         const Raw error = order_tail.upper_raw();
                         const X inflation(neg(error), error);
                         for (SizeType i = 0u; i != n; ++i) {
@@ -370,11 +359,10 @@ class MatrixPhiFunctions {
                         }
                     }
                 }
-                converged = true;
                 break;
             }
             if (m == maximum_degree) {
-                break;
+                return {Status::INCONCLUSIVE, std::nullopt};
             }
             term = term * B;
             for (SizeType i = 0u; i != n; ++i) {
@@ -397,7 +385,7 @@ class MatrixPhiFunctions {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
         }
-        if (!converged || !_finite_matrices(matrices)) {
+        if (!_finite_matrices(matrices)) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
         _restore_structure(matrices, B, inverse_factorials, upper, lower, zero);
@@ -430,7 +418,7 @@ class MatrixPhiFunctions {
                 matrices[k] = std::move(next);
             }
             matrices[0u] = matrices[0u] * matrices[0u];
-            if (!_finite_matrices(matrices)) {
+            if (!Exponential::_finite_matrix(matrices[0u])) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
             if (upper || lower) {
