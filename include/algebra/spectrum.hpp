@@ -69,6 +69,51 @@ struct SpectrumResult {
 
 namespace detail {
 
+//! \brief Ordered roots of a 2-by-2 matrix with strictly positive discriminant.
+//! \details Recover the small root from the product when the trace has a
+//! definite sign. If the determinant or trace overflow, the direct formula
+//! still works when the center and the two roots are representable.
+template<class P, class PR>
+std::pair<FloatType<P, PR>, FloatType<P, PR>>
+    real_two_by_two_roots(const FloatType<P, PR>& a, const FloatType<P, PR>& b,
+                          const FloatType<P, PR>& c, const FloatType<P, PR>& d,
+                          const FloatType<P, PR>& root, PR precision) {
+    using X = FloatType<P, PR>;
+    const X two(2u, precision);
+    const auto finite = [](const X& value) {
+        if constexpr (std::is_same_v<P, ValidatedTag>) {
+            return finite_ordered_interval(value);
+        } else {
+            return is_finite(value.raw());
+        }
+    };
+    const X trace = a + d;
+    const bool finite_trace = finite(trace);
+    const X determinant = a * d - b * c;
+    if (!finite_trace || !finite(determinant)) {
+        const X center = finite_trace ? trace / two : a / two + d / two;
+        const X offset = root / two;
+        return {center - offset, center + offset};
+    }
+    const auto [lower_trace, upper_trace] = [&] {
+        if constexpr (std::is_same_v<P, ValidatedTag>) {
+            return std::pair{trace.lower_raw(), trace.upper_raw()};
+        } else {
+            return std::pair{trace.raw(), trace.raw()};
+        }
+    }();
+    const typename X::RawType raw_zero(0u, precision);
+    if (lower_trace > raw_zero) {
+        const X upper = (trace + root) / two;
+        return {determinant / upper, upper};
+    }
+    if (upper_trace < raw_zero) {
+        const X lower = (trace - root) / two;
+        return {lower, determinant / lower};
+    }
+    return {(trace - root) / two, (trace + root) / two};
+}
+
 //! \brief Enclose the coefficients of p(center+w), in ascending order.
 //! \details In-place Horner translation updates coefficients from high
 //! to low, so each right-hand side uses the preceding stage exactly
@@ -261,46 +306,26 @@ class Spectrum {
             if (!this->_finite(discriminant)) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
-            const X trace = a + d;
-            const bool finite_trace = this->_finite(trace);
-            // The mean of finite diagonal entries is representable even
-            // when their sum overflows. Preserve the usual rounding otherwise.
-            const X center = finite_trace ? trace / two_value : a / two_value + d / two_value;
-            if (this->_negative(discriminant)) {
-                const X imaginary_part = sqrt(-discriminant) / two_value;
-                result.eigenvalues.emplace_back(center, -imaginary_part);
-                result.eigenvalues.emplace_back(center, imaginary_part);
-            } else if (this->_positive(discriminant)) {
-                const X root = sqrt(discriminant);
-                const X determinant = a * d - b * c;
-                X lower(zero), upper(zero);
-                // In these branches trace and root have a definite sign,
-                // so upper and lower are provably nonzero and the division
-                // below is always valid.
-                if (!finite_trace || !this->_finite(determinant)) {
-                    // A finite discriminant still supplies both roots
-                    // directly when the cancellation-resistant quotient
-                    // cannot be formed from a finite determinant.
-                    const X offset = root / two_value;
-                    lower = center - offset;
-                    upper = center + offset;
-                } else if (this->_positive(trace)) {
-                    upper = (trace + root) / two_value;
-                    lower = determinant / upper;
-                } else if (this->_negative(trace)) {
-                    lower = (trace - root) / two_value;
-                    upper = determinant / lower;
-                } else {
-                    lower = (trace - root) / two_value;
-                    upper = (trace + root) / two_value;
-                }
+            if (this->_positive(discriminant)) {
+                const auto [lower, upper] = detail::real_two_by_two_roots<P>(
+                    a, b, c, d, sqrt(discriminant), _precision);
                 result.eigenvalues.emplace_back(lower, zero);
                 result.eigenvalues.emplace_back(upper, zero);
-            } else if (this->_zero(discriminant)) {
-                result.eigenvalues.emplace_back(center, zero);
-                result.eigenvalues.emplace_back(center, zero);
             } else {
-                return {Status::INCONCLUSIVE, std::nullopt};
+                const X trace = a + d;
+                // The mean of finite diagonal entries is representable
+                // even when their sum overflows.
+                const X center = this->_finite(trace) ? trace / two_value : a / two_value + d / two_value;
+                if (this->_negative(discriminant)) {
+                    const X imaginary_part = sqrt(-discriminant) / two_value;
+                    result.eigenvalues.emplace_back(center, -imaginary_part);
+                    result.eigenvalues.emplace_back(center, imaginary_part);
+                } else if (this->_zero(discriminant)) {
+                    result.eigenvalues.emplace_back(center, zero);
+                    result.eigenvalues.emplace_back(center, zero);
+                } else {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
             }
         } else {
             bool upper = true, lower = true;

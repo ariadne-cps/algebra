@@ -1796,15 +1796,23 @@ Void test_degenerate_dense_nonsymmetric(PR precision) {
     }
 
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
-        // The analytic 2x2 path computes the second eigenvalue as the
-        // determinant quotient; with 1e300 diagonals the determinant
-        // overflows and the facade rejects the non-finite result.
+        // The roots still exist in range even when the determinant
+        // overflows. Their offsets round away on this diagonal, while
+        // the normalized eigenvector components remain distinct.
         Matrix<X> huge(2u, 2u, zero);
         huge[0u][0u] = X(1e300, precision);
         huge[0u][1u] = X(2u, precision);
         huge[1u][0u] = one;
         huge[1u][1u] = X(1e300, precision);
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, solver(huge).status == EigenDecompositionStatus::INCONCLUSIVE);
+        const auto result = solver(huge);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.status == EigenDecompositionStatus::SUCCESS && result.data);
+        if (result.data) {
+            const double component = std::sqrt(0.5);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.data->eigenvalues[0u].get_d() == 1e300);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.data->eigenvalues[1u].get_d() == 1e300);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(result.data->eigenvectors[1u][0u].get_d() + component) < 1e-14);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(result.data->eigenvectors[1u][1u].get_d() - component) < 1e-14);
+        }
     }
 }
 
@@ -2797,6 +2805,44 @@ Void test_eigen_jacobi_and_analytic_overflow() {
         const auto result = validated(v);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           result.status == EigenDecompositionStatus::INCONCLUSIVE && !result.data.has_value());
+    }
+
+    // Subtracting the returned eigenvalue from the diagonal can lose
+    // the entire shift. Compute the two eigenvectors in translated
+    // coordinates, also when the unshifted determinant overflows.
+    for (const int exponent: {332, 520}) {
+        const double h = std::ldexp(1.0, exponent);
+        const double k = std::ldexp(1.0, exponent == 332 ? 0 : 500);
+        Matrix<AX> a(2u, 2u, AX(ExactDouble(k), dp));
+        Matrix<VX> v(2u, 2u, VX(ExactDouble(k), dp));
+        a[0u][0u] = a[1u][1u] = AX(ExactDouble(h), dp);
+        v[0u][0u] = v[1u][1u] = VX(ExactDouble(h), dp);
+        const auto ar = approximate(a);
+        const auto vr = validated(v);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          ar.status == EigenDecompositionStatus::SUCCESS && ar.data);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          vr.status == EigenDecompositionStatus::SUCCESS && vr.data);
+        for (SizeType i = 0u; i != 2u; ++i) {
+            const int sign = i == 0u ? -1 : 1;
+            if (ar.data) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                                  ar.data->eigenvalues[i].get_d() == h + sign * k);
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                                  ar.data->eigenvectors[1u][i].get_d() == sign);
+            }
+            if (vr.data) {
+                const VX reference = VX(ExactDouble(h), dp) + VX(sign, dp) * VX(ExactDouble(k), dp);
+                const auto& eigenvalue = vr.data->eigenvalues[i];
+                const auto& component = vr.data->eigenvectors[1u][i];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                                  eigenvalue.lower_raw() <= reference.lower_raw() &&
+                                                      eigenvalue.upper_raw() >= reference.upper_raw());
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                                  component.lower_raw() == VX(sign, dp).lower_raw() &&
+                                                      component.upper_raw() == VX(sign, dp).upper_raw());
+            }
+        }
     }
 
     // With negligible third-coordinate coupling, the two nonzero

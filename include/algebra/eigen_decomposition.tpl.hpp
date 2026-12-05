@@ -3329,44 +3329,30 @@ typename RealEigenDecomposition<P, PR>::ResultType
     }
 
     const X root = sqrt(discriminant);
-    const X trace = a + d;
-    const X characteristic_determinant = a * d - b * c;
+    const auto [lower, upper] = real_two_by_two_roots<P>(a, b, c, d, root, _precision);
+    values[0u] = lower;
+    values[1u] = upper;
 
-    // Compute the dominant eigenvalue without cancellation and derive the
-    // other from their product. With interval inputs, the quotient still
-    // encloses the corresponding exact eigenvalue for every input matrix.
-    // A trace interval crossing zero uses the direct formulas instead.
-    if (this->_positive(trace)) {
-        values[1u] = (trace + root) / two_value;
-        values[0u] = characteristic_determinant / values[1u];
-    } else if (this->_negative(trace)) {
-        values[0u] = (trace - root) / two_value;
-        values[1u] = characteristic_determinant / values[0u];
-    } else {
-        values[0u] = (trace - root) / two_value;
-        values[1u] = (trace + root) / two_value;
-    }
-
-    // Exactly diagonal matrices (also with repeated eigenvalues) have
-    // already been handled by the dimension-independent coordinate basis.
-    if (this->_nonzero(b)) {
-        // v = (1, (lambda-a)/b). Each column encloses the normalized
-        // exact eigenvector for every represented input matrix.
-        for (SizeType j = 0u; j != 2u; ++j) {
-            vectors[0u][j] = one;
-            vectors[1u][j] = (values[j] - a) / b;
-        }
-    } else if (this->_nonzero(c)) {
-        // v = ((lambda-d)/c, 1), when b is not provably nonzero.
-        for (SizeType j = 0u; j != 2u; ++j) {
-            vectors[0u][j] = (values[j] - d) / c;
-            vectors[1u][j] = one;
-        }
-    } else {
-        // A wide interval input may contain both zero and nonzero
-        // off-diagonals. Do not choose an unverified normalization.
+    // Use a provably nonzero pivot. Work with the diagonal-centered
+    // eigenvalue directly, since subtracting a from the rounded lambda
+    // could lose the entire offset and make both columns identical.
+    const bool first_pivot = this->_nonzero(b);
+    if (!first_pivot && !this->_nonzero(c)) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }
+    const SizeType pivot = first_pivot ? 0u : 1u;
+    const SizeType component = 1u - pivot;
+    const X& off_diagonal = first_pivot ? b : c;
+    const X& opposite = first_pivot ? c : b;
+    const X gap = first_pivot ? d - a : a - d;
+    const X center = gap / two_value;
+    const X offset = root / two_value;
+    const X left = center - offset, right = center + offset;
+    vectors[pivot][0u] = vectors[pivot][1u] = one;
+    // The shifted roots multiply to -b*c. Cancel the chart divisor
+    // symbolically when computing the small component from that product.
+    vectors[component][0u] = this->_positive(gap) ? -opposite / right : left / off_diagonal;
+    vectors[component][1u] = this->_negative(gap) ? -opposite / left : right / off_diagonal;
 
     return {
         Status::SUCCESS, EigenDecompositionData<P, PR>{std::move(values), std::move(vectors)}
