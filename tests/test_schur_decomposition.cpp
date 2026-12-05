@@ -1013,6 +1013,40 @@ Void test_malformed_and_extreme_inputs(PR precision) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !factors.reorder_blocks({1u, 0u}, precision));
     }
 
+    // A disk can be much larger than the conjugate block. Its scale
+    // must not erase the negative discriminant of that block.
+    const AX wide_radius(ExactDouble(std::ldexp(1.0, 601)), precision);
+    Matrix<AX> rotation(2u, 2u, zero);
+    rotation[0u][1u] = -one;
+    rotation[1u][0u] = one;
+    Data rotation_factors{Matrix<AX>::identity(2u, precision), rotation, {2u}};
+    const std::vector<SizeType> conjugate_block{0u};
+    const auto contains_pair = [&](const AX& radius) {
+        return rotation_factors.blocks_in_real_disk(zero, radius, precision) == conjugate_block;
+    };
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, contains_pair(wide_radius));
+    const AX large_entry(ExactDouble(std::ldexp(1.0, 600)), precision);
+    rotation_factors.quasi_triangular = large_entry * rotation;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, contains_pair(wide_radius));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !contains_pair(large_entry));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !contains_pair(large_entry / AX(2u, precision)));
+
+    // Opposite orientation gives the same pair. Setting either
+    // coupling to zero gives a real defective block instead.
+    rotation_factors.quasi_triangular = -rotation;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, contains_pair(wide_radius));
+    rotation_factors.quasi_triangular[0u][1u] = zero;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !contains_pair(wide_radius));
+    rotation_factors.quasi_triangular = rotation;
+    rotation_factors.quasi_triangular[1u][0u] = zero;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !contains_pair(wide_radius));
+
+    const Data empty_factors{Matrix<AX>(0u, 0u, zero), Matrix<AX>(0u, 0u, zero), {}};
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !empty_factors.blocks_in_real_disk(zero, one, precision));
+    auto wrong_rows = good;
+    wrong_rows.orthogonal = Matrix<AX>(1u, 2u, zero);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !wrong_rows.blocks_in_real_disk(zero, one, precision));
+
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
         const AX huge = pow(AX(2u, precision), 600);
         const AX half_huge = pow(AX(2u, precision), 511);

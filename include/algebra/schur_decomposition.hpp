@@ -668,7 +668,6 @@ struct SchurDecompositionData {
             const X zero(0u, precision);
             const X one(1u, precision);
             const X two_value(2u, precision);
-            const X four(4u, precision);
             if (!(radius.raw() > zero.raw())) {
                 return std::nullopt;
             }
@@ -710,17 +709,31 @@ struct SchurDecompositionData {
                     distance_squared = sqr(
                         quasi_triangular[offset][offset] / scale - scaled_center);
                 } else {
-                    const X a = quasi_triangular[offset][offset] / scale;
-                    const X b = quasi_triangular[offset][offset + 1u] / scale;
-                    const X c = quasi_triangular[offset + 1u][offset] / scale;
-                    const X d = quasi_triangular[offset + 1u][offset + 1u] / scale;
-                    const X discriminant = sqr(a - d) + four * b * c;
-                    if (!(discriminant.raw() < zero.raw())) {
+                    const X a = quasi_triangular[offset][offset];
+                    const X b = quasi_triangular[offset][offset + 1u];
+                    const X c = quasi_triangular[offset + 1u][offset];
+                    const X d = quasi_triangular[offset + 1u][offset + 1u];
+                    const bool negative_b = b.raw() < zero.raw();
+                    const bool negative_c = c.raw() < zero.raw();
+                    if (negative_b == negative_c || b.raw() == zero.raw() || c.raw() == zero.raw()) {
                         return std::nullopt;
                     }
-                    const X real_part = (a + d) / two_value;
-                    distance_squared = sqr(real_part - scaled_center) -
-                                       discriminant / four;
+                    const X half_gap = abs(a / two_value - d / two_value);
+                    const X b_size = abs(b), c_size = abs(c);
+                    const X block_scale = max(half_gap, max(b_size, c_size));
+                    const X root_scale = sqrt(block_scale);
+                    // Decide whether the pair is nonreal at the block's
+                    // scale. A much larger disk must not erase the sign.
+                    const X geometric_mean = (sqrt(b_size) / root_scale) * (sqrt(c_size) / root_scale);
+                    const X relative_gap = half_gap / block_scale;
+                    if (!(geometric_mean.raw() > relative_gap.raw())) {
+                        return std::nullopt;
+                    }
+                    const X imaginary_squared = (geometric_mean - relative_gap) *
+                                                (geometric_mean + relative_gap);
+                    const X real_part = (a / scale + d / scale) / two_value;
+                    distance_squared = sqr(real_part - scaled_center) +
+                                       imaginary_squared * sqr(block_scale / scale);
                 }
                 const X boundary_gap = abs(distance_squared - radius_squared);
                 if (boundary_gap.raw() <= tolerance.raw()) {
@@ -947,7 +960,7 @@ class SchurDecomposition {
 
             SizeType active = n;
             const SizeType limit = 512u * n * n;
-            for (SizeType iter = 0u; active != 0u && iter != limit; ++iter) {
+            for (SizeType iter = 0u; iter != limit; ++iter) {
                 // The trailing subdiagonal exists only for active >= 2.
                 // In particular, never form active-2 for a singleton:
                 // SizeType is unsigned and would wrap to its maximum.
@@ -1021,8 +1034,7 @@ class SchurDecomposition {
                     active = 0u;
                     break;
                 }
-                if (pair && active > 2u &&
-                    abs(T[active - 2u][active - 3u]).raw() <= tolerance.raw()) {
+                if (pair && abs(T[active - 2u][active - 3u]).raw() <= tolerance.raw()) {
                     T[active - 2u][active - 3u] = zero;
                     active -= 2u;
                     continue;
