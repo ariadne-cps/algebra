@@ -29,6 +29,7 @@
 #define ARIADNE_MATRIX_SEMIGROUP_HPP
 
 #include <algorithm>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 
@@ -147,7 +148,15 @@ FloatUpperBound<PR> log_norm_2_upper(const Matrix<FloatBounds<PR>>& A,
     ARIADNE_PRECONDITION(n == A.column_size() && n != 0u);
     const PR precision = A.zero_element().precision();
     const X zero(0u, precision);
-    const X two_value(2u, precision);
+    const auto half = [&](const X& value) {
+        if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+            // A binary shift preserves the significand at extreme
+            // exponents. Binary64 division instead rounds subnormals outwards.
+            return hlf(value);
+        } else {
+            return value / X(2u, precision);
+        }
+    };
     Matrix<X> symmetric(n, n, zero);
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
@@ -157,21 +166,27 @@ FloatUpperBound<PR> log_norm_2_upper(const Matrix<FloatBounds<PR>>& A,
         }
         symmetric[i][i] = A[i][i];
         for (SizeType j = 0u; j != i; ++j) {
-            const X entry = A[i][j] / two_value + A[j][i] / two_value;
+            const X entry = half(A[i][j]) + half(A[j][i]);
             symmetric[i][j] = entry;
             symmetric[j][i] = entry;
         }
     }
 
-    Raw upper = log_norm(symmetric).raw();
+    Raw upper = Raw::inf(precision);
+    try {
+        upper = log_norm(symmetric).raw();
+    } catch (const std::overflow_error&) {
+        // An exponent overflow in a Gershgorin sum leaves +infinity
+        // as a valid upper bound.
+    }
+    if (!is_finite(upper)) {
+        return FloatUpperBound<PR>(upper);
+    }
     Raw floor = symmetric[0u][0u].upper_raw();
     for (SizeType i = 1u; i != n; ++i) {
         if (symmetric[i][i].upper_raw() > floor) {
             floor = symmetric[i][i].upper_raw();
         }
-    }
-    if (!is_finite(upper)) {
-        return FloatUpperBound<PR>(upper);
     }
     for (unsigned step = 0u; step != refinement_steps; ++step) {
         if (!(floor < upper)) {
@@ -180,7 +195,7 @@ FloatUpperBound<PR> log_norm_2_upper(const Matrix<FloatBounds<PR>>& A,
         // Halve before adding to avoid overflow at large endpoints.
         // This is only a trial point, so rounding of the midpoint
         // does not affect the certificate.
-        const Raw candidate = (X(floor) / two_value + X(upper) / two_value).upper_raw();
+        const Raw candidate = (half(X(floor)) + half(X(upper))).upper_raw();
         // Outward rounding keeps the upper endpoint above the floor.
         if (!(candidate < upper)) {
             break;
