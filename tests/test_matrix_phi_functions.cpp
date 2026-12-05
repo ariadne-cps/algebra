@@ -135,6 +135,30 @@ void test_nilpotent(PR precision, MatrixPhiFunctionsMethod method) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses((*fv.data)[2u][0u][0u], one / VX(2u, precision)));
     }
 
+    // A lower triangular family with a nonnegative interval touching
+    // zero still contributes to the first and second subdiagonals.
+    Matrix<VX> lower(3u, 3u, zero);
+    lower[1u][0u] = VX(0, 2, precision);
+    lower[2u][1u] = VX(2u, precision);
+    const auto lv = validated(lower, 2u);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, lv.status == Status::SUCCESS && lv.data && lv.data->size() == 3u);
+    if (lv.data && lv.data->size() == 3u) {
+        const auto& phi = (*lv.data)[2u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(phi[1u][0u], VX(0, 2, precision) / VX(6u, precision)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(phi[2u][0u], VX(0, 4, precision) / VX(24u, precision)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(phi[0u][2u], zero));
+        if (method == MatrixPhiFunctionsMethod::DIRECT) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(zero, phi[0u][2u]));
+        }
+    }
+    const auto lower_exp = MatrixExponential<ValidatedTag, PR>(precision)(lower);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, lower_exp.status == Status::SUCCESS && lower_exp.data);
+    if (lower_exp.data) {
+        const auto& exp = *lower_exp.data;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(exp[2u][0u], VX(0, 2, precision)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(exp[0u][2u], zero) && encloses(zero, exp[0u][2u]));
+    }
+
     // Zero argument, including a non-dyadic factorial reference.
     const auto zv = validated(Matrix<VX>(2u, 2u, zero), 3u);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, zv.status == Status::SUCCESS && zv.data.has_value());
