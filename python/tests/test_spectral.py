@@ -1,6 +1,8 @@
 #!/usr/bin/python3
 """C++/Python spectral API parity at double and multiple precision."""
 
+import pyariadne_algebra as algebra
+
 from pyariadne_algebra import (
     DoublePrecision,
     EigenDecompositionStatus,
@@ -325,6 +327,8 @@ def test_certified_spectral_subspaces():
         assert result.basis_enclosure.row_size() == 3
         assert result.basis_enclosure.column_size() == 2
         assert result.restriction_enclosure.row_size() == 2
+        assert result.graph.restriction_enclosure.row_size() == 2
+        assert result.graph.basis_enclosure.column_size() == 2
         assert result.quotient_enclosure.row_size() == 1
         assert len(result.inside_eigenvalues) == 2
         assert len(result.outside_eigenvalues) == 1
@@ -399,3 +403,86 @@ def test_certified_spectral_clusters():
         assert refines(scalar(7, precision) / scalar(108, precision),
                        result.basis_enclosure[0, 3])
         assert certified_spectral_clusters_from_schur(matrix, disks[:2], precision) is None
+
+
+
+def test_schur_and_invariant_graph_api():
+    for precision, prefix in ((DoublePrecision(), "FloatDP"), (MultiplePrecision(80), "FloatMP")):
+        approximate_matrix = getattr(algebra, prefix + "ApproximationMatrix")
+        bounds_matrix = getattr(algebra, prefix + "BoundsMatrix")
+        approximate_schur = getattr(algebra, prefix + "ApproximationSchurDecomposition")
+        validated_schur = getattr(algebra, prefix + "BoundsSchurDecomposition")
+        matrix = approximate_matrix([[2, 1], [0, 3]], precision)
+        result = approximate_schur(precision)(matrix)
+        assert result.status == algebra.SchurStatus.SUCCESS
+        factors = result.data
+        assert factors is not None
+        assert factors.block_sizes == [1, 1]
+        q, t = factors.orthogonal, factors.quasi_triangular
+        action, represented = matrix * q, q * t
+        for i in range(2):
+            for j in range(2):
+                assert abs(action[i, j].get_d() - represented[i, j].get_d()) < 1e-8
+        leading = factors.leading_invariant_subspace(1, precision)
+        assert leading is not None and leading.basis.column_size() == 1
+        assert factors.leading_invariant_subspace(0, precision) is None
+        reordered = factors.reorder_blocks([1, 0], precision)
+        assert reordered is not None
+        assert abs(reordered.quasi_triangular[0, 0].get_d() - 3) < 1e-8
+        assert abs(factors.quasi_triangular[0, 0].get_d() - 2) < 1e-8
+        assert factors.reorder_blocks([0, 0], precision) is None
+        scalar = type(matrix[0, 0])
+        center, radius = scalar(3, precision), scalar(1, precision) / scalar(2, precision)
+        assert factors.blocks_in_real_disk(center, radius, precision) == [1]
+        for subspace in (factors.selected_invariant_subspace([1], precision),
+                         factors.invariant_subspace_in_real_disk(center, radius, precision)):
+            assert subspace is not None
+            assert subspace.basis.row_size() == 2
+            assert subspace.basis.column_size() == 1
+            action = matrix * subspace.basis
+            represented = subspace.basis * subspace.restriction
+            assert all(abs(action[i, 0].get_d() - represented[i, 0].get_d()) < 1e-8 for i in range(2))
+        assert factors.selected_invariant_subspace([], precision) is None
+
+        # A conjugate pair is a complete real Schur block, not two scalar blocks.
+        rotation = approximate_matrix([[0, -1], [1, 0]], precision)
+        pair = approximate_schur(precision)(rotation)
+        assert pair.status == algebra.SchurStatus.SUCCESS and pair.data is not None
+        assert pair.data.block_sizes == [2]
+        assert pair.data.leading_invariant_subspace(1, precision).basis.column_size() == 2
+        candidate = algebra.approximate_invariant_graph_from_schur(matrix, [1], precision)
+        assert candidate is not None and abs(candidate[0, 0].get_d() - 1) < 1e-8
+
+        # No validated Schur backend: use the graph proof on the original family.
+        point = bounds_matrix([[2, 1], [0, 3]], precision)
+        unsupported = validated_schur(precision)(point)
+        assert unsupported.status == algebra.SchurStatus.INCONCLUSIVE
+        assert unsupported.data is None
+        coordinate = algebra.certified_coordinate_invariant_subspace(point, [0], precision)
+        assert coordinate is not None and coordinate.coordinates == [0]
+        assert algebra.certified_coordinate_invariant_subspace(point, [1], precision) is None
+        scalar = type(point[0, 0])
+        one = scalar(1, precision)
+        fixed = bounds_matrix([[1]], precision)
+        certificate = algebra.certified_invariant_graph(point, fixed, precision)
+        assert certificate is not None and refines(one, certificate.graph[0, 0])
+        assert refines(scalar(3, precision), certificate.restriction[0, 0])
+        family = bounds_matrix([[2, 1], [{"-0.0009765625": "0.0009765625"}, 3]], precision)
+        assert algebra.certified_invariant_graph(family, fixed, precision) is None
+        box = bounds_matrix([[{"0.9375": "1.0625"}]], precision)
+        preconditioner = bounds_matrix([[-1]], precision)
+        for enclosure in (
+            algebra.certified_invariant_graph_near(family, fixed, box, preconditioner, precision),
+            algebra.certified_invariant_graph_from_schur(family, [1], box, preconditioner, precision),
+            algebra.certified_invariant_graph_from_schur(family, [1], precision),
+        ):
+            assert enclosure is not None
+            assert refines(one, enclosure.graph_enclosure[0, 0])
+            assert enclosure.basis_enclosure.row_size() == 2
+            assert enclosure.restriction_enclosure.row_size() == 1
+            action = family * enclosure.basis_enclosure
+            represented = enclosure.basis_enclosure * enclosure.restriction_enclosure
+            assert all(refines(scalar(0, precision), action[i, 0] - represented[i, 0])
+                       for i in range(2))
+        assert algebra.certified_invariant_graph_near(family, fixed, fixed, preconditioner, precision) is None
+        assert algebra.certified_invariant_graph_from_schur(family, [], precision) is None

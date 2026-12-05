@@ -39,6 +39,8 @@
 
 using namespace Ariadne;
 
+void invariant_subspace_submodule(pybind11::module& module);
+
 namespace {
 
 template<class X>
@@ -133,6 +135,7 @@ void export_certified_spectral_subspace(pybind11::module& module, const std::str
     using X = FloatBounds<PR>;
     using D = CertifiedSpectralSubspaceData<PR>;
     pybind11::class_<D>(module, (prefix + "CertifiedSpectralSubspaceData").c_str())
+        .def_readonly("graph", &D::graph)
         .def_property_readonly("graph_enclosure", [](const D& data) { return data.graph.graph_enclosure; })
         .def_readonly("coordinate_order", &D::coordinate_order)
         .def_readonly("basis_enclosure", &D::basis_enclosure)
@@ -182,6 +185,8 @@ void spectral_submodule(pybind11::module& module) {
         .value("SUCCESS", EigenDecompositionStatus::SUCCESS)
         .value("INCONCLUSIVE", EigenDecompositionStatus::INCONCLUSIVE)
         .value("UNSUPPORTED_DIMENSION", EigenDecompositionStatus::UNSUPPORTED_DIMENSION);
+
+    invariant_subspace_submodule(module);
 
     export_complex<FloatDPApproximation>(module, "FloatDPApproximation");
     export_complex<FloatDPBounds>(module, "FloatDPBounds");

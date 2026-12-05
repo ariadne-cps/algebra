@@ -6,6 +6,7 @@ add_library(pyariadne-algebra-submodule-obj OBJECT
     algebra_submodule.cpp
     linear_algebra_submodule.cpp
     spectral_submodule.cpp
+    invariant_subspace_submodule.cpp
     matrix_functions_submodule.cpp
     polynomial_submodule.cpp
     differentiation_submodule.cpp

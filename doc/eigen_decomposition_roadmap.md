@@ -711,8 +711,21 @@ contracts. This roadmap records development status and outstanding verification.
   CI and unprofiled comparison with `570e85e` pending. Tests retain
   direct cache-state observations and independent conjugate certificates;
   the original dense and symmetric numerical fixtures remain in use.
-- Complete Python Schur and invariant graph parity next, without exposing
-  the removed diagnostics, then matching tutorials and final review.
+- At `41c8678`, the user accepted the diagnostic cleanup; macOS,
+  Ubuntu, Sanitizers and Coverage passed, Windows was still running
+  at inspection. No reopening of the coverage campaign.
+- Add Python Schur and invariant graph parity without exposing the
+  removed diagnostics. Register DP/MP approximate and validated Schur
+  result types and block/subspace methods; validated Schur remains
+  inconclusive. Bind coordinate, fixed graph, local graph, approximate
+  Schur-seeded and both certified Schur-seeded graph overloads. Expose
+  the nested chart graph without removing the existing flattened fields.
+  Keep registration in a separate translation unit. Add DP/MP Python
+  tests of Schur factorization, block selection and reordering, whole
+  conjugate blocks, original-family graph proofs and rejection.
+  CI pending. No C++ algorithm or benchmark changes.
+- Next: matching C++ and Python tutorials, numerical comparisons and
+  final documentation/format/CI review.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
