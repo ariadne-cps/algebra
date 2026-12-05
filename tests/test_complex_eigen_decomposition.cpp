@@ -610,6 +610,62 @@ Void test_validated_complex_basis(PR precision) {
         return value.lower_raw() <= exact.lower_raw() &&
                value.upper_raw() >= exact.upper_raw();
     };
+    const auto dimensions_match = [](const auto& factors, SizeType dimension) {
+        return factors.eigenvalues.size() == dimension &&
+               factors.eigenvectors.row_size() == dimension &&
+               factors.eigenvectors.column_size() == dimension &&
+               factors.inverse_eigenvectors.row_size() == dimension &&
+               factors.inverse_eigenvectors.column_size() == dimension;
+    };
+    const auto check_factors = [&](const Matrix<X>& input, const auto& factors,
+                                   const std::vector<std::pair<Int, Int>>& expected) {
+        const SizeType n = input.row_size();
+        for (const auto& root: expected) {
+            SizeType hits = 0u;
+            for (const auto& lambda: factors.eigenvalues) {
+                if (contains(lambda.real_part(), X(root.first, precision)) && contains(lambda.imaginary_part(), X(root.second, precision))) {
+                    ++hits;
+                }
+            }
+            SizeType multiplicity = 0u;
+            for (const auto& other: expected) {
+                if (other == root) { ++multiplicity; }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == multiplicity);
+        }
+        for (SizeType i = 0u; i != n; ++i) {
+            for (SizeType j = 0u; j != n; ++j) {
+                Complex<X> action(zero, zero), left(zero, zero), right(zero, zero);
+                for (SizeType k = 0u; k != n; ++k) {
+                    action += Complex<X>(input[i][k], zero) * factors.eigenvectors[k][j];
+                    left += factors.eigenvectors[i][k] * factors.inverse_eigenvectors[k][j];
+                    right += factors.inverse_eigenvectors[i][k] * factors.eigenvectors[k][j];
+                }
+                const auto residual = action - factors.eigenvalues[j] * factors.eigenvectors[i][j];
+                const X identity(i == j ? 1u : 0u, precision);
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), contains(residual.real_part(), zero) && contains(residual.imaginary_part(), zero));
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), contains(left.real_part(), identity) && contains(left.imaginary_part(), zero));
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), contains(right.real_part(), identity) && contains(right.imaginary_part(), zero));
+            }
+        }
+    };
+    const auto check_direct = [&](const Matrix<X>& input,
+                                  const std::vector<std::pair<Int, Int>>& expected,
+                                  EigenDecompositionStage stage) {
+        EigenDecompositionDiagnostics diagnostics;
+        const auto result = detail::validated_complex_eigen_decomposition(input, precision, &diagnostics);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
+                                              result.data && !diagnostics.attempts.empty() &&
+                                              diagnostics.attempts.back().stage == stage);
+        if (result.data) {
+            const bool dimensions_ok = dimensions_match(*result.data, input.row_size());
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), dimensions_ok);
+            if (dimensions_ok) {
+                check_factors(input, *result.data, expected);
+            }
+        }
+    };
     const auto check = [&](const Matrix<X>& input, const std::vector<std::pair<Int, Int>>& expected, EigenDecompositionStrategy strategy = EigenDecompositionStrategy::COMPLEX_KRAWCZYK) {
         EigenDecompositionDiagnostics diagnostics;
         const auto result = solver(input, &diagnostics);
@@ -619,7 +675,7 @@ Void test_validated_complex_basis(PR precision) {
         }
         const auto& factors = *result.complex_data();
         const SizeType n = input.row_size();
-        const bool dimensions_ok = factors.eigenvalues.size() == n && factors.eigenvectors.row_size() == n && factors.eigenvectors.column_size() == n && factors.inverse_eigenvectors.row_size() == n && factors.inverse_eigenvectors.column_size() == n;
+        const bool dimensions_ok = dimensions_match(factors, n);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), diagnostics.strategy == strategy && dimensions_ok);
         if (!dimensions_ok) {
             return;
@@ -679,34 +735,7 @@ Void test_validated_complex_basis(PR precision) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == 1u);
             }
         }
-        for (const auto& root: expected) {
-            SizeType hits = 0u;
-            for (const auto& lambda: factors.eigenvalues) {
-                if (contains(lambda.real_part(), X(root.first, precision)) && contains(lambda.imaginary_part(), X(root.second, precision))) {
-                    ++hits;
-                }
-            }
-            SizeType multiplicity = 0u;
-            for (const auto& other: expected) {
-                if (other == root) { ++multiplicity; }
-            }
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == multiplicity);
-        }
-        for (SizeType i = 0u; i != n; ++i) {
-            for (SizeType j = 0u; j != n; ++j) {
-                Complex<X> action(zero, zero), left(zero, zero), right(zero, zero);
-                for (SizeType k = 0u; k != n; ++k) {
-                    action += Complex<X>(input[i][k], zero) * factors.eigenvectors[k][j];
-                    left += factors.eigenvectors[i][k] * factors.inverse_eigenvectors[k][j];
-                    right += factors.inverse_eigenvectors[i][k] * factors.eigenvectors[k][j];
-                }
-                const auto residual = action - factors.eigenvalues[j] * factors.eigenvectors[i][j];
-                const X identity(i == j ? 1u : 0u, precision);
-                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), contains(residual.real_part(), zero) && contains(residual.imaginary_part(), zero));
-                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), contains(left.real_part(), identity) && contains(left.imaginary_part(), zero));
-                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), contains(right.real_part(), identity) && contains(right.imaginary_part(), zero));
-            }
-        }
+        check_factors(input, factors, expected);
     };
 
     Matrix<X> rotation(2u, 2u, zero);
@@ -818,6 +847,8 @@ Void test_validated_complex_basis(PR precision) {
         }
     }
     check(dense, {{0, -1}, {0, -1}, {0, 1}, {0, 1}}, EigenDecompositionStrategy::COMPLEX_QUADRATIC);
+    check_direct(dense, {{0, -1}, {0, -1}, {0, 1}, {0, 1}},
+                 EigenDecompositionStage::COMPLEX_QUADRATIC);
     // Shifted and scaled identity (A-2I)^2=-9I.
     dense = X(3u, precision) * dense;
     for (SizeType i = 0u; i != 4u; ++i) {
@@ -839,6 +870,8 @@ Void test_validated_complex_basis(PR precision) {
     }
     check(mixed_repeated, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
           EigenDecompositionStrategy::COMPLEX_SQUAREFREE);
+    check_direct(mixed_repeated, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
+                 EigenDecompositionStage::SQUAREFREE);
     const Int repeated_real_entries[4][4] = {
         {1, 4, -3, 4}, {-2, 5, -1, 3}, {2, 2, -2, 2}, {3, -2, -1, 0}
     };
@@ -940,6 +973,8 @@ Void test_validated_complex_basis(PR precision) {
     varying_blocks[4u][4u] = X(2, 3, precision);
     check(varying_blocks, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
           EigenDecompositionStrategy::COMPLEX_BLOCK_DIAGONAL);
+    check_direct(varying_blocks, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
+                 EigenDecompositionStage::INDEPENDENT_BLOCKS);
     EigenDecompositionDiagnostics varying_diagnostics;
     const auto varying_result = solver(varying_blocks, &varying_diagnostics);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
