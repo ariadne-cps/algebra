@@ -388,29 +388,6 @@ struct RealEigenSeedCache {
     // midpoint. Disengaged means not inspected; an empty vector means
     // the graph was inspected and is connected.
     std::optional<std::vector<std::vector<SizeType>>> independent_components;
-
-    //! \brief Generate a candidate at most once per slot.
-    template<class Generator>
-    const SeedResult& get(bool use_symmetrized,
-                          EigenDecompositionDiagnostics* diagnostics,
-                          Generator&& generate) {
-        auto& slot = use_symmetrized ? symmetrized : midpoint;
-        if (slot) {
-            if (diagnostics) {
-                ++diagnostics->real_seed_cache_hits;
-            }
-        } else {
-            slot.emplace(generate());
-            if (diagnostics) {
-                if (use_symmetrized) {
-                    ++diagnostics->real_symmetrized_seed_solves;
-                } else {
-                    ++diagnostics->real_midpoint_seed_solves;
-                }
-            }
-        }
-        return *slot;
-    }
 };
 
 //! \brief Compute a real eigendecomposition in the requested paradigm and precision.

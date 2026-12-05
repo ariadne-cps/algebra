@@ -59,6 +59,9 @@ Void test_determinants(PR precision) {
     // A non-square matrix violates the determinant precondition.
     Matrix<AX> rectangular(2u, 3u, AX(0u, precision));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)determinant(rectangular));
+    const Matrix<VX> rectangular_bounds(2u, 3u, VX(0u, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(),
+                                         (void)detail::characteristic_polynomial_coefficients(rectangular_bounds));
 
     Matrix<AX> scalar(1u, 1u, AX(0u, precision));
     scalar[0u][0u] = AX(-3, precision);

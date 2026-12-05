@@ -3941,9 +3941,11 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
         }
         RealEigenDecomposition<ApproximateTag, PR> approximate(_precision);
-        const auto& midpoint_candidate = seeds.get(false, diagnostics, [&] {
-            return approximate(midpoint, nullptr, &seeds.midpoint_schur);
-        });
+        const auto& midpoint_candidate = seeds.midpoint.emplace(
+            approximate(midpoint, nullptr, &seeds.midpoint_schur));
+        if (diagnostics) {
+            ++diagnostics->real_midpoint_seed_solves;
+        }
         candidate_timer.stop();
 
         // All certificate operations are independent of the approximate
@@ -4083,21 +4085,22 @@ typename RealEigenDecomposition<P, PR>::ResultType
         // fixed-basis Gershgorin certificate is too conservative.
         EigenDecompositionSectionTimer fallback_timer(
             diagnostics ? &diagnostics->candidate_time : nullptr);
-        const auto& symmetric_candidate = seeds.get(true, diagnostics, [&] {
-            const ApproximateX half = ApproximateX(1u, _precision) /
-                                      ApproximateX(2u, _precision);
-            Matrix<ApproximateX> symmetric_seed(n, n, azero);
-            for (SizeType row = 0u; row != n; ++row) {
-                symmetric_seed[row][row] = midpoint[row][row];
-                for (SizeType col = row + 1u; col != n; ++col) {
-                    const ApproximateX center =
-                        (midpoint[row][col] + midpoint[col][row]) * half;
-                    symmetric_seed[row][col] = center;
-                    symmetric_seed[col][row] = center;
-                }
+        const ApproximateX half = ApproximateX(1u, _precision) /
+                                  ApproximateX(2u, _precision);
+        Matrix<ApproximateX> symmetric_seed(n, n, azero);
+        for (SizeType row = 0u; row != n; ++row) {
+            symmetric_seed[row][row] = midpoint[row][row];
+            for (SizeType col = row + 1u; col != n; ++col) {
+                const ApproximateX center =
+                    (midpoint[row][col] + midpoint[col][row]) * half;
+                symmetric_seed[row][col] = center;
+                symmetric_seed[col][row] = center;
             }
-            return approximate(symmetric_seed);
-        });
+        }
+        const auto& symmetric_candidate = seeds.symmetrized.emplace(approximate(symmetric_seed));
+        if (diagnostics) {
+            ++diagnostics->real_symmetrized_seed_solves;
+        }
         fallback_timer.stop();
         return certify_similarity(symmetric_candidate);
     }
