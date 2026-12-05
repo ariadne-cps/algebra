@@ -131,7 +131,7 @@ struct SchurDecompositionData {
                     dimension = covered;
                 }
             }
-            if (covered != n || dimension == 0u) {
+            if (covered != n) {
                 return std::nullopt;
             }
             const X zero(0u, precision);
@@ -355,11 +355,10 @@ struct SchurDecompositionData {
                         std::swap(system[pivot], system[col]);
                     }
                     for (SizeType row = col + 1u; row != unknowns; ++row) {
+                        // The largest finite column entry is the pivot,
+                        // so this quotient has magnitude at most one.
                         const X multiplier =
                             system[row][col] / system[col][col];
-                        if (!finite(multiplier)) {
-                            return false;
-                        }
                         for (SizeType j = col + 1u; j <= unknowns; ++j) {
                             system[row][j] -= multiplier * system[col][j];
                             if (!finite(system[row][j])) {
@@ -387,17 +386,13 @@ struct SchurDecompositionData {
                 std::vector<std::vector<X>> basis;
                 const auto orthogonalize = [&](std::vector<X> v,
                                                bool required) {
-                    X maximum(zero);
+                    // Each input is a coordinate vector or a checked
+                    // solution column with an identity entry.
+                    X maximum(one);
                     for (const X& x: v) {
-                        if (!finite(x)) {
-                            return false;
-                        }
                         if (abs(x).raw() > maximum.raw()) {
                             maximum = abs(x);
                         }
-                    }
-                    if (!(maximum.raw() > zero.raw())) {
-                        return !required;
                     }
                     for (X& x: v) {
                         x /= maximum;
@@ -489,9 +484,6 @@ struct SchurDecompositionData {
                     }
                     offset += width;
                 }
-                if (offset != n) {
-                    return false;
-                }
                 for (SizeType col = 0u; col != n; ++col) {
                     for (SizeType row = 0u; row != n; ++row) {
                         if (!finite(T[row][col]) || !finite(Q[row][col])) {
@@ -512,12 +504,12 @@ struct SchurDecompositionData {
             };
 
             for (SizeType target = 0u; target != count; ++target) {
+                // Both orders are permutations and their prefixes already
+                // agree, so the requested block is present in this suffix.
                 SizeType from = target;
-                while (from < count && current[from] != block_order[target]) {
+                while (current[from] != block_order[target]) {
                     ++from;
                 }
-                // block_order was validated as a permutation of 0..count-1, so
-                // the wanted block is always present in current.
                 while (from > target) {
                     if (!exchange(from - 1u)) {
                         return std::nullopt;

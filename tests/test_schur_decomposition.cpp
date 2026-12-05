@@ -996,6 +996,23 @@ Void test_malformed_and_extreme_inputs(PR precision) {
         }
     }
 
+    // A large Sylvester solution makes the two normalized graph
+    // columns nearly dependent. The trailing conjugate block is valid,
+    // but reordering must reject the unresolved change of basis.
+    {
+        const AX extent(ExactDouble(std::ldexp(1.0, 100)), precision);
+        Matrix<AX> strongly_coupled(3u, 3u, zero);
+        strongly_coupled[0u][0u] = AX(2u, precision);
+        strongly_coupled[0u][1u] = -extent;
+        strongly_coupled[0u][2u] = AX(-3, precision) * extent;
+        strongly_coupled[1u][2u] = -one;
+        strongly_coupled[2u][1u] = one;
+        const Data factors{
+            Matrix<AX>::identity(3u, precision), strongly_coupled, {1u, 2u}
+        };
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !factors.reorder_blocks({1u, 0u}, precision));
+    }
+
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
         // Overflowing magnitudes make intermediate quantities non-finite.
         const AX huge = pow(AX(2u, precision), 600);
