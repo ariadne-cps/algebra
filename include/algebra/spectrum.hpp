@@ -258,15 +258,18 @@ class Spectrum {
             const X& d = A[1u][1u];
             // sqr() avoids spurious negative interval products.
             const X discriminant = sqr(a - d) + X(4u, _precision) * b * c;
-            const X trace = a + d;
-            if (!this->_finite(discriminant) || !this->_finite(trace)) {
+            if (!this->_finite(discriminant)) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
+            const X trace = a + d;
+            const bool finite_trace = this->_finite(trace);
+            // The mean of finite diagonal entries is representable even
+            // when their sum overflows. Preserve the usual rounding otherwise.
+            const X center = finite_trace ? trace / two_value : a / two_value + d / two_value;
             if (this->_negative(discriminant)) {
-                const X real_part = trace / two_value;
                 const X imaginary_part = sqrt(-discriminant) / two_value;
-                result.eigenvalues.emplace_back(real_part, -imaginary_part);
-                result.eigenvalues.emplace_back(real_part, imaginary_part);
+                result.eigenvalues.emplace_back(center, -imaginary_part);
+                result.eigenvalues.emplace_back(center, imaginary_part);
             } else if (this->_positive(discriminant)) {
                 const X root = sqrt(discriminant);
                 const X determinant = a * d - b * c;
@@ -274,7 +277,14 @@ class Spectrum {
                 // In these branches trace and root have a definite sign,
                 // so upper and lower are provably nonzero and the division
                 // below is always valid.
-                if (this->_positive(trace)) {
+                if (!finite_trace || !this->_finite(determinant)) {
+                    // A finite discriminant still supplies both roots
+                    // directly when the cancellation-resistant quotient
+                    // cannot be formed from a finite determinant.
+                    const X offset = root / two_value;
+                    lower = center - offset;
+                    upper = center + offset;
+                } else if (this->_positive(trace)) {
                     upper = (trace + root) / two_value;
                     lower = determinant / upper;
                 } else if (this->_negative(trace)) {
@@ -287,9 +297,8 @@ class Spectrum {
                 result.eigenvalues.emplace_back(lower, zero);
                 result.eigenvalues.emplace_back(upper, zero);
             } else if (this->_zero(discriminant)) {
-                const X repeated = trace / two_value;
-                result.eigenvalues.emplace_back(repeated, zero);
-                result.eigenvalues.emplace_back(repeated, zero);
+                result.eigenvalues.emplace_back(center, zero);
+                result.eigenvalues.emplace_back(center, zero);
             } else {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }

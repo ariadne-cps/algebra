@@ -966,35 +966,69 @@ Void test_small_and_degenerate_cases(PR precision) {
     const auto rejected_bounds = validated(inverted);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejected_bounds.status == Status::INCONCLUSIVE && !rejected_bounds.data);
 
-    // With double precision, finite entries can overflow the discriminant or
-    // the determinant, and the result is then inconclusive.
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
         Matrix<AX> overflow_disc(2u, 2u, azero);
         overflow_disc[0u][1u] = pow(AX(2u, precision), 600);
         overflow_disc[1u][0u] = pow(AX(2u, precision), 600);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_disc).status == Status::INCONCLUSIVE);
-        Matrix<AX> overflow_det(2u, 2u, azero);
-        overflow_det[0u][0u] = pow(AX(2u, precision), 664);
-        overflow_det[1u][1u] = pow(AX(2u, precision), 664);
-        overflow_det[0u][1u] = aone;
-        overflow_det[1u][0u] = aone;
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_det).status == Status::INCONCLUSIVE);
-        // Validated binary64 arithmetic must also reject a computed
-        // nonfinite real root, despite finite inputs, trace and
-        // discriminant. The determinant overflows to infinity.
-        Matrix<VX> validated_overflow_det(2u, 2u, vzero);
+
+        // The determinant h^2-1 overflows, while both roots h +/- 1
+        // round to h in an approximate binary64 decomposition.
+        const AX large_diagonal = pow(AX(2u, precision), 664);
+        Matrix<AX> overflow_det(2u, 2u, aone);
+        overflow_det[0u][0u] = overflow_det[1u][1u] = large_diagonal;
+        const auto approx_det = approximate(overflow_det);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approx_det.status == Status::SUCCESS && approx_det.data);
+        if (approx_det.data) {
+            for (const auto& root: approx_det.data->eigenvalues) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                  root.real_part().raw() == large_diagonal.raw() && root.imaginary_part().raw() == azero.raw());
+            }
+        }
+        Matrix<VX> validated_overflow_det(2u, 2u, vone);
         const VX finite_large(ExactDouble(1e200), precision);
-        validated_overflow_det[0u][0u] = finite_large;
-        validated_overflow_det[1u][1u] = finite_large;
-        validated_overflow_det[0u][1u] = vone;
-        validated_overflow_det[1u][0u] = vone;
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, validated(validated_overflow_det).status == Status::INCONCLUSIVE);
-        // A finite 2x2 whose trace overflows (but whose discriminant
-        // stays finite) is also inconclusive.
+        validated_overflow_det[0u][0u] = validated_overflow_det[1u][1u] = finite_large;
+        const auto validated_det = validated(validated_overflow_det);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, validated_det.status == Status::SUCCESS && validated_det.data);
+        if (validated_det.data) {
+            const VX expected[]{finite_large - vone, finite_large + vone};
+            for (SizeType i = 0u; i != 2u; ++i) {
+                const auto& root = validated_det.data->eigenvalues[i];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                  root.real_part().lower_raw() <= expected[i].lower_raw() &&
+                                                      root.real_part().upper_raw() >= expected[i].upper_raw() &&
+                                                      encloses(root.imaginary_part(), 0, precision));
+            }
+        }
+        // Both repeated roots fit even when their sum does not.
+        const AX large_trace(ExactDouble(1.7e308), precision);
         Matrix<AX> overflow_trace(2u, 2u, azero);
-        overflow_trace[0u][0u] = AX(ExactDouble(1.7e308), precision);
-        overflow_trace[1u][1u] = AX(ExactDouble(1.7e308), precision);
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_trace).status == Status::INCONCLUSIVE);
+        overflow_trace[0u][0u] = overflow_trace[1u][1u] = large_trace;
+        const auto trace_result = approximate(overflow_trace);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, trace_result.status == Status::SUCCESS && trace_result.data);
+        if (trace_result.data) {
+            for (const auto& root: trace_result.data->eigenvalues) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                  root.real_part().raw() == large_trace.raw() && root.imaginary_part().raw() == azero.raw());
+            }
+        }
+
+        // A positive discriminant also works with an overflowing trace.
+        Matrix<VX> real_trace_overflow(2u, 2u, vone);
+        const VX large_center(ExactDouble(1.7e308), precision);
+        real_trace_overflow[0u][0u] = real_trace_overflow[1u][1u] = large_center;
+        const auto real_trace_result = validated(real_trace_overflow);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, real_trace_result.status == Status::SUCCESS && real_trace_result.data);
+        if (real_trace_result.data) {
+            const VX expected[]{large_center - vone, large_center + vone};
+            for (SizeType i = 0u; i != 2u; ++i) {
+                const auto& root = real_trace_result.data->eigenvalues[i];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                  root.real_part().lower_raw() <= expected[i].lower_raw() &&
+                                                      root.real_part().upper_raw() >= expected[i].upper_raw() &&
+                                                      encloses(root.imaginary_part(), 0, precision));
+            }
+        }
 
         // A weighted three-cycle has p(t)=t^3-h^3. The matrix and
         // its roots are finite, but its certified coefficients overflow.
@@ -1008,7 +1042,7 @@ Void test_small_and_degenerate_cases(PR precision) {
         // A 3x3 strongly connected matrix can have a successful real
         // Schur factorization whose trailing conjugate 2x2 block has
         // finite discriminant but an overflowing binary64 trace.
-        // Spectrum must reject that block instead of returning Inf roots.
+        // Its mean and the imaginary parts are still representable.
         Matrix<AX> schur_pair_overflow(3u, 3u, azero);
         const AX large(ExactDouble(1e308), precision);
         for (SizeType i = 0u; i != 3u; ++i) {
@@ -1025,7 +1059,21 @@ Void test_small_and_degenerate_cases(PR precision) {
         if (schur_pair.data) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, schur_pair.data->block_sizes.size() == 2u && schur_pair.data->block_sizes[0u] == 1u && schur_pair.data->block_sizes[1u] == 2u);
         }
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(schur_pair_overflow).status == Status::INCONCLUSIVE);
+        const auto recovered_pair = approximate(schur_pair_overflow);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, recovered_pair.status == Status::SUCCESS && recovered_pair.data);
+        if (recovered_pair.data) {
+            SizeType nonreal = 0u;
+            for (const auto& root: recovered_pair.data->eigenvalues) {
+                if (root.imaginary_part().raw() != azero.raw()) {
+                    ++nonreal;
+                    const double relative_real = (root.real_part() / large).get_d();
+                    const double relative_imaginary = std::abs(root.imaginary_part().get_d()) / std::sqrt(1e305);
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(relative_real - 1.0) < 1e-12);
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(relative_imaginary - 1.0) < 1e-12);
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, nonreal == 2u);
+        }
     }
 
     // A lower-triangular matrix is handled through the diagonal path.
