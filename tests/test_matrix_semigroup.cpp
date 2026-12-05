@@ -26,6 +26,8 @@
  *  @brief Analytic tests of logarithmic norms and dissipative semigroup bounds.
  */
 
+#include <cmath>
+
 #include "algebra/matrix_semigroup.hpp"
 #include "algebra_testing_context.hpp"
 
@@ -91,6 +93,13 @@ void test_logarithmic_norms(PR precision) {
     A[1u][1u] = one;
     A[0u][1u] = A[1u][0u] = eps;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, log_norm_2_upper(A).raw() == (one + eps).upper_raw());
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // For the all-h matrix, lambda_max=2h and an infinite upper
+        // bound is required even though every matrix entry is finite.
+        const X extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
+        const Matrix<X> beyond_range(2u, 2u, extent);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, log_norm_2_upper(beyond_range).raw() == Raw::inf(precision));
+    }
 }
 
 //! \brief Test zero, uncertain time, growth, and saturation under contraction.

@@ -745,6 +745,21 @@ Void test_rouche_monomial_scaling(PR precision) {
         !proves({zero, X(0, 1, precision)}, one, 1u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
         !proves({one, X(0.0_x, inf, precision)}, one, 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !proves({one}, X(0.0_x, inf, precision), 0u));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !proves({X(2, 1, precision)}, one, 0u));
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // Overflow of either relative sum or their addition must
+        // never turn an inconclusive comparison into a root count.
+        const X extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          !proves({extent, one}, one / four_value, 1u));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          !proves({one, extent}, four_value, 0u));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          !proves({extent, extent, extent}, one, 1u));
+    }
     // The constant term can also dominate, certifying zero roots.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
         proves({two_value, one}, half, 0u));
@@ -897,6 +912,15 @@ Void test_small_and_degenerate_cases(PR precision) {
         overflow_trace[0u][0u] = AX(ExactDouble(1.7e308), precision);
         overflow_trace[1u][1u] = AX(ExactDouble(1.7e308), precision);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_trace).status == Status::INCONCLUSIVE);
+
+        // A weighted three-cycle has p(t)=t^3-h^3. The matrix and
+        // its roots are finite, but its certified coefficients overflow.
+        const VX weight(ExactDouble(std::ldexp(1.0, 400)), precision);
+        Matrix<VX> cycle(3u, 3u, vzero);
+        cycle[0u][1u] = cycle[1u][2u] = cycle[2u][0u] = weight;
+        const auto rejected_cycle = validated(cycle);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          rejected_cycle.status == Status::INCONCLUSIVE && !rejected_cycle.data);
 
         // A 3x3 strongly connected matrix can have a successful real
         // Schur factorization whose trailing conjugate 2x2 block has

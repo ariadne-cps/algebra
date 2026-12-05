@@ -2237,6 +2237,14 @@ Void test_exact_spectral_polynomial_limits(PR precision) {
         }
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(family));
+
+    // A single uncertain coupling still requires a coefficient matrix
+    // larger than the total storage budget when the order exceeds 256.
+    constexpr SizeType large_order = 257u;
+    Matrix<X> large_family = Matrix<X>::identity(large_order, precision);
+    large_family[large_order - 1u][large_order - 1u] = X(2u, precision);
+    large_family[0u][large_order - 1u] = coupling;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(large_family));
 }
 
 //! \brief Directed products with a point operand must enclose all interval products.

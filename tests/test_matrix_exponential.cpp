@@ -221,9 +221,11 @@ void test_exponential_limits(PR precision) {
     const Matrix<AX> invalid_point(1u, 1u, AX(Raw::nan(precision)));
     const Matrix<VX> unbounded(1u, 1u, VX(raw_zero, Raw::inf(precision)));
     const Matrix<VX> inverted(1u, 1u, VX(1, 0, precision));
+    const Matrix<VX> unbounded_below(1u, 1u, VX(neg(Raw::inf(precision)), raw_zero));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(approximate(invalid_point)));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(unbounded)));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(inverted)));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(unbounded_below)));
 
     if constexpr (std::is_same_v<PR, MultiplePrecision>) {
         // This finite scalar exceeds the scalar MP exponential's
@@ -242,6 +244,12 @@ void test_exponential_limits(PR precision) {
         const Raw diagonal(1024u, precision);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(approximate(Matrix<AX>(1u, 1u, AX(diagonal)))));
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(Matrix<VX>(1u, 1u, VX(diagonal)))));
+
+        // The largest eigenvalue of [[1024,1],[1,1024]] is 1025.
+        // Its dense exponential exceeds the output range only on squaring.
+        Matrix<VX> dense(2u, 2u, VX(1u, precision));
+        dense[0u][0u] = dense[1u][1u] = VX(diagonal);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(dense)));
 
         // The first row sum overflows, but A^2=0 and the entries of I+A
         // are representable. The row sum must be recomputed after scaling.

@@ -292,6 +292,10 @@ void test_phi_limits(PR precision) {
         nilpotent[0u][1u] = VX(shft(Raw(1u, precision), Int(2050)));
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(direct(nilpotent, 1u)));
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(augmented(nilpotent, 1u)));
+    } else {
+        const Matrix<VX> rapid_growth(1u, 1u, VX(1024u, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(direct(rapid_growth, 1u)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(augmented(rapid_growth, 1u)));
     }
 }
 

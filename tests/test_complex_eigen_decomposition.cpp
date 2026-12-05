@@ -1231,8 +1231,14 @@ Void test_scaled_squarefree_certificates(PR precision) {
     // cubic annihilator, the unscaled constant coefficient at 2^400
     // overflows DP; at 2^-400 it underflows. The normalized problem
     // retains the same moderate-size eigenvectors in both cases.
-    for (const int exponent: {-400, 400}) {
-        const X factor(ExactDouble(std::ldexp(1.0, exponent)), precision);
+    std::vector<X> factors{X(ExactDouble(std::ldexp(1.0, -400)), precision),
+                           X(ExactDouble(std::ldexp(1.0, 400)), precision)};
+    if constexpr (std::is_same_v<PR, MultiplePrecision>) {
+        // The power-of-two search exhausts its budget at this exponent.
+        using Raw = typename X::RawType;
+        factors.emplace_back(shft(Raw(1u, precision), Int(2050)));
+    }
+    for (const X& factor: factors) {
         const X twice_factor = two_value * factor;
         const auto check_complex = [&](const Matrix<X>& input) {
             EigenDecompositionDiagnostics diagnostics;
