@@ -26,6 +26,8 @@
  *  @brief Test real approximate and validated eigendecomposition contracts.
  */
 
+#include <algorithm>
+#include <bit>
 #include <cmath>
 #include <vector>
 
@@ -2150,6 +2152,93 @@ Void test_dense_nonnormal_validated(PR precision) {
     check(A);
 }
 
+//! \brief Exercise the fast similarity certificate on a dense Walsh eigenbasis.
+template<class PR>
+Void test_large_similarity_certificate(PR precision) {
+    using X = FloatBounds<PR>;
+    using Status = EigenDecompositionStatus;
+    constexpr unsigned n = 8u;
+    Matrix<X> A(n, n, X(0u, precision));
+    // A=H*diag(1,2,...,128)*H^T/8 with H the Walsh matrix. Every
+    // diagonal entry is identical, so direct Gershgorin separation fails.
+    for (unsigned i = 0u; i != n; ++i) {
+        for (unsigned j = 0u; j != n; ++j) {
+            Int entry = 0;
+            for (unsigned k = 0u; k != n; ++k) {
+                const Int eigenvalue = Int(1u << k);
+                entry += (std::popcount((i ^ j) & k) % 2 == 0) ? eigenvalue : -eigenvalue;
+            }
+            A[i][j] = X(entry, precision) / X(n, precision);
+        }
+    }
+    auto& ctx = AlgebraTesting::context();
+    detail::RealEigenDecomposition<ValidatedTag, PR> solver(precision);
+    EigenDecompositionDiagnostics diagnostics;
+    const auto result = solver(A, &diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.status == Status::SUCCESS && result.data);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, diagnostics.strategy == EigenDecompositionStrategy::SIMILARITY);
+    if (result.data) {
+        const auto& data = *result.data;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, data.inverse_eigenvector_matrix().has_value());
+        const Matrix<X> action = A * data.eigenvectors;
+        for (unsigned j = 0u; j != n; ++j) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(data.eigenvalues[j], Int(1u << j), precision));
+            for (unsigned i = 0u; i != n; ++i) {
+                const X scaled = data.eigenvalues[j] * data.eigenvectors[i][j];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, action[i][j].lower_raw() <= scaled.upper_raw() &&
+                                                           scaled.lower_raw() <= action[i][j].upper_raw());
+            }
+        }
+    }
+
+    // The widened box contains the nilpotent E_01, so no attempt may
+    // certify a full eigenbasis although the midpoint still has one.
+    for (unsigned i = 0u; i != n; ++i) {
+        for (unsigned j = 0u; j != n; ++j) {
+            A[i][j] += X(-128, 128, precision);
+        }
+    }
+    const auto rejected = solver(A, &diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejected.status == Status::INCONCLUSIVE && !rejected.data);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::any_of(diagnostics.attempts.begin(), diagnostics.attempts.end(),
+                                                       [](const auto& attempt) {
+                                                           return attempt.stage == EigenDecompositionStage::SIMILARITY && attempt.status == Status::INCONCLUSIVE;
+                                                       }));
+}
+
+//! \brief Reject exact interval identities when their symbolic representation exceeds its budget.
+template<class PR>
+Void test_exact_spectral_polynomial_limits(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    const X coupling(0, 1, precision);
+    auto& ctx = AlgebraTesting::context();
+    const auto certify = [&](const Matrix<X>& A) {
+        return detail::exact_common_semisimple_spectral_polynomial(A, precision);
+    };
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(Matrix<X>(0u, 0u, zero)));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(Matrix<X>(1u, 1u, X(1, 0, precision))));
+
+    // The entire family [I C; 0 2I] is annihilated by (t-1)(t-2).
+    // A sparse box fits the budget, while a dense C exceeds the term limit.
+    constexpr SizeType block_size = 17u;
+    Matrix<X> family(2u * block_size, 2u * block_size, zero);
+    for (SizeType i = 0u; i != block_size; ++i) {
+        family[i][i] = one;
+        family[block_size + i][block_size + i] = X(2u, precision);
+    }
+    family[0u][block_size] = coupling;
+    const auto polynomial = certify(family);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, polynomial && polynomial->size() == 3u);
+    for (SizeType i = 0u; i != block_size; ++i) {
+        for (SizeType j = 0u; j != block_size; ++j) {
+            family[i][block_size + j] = coupling;
+        }
+    }
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(family));
+}
+
 //! \brief Directed products with a point operand must enclose all interval products.
 template<class PR>
 Void test_similarity_point_products(PR precision) {
@@ -2184,6 +2273,17 @@ Void test_similarity_point_products(PR precision) {
     equal(detail::similarity_point_product(bounds, point, false, precision), bounds * point);
     // The designated operand is not a point matrix: preserve generic evaluation.
     equal(detail::similarity_point_product(point, bounds, false, precision), point * bounds);
+
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // Both operands are finite, but the result needs an infinite
+        // endpoint. Preserve the generic product in both sign cases.
+        const X extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
+        const Matrix<X> multiplier(1u, 1u, X(4u, precision));
+        for (const X& coefficient: {extent, -extent}) {
+            const Matrix<X> large(1u, 1u, coefficient);
+            equal(detail::similarity_point_product(large, multiplier, true, precision), large * multiplier);
+        }
+    }
 
     // Fused accumulation retains the exact cancellation
     // -1 + (1+eps)*(1-eps) = -eps^2, unlike separate rounding.
@@ -2966,6 +3066,10 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_gershgorin_neumann_columns(dp, n));
             ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_gershgorin_neumann_columns(MultiplePrecision(80u), n));
         }
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_large_similarity_certificate(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_large_similarity_certificate(MultiplePrecision(80u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_exact_spectral_polynomial_limits(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_exact_spectral_polynomial_limits(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_similarity_point_products(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_similarity_point_products(MultiplePrecision(53u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_similarity_point_products(MultiplePrecision(128u)));
