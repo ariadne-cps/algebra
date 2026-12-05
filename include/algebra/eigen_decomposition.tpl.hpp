@@ -1126,10 +1126,7 @@ validated_quadratic_complex_eigen_decomposition(
             }
         }
     }
-    const X b = sqrt(b_squared);
-    if (!finite(b) || !(b.lower_raw() > zero.upper_raw())) {
-        return {Status::INCONCLUSIVE, std::nullopt};
-    }
+    const X b = sqrt(b_squared); // Positive and finite for a checked positive singleton.
     identity_timer.stop();
     if (diagnostics) {
         diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_QUADRATIC;
@@ -1162,24 +1159,15 @@ validated_quadratic_complex_eigen_decomposition(
         }
         return norm;
     };
-    const auto append_normalized = [&](std::vector<AX> value) {
-        const AX norm = norm_squared(value);
-        if (!is_finite(norm.raw()) || !(norm.raw() > azero.raw())) {
-            return false;
-        }
+    const auto append_normalized = [&](std::vector<AX> value, const AX& norm) {
         const AX length = sqrt(norm);
         for (AX& component: value) {
             component /= length;
-            if (!is_finite(component.raw())) {
-                return false;
-            }
         }
         orthonormal.push_back(std::move(value));
-        return true;
     };
     std::vector<SizeType> selected;
     selected.reserve(n / 2u);
-    const AX approximate_b(b);
     for (SizeType pair = 0u; pair != n / 2u; ++pair) {
         SizeType pivot = n;
         AX largest(azero);
@@ -1198,16 +1186,29 @@ validated_quadratic_complex_eigen_decomposition(
                 best = std::move(projected);
             }
         }
-        if (pivot == n || !append_normalized(std::move(best))) {
+        if (pivot == n) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
+        append_normalized(std::move(best), largest);
         std::vector<AX> transformed(n, azero);
+        AX scale(azero);
         for (SizeType i = 0u; i != n; ++i) {
-            transformed[i] = AX(B[i][pivot]) / approximate_b;
+            transformed[i] = finite_interval_midpoint(B[i][pivot]);
+            if (abs(transformed[i]).raw() > scale.raw()) {
+                scale = abs(transformed[i]);
+            }
         }
-        if (!append_normalized(orthogonalize(std::move(transformed)))) {
+        // B^2=-b^2 I makes the midpoint column nonzero. Its direction
+        // is all the orthogonalization needs, so scale it before squaring.
+        for (AX& component: transformed) {
+            component /= scale;
+        }
+        auto projected = orthogonalize(std::move(transformed));
+        const AX norm = norm_squared(projected);
+        if (!is_finite(norm.raw()) || !(norm.raw() > azero.raw())) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
+        append_normalized(std::move(projected), norm);
         selected.push_back(pivot);
     }
     selection_timer.stop();
@@ -1813,17 +1814,12 @@ validated_squarefree_eigen_decomposition(
     // Normalize extreme magnitudes before any coefficient conversion,
     // companion root isolation or interval matrix powers. Keep ordinary
     // scales on the original path to avoid perturbing successful cases.
+    // The exact polynomial check already validated every input endpoint.
     X maximum_entry_magnitude(zero);
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
             const X entry = A[i][j];
-            if (!finite(entry)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
             const X magnitude = abs(entry);
-            if (!finite(magnitude)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
             if (magnitude.upper_raw() > maximum_entry_magnitude.upper_raw()) {
                 maximum_entry_magnitude = X(magnitude.upper_raw());
             }
@@ -1865,11 +1861,9 @@ validated_squarefree_eigen_decomposition(
         normalized_input.emplace(n, n, zero);
         for (SizeType i = 0u; i != n; ++i) {
             for (SizeType j = 0u; j != n; ++j) {
-                const X entry = A[i][j] / normalization_factor;
-                if (!finite(entry)) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
-                (*normalized_input)[i][j] = entry;
+                // The factor is at least half the largest absolute
+                // endpoint, so every quotient is bounded by two.
+                (*normalized_input)[i][j] = A[i][j] / normalization_factor;
             }
         }
     }

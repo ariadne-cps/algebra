@@ -907,6 +907,27 @@ Void test_validated_complex_basis(PR precision) {
                             {0,  1}
     },
                  EigenDecompositionStage::COMPLEX_QUADRATIC);
+    // B^2=-I with very different coordinate scales. The certificate
+    // uses the direction of B*e_j, whose unscaled norm can underflow.
+    const X large_coordinate(ExactDouble(std::ldexp(1.0, 600)), precision);
+    Matrix<X> unbalanced_rotation(4u, 4u, zero);
+    unbalanced_rotation[0u][1u] = -large_coordinate;
+    unbalanced_rotation[1u][0u] = one / large_coordinate;
+    unbalanced_rotation[2u][3u] = -one;
+    unbalanced_rotation[3u][2u] = one;
+    const auto unbalanced = detail::validated_quadratic_complex_eigen_decomposition(
+        unbalanced_rotation, precision, nullptr);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      unbalanced.status == detail::ComplexEigenDecompositionStatus::SUCCESS && unbalanced.data);
+    if (unbalanced.data) {
+        check_factors(unbalanced_rotation, *unbalanced.data, {
+                                                                 {0, -1},
+                                                                 {0, -1},
+                                                                 {0,  1},
+                                                                 {0,  1}
+        });
+    }
+
     // Shifted and scaled identity (A-2I)^2=-9I.
     dense = X(3u, precision) * dense;
     for (SizeType i = 0u; i != 4u; ++i) {
