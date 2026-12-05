@@ -606,9 +606,9 @@ std::optional<Matrix<FloatApproximation<PR>>>
         return std::nullopt;
     }
     const SizeType m = n - k;
-    std::vector<SizeType> order(n);
+    std::vector<SizeType> perm(n);
     for (SizeType i = 0u; i != n; ++i) {
-        order[i] = i;
+        perm[i] = i;
     }
     if (coordinate_order) {
         // Complete-pivot elimination on Q1 selects k independent rows.
@@ -624,7 +624,7 @@ std::optional<Matrix<FloatApproximation<PR>>>
             AX best(zero);
             for (SizeType i = p; i != n; ++i) {
                 for (SizeType j = p; j != k; ++j) {
-                    const AX magnitude = abs(work[order[i]][columns[j]]);
+                    const AX magnitude = abs(work[perm[i]][columns[j]]);
                     if (!finite(magnitude)) {
                         return std::nullopt;
                     }
@@ -638,14 +638,14 @@ std::optional<Matrix<FloatApproximation<PR>>>
             if (!(best.raw() > zero.raw())) {
                 return std::nullopt;
             }
-            std::swap(order[p], order[pivot_row]);
+            std::swap(perm[p], perm[pivot_row]);
             std::swap(columns[p], columns[pivot_column]);
             for (SizeType i = p + 1u; i != n; ++i) {
-                const AX factor = work[order[i]][columns[p]] /
-                                  work[order[p]][columns[p]];
+                const AX factor = work[perm[i]][columns[p]] /
+                                  work[perm[p]][columns[p]];
                 for (SizeType j = p + 1u; j != k; ++j) {
-                    work[order[i]][columns[j]] -=
-                        factor * work[order[p]][columns[j]];
+                    work[perm[i]][columns[j]] -=
+                        factor * work[perm[p]][columns[j]];
                 }
             }
         }
@@ -653,15 +653,15 @@ std::optional<Matrix<FloatApproximation<PR>>>
         // This also avoids gratuitous permutations of coordinate subspaces.
         for (SizeType i = 0u; i != k; ++i) {
             for (SizeType j = i + 1u; j != k; ++j) {
-                if (order[j] < order[i]) {
-                    std::swap(order[i], order[j]);
+                if (perm[j] < perm[i]) {
+                    std::swap(perm[i], perm[j]);
                 }
             }
         }
         for (SizeType i = k; i != n; ++i) {
             for (SizeType j = i + 1u; j != n; ++j) {
-                if (order[j] < order[i]) {
-                    std::swap(order[i], order[j]);
+                if (perm[j] < perm[i]) {
+                    std::swap(perm[i], perm[j]);
                 }
             }
         }
@@ -670,12 +670,12 @@ std::optional<Matrix<FloatApproximation<PR>>>
     Matrix<AX> trailing(m, k, zero);
     for (SizeType i = 0u; i != k; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            leading[i][j] = subspace->basis[order[i]][j];
+            leading[i][j] = subspace->basis[perm[i]][j];
         }
     }
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            trailing[i][j] = subspace->basis[order[k + i]][j];
+            trailing[i][j] = subspace->basis[perm[k + i]][j];
         }
     }
 
@@ -730,9 +730,9 @@ std::optional<Matrix<FloatApproximation<PR>>>
     Matrix<AX> restriction(k, k, zero);
     for (SizeType i = 0u; i != k; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            AX value(A[order[i]][order[j]]);
+            AX value(A[perm[i]][perm[j]]);
             for (SizeType a = 0u; a != m; ++a) {
-                value += A[order[i]][order[k + a]] * graph[a][j];
+                value += A[perm[i]][perm[k + a]] * graph[a][j];
             }
             if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
                 if (!finite(value)) {
@@ -752,9 +752,9 @@ std::optional<Matrix<FloatApproximation<PR>>>
     }
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            AX residual(A[order[k + i]][order[j]]);
+            AX residual(A[perm[k + i]][perm[j]]);
             for (SizeType a = 0u; a != m; ++a) {
-                residual += A[order[k + i]][order[k + a]] * graph[a][j];
+                residual += A[perm[k + i]][perm[k + a]] * graph[a][j];
             }
             for (SizeType b = 0u; b != k; ++b) {
                 residual -= graph[i][b] * restriction[b][j];
@@ -770,7 +770,7 @@ std::optional<Matrix<FloatApproximation<PR>>>
         }
     }
     if (coordinate_order) {
-        *coordinate_order = std::move(order);
+        *coordinate_order = std::move(perm);
     }
     return graph;
 }
@@ -915,9 +915,9 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
             midpoint[i][j] = detail::finite_interval_midpoint(input[i][j]);
         }
     }
-    std::vector<SizeType> order;
+    std::vector<SizeType> perm;
     const auto candidate = approximate_invariant_graph_from_schur_impl(
-        midpoint, selected_blocks, precision, coordinate_order ? &order : nullptr);
+        midpoint, selected_blocks, precision, coordinate_order ? &perm : nullptr);
     if (!candidate) {
         return std::nullopt;
     }
@@ -926,8 +926,8 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
         Matrix<AX> permuted_midpoint(midpoint);
         for (SizeType i = 0u; i != n; ++i) {
             for (SizeType j = 0u; j != n; ++j) {
-                A[i][j] = input[order[i]][order[j]];
-                permuted_midpoint[i][j] = midpoint[order[i]][order[j]];
+                A[i][j] = input[perm[i]][perm[j]];
+                permuted_midpoint[i][j] = midpoint[perm[i]][perm[j]];
             }
         }
         midpoint = std::move(permuted_midpoint);
@@ -1102,7 +1102,7 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
                         result->restriction_enclosure = std::move(exact->restriction);
                     }
                 }
-                *coordinate_order = std::move(order);
+                *coordinate_order = std::move(perm);
             }
             return result;
         }
@@ -1176,9 +1176,9 @@ std::optional<CertifiedSpectralSubspaceData<PR>>
         !(radius.lower_raw() > zero.upper_raw())) {
         return std::nullopt;
     }
-    std::vector<SizeType> order;
+    std::vector<SizeType> perm;
     auto graph = certified_invariant_graph_from_schur_impl(
-        A, selected_blocks, precision, &order);
+        A, selected_blocks, precision, &perm);
     if (!graph) {
         return std::nullopt;
     }
@@ -1191,9 +1191,9 @@ std::optional<CertifiedSpectralSubspaceData<PR>>
     Matrix<X> quotient(m, m, zero);
     for (SizeType i = 0u; i != m; ++i) {
         for (SizeType j = 0u; j != m; ++j) {
-            X value(A[order[k + i]][order[k + j]]);
+            X value(A[perm[k + i]][perm[k + j]]);
             for (SizeType a = 0u; a != k; ++a) {
-                value -= graph->graph_enclosure[i][a] * A[order[a]][order[k + j]];
+                value -= graph->graph_enclosure[i][a] * A[perm[a]][perm[k + j]];
             }
             quotient[i][j] = value;
         }
@@ -1220,11 +1220,11 @@ std::optional<CertifiedSpectralSubspaceData<PR>>
     Matrix<X> basis(A.row_size(), k, zero);
     for (SizeType i = 0u; i != A.row_size(); ++i) {
         for (SizeType j = 0u; j != k; ++j) {
-            basis[order[i]][j] = graph->basis_enclosure[i][j];
+            basis[perm[i]][j] = graph->basis_enclosure[i][j];
         }
     }
     return CertifiedSpectralSubspaceData<PR>{
-        std::move(*graph), std::move(order), std::move(basis), std::move(quotient),
+        std::move(*graph), std::move(perm), std::move(basis), std::move(quotient),
         std::move(inside.data->eigenvalues),
         std::move(outside.data->eigenvalues)};
 }
@@ -1267,7 +1267,7 @@ std::optional<CertifiedSpectralDecompositionData<PR>>
     const auto& R = subspace->graph.restriction_enclosure;
     const auto& D = subspace->quotient_enclosure;
     const auto& G = subspace->graph.graph_enclosure;
-    const auto& order = subspace->coordinate_order;
+    const auto& perm = subspace->coordinate_order;
     const SizeType k = R.row_size(), m = D.row_size(), n = k + m;
     const SizeType unknowns = k * m;
     const X zero(0u, precision), one(1u, precision);
@@ -1285,7 +1285,7 @@ std::optional<CertifiedSpectralDecompositionData<PR>>
     Vector<X> rhs(unknowns, zero);
     for (SizeType i = 0u; i != k; ++i) {
         for (SizeType j = 0u; j != m; ++j) {
-            rhs[i * m + j] = -A[order[i]][order[k + j]];
+            rhs[i * m + j] = -A[perm[i]][perm[k + j]];
             for (SizeType a = 0u; a != k; ++a) {
                 for (SizeType b = 0u; b != m; ++b) {
                     X value(zero);
@@ -1351,9 +1351,9 @@ std::optional<CertifiedSpectralDecompositionData<PR>>
         if (magnitude.upper_raw() > error.upper_raw()) {
             error = magnitude;
         }
-        const X size = abs(h0[i]);
-        if (size.upper_raw() > scale.upper_raw()) {
-            scale = size;
+        const X entry_size = abs(h0[i]);
+        if (entry_size.upper_raw() > scale.upper_raw()) {
+            scale = entry_size;
         }
         X row_sum(zero);
         for (SizeType j = 0u; j != unknowns; ++j) {
@@ -1412,8 +1412,8 @@ std::optional<CertifiedSpectralDecompositionData<PR>>
             if (!finite(value)) {
                 return std::nullopt;
             }
-            complement[order[i]][j] = value;
-            basis[order[i]][k + j] = value;
+            complement[perm[i]][j] = value;
+            basis[perm[i]][k + j] = value;
         }
         for (SizeType j = 0u; j != n; ++j) {
             X value(zero);
@@ -1425,7 +1425,7 @@ std::optional<CertifiedSpectralDecompositionData<PR>>
             if (!finite(value)) {
                 return std::nullopt;
             }
-            inverse_basis[i][order[j]] = value;
+            inverse_basis[i][perm[j]] = value;
         }
     }
     return CertifiedSpectralDecompositionData<PR>{
