@@ -765,10 +765,10 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
         }
         return {Status::INCONCLUSIVE, std::nullopt};
     }();
-    const auto* approximate = candidates.data ? &*candidates.data : nullptr;
-    if (!approximate || approximate->eigenvalues.size() != n) {
+    if (!candidates.data) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }
+    const auto& approximate = *candidates.data;
     candidate_timer.stop();
     if (diagnostics) {
         diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_KRAWCZYK;
@@ -779,13 +779,13 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
     if (reuse_conjugates) {
         partners.assign(n, n);
         for (SizeType i = 0u; i != n; ++i) {
-            const auto& root = approximate->eigenvalues[i];
+            const auto& root = approximate.eigenvalues[i];
             if (root.imaginary_part().raw() == azero.raw()) {
                 continue;
             }
             const AX opposite = -root.imaginary_part();
             for (SizeType j = 0u; j != n; ++j) {
-                const auto& other = approximate->eigenvalues[j];
+                const auto& other = approximate.eigenvalues[j];
                 if (i != j && root.real_part().raw() == other.real_part().raw() &&
                     opposite.raw() == other.imaginary_part().raw()) {
                     if (partners[i] != n) {
@@ -816,7 +816,7 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
                 // half-plane suggested by the source seed. For real A,
                 // conjugating the coherent certified eigenpair then proves
                 // another eigenpair for every member of the same family.
-                const auto& source_seed = approximate->eigenvalues[source];
+                const auto& source_seed = approximate.eigenvalues[source];
                 const bool sign_matches =
                     (imag.lower_raw() > zero.upper_raw() &&
                      source_seed.imaginary_part().raw() > azero.raw()) ||
@@ -842,11 +842,11 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
             }
             EigenDecompositionSectionTimer seed_timer(
                 diagnostics ? &diagnostics->candidate_time : nullptr);
-            const auto& seed_lambda = approximate->eigenvalues[col];
+            const auto& seed_lambda = approximate.eigenvalues[col];
             SizeType pivot = 0u;
             AX maximum(azero);
             for (SizeType row = 0u; row != n; ++row) {
-                const ACX& value = approximate->eigenvectors[row][col];
+                const ACX& value = approximate.eigenvectors[row][col];
                 const AX size = sqr(value.real_part()) +
                                 sqr(value.imaginary_part());
                 if (!is_finite(size.raw())) {
@@ -860,7 +860,7 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
             if (!(maximum.raw() > azero.raw())) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
-            const ACX pivot_value = approximate->eigenvectors[pivot][col];
+            const ACX pivot_value = approximate.eigenvectors[pivot][col];
             std::vector<SizeType> other_rows;
             other_rows.reserve(n - 1u);
             for (SizeType row = 0u; row != n; ++row) {
@@ -877,7 +877,7 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
             seed[1u] = seed_lambda.imaginary_part();
             for (SizeType k = 0u; k != n - 1u; ++k) {
                 const ACX normalized =
-                    approximate->eigenvectors[other_rows[k]][col] / pivot_value;
+                    approximate.eigenvectors[other_rows[k]][col] / pivot_value;
                 if (!is_finite(normalized.real_part().raw()) ||
                     !is_finite(normalized.imaginary_part().raw())) {
                     return {Status::INCONCLUSIVE, std::nullopt};
@@ -935,9 +935,6 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
             Matrix<X> preconditioner(m, m, zero);
             Vector<X> center(m, zero);
             for (SizeType row = 0u; row != m; ++row) {
-                if (!is_finite(seed[row].raw())) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
                 center[row] = X(seed[row].raw());
                 for (SizeType j = 0u; j != m; ++j) {
                     if (!is_finite(inverse_jacobian[row][j].raw())) {
@@ -1457,6 +1454,9 @@ exact_common_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A,
     for (SizeType k = polynomial->size() - 1u; k != 0u;) {
         --k;
         Expansion next;
+        // Every Horner step needs its constant term. Reserve its
+        // place in the budget before inserting variable monomials.
+        auto& diagonal = next.try_emplace(constant, entries, qzero).first->second;
         for (const auto& [monomial, coefficient]: evaluation) {
             // Constant A_0 times this coefficient matrix.
             auto* product = obtain(next, monomial);
@@ -1501,12 +1501,8 @@ exact_common_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A,
                 }
             }
         }
-        auto* diagonal = obtain(next, constant);
-        if (!diagonal) {
-            return std::nullopt;
-        }
         for (SizeType i = 0u; i != n; ++i) {
-            (*diagonal)[i * n + i] += (*polynomial)[k];
+            diagonal[i * n + i] += (*polynomial)[k];
         }
         for (auto it = next.begin(); it != next.end();) {
             if (std::all_of(it->second.begin(), it->second.end(), zero_coefficient)) {

@@ -861,6 +861,52 @@ Void test_validated_complex_basis(PR precision) {
             }
         }
     }
+    // Structural zeros at the midpoint can hide cross-block couplings
+    // from the real seed solver. The original family is connected, but
+    // its midpoint needs an on-demand Schur solve for the complex pair.
+    Matrix<X> joined(3u, 3u, zero);
+    joined[0u][1u] = -one;
+    joined[1u][0u] = one;
+    joined[2u][2u] = X(4u, precision);
+    const X small_coupling = X(-1, 1, precision) * X(ExactDouble(std::ldexp(1.0, -40)), precision);
+    joined[0u][2u] = joined[2u][0u] = small_coupling;
+    check(joined, {
+                      {0, -1},
+                      {0,  1},
+                      {4,  0}
+    });
+    const auto joined_result = solver(joined, &reuse_diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      joined_result.status == Status::SUCCESS && joined_result.complex_data() &&
+                                          reuse_diagnostics.complex_midpoint_cache_hits == 1u &&
+                                          reuse_diagnostics.complex_schur_cache_hits == 0u);
+
+    // A real midpoint alone cannot prove a common real basis. The
+    // family also contains a matrix with a leading nonreal conjugate pair.
+    Matrix<X> real_midpoint(3u, 3u, X(-4, 4, precision));
+    real_midpoint[0u][0u] = one;
+    real_midpoint[1u][1u] = X(2u, precision);
+    real_midpoint[2u][2u] = X(3u, precision);
+    const auto uncertified = solver(real_midpoint, &reuse_diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      uncertified.status == Status::INCONCLUSIVE && !uncertified.data &&
+                                          reuse_diagnostics.complex_midpoint_cache_hits == 1u &&
+                                          reuse_diagnostics.complex_krawczyk_eigenpair_attempts == 0u);
+
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // The large finite Householder column prevents a usable Schur
+        // seed. The structural and interval fallbacks still reject safely.
+        const X extent(ExactDouble(std::ldexp(1.0, 600)), precision);
+        Matrix<X> wide(3u, 3u, extent);
+        wide[0u][1u] = -extent;
+        const auto rejected_wide = solver(wide, &reuse_diagnostics);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          rejected_wide.status == Status::INCONCLUSIVE && !rejected_wide.data &&
+                                              reuse_diagnostics.complex_midpoint_cache_hits == 1u &&
+                                              reuse_diagnostics.complex_schur_cache_hits == 0u &&
+                                              reuse_diagnostics.complex_krawczyk_eigenpair_attempts == 0u);
+    }
+
     const Int four[4][4] = {
         {0, 0, -1, 2},
         {0, 0, -2, 1},
@@ -1635,6 +1681,11 @@ Void test_scaled_squarefree_column_selection(PR precision) {
             }
         }
     }
+    // Two identical coordinate columns cannot have a verified inverse.
+    const detail::ComplexMatrix<X> singular_basis(2u, 2u, CX(one, zero));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      !detail::validated_complex_basis_inverse(singular_basis, precision));
+
     // Eliminate the only direction for the third coordinate. Scaling
     // must not invent a basis out of an interval containing zero.
     real_candidates[2u][2u] = uncertain;
