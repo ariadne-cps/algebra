@@ -218,6 +218,11 @@ void test_exponential_limits(PR precision) {
         return result.status == Status::INCONCLUSIVE && !result.data;
     };
 
+    const Matrix<AX> rectangular_point(2u, 3u, AX(raw_zero));
+    const Matrix<VX> rectangular_bounds(2u, 3u, VX(raw_zero));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)approximate(rectangular_point));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)validated(rectangular_bounds));
+
     const Matrix<AX> invalid_point(1u, 1u, AX(Raw::nan(precision)));
     const Matrix<VX> unbounded(1u, 1u, VX(raw_zero, Raw::inf(precision)));
     const Matrix<VX> inverted(1u, 1u, VX(1, 0, precision));

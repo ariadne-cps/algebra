@@ -276,6 +276,10 @@ void test_phi_limits(PR precision) {
         return result.status == Status::INCONCLUSIVE && !result.data;
     };
 
+    const Matrix<VX> rectangular(2u, 3u, zero);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)direct(rectangular, 1u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)augmented(rectangular, 1u));
+
     const Matrix<VX> empty_dynamics(2u, 2u, zero);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                       rejects(augmented(empty_dynamics, std::numeric_limits<unsigned>::max())));

@@ -1131,6 +1131,18 @@ Void test_validated_complex_basis(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       real_only.status == Status::INCONCLUSIVE && !real_only.data);
 
+    const Matrix<X> empty(0u, 0u, zero);
+    const auto empty_simple = detail::validated_simple_complex_eigen_decomposition(empty, precision, nullptr);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      empty_simple.status == detail::ComplexEigenDecompositionStatus::UNSUPPORTED_DIMENSION && !empty_simple.data);
+    const Matrix<X> one_coordinate(1u, 1u, zero);
+    const auto single_block = detail::validated_independent_eigen_blocks(one_coordinate, precision, nullptr, true);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      single_block.status == Status::INCONCLUSIVE && !single_block.data);
+    const Matrix<X> rectangular(2u, 3u, zero);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(),
+                                         (void)detail::validated_independent_eigen_blocks(rectangular, precision, nullptr, true));
+
     // Unbounded input cannot certify a finite basis by any fallback.
     using Raw = typename X::RawType;
     Matrix<X> unbounded(dense);

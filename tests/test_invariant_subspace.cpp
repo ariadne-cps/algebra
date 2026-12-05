@@ -2038,6 +2038,50 @@ Void test_invariant_graph_near_domain(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certify(center, box, nonfinite));
 }
 
+//! \brief The Schur and graph entry points reject nonsquare inputs.
+template<class PR>
+Void test_spectral_matrix_domain(PR precision) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    const X zero(0u, precision), radius(1u, precision);
+    const Matrix<X> rectangular(2u, 3u, zero);
+    const Matrix<AX> approximate_rectangular(2u, 3u, AX(0u, precision));
+    const Matrix<X> graph(1u, 1u, zero);
+    const Matrix<X> box(1u, 1u, X(-1, 1, precision));
+    const Matrix<X> preconditioner(1u, 1u, radius);
+    const std::vector<SizeType> selection{0u};
+    const std::vector<std::pair<X, X>> disks{
+        {zero, radius}
+    };
+    auto& ctx = AlgebraTesting::context();
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx,
+                                         (void)certified_coordinate_invariant_subspace(rectangular, selection, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx,
+                                         (void)certified_invariant_graph(rectangular, graph, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx,
+                                         (void)certified_invariant_graph_near(rectangular, graph, box, preconditioner, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx,
+                                         (void)approximate_invariant_graph_from_schur(approximate_rectangular, selection, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx,
+                                         (void)certified_invariant_graph_from_schur(rectangular, selection, box, preconditioner, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx,
+                                         (void)certified_invariant_graph_from_schur(rectangular, selection, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx,
+                                         (void)certified_spectral_subspace_from_schur(rectangular, selection, zero, radius, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx,
+                                         (void)certified_spectral_clusters_from_schur(rectangular, disks, precision));
+
+    Matrix<X> invalid = Matrix<X>::identity(2u, precision);
+    invalid[1u][0u] = X(1, 0, precision);
+    const auto rejects = [&](const Matrix<X>& input) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph_near(input, graph, box, preconditioner, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !certified_invariant_graph(input, graph, precision));
+    };
+    rejects(invalid);
+    invalid[1u][0u] = X(zero.lower_raw(), X::RawType::inf(precision));
+    rejects(invalid);
+}
+
 //! \brief Spectral separation requires finite singleton disks.
 template<class PR>
 Void test_spectral_disk_parameters(PR precision) {
@@ -2842,6 +2886,8 @@ int main(int argc, char** argv) {
                                             test_invariant_graph_near_domain(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                             test_invariant_graph_near_domain(MultiplePrecision(80u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_spectral_matrix_domain(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_spectral_matrix_domain(MultiplePrecision(80u)));
     });
     suite.add("spectral disk parameters must be finite singletons",
               [](Ariadne::Testing::Context& ctx) {
