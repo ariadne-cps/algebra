@@ -629,7 +629,9 @@ Void test_validated_complex_basis(PR precision) {
             }
             SizeType multiplicity = 0u;
             for (const auto& other: expected) {
-                if (other == root) { ++multiplicity; }
+                if (other == root) {
+                    ++multiplicity;
+                }
             }
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), hits == multiplicity);
         }
@@ -847,7 +849,12 @@ Void test_validated_complex_basis(PR precision) {
         }
     }
     check(dense, {{0, -1}, {0, -1}, {0, 1}, {0, 1}}, EigenDecompositionStrategy::COMPLEX_QUADRATIC);
-    check_direct(dense, {{0, -1}, {0, -1}, {0, 1}, {0, 1}},
+    check_direct(dense, {
+                            {0, -1},
+                            {0, -1},
+                            {0,  1},
+                            {0,  1}
+    },
                  EigenDecompositionStage::COMPLEX_QUADRATIC);
     // Shifted and scaled identity (A-2I)^2=-9I.
     dense = X(3u, precision) * dense;
@@ -870,7 +877,13 @@ Void test_validated_complex_basis(PR precision) {
     }
     check(mixed_repeated, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
           EigenDecompositionStrategy::COMPLEX_SQUAREFREE);
-    check_direct(mixed_repeated, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
+    check_direct(mixed_repeated, {
+                                     {0, -1},
+                                     {0, -1},
+                                     {0,  1},
+                                     {0,  1},
+                                     {2,  0}
+    },
                  EigenDecompositionStage::SQUAREFREE);
     const Int repeated_real_entries[4][4] = {
         {1, 4, -3, 4}, {-2, 5, -1, 3}, {2, 2, -2, 2}, {3, -2, -1, 0}
@@ -973,7 +986,13 @@ Void test_validated_complex_basis(PR precision) {
     varying_blocks[4u][4u] = X(2, 3, precision);
     check(varying_blocks, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
           EigenDecompositionStrategy::COMPLEX_BLOCK_DIAGONAL);
-    check_direct(varying_blocks, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}},
+    check_direct(varying_blocks, {
+                                     {0, -1},
+                                     {0, -1},
+                                     {0,  1},
+                                     {0,  1},
+                                     {2,  0}
+    },
                  EigenDecompositionStage::INDEPENDENT_BLOCKS);
     EigenDecompositionDiagnostics varying_diagnostics;
     const auto varying_result = solver(varying_blocks, &varying_diagnostics);

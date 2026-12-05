@@ -84,6 +84,13 @@ void test_logarithmic_norms(PR precision) {
     // (-5+sqrt(5))/2 is strictly above -7/5.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, family.raw() > (X(-7, precision) / X(5u, precision)).lower_raw());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, family.raw() <= Raw(-1, precision));
+
+    // The initial bracket [1,1+eps] has no interior representable trial point.
+    const X eps(Raw::eps(precision));
+    A[0u][0u] = zero;
+    A[1u][1u] = one;
+    A[0u][1u] = A[1u][0u] = eps;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, log_norm_2_upper(A).raw() == (one + eps).upper_raw());
 }
 
 //! \brief Test zero, uncertain time, growth, and saturation under contraction.
