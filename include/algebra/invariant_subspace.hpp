@@ -1303,18 +1303,15 @@ certified_spectral_decomposition_from_schur(
     Matrix<AX> midpoint(unknowns, unknowns, approximate_zero);
     Vector<AX> midpoint_rhs(unknowns, approximate_zero);
     for (SizeType i = 0u; i != unknowns; ++i) {
-        // Each rhs entry negates an input coefficient whose midpoint
-        // was checked during graph certification.
-        midpoint_rhs[i] = AX(rhs[i]);
+        // The right-hand side negates a checked input entry. The
+        // Sylvester entries are finite blocks or the negatives of
+        // the checked diagonal entries in the Riccati Jacobian.
+        midpoint_rhs[i] = detail::finite_interval_midpoint(rhs[i]);
         for (SizeType j = 0u; j != unknowns; ++j) {
-            midpoint[i][j] = AX(L[i][j]);
-            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
-                if (!is_finite(midpoint[i][j].raw())) {
-                    return std::nullopt;
-                }
-            }
+            midpoint[i][j] = detail::finite_interval_midpoint(L[i][j]);
         }
     }
+
     Matrix<AX> numerical_inverse(unknowns, unknowns, approximate_zero);
     try {
         numerical_inverse = inverse(midpoint);
@@ -1529,8 +1526,9 @@ certified_spectral_clusters_from_schur(
         if (schur.status != SchurStatus::SUCCESS) {
             return std::nullopt;
         }
+        // Both disk parameters are checked singletons.
         const auto selected = schur.data->blocks_in_real_disk(
-            AX(center), AX(radius), precision);
+            AX(center.lower_raw()), AX(radius.lower_raw()), precision);
         if (!selected) {
             return std::nullopt;
         }

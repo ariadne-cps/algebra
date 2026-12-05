@@ -2304,6 +2304,41 @@ Void test_spectral_squared_distance_range(PR precision) {
                                                                               precision));
 }
 
+//! \brief A finite Sylvester gap may overflow its midpoint sum.
+template<class PR>
+Void test_sylvester_midpoint_recovery(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const X inside(ExactDouble(std::ldexp(1.0, 1023)), precision);
+    const X outside = -inside / X(4u, precision);
+    const X radius = inside / X(8u, precision);
+    Matrix<X> diagonal(2u, 2u, zero);
+    diagonal[0u][0u] = inside;
+    diagonal[1u][1u] = outside;
+    auto& ctx = AlgebraTesting::context();
+    const auto split = certified_spectral_decomposition_from_schur(diagonal, {0u}, inside, radius, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, split.has_value());
+    if (split) {
+        const X& image = split->sylvester_enclosure[0u][0u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                          image.lower_raw() <= zero.lower_raw() && image.upper_raw() >= zero.upper_raw());
+        const Matrix<X> identity = split->basis_enclosure * split->inverse_basis_enclosure;
+        for (SizeType i = 0u; i != 2u; ++i) {
+            for (SizeType j = 0u; j != 2u; ++j) {
+                const X exact = i == j ? one : zero;
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                  identity[i][j].lower_raw() <= exact.lower_raw() && identity[i][j].upper_raw() >= exact.upper_raw());
+            }
+        }
+    }
+    const std::vector<std::pair<X, X>> disks{
+        { inside, radius},
+        {outside, radius}
+    };
+    const auto partition = certified_spectral_clusters_from_schur(diagonal, disks, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, partition && partition->eigenvalues.size() == 2u);
+}
+
 //! \brief A requested split needs nonempty subspaces on both sides.
 template<class PR>
 Void test_certificate_dimension_limits(PR precision) {
@@ -2972,6 +3007,8 @@ int main(int argc, char** argv) {
                                                       test_spectral_squared_distance_range(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_spectral_squared_distance_range(MultiplePrecision(80u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sylvester_midpoint_recovery(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sylvester_midpoint_recovery(MultiplePrecision(80u)));
               });
     suite.add("dimension limits for subspace and partition certificates",
               [](Ariadne::Testing::Context& ctx) {
