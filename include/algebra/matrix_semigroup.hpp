@@ -56,20 +56,20 @@ template<class X>
 X weighted_norm_entry(const X& entry, const typename X::RawType& numerator,
                       const typename X::RawType& denominator) {
     const X ratio = X(numerator) / X(denominator);
-    // In binary64 the ratio can overflow or lose its positive lower
-    // endpoint while the final product is representable. Positive
-    // weights preserve endpoint order in the exact fallback.
+    // A subnormal ratio can lose significant bits before multiplication,
+    // even when the final product is normal. Positive weights preserve
+    // endpoint order in the exact fallback for underflow or overflow.
     if constexpr (std::is_same_v<X, FloatDPBounds>) {
-        const FloatDP zero(0u, entry.precision());
-        if ((!is_finite(ratio.upper_raw()) || ratio.lower_raw() == zero) &&
+        const FloatDP minimum_normal = FloatDP::min(entry.precision());
+        if ((!is_finite(ratio.upper_raw()) || ratio.lower_raw() < minimum_normal) &&
             is_finite(entry.lower_raw()) && is_finite(entry.upper_raw())) {
             const Rational factor = Rational(numerator) / Rational(denominator);
             return X(Rational(entry.lower_raw()) * factor,
                      Rational(entry.upper_raw()) * factor, entry.precision());
         }
     } else if constexpr (std::is_same_v<X, FloatDPApproximation>) {
-        const FloatDP zero(0u, entry.precision());
-        if ((!is_finite(ratio.raw()) || ratio.raw() == zero) && is_finite(entry.raw())) {
+        const FloatDP minimum_normal = FloatDP::min(entry.precision());
+        if ((!is_finite(ratio.raw()) || ratio.raw() < minimum_normal) && is_finite(entry.raw())) {
             const Rational factor = Rational(numerator) / Rational(denominator);
             return X(FloatDP(Rational(entry.raw()) * factor, near, entry.precision()));
         }

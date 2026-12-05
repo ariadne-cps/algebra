@@ -139,6 +139,13 @@ void test_weight_ratio_range(PR precision) {
     check(0u, 1u, small, large);
     check(1u, 0u, large, small);
 
+    // The small ratio is 1.5 times the least positive binary64
+    // subnormal. Rounding it before multiplying loses a third of the
+    // relative accuracy even though the final value is normal.
+    weights[0u] = Raw(ExactDouble(std::ldexp(1.0, 52)), precision);
+    weights[1u] = Raw(ExactDouble(std::ldexp(3.0, -1023)), precision);
+    check(0u, 1u, large, Raw(ExactDouble(std::ldexp(3.0, -52)), precision));
+
     const Matrix<X> interval(2u, 2u, X(raw_zero));
     weights[0u] = raw_zero;
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)weighted_log_norm(interval, weights));
