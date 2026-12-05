@@ -229,6 +229,8 @@ class MatrixExponential {
                 if (!_finite(A[i][j])) {
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
+                // Binary64 copies the endpoints. Multiprecision rounds
+                // outward for bounds and throws on exponent overflow.
                 B[i][j] = X(A[i][j], _precision);
                 if (!_zero(B[i][j])) {
                     if (i > j) {
@@ -239,9 +241,6 @@ class MatrixExponential {
                     }
                 }
             }
-        }
-        if (!_finite_matrix(B)) {
-            return {Status::INCONCLUSIVE, std::nullopt};
         }
         Matrix<X> E = Matrix<X>::identity(n, _precision);
         if (upper && lower) {

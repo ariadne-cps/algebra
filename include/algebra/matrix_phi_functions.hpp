@@ -226,14 +226,19 @@ class MatrixPhiFunctions {
     //! \brief Restore the triangular structure of every phi function.
     //! \details Every entire matrix function of a triangular matrix
     //! remains triangular; a zero diagonal entry maps to 1/k!.
-    static void _restore_structure(std::vector<Matrix<X>>& matrices,
+    static bool _restore_structure(std::vector<Matrix<X>>& matrices,
                                    const Matrix<X>& B,
                                    const std::vector<X>& inverse_factorials,
                                    bool upper, bool lower, const X& zero) {
         if (!upper && !lower) {
-            return;
+            return true;
         }
         Exponential::_restore_triangular(matrices[0u], B, upper, lower, zero);
+        // Only phi_0 evaluates new values. The remaining replacements
+        // are zeros and finite inverse factorials.
+        if (!Exponential::_finite_matrix(matrices[0u])) {
+            return false;
+        }
         for (SizeType k = 1u; k != matrices.size(); ++k) {
             for (SizeType i = 0u; i != B.row_size(); ++i) {
                 if (Exponential::_zero(B[i][i])) {
@@ -246,6 +251,7 @@ class MatrixPhiFunctions {
                 }
             }
         }
+        return true;
     }
 
     //! \brief Check all returned matrices for finite ordered entries.
@@ -281,6 +287,8 @@ class MatrixPhiFunctions {
                 if (!Exponential::_finite(A[i][j])) {
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
+                // Binary64 copies the endpoints. Multiprecision rounds
+                // outward for bounds and throws on exponent overflow.
                 B[i][j] = X(A[i][j], _precision);
                 if (!Exponential::_zero(B[i][j])) {
                     if (i > j) {
@@ -291,9 +299,6 @@ class MatrixPhiFunctions {
                     }
                 }
             }
-        }
-        if (!Exponential::_finite_matrix(B)) {
-            return {Status::INCONCLUSIVE, std::nullopt};
         }
         unsigned scalings = 0u;
         auto radius = exponential._radius(B);
@@ -385,11 +390,8 @@ class MatrixPhiFunctions {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
         }
-        if (!_finite_matrices(matrices)) {
-            return {Status::INCONCLUSIVE, std::nullopt};
-        }
-        _restore_structure(matrices, B, inverse_factorials, upper, lower, zero);
-        if (!_finite_matrices(matrices)) {
+        if (!_finite_matrices(matrices) ||
+            !_restore_structure(matrices, B, inverse_factorials, upper, lower, zero)) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
 
@@ -425,10 +427,9 @@ class MatrixPhiFunctions {
                 for (SizeType i = 0u; i != n; ++i) {
                     B[i][i] *= two_value;
                 }
-                _restore_structure(matrices, B, inverse_factorials, upper, lower, zero);
-            }
-            if (!_finite_matrices(matrices)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
+                if (!_restore_structure(matrices, B, inverse_factorials, upper, lower, zero)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
             }
         }
         return {Status::SUCCESS, std::move(matrices)};

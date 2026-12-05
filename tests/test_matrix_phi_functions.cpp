@@ -301,6 +301,11 @@ void test_phi_limits(PR precision) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(direct(rapid_growth, 1u)));
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(augmented(rapid_growth, 1u)));
 
+        // exp(710) exceeds binary64 while phi_1(710) remains finite.
+        // The entire result must fail even when the higher order fits.
+        const Matrix<VX> first_block_overflow(1u, 1u, VX(710u, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(direct(first_block_overflow, 1u)));
+
         // The row sum of A overflows, yet A^2=0 and phi_1(A)=I+A/2
         // fits in binary64. The direct method must rescale before Taylor.
         using AX = FloatApproximation<PR>;
