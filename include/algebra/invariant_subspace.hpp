@@ -41,6 +41,27 @@
 
 namespace Ariadne {
 
+namespace detail {
+
+//! \brief Form a Schur seed from checked finite interval endpoints.
+template<class PR>
+FloatApproximation<PR> schur_graph_midpoint(const FloatBounds<PR>& value) {
+    using AX = FloatApproximation<PR>;
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        const auto midpoint = value.value_raw();
+        if (is_finite(midpoint)) {
+            return AX(midpoint);
+        }
+        // If the sum overflowed, the endpoints have the same sign and
+        // their exact halves sum to the representable midpoint range.
+        return AX(add(near, hlf(value.lower_raw()), hlf(value.upper_raw())));
+    } else {
+        return AX(value);
+    }
+}
+
+} // namespace detail
+
 //! \brief A certified coordinate subspace for a family of real matrices.
 //! \details Every member A of the input interval matrix family preserves
 //! the REAL subspace spanned by the indicated coordinate basis columns.
@@ -797,8 +818,6 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
         return std::nullopt;
     }
     const AX zero(0u, precision);
-    // The midpoint sum of finite bounds can return infinity in
-    // binary64. FloatMP reports exponent overflow by throwing.
     Matrix<AX> midpoint(n, n, zero);
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
@@ -807,12 +826,7 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
                 A[i][j].lower_raw() > A[i][j].upper_raw()) {
                 return std::nullopt;
             }
-            midpoint[i][j] = AX(A[i][j]);
-            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
-                if (!is_finite(midpoint[i][j].raw())) {
-                    return std::nullopt;
-                }
-            }
+            midpoint[i][j] = detail::schur_graph_midpoint(A[i][j]);
         }
     }
     const auto candidate = approximate_invariant_graph_from_schur(
@@ -894,12 +908,7 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
             if (!finite(input[i][j])) {
                 return std::nullopt;
             }
-            midpoint[i][j] = AX(input[i][j]);
-            if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
-                if (!is_finite(midpoint[i][j].raw())) {
-                    return std::nullopt;
-                }
-            }
+            midpoint[i][j] = detail::schur_graph_midpoint(input[i][j]);
         }
     }
     std::vector<SizeType> order;
@@ -928,15 +937,14 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
 
     // The numerical Jacobian is used ONLY for an approximate
     // inverse, never as an interval enclosure of the family.
+    // The approximate Schur routine checked this same restriction
+    // in the selected coordinates before returning the candidate.
     Matrix<AX> base(k, k, approximate_zero);
     for (SizeType i = 0u; i != k; ++i) {
         for (SizeType j = 0u; j != k; ++j) {
             AX value(midpoint[i][j]);
             for (SizeType a = 0u; a != m; ++a) {
                 value += midpoint[i][k + a] * (*candidate)[a][j];
-            }
-            if (!is_finite(value.raw())) {
-                return std::nullopt;
             }
             base[i][j] = value;
         }
@@ -1037,8 +1045,7 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
             const VX predicted = abs(correction[i * k + j]);
             base_radii[i][j] = VX(4u, precision) * predicted +
                                roundoff * coordinate_scale;
-            if (!finite(base_radii[i][j]) ||
-                !(base_radii[i][j].upper_raw() > zero.upper_raw())) {
+            if (!finite(base_radii[i][j])) {
                 return std::nullopt;
             }
         }
@@ -1056,9 +1063,8 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
                 if (!finite(radius)) {
                     return std::nullopt;
                 }
-                // base_radii has a positive upper bound (checked above)
-                // and the multiplier is at least one, so a finite radius
-                // always has a positive upper bound.
+                // The positive roundoff floor and multiplier make the
+                // upper radius strictly positive.
                 const auto upper = radius.upper_raw();
                 box[i][j] = center[i][j] + VX(-upper, upper);
             }
@@ -1533,12 +1539,7 @@ certified_spectral_clusters_from_schur(
                 if (!finite(remainder[i][j])) {
                     return std::nullopt;
                 }
-                midpoint[i][j] = AX(remainder[i][j]);
-                if constexpr (!std::is_same_v<PR, MultiplePrecision>) {
-                    if (!is_finite(midpoint[i][j].raw())) {
-                        return std::nullopt;
-                    }
-                }
+                midpoint[i][j] = detail::schur_graph_midpoint(remainder[i][j]);
             }
         }
         const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(midpoint);

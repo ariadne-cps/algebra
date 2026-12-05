@@ -2712,6 +2712,46 @@ Void test_sylvester_inclusion_roundoff(PR precision) {
     }
 }
 
+//! \brief A finite Schur midpoint can be recovered when its endpoint sum overflows.
+template<class PR>
+Void test_schur_midpoint_recovery(PR precision) {
+    using X = FloatBounds<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    const X extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
+    const X tiny(ExactDouble(std::ldexp(1.0, -1026)), precision);
+    const X half = extent / X(2u, precision);
+    const X third = one / X(3u, precision);
+    auto& ctx = AlgebraTesting::context();
+    const auto contains = [](const X& enclosure, const X& value) {
+        return enclosure.lower_raw() <= value.lower_raw() && enclosure.upper_raw() >= value.upper_raw();
+    };
+
+    Matrix<X> diagonal(2u, 2u, zero);
+    diagonal[0u][0u] = extent;
+    diagonal[1u][1u] = half;
+    const auto automatic = certified_invariant_graph_from_schur(diagonal, {0u}, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, automatic.has_value());
+    if (automatic) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, contains(automatic->graph_enclosure[0u][0u], zero));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, contains(automatic->restriction_enclosure[0u][0u], extent));
+    }
+
+    // A very small chart box still gives contraction when the off-diagonal
+    // entry is enormous. The certified graph is the first coordinate line.
+    Matrix<X> triangular(2u, 2u, zero);
+    triangular[0u][0u] = X(2u, precision);
+    triangular[0u][1u] = extent;
+    triangular[1u][1u] = X(5u, precision);
+    const Matrix<X> box(1u, 1u, X((-tiny).lower_raw(), tiny.upper_raw()));
+    const Matrix<X> preconditioner(1u, 1u, third);
+    const auto supplied = certified_invariant_graph_from_schur(triangular, {0u}, box, preconditioner, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, supplied.has_value());
+    if (supplied) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, contains(supplied->graph_enclosure[0u][0u], zero));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, contains(supplied->restriction_enclosure[0u][0u], X(2u, precision)));
+    }
+}
+
 //! \brief Finite input endpoints can overflow the binary64 midpoint sum.
 template<class PR>
 Void test_spectral_partition_midpoint_range(PR precision) {
@@ -3015,6 +3055,8 @@ int main(int argc, char** argv) {
                                                       test_spectral_partition_midpoint_range(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
                                                       test_spectral_partition_midpoint_range(MultiplePrecision(2200u)));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_schur_midpoint_recovery(dp));
+                  ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_schur_midpoint_recovery(MultiplePrecision(80u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
