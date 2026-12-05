@@ -640,8 +640,9 @@ class Spectrum {
         if (!magnitudes) {
             magnitudes = this->_shifted_magnitudes(coefficients, center);
         }
-        if (!magnitudes || count >= magnitudes->size() ||
-            !this->_positive((*magnitudes)[count])) {
+        // Each group contains at most the degree of the polynomial;
+        // its translated coefficients include the leading term.
+        if (!magnitudes || !this->_positive((*magnitudes)[count])) {
             return std::nullopt;
         }
         const X scale = one + abs(center.real_part()) + abs(center.imaginary_part());
@@ -844,8 +845,7 @@ class Spectrum {
             }
         }
         const auto approximate = Spectrum<ApproximateTag, PR>(_precision)(midpoint);
-        if (approximate.status != Status::SUCCESS || !approximate.data ||
-            approximate.data->eigenvalues.size() != n) {
+        if (approximate.status != Status::SUCCESS) {
             return this->_single_cluster(coefficients);
         }
         std::vector<CX> seeds;

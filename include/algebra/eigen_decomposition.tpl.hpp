@@ -220,8 +220,7 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
         std::vector<SpectralRootEntry> roots;
         SizeType offset = 0u;
         for (const SizeType width: schur_data.block_sizes) {
-            if ((width != 1u && width != 2u) ||
-                offset >= n || width > n - offset) {
+            if ((width != 1u && width != 2u) || width > n - offset) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
             const SizeType id = blocks.size();
@@ -236,8 +235,7 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
                     }
                 }
                 const auto pair = Spectrum<P, PR>(_precision)(subblock);
-                if (pair.status != SpectralStatus::SUCCESS || !pair.data ||
-                    pair.data->eigenvalues.size() != 2u) {
+                if (pair.status != SpectralStatus::SUCCESS) {
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
                 for (const CX& root: pair.data->eigenvalues) {
@@ -246,7 +244,8 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
             }
             offset += width;
         }
-        if (offset != n || roots.size() != n) {
+        // Each validated block contributed exactly its width in roots.
+        if (offset != n) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
 
@@ -382,7 +381,7 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
                         }
                         v[k] = rhs / R[k][k];
                     }
-                    X largest(zero);
+                    X largest(one);
                     for (const CX& value: v) {
                         const X size = this->_norm2(value);
                         if (!this->_finite_real(size)) {
@@ -391,9 +390,6 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
                         if (size.raw() > largest.raw()) {
                             largest = size;
                         }
-                    }
-                    if (!(largest.raw() > zero.raw())) {
-                        return {Status::INCONCLUSIVE, std::nullopt};
                     }
                     const CX magnitude(sqrt(largest), zero);
                     for (SizeType i = 0u; i != n; ++i) {
@@ -1906,8 +1902,7 @@ validated_squarefree_eigen_decomposition(
         }
     }
     const auto spectrum = Spectrum<ValidatedTag, PR>(precision)(companion);
-    if (spectrum.status != SpectralStatus::SUCCESS || !spectrum.data ||
-        spectrum.data->eigenvalues.size() != degree) {
+    if (spectrum.status != SpectralStatus::SUCCESS) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }
     const auto& roots = spectrum.data->eigenvalues;

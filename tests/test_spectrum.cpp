@@ -617,6 +617,30 @@ Void test_validated_root_clusters(PR precision) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                           positive == 3u && negative == 3u);
     }
+
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        // The large coefficient has a nonfinite binary64 midpoint,
+        // but the weighted three-cycle's characteristic polynomial is
+        // exactly t^3-2^-15. Certify the full cluster without QR seeds.
+        using Raw = typename X::RawType;
+        Matrix<X> cycle(3u, 3u, zero);
+        cycle[0u][1u] = X(ExactDouble(std::ldexp(1.0, 1023)), precision);
+        cycle[1u][2u] = X(ExactDouble(std::ldexp(1.0, -1022)), precision);
+        cycle[2u][0u] = X(ExactDouble(std::ldexp(1.0, -16)), precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), !is_finite(cycle[0u][1u].value_raw()));
+        const auto cluster = solver(cycle);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), cluster.status == Status::SUCCESS && cluster.data);
+        if (cluster.data) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), cluster.data->eigenvalues.size() == 3u);
+            const Raw radius(ExactDouble(std::ldexp(1.0, -5)), precision);
+            for (const auto& value: cluster.data->eigenvalues) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                                  value.real_part().upper_raw() >= radius && value.real_part().lower_raw() <= -radius / Raw(2u, precision));
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                                  value.imaginary_part().lower_raw() <= -radius && value.imaginary_part().upper_raw() >= radius);
+            }
+        }
+    }
 }
 
 //! \brief In-place translation preserves the original two-buffer enclosure.

@@ -338,6 +338,47 @@ Void test_invalid_complex_schur_factors(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       rejected_basis.status == Status::INCONCLUSIVE &&
                                           !rejected_basis.data.has_value());
+
+    const X zero(0u, precision), one(1u, precision);
+    const auto rejects = [&](const Matrix<X>& input, const auto& factors) {
+        const auto result = solver(input, factors);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.status == Status::INCONCLUSIVE && !result.data);
+    };
+    // The last eigenvalue lies within the grouping tolerance of both
+    // earlier representatives, whose gap exceeds that tolerance.
+    const X half_gap = X(192u, precision) * epsilon;
+    Matrix<X> ambiguous(3u, 3u, zero);
+    ambiguous[0u][0u] = one - half_gap;
+    ambiguous[1u][1u] = one + half_gap;
+    ambiguous[2u][2u] = one;
+    using Factors = SchurDecompositionData<ApproximateTag, PR>;
+    rejects(ambiguous, Factors{
+                           Matrix<X>::identity(3u, precision), ambiguous, {1u, 1u, 1u}
+    });
+
+    // Repeated roots enter the eigenspace fallback. Independently
+    // reject a wrong reconstruction and a nonorthogonal factor even
+    // when it is an exact similarity of the repeated diagonal.
+    const Matrix<X> repeated = Matrix<X>::identity(2u, precision);
+    auto perturbed = repeated;
+    perturbed[0u][1u] = one;
+    rejects(perturbed, Factors{
+                           repeated, repeated, {1u, 1u}
+    });
+    rejects(repeated, Factors{
+                          X(2u, precision) * repeated, repeated, {1u, 1u}
+    });
+
+    // A diagonal pair with finite eigenvalues may still overflow the
+    // squared separation used by the numerical grouping test.
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        auto far = repeated;
+        far[0u][0u] = X(ExactDouble(std::ldexp(1.0, 600)), precision);
+        rejects(far, Factors{
+                         repeated, far, {1u, 1u}
+        });
+    }
 }
 
 //! \brief Verify automatic real/complex dispatch through one public API.
