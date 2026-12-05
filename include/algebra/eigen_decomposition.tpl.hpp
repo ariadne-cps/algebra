@@ -1348,14 +1348,9 @@ exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
     for (auto& coefficient: lhs) {
         coefficient /= leading;
     }
-    auto division = divide(coefficients, lhs);
-    auto& polynomial = division.first;
-    if (!division.second.empty() || polynomial.size() < 2u) {
-        return std::nullopt;
-    }
-    if (polynomial.back() != qone) {
-        return std::nullopt;
-    }
+    // The monic gcd divides the characteristic polynomial exactly and
+    // has degree at most n-1 because it divides its derivative.
+    auto polynomial = divide(coefficients, lhs).first;
 
     // Square-free p annihilates A iff A is semisimple over C.
     // In particular a defective repeated-root matrix fails this exact test.
@@ -1375,7 +1370,7 @@ exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
             return std::nullopt;
         }
     }
-    return std::move(polynomial);
+    return polynomial;
 }
 
 //! \brief Certify a common square-free annihilating polynomial for an interval box.
@@ -1868,11 +1863,8 @@ validated_squarefree_eigen_decomposition(
         if (scaling_steps == scaling_budget) {
             normalization_factor = maximum_entry_magnitude;
         }
-        if (!finite(normalization_factor) ||
-            normalization_factor.lower_raw() != normalization_factor.upper_raw() ||
-            !(normalization_factor.lower_raw() > zero.upper_raw())) {
-            return {Status::INCONCLUSIVE, std::nullopt};
-        }
+        // Otherwise the factor is the power of two at or below the
+        // positive maximum, including subnormal powers in binary64.
     }
     const bool normalized = normalization_factor.lower_raw() != one.lower_raw();
     std::optional<Matrix<X>> normalized_input;

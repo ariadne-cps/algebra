@@ -1035,10 +1035,36 @@ Void test_validated_complex_basis(PR precision) {
     coupled_blocks[2u][3u] = coupling;
     // A cached partition must not hide an uncertain off-block coupling.
     const std::vector<std::vector<SizeType>> original_partition{{0u, 2u}, {1u, 3u}, {4u}};
-    const auto stale_partition = detail::validated_independent_eigen_blocks(
-        coupled_blocks, precision, nullptr, true, &original_partition);
-    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        stale_partition.status == Status::INCONCLUSIVE && !stale_partition.data);
+    const auto reject_partition = [&](const Matrix<X>& input,
+                                      const std::vector<std::vector<SizeType>>& partition) {
+        const auto result = detail::validated_independent_eigen_blocks(
+            input, precision, nullptr, true, &partition);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.status == Status::INCONCLUSIVE && !result.data);
+    };
+    reject_partition(coupled_blocks, original_partition);
+    reject_partition(varying_blocks, {
+                                         {0u, 1u, 2u, 3u, 4u}
+    });
+    reject_partition(varying_blocks, {
+                                         {0u, 2u},
+                                         {},
+                                         {1u, 3u, 4u}
+    });
+    reject_partition(varying_blocks, {
+                                         {0u, 2u},
+                                         {1u, 3u, 4u},
+                                         {5u}
+    });
+    reject_partition(varying_blocks, {
+                                         {0u, 2u},
+                                         {1u, 3u, 4u},
+                                         {0u}
+    });
+    reject_partition(varying_blocks, {
+                                         {0u, 2u},
+                                         {1u, 3u}
+    });
     const auto rejected_coupled_blocks = solver(coupled_blocks);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
         rejected_coupled_blocks.status == Status::INCONCLUSIVE &&
@@ -1237,6 +1263,11 @@ Void test_scaled_squarefree_certificates(PR precision) {
         // The power-of-two search exhausts its budget at this exponent.
         using Raw = typename X::RawType;
         factors.emplace_back(shft(Raw(1u, precision), Int(2050)));
+    } else {
+        // Leave room for the largest entry while exercising both
+        // subnormal scaling and the top of the binary64 normal range.
+        factors.emplace_back(ExactDouble(std::ldexp(1.0, -1072)), precision);
+        factors.emplace_back(ExactDouble(std::ldexp(1.0, 1021)), precision);
     }
     for (const X& factor: factors) {
         const X twice_factor = two_value * factor;
