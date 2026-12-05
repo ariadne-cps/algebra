@@ -371,6 +371,33 @@ Void test_invalid_complex_schur_factors(PR precision) {
                           X(2u, precision) * repeated, repeated, {1u, 1u}
     });
 
+    // A repeated zero eigenvalue makes the reconstruction residual
+    // identically zero, so a nonfinite Gram matrix must fail on its own.
+    const Matrix<X> null_operator(2u, 2u, zero);
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        Matrix<X> bad_gram(repeated);
+        bad_gram[0u][0u] = pow(X(2u, precision), 600);
+        rejects(null_operator, Factors{
+                                   bad_gram, null_operator, {1u, 1u}
+        });
+    }
+    auto nonfinite_repeated_basis = repeated;
+    nonfinite_repeated_basis[0u][0u] = X(Raw::inf(precision));
+    rejects(null_operator, Factors{
+                               nonfinite_repeated_basis, null_operator, {1u, 1u}
+    });
+
+    // Reconstructing the zero matrix with this tiny false eigenvalue
+    // passes the loose Schur residual tolerance. The separated third
+    // root still requires a rank-one shifted matrix at the repeated zero
+    // root, so the rank check must independently reject the factors.
+    const Matrix<X> null_three(3u, 3u, zero);
+    Matrix<X> false_root(null_three);
+    false_root[2u][2u] = X(512u, precision) * epsilon;
+    rejects(null_three, Factors{
+                            Matrix<X>::identity(3u, precision), false_root, {1u, 1u, 1u}
+    });
+
     // Opposite-sign eigenvalues can differ by more than the largest
     // finite binary64 value. Both this separated spectrum and its
     // repeated-root counterpart still have exact coordinate bases.
