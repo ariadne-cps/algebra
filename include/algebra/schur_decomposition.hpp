@@ -67,6 +67,25 @@ FloatApproximation<PR> finite_interval_midpoint(const FloatBounds<PR>& value) {
     }
 }
 
+//! \brief Discriminant of a real two-by-two block.
+//! \details Scale the smaller off-diagonal first. This avoids overflow
+//! in 4*b when b*c fits, while keeping the factor of four ahead of a
+//! product that could otherwise underflow.
+template<class X, class PR>
+X two_by_two_discriminant(const X& a, const X& b, const X& c, const X& d, PR precision) {
+    const auto magnitude = [](const X& value) {
+        if constexpr (std::is_same_v<X, FloatBounds<PR>>) {
+            return abs(value).upper_raw();
+        } else {
+            return abs(value).raw();
+        }
+    };
+    const X four(4u, precision);
+    const X four_product = magnitude(b) <= magnitude(c) ? (four * b) * c : b * (four * c);
+    // Squaring the diagonal difference preserves its interval dependency.
+    return sqr(a - d) + four_product;
+}
+
 } // namespace detail
 
 //! \brief Status of a Schur computation; INCONCLUSIVE is not nonexistence.
@@ -263,11 +282,9 @@ struct SchurDecompositionData {
                 }
                 if (width == 2u) {
                     const SizeType k = covered;
-                    const X discriminant =
-                        sqr(quasi_triangular[k][k] -
-                            quasi_triangular[k + 1u][k + 1u]) +
-                        X(4u, precision) * quasi_triangular[k][k + 1u] *
-                            quasi_triangular[k + 1u][k];
+                    const X discriminant = detail::two_by_two_discriminant<X>(
+                        quasi_triangular[k][k], quasi_triangular[k][k + 1u],
+                        quasi_triangular[k + 1u][k], quasi_triangular[k + 1u][k + 1u], precision);
                     if (!finite(discriminant) ||
                         !(discriminant.raw() < zero.raw())) {
                         return std::nullopt;
@@ -500,11 +517,9 @@ struct SchurDecompositionData {
                 for (const SizeType width: reordered.block_sizes) {
                     if (width == 2u) {
                         allowed[offset] = true;
-                        const X discriminant =
-                            sqr(T[offset][offset] -
-                                T[offset + 1u][offset + 1u]) +
-                            X(4u, precision) * T[offset][offset + 1u] *
-                                T[offset + 1u][offset];
+                        const X discriminant = detail::two_by_two_discriminant<X>(
+                            T[offset][offset], T[offset][offset + 1u],
+                            T[offset + 1u][offset], T[offset + 1u][offset + 1u], precision);
                         if (!finite(discriminant) ||
                             !(discriminant.raw() < zero.raw())) {
                             return false;
@@ -977,7 +992,7 @@ class SchurDecomposition {
                 const X& b = T[active - 2u][active - 1u];
                 const X& c = T[active - 1u][active - 2u];
                 const X& d = T[active - 1u][active - 1u];
-                const X disc = sqr(a - d) + X(4u, _precision) * b * c;
+                const X disc = detail::two_by_two_discriminant<X>(a, b, c, d, _precision);
                 if (!this->_finite(disc)) {
                     return {SchurStatus::INCONCLUSIVE, std::nullopt};
                 }

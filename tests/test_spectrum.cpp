@@ -972,6 +972,40 @@ Void test_small_and_degenerate_cases(PR precision) {
         overflow_disc[1u][0u] = pow(AX(2u, precision), 600);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_disc).status == Status::INCONCLUSIVE);
 
+        // Multiplying the large off-diagonal by four first overflows;
+        // the product of the two opposite scales is exactly +/-1.
+        const ExactDouble near_limit(std::ldexp(1.0, 1022));
+        const ExactDouble reciprocal(std::ldexp(1.0, -1022));
+        for (const Int sign: {-1, 1}) {
+            Matrix<AX> a(2u, 2u, azero);
+            Matrix<VX> v(2u, 2u, vzero);
+            a[0u][1u] = AX(near_limit, precision);
+            a[1u][0u] = AX(sign, precision) * AX(reciprocal, precision);
+            v[0u][1u] = VX(near_limit, precision);
+            v[1u][0u] = VX(sign, precision) * VX(reciprocal, precision);
+            const auto ar = approximate(a);
+            const auto vr = validated(v);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, ar.status == Status::SUCCESS && ar.data);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, vr.status == Status::SUCCESS && vr.data);
+            for (SizeType i = 0u; i != 2u; ++i) {
+                const Int expected = i == 0u ? -1 : 1;
+                const Int real = sign > 0 ? expected : 0;
+                const Int imaginary = sign < 0 ? expected : 0;
+                if (ar.data) {
+                    const auto& value = ar.data->eigenvalues[i];
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                      value.real_part().raw() == AX(real, precision).raw() &&
+                                                          value.imaginary_part().raw() == AX(imaginary, precision).raw());
+                }
+                if (vr.data) {
+                    const auto& value = vr.data->eigenvalues[i];
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                                      encloses(value.real_part(), real, precision) &&
+                                                          encloses(value.imaginary_part(), imaginary, precision));
+                }
+            }
+        }
+
         // The determinant h^2-1 overflows, while both roots h +/- 1
         // round to h in an approximate binary64 decomposition.
         const AX large_diagonal = pow(AX(2u, precision), 664);

@@ -3319,11 +3319,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
     const X& c = M[1u][0u];
     const X& d = M[1u][1u];
     const X two_value(2u, _precision);
-    const X four(4u, _precision);
 
-    // sqr rather than multiplication is necessary for interval inputs:
-    // (a-d)*(a-d) may include negative values due to dependency.
-    const X discriminant = sqr(a - d) + four * b * c;
+    const X discriminant = two_by_two_discriminant<X>(a, b, c, d, _precision);
     if (!this->_positive(discriminant)) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }

@@ -301,8 +301,7 @@ class Spectrum {
             const X& b = A[0u][1u];
             const X& c = A[1u][0u];
             const X& d = A[1u][1u];
-            // sqr() avoids spurious negative interval products.
-            const X discriminant = sqr(a - d) + X(4u, _precision) * b * c;
+            const X discriminant = detail::two_by_two_discriminant<X>(a, b, c, d, _precision);
             if (!this->_finite(discriminant)) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
