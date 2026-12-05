@@ -28,6 +28,7 @@
 #ifndef ARIADNE_MATRIX_SEMIGROUP_HPP
 #define ARIADNE_MATRIX_SEMIGROUP_HPP
 
+#include <algorithm>
 #include <type_traits>
 #include <utility>
 
@@ -180,7 +181,8 @@ FloatUpperBound<PR> log_norm_2_upper(const Matrix<FloatBounds<PR>>& A,
         // This is only a trial point, so rounding of the midpoint
         // does not affect the certificate.
         const Raw candidate = (X(floor) / two_value + X(upper) / two_value).upper_raw();
-        if (!(floor < candidate && candidate < upper)) {
+        // Outward rounding keeps the upper endpoint above the floor.
+        if (!(candidate < upper)) {
             break;
         }
         Matrix<X> shifted(n, n, zero);
@@ -271,12 +273,7 @@ FloatUpperBound<PR> semigroup_integral_bound(const FloatUpperBound<PR>& mu,
     }
     if (mu.raw() < zero.upper_raw()) {
         const Raw saturation = (-one / rate).upper_raw();
-        if (horizon.upper_raw() < bound) {
-            bound = horizon.upper_raw();
-        }
-        if (saturation < bound) {
-            bound = saturation;
-        }
+        bound = std::min(std::min(bound, horizon.upper_raw()), saturation);
     }
     return FloatUpperBound<PR>(bound);
 }

@@ -62,6 +62,16 @@ void test_logarithmic_norms(PR precision) {
     const auto weighted = weighted_log_norm(A, weights);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, weighted.raw() == Raw(-1, precision));
 
+    const Matrix<X> empty(0u, 0u, zero);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)log_norm_2_upper(rectangular));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)log_norm_2_upper(empty));
+    Matrix<X> invalid(A);
+    for (const X& invalid_entry: {X(1, 0, precision), X(zero.lower_raw(), Raw::inf(precision)),
+                                  X(-Raw::inf(precision), zero.upper_raw())}) {
+        invalid[0u][1u] = invalid_entry;
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)log_norm_2_upper(invalid));
+    }
+
     // Symmetric part [[-2,2],[2,-3]], lambda_max=(-5+sqrt(17))/2.
     // Exact dyadic brackets: -449/1024 < (-5+sqrt(17))/2 < -7/16.
     // Squaring the shifted endpoints gives (2111/512)^2 < 17 < (33/8)^2.
@@ -167,6 +177,16 @@ void test_semigroup_bounds(PR precision) {
         const Vector<Raw> mismatched_weight(1u, Raw(1u, other_precision));
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)weighted_log_norm(scalar, mismatched_weight));
     }
+    const U nonfinite_rate(Raw::inf(precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)semigroup_bound(nonfinite_rate, horizon));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)semigroup_integral_bound(nonfinite_rate, horizon));
+    for (const X& invalid_time: {X(-1, 1, precision), X(2, 1, precision),
+                                 X(zero.lower_raw(), Raw::inf(precision)),
+                                 X(-Raw::inf(precision), one.upper_raw())}) {
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)semigroup_bound(decay, invalid_time));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)semigroup_integral_bound(decay, invalid_time));
+    }
+
     const auto decreasing = semigroup_bound(decay, X(1, 2, precision));
     const X earliest = exp(X(-10, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, decreasing.raw() >= earliest.upper_raw());
