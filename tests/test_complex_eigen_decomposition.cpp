@@ -956,6 +956,22 @@ Void test_validated_complex_basis(PR precision) {
     repeated[2u][3u] = -one;
     repeated[3u][2u] = one;
     check(repeated, {{0, -1}, {0, -1}, {0, 1}, {0, 1}}, EigenDecompositionStrategy::COMPLEX_BLOCK_DIAGONAL);
+    // A numerical candidate has a complete basis, but every numerical
+    // complex root has two conjugate matches. A simple-root proof may
+    // not reuse that ambiguous pairing or certify a repeated root.
+    using AX = FloatApproximation<PR>;
+    const auto repeated_midpoint = detail::ComplexEigenDecomposition<ApproximateTag, PR>(precision)(
+        Matrix<AX>(midpoint(repeated)));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      repeated_midpoint.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
+                                          repeated_midpoint.data);
+    EigenDecompositionDiagnostics repeated_diagnostics;
+    const auto simple_repeated = detail::validated_simple_complex_eigen_decomposition(
+        repeated, precision, &repeated_diagnostics);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      simple_repeated.status == detail::ComplexEigenDecompositionStatus::INCONCLUSIVE &&
+                                          !simple_repeated.data && repeated_diagnostics.complex_conjugate_reuses == 0u &&
+                                          repeated_diagnostics.complex_krawczyk_eigenpair_attempts > 0u);
     const auto quadratic_repeated = detail::validated_quadratic_complex_eigen_decomposition(
         repeated, precision, nullptr);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -1461,6 +1477,7 @@ Void test_scaled_squarefree_certificates(PR precision) {
         // The power-of-two search exhausts its budget at this exponent.
         using Raw = typename X::RawType;
         factors.emplace_back(shft(Raw(1u, precision), Int(2050)));
+        factors.emplace_back(shft(Raw(1u, precision), Int(-2050)));
     } else {
         // Leave room for the largest entry while exercising both
         // subnormal scaling and the top of the binary64 normal range.
