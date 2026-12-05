@@ -724,8 +724,19 @@ contracts. This roadmap records development status and outstanding verification.
   tests of Schur factorization, block selection and reordering, whole
   conjugate blocks, original-family graph proofs and rejection.
   CI pending. No C++ algorithm or benchmark changes.
-- Next: matching C++ and Python tutorials, numerical comparisons and
-  final documentation/format/CI review.
+- At `aa0e065`, Python parity was accepted by the user; macOS,
+  Ubuntu, Sanitizers and Coverage passed, Windows was still running
+  at inspection.
+- Extend the existing standalone C++ and Python tutorials with matching
+  DP/MP80 examples for Spectrum without an eigenbasis, real Schur and
+  all public block/subspace operations, fixed and local invariant graphs,
+  both Schur-seeded graph overloads and all three spectral partition
+  APIs. Preserve the earlier eigenpair and ordinary algebra examples.
+  Explain the approximate/validated distinction and expected failures.
+  Update tutorial README; no solver, binding or benchmark changes.
+  The existing tutorial CI steps build/run the installed C++ and Python
+  examples. New tutorial execution pending.
+- Next: numerical comparisons and final documentation/format/CI review.
 
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for

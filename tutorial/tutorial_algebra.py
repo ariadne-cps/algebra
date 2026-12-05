@@ -11,6 +11,124 @@ def show(label, value):
     print(f"{label}: {value}")
 
 
+def show_spectral_analysis(precision, prefix):
+    approximate_matrix = globals()[prefix + "ApproximationMatrix"]
+    bounds_matrix = globals()[prefix + "BoundsMatrix"]
+    AX = globals()[prefix + "Approximation"]
+    VX = globals()[prefix + "Bounds"]
+    approximate_spectrum = globals()[prefix + "ApproximationSpectrum"](precision)
+    validated_spectrum = globals()[prefix + "BoundsSpectrum"](precision)
+    approximate_schur = globals()[prefix + "ApproximationSchurDecomposition"](precision)
+    validated_schur = globals()[prefix + "BoundsSchurDecomposition"](precision)
+    validated_eigen = globals()[prefix + "BoundsEigenDecomposition"](precision)
+    one = VX(1, precision)
+
+    section("Spectrum without an eigenbasis")
+    # The defective Jordan block has two roots equal to 2, but no full eigenbasis.
+    jordan = approximate_matrix([[2, 1], [0, 2]], precision)
+    bounded_jordan = bounds_matrix([[2, 1], [0, 2]], precision)
+    approximate_roots = approximate_spectrum(jordan)
+    certified_roots = validated_spectrum(bounded_jordan)
+    assert approximate_roots.status == SpectralStatus.SUCCESS and approximate_roots.data is not None
+    assert certified_roots.status == SpectralStatus.SUCCESS and certified_roots.data is not None
+    show("approximate spectrum", approximate_roots.data.eigenvalues)
+    show("validated spectrum (with multiplicity)", certified_roots.data.eigenvalues)
+    no_basis = validated_eigen(bounded_jordan)
+    assert no_basis.status == EigenDecompositionStatus.INCONCLUSIVE and no_basis.data is None
+    show("validated full eigenbasis", "inconclusive")
+
+    section("Real Schur form and invariant subspaces")
+    # Reordering acts on entire Schur blocks, including nonreal pairs.
+    triangular = approximate_matrix([[2, 1], [0, 3]], precision)
+    schur = approximate_schur(triangular)
+    assert schur.status == SchurStatus.SUCCESS and schur.data is not None
+    factors = schur.data
+    show("Q", factors.orthogonal)
+    show("T", factors.quasi_triangular)
+    show("Schur block sizes", factors.block_sizes)
+    leading = factors.leading_invariant_subspace(1, precision)
+    reordered = factors.reorder_blocks([1, 0], precision)
+    selected = factors.selected_invariant_subspace([1], precision)
+    center, radius = AX(3, precision), AX(1, precision) / AX(2, precision)
+    blocks = factors.blocks_in_real_disk(center, radius, precision)
+    disk_space = factors.invariant_subspace_in_real_disk(center, radius, precision)
+    assert all(value is not None for value in (leading, reordered, selected, blocks, disk_space))
+    show("leading basis", leading.basis)
+    show("reordered T", reordered.quasi_triangular)
+    show("selected basis", selected.basis)
+    show("selected restriction", selected.restriction)
+    show("blocks in disk", blocks)
+    show("disk-selected basis", disk_space.basis)
+    rotation = approximate_matrix([[0, -1], [1, 0]], precision)
+    pair = approximate_schur(rotation)
+    assert pair.status == SchurStatus.SUCCESS and pair.data is not None
+    assert pair.data.block_sizes == [2]
+    print("rotation has one Schur block of size 2")
+    unavailable = validated_schur(bounded_jordan)
+    assert unavailable.status == SchurStatus.INCONCLUSIVE and unavailable.data is None
+    show("validated Schur", "inconclusive (use the certificate APIs below)")
+
+    section("Certified invariant graphs")
+    # Coordinate space e0 and fixed graph (1,1) for the point matrix.
+    point = bounds_matrix([[2, 1], [0, 3]], precision)
+    graph_center = bounds_matrix([[1]], precision)
+    coordinate = certified_coordinate_invariant_subspace(point, [0], precision)
+    fixed = certified_invariant_graph(point, graph_center, precision)
+    candidate = approximate_invariant_graph_from_schur(triangular, [1], precision)
+    assert all(value is not None for value in (coordinate, fixed, candidate))
+    show("coordinate basis", coordinate.basis)
+    show("fixed graph basis", fixed.basis)
+    show("fixed graph restriction", fixed.restriction)
+    show("approximate Schur graph", candidate)
+
+    # A21 varies in [-1/1024,1/1024]; certify a locally unique graph for
+    # every member, not the midpoint eigenvector or a single fixed graph.
+    family = bounds_matrix([[2, 1], [{"-0.0009765625": "0.0009765625"}, 3]], precision)
+    assert certified_invariant_graph(family, graph_center, precision) is None
+    box = bounds_matrix([[{"0.9375": "1.0625"}]], precision)
+    preconditioner = bounds_matrix([[-1]], precision)
+    local = certified_invariant_graph_near(family, graph_center, box, preconditioner, precision)
+    seeded = certified_invariant_graph_from_schur(family, [1], box, preconditioner, precision)
+    automatic = certified_invariant_graph_from_schur(family, [1], precision)
+    assert all(value is not None for value in (local, seeded, automatic))
+    show("fixed graph on interval family", "inconclusive")
+    show("local graph enclosure", local.graph_enclosure)
+    show("Schur-seeded graph enclosure", seeded.graph_enclosure)
+    show("automatic graph enclosure", automatic.graph_enclosure)
+    show("automatic restriction", automatic.restriction_enclosure)
+
+    section("Certified spectral partitions")
+    # Separate the defective cluster at 2 from 5 with a disk of radius 1.
+    clustered = bounds_matrix([[2, 1, 1], [0, 2, 1], [0, 0, 5]], precision)
+    two, five = VX(2, precision), VX(5, precision)
+    subspace = certified_spectral_subspace_from_schur(clustered, [0, 1], two, one, precision)
+    decomposition = certified_spectral_decomposition_from_schur(clustered, [0, 1], two, one, precision)
+    assert subspace is not None and decomposition is not None
+    show("inside eigenvalues", subspace.inside_eigenvalues)
+    show("outside eigenvalues", subspace.outside_eigenvalues)
+    show("chart graph", subspace.graph.graph_enclosure)
+    show("original-coordinate basis", subspace.basis_enclosure)
+    show("restriction", subspace.graph.restriction_enclosure)
+    show("quotient", subspace.quotient_enclosure)
+    show("Sylvester enclosure", decomposition.sylvester_enclosure)
+    show("combined basis", decomposition.basis_enclosure)
+    show("inverse basis", decomposition.inverse_basis_enclosure)
+
+    # A complete partition into three disks retains block restrictions.
+    multi = bounds_matrix([[2, 1, 1, 0], [0, 2, 1, 0],
+                           [0, 0, 5, 1], [0, 0, 0, 8]], precision)
+    disks = [(center, one) for center in (two, five, VX(8, precision))]
+    partition = certified_spectral_clusters_from_schur(multi, disks, precision)
+    assert partition is not None and len(partition.restrictions) == 3
+    for i, (restriction, roots) in enumerate(zip(partition.restrictions, partition.eigenvalues)):
+        show(f"cluster {i} restriction", restriction)
+        show("cluster eigenvalues", roots)
+    show("cluster basis", partition.basis_enclosure)
+    show("cluster inverse basis", partition.inverse_basis_enclosure)
+    assert certified_spectral_clusters_from_schur(multi, disks[:2], precision) is None
+    show("incomplete disk cover", "inconclusive")
+
+
 def tutorial_algebra():
     dp = DoublePrecision()
 
@@ -87,6 +205,11 @@ def tutorial_algebra():
                     show(f"validated complex eigenvalue {index}", value)
                     show(f"validated complex eigenvector {index}",
                          (factors.eigenvectors[0, index], factors.eigenvectors[1, index]))
+
+    section("Spectral analysis in double precision")
+    show_spectral_analysis(dp, "FloatDP")
+    section("Spectral analysis in multiple precision (80 bits)")
+    show_spectral_analysis(MultiplePrecision(80), "FloatMP")
 
     section("Multi-indices and sparse expansions")
 

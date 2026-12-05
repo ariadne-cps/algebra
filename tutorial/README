@@ -11,6 +11,25 @@ The Python version uses the installed pyariadne_algebra module:
 
     python3 tutorial_algebra.py
 
-Both versions demonstrate real approximate and validated eigenpairs at
-DoublePrecision and MultiplePrecision, plus approximate and validated complex
-eigenpairs for a rotation. Eigenvector columns correspond to the returned eigenvalues.
+Both versions use matching spectral examples at DoublePrecision and
+MultiplePrecision (80 bits):
+
+- Real and complex approximate and validated eigendecompositions; eigenvector
+  columns correspond to the returned eigenvalues.
+- Spectrum of a defective Jordan block: algebraic multiplicity does not imply
+  a full eigenbasis.
+- Approximate real Schur form, leading and reordered invariant subspaces,
+  whole-block selection and disk selection. A nonreal pair occupies one
+  real 2x2 Schur block. Validated Schur is not implemented.
+- Coordinate and fixed invariant graphs, local graph certification of a
+  varying interval family, numerical Schur candidates and both supplied-box
+  and automatic Schur-seeded proofs.
+- Certified spectral subspaces, complementary bases via Sylvester equations
+  and complete multicluster partitions with block restrictions.
+
+A numerical Schur form is not a certificate. A validated graph enclosure
+describes a coherent graph for every matrix in the family, not a single
+fixed graph or an arbitrary independent choice of interval entries.
+An inconclusive result does not prove that the mathematical object is absent.
+The examples check expected outcomes and include deliberate certification
+failures. The ordinary algebra, polynomial and differential examples remain.
