@@ -371,15 +371,24 @@ Void test_invalid_complex_schur_factors(PR precision) {
                           X(2u, precision) * repeated, repeated, {1u, 1u}
     });
 
-    // A diagonal pair with finite eigenvalues may still overflow the
-    // squared separation used by the numerical grouping test.
+    // Opposite-sign eigenvalues can differ by more than the largest
+    // finite binary64 value. Both this separated spectrum and its
+    // repeated-root counterpart still have exact coordinate bases.
+    const X extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
-        auto far = repeated;
-        far[0u][0u] = X(ExactDouble(std::ldexp(1.0, 600)), precision);
-        rejects(far, Factors{
-                         repeated, far, {1u, 1u}
+        auto inconsistent = repeated;
+        inconsistent[0u][0u] = extent;
+        rejects(repeated, Factors{
+                              repeated, inconsistent, {1u, 1u}
         });
     }
+    Matrix<X> wide(3u, 3u, zero);
+    wide[0u][0u] = -extent;
+    wide[1u][1u] = one;
+    wide[2u][2u] = extent;
+    check_complex_factorization(wide, precision);
+    wide[1u][1u] = extent;
+    check_complex_factorization(wide, precision);
 }
 
 //! \brief Verify automatic real/complex dispatch through one public API.

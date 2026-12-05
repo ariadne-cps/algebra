@@ -193,9 +193,9 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
                 }
             }
         }
-        const X separation = X(256u, _precision) * eps * scale;
-        const X residual_limit = X(32768u, _precision) * eps * scale *
-                                 X(static_cast<unsigned>(n * n), _precision);
+        // Perform the numerical comparisons at the input scale. The
+        // eigenvalues returned below retain their original units.
+        const X separation = X(256u, _precision) * eps;
         const X basis_limit = X(32768u, _precision) * eps *
                               X(static_cast<unsigned>(n * n), _precision);
         const X pivot_limit = X(256u, _precision) * eps *
@@ -253,15 +253,19 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
         // spectrum. Otherwise form numerical eigenspaces on A itself.
         // Closeness is a candidate grouping, not a proof of equality.
         const X min_gap_squared = sqr(separation);
+        std::vector<CX> scaled_roots;
+        scaled_roots.reserve(n);
         std::vector<std::vector<SizeType>> groups;
         for (SizeType i = 0u; i != n; ++i) {
             if (!this->_finite(roots[i].eigenvalue)) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
+            scaled_roots.emplace_back(roots[i].eigenvalue.real_part() / scale,
+                                      roots[i].eigenvalue.imaginary_part() / scale);
             SizeType match = groups.size();
             for (SizeType g = 0u; g != groups.size(); ++g) {
                 const X distance_squared = this->_norm2(
-                    roots[i].eigenvalue - roots[groups[g].front()].eigenvalue);
+                    scaled_roots[i] - scaled_roots[groups[g].front()]);
                 if (!this->_finite_real(distance_squared)) {
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
@@ -279,12 +283,13 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
             }
         }
 
+        const Matrix<X> scaled_input = A / scale;
+        const Matrix<X> scaled_triangular = T / scale;
         ComplexMatrix<X> V(n, n, complex_zero);
         if (groups.size() != n) {
             // Validate that supplied Schur factors are finite and
             // consistent with the original input, also on the fallback.
-            const X residual_squared = sqr(residual_limit);
-            const X orthogonal_squared = sqr(basis_limit);
+            const X limit_squared = sqr(basis_limit);
             for (SizeType i = 0u; i != n; ++i) {
                 for (SizeType j = 0u; j != n; ++j) {
                     if (!this->_finite_real(T[i][j]) || !this->_finite_real(Q[i][j])) {
@@ -292,16 +297,16 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
                     }
                     X aq(zero), qt(zero), gram(zero);
                     for (SizeType k = 0u; k != n; ++k) {
-                        aq += A[i][k] * Q[k][j];
-                        qt += Q[i][k] * T[k][j];
+                        aq += scaled_input[i][k] * Q[k][j];
+                        qt += Q[i][k] * scaled_triangular[k][j];
                         gram += Q[k][i] * Q[k][j];
                     }
                     const X residual = sqr(aq - qt);
                     const X orthogonal = sqr(gram - (i == j ? one : zero));
                     if (!this->_finite_real(residual) ||
                         !this->_finite_real(orthogonal) ||
-                        residual.raw() > residual_squared.raw() ||
-                        orthogonal.raw() > orthogonal_squared.raw()) {
+                        residual.raw() > limit_squared.raw() ||
+                        orthogonal.raw() > limit_squared.raw()) {
                         return {Status::INCONCLUSIVE, std::nullopt};
                     }
                 }
@@ -315,18 +320,15 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
             const X rank_threshold = separation *
                 X(static_cast<unsigned>(n), _precision);
             const X rank_squared = sqr(rank_threshold);
-            if (!this->_finite_real(rank_squared) || !this->_finite_real(residual_squared)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
             for (const auto& group: groups) {
-                const CX lambda = roots[group.front()].eigenvalue;
+                const CX lambda = scaled_roots[group.front()];
                 const SizeType rank = n - group.size();
                 ComplexMatrix<X> R(n, n, complex_zero);
                 std::vector<SizeType> permutation(n);
                 for (SizeType i = 0u; i != n; ++i) {
                     permutation[i] = i;
                     for (SizeType j = 0u; j != n; ++j) {
-                        R[i][j] = CX(A[i][j], zero) - (i == j ? lambda : complex_zero);
+                        R[i][j] = CX(scaled_input[i][j], zero) - (i == j ? lambda : complex_zero);
                     }
                 }
                 for (SizeType k = 0u; k != n; ++k) {
@@ -395,12 +397,13 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
                     for (SizeType i = 0u; i != n; ++i) {
                         V[permutation[i]][group[f]] = v[i] / magnitude;
                     }
-                    roots[group[f]].eigenvalue = lambda;
+                    scaled_roots[group[f]] = lambda;
+                    roots[group[f]].eigenvalue = roots[group.front()].eigenvalue;
                 }
             }
         } else {
             for (SizeType col = 0u; col != n; ++col) {
-                const CX& lambda = roots[col].eigenvalue;
+                const CX& lambda = scaled_roots[col];
                 const SizeType id = roots[col].block;
                 const Block& target = blocks[id];
                 std::vector<CX> w(n, complex_zero);
@@ -411,8 +414,8 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
                     // The vector (b,lambda-a) solves the first
                     // row of (B-lambda I)w=0 identically. Since
                     // the discriminant is negative, b is nonzero.
-                    w[k] = CX(T[k][k + 1u], zero);
-                    w[k + 1u] = lambda - CX(T[k][k], zero);
+                    w[k] = CX(scaled_triangular[k][k + 1u], zero);
+                    w[k + 1u] = lambda - CX(scaled_triangular[k][k], zero);
                 }
 
                 for (SizeType before = id; before > 0u;) {
@@ -423,19 +426,19 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
                     CX rhs0(complex_zero);
                     CX rhs1(complex_zero);
                     for (SizeType j = end; j != n; ++j) {
-                        rhs0 += CX(T[k][j], zero) * w[j];
+                        rhs0 += CX(scaled_triangular[k][j], zero) * w[j];
                         if (block.width == 2u) {
-                            rhs1 += CX(T[k + 1u][j], zero) * w[j];
+                            rhs1 += CX(scaled_triangular[k + 1u][j], zero) * w[j];
                         }
                     }
                     if (block.width == 1u) {
-                        const CX divisor = lambda - CX(T[k][k], zero);
+                        const CX divisor = lambda - CX(scaled_triangular[k][k], zero);
                         w[k] = rhs0 / divisor;
                     } else {
-                        const CX lambda_a = lambda - CX(T[k][k], zero);
-                        const CX lambda_d = lambda - CX(T[k + 1u][k + 1u], zero);
-                        const CX b(T[k][k + 1u], zero);
-                        const CX c(T[k + 1u][k], zero);
+                        const CX lambda_a = lambda - CX(scaled_triangular[k][k], zero);
+                        const CX lambda_d = lambda - CX(scaled_triangular[k + 1u][k + 1u], zero);
+                        const CX b(scaled_triangular[k][k + 1u], zero);
+                        const CX c(scaled_triangular[k + 1u][k], zero);
                         const CX determinant = lambda_a * lambda_d - b * c;
                         w[k] = (lambda_d * rhs0 + b * rhs1) / determinant;
                         w[k + 1u] = (c * rhs0 + lambda_a * rhs1) / determinant;
@@ -468,14 +471,14 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
             }
         }
 
-        const X residual_squared = sqr(residual_limit);
+        const X residual_squared = sqr(basis_limit);
         for (SizeType col = 0u; col != n; ++col) {
             for (SizeType row = 0u; row != n; ++row) {
                 CX action(complex_zero);
                 for (SizeType k = 0u; k != n; ++k) {
-                    action += CX(A[row][k], zero) * V[k][col];
+                    action += CX(scaled_input[row][k], zero) * V[k][col];
                 }
-                const CX residual = action - roots[col].eigenvalue * V[row][col];
+                const CX residual = action - scaled_roots[col] * V[row][col];
                 const X size = this->_norm2(residual);
                 if (!this->_finite_real(size) ||
                     size.raw() > residual_squared.raw()) {
