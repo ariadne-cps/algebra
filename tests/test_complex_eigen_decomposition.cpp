@@ -1152,6 +1152,16 @@ Void test_validated_complex_basis(PR precision) {
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(),
                                          (void)detail::validated_independent_eigen_blocks(rectangular, precision, nullptr, true));
 
+    const Matrix<X> inverted_scalar(1u, 1u, X(2, 1, precision));
+    const auto invalid_scalar = solver(inverted_scalar);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      invalid_scalar.status == Status::INCONCLUSIVE && !invalid_scalar.data);
+    Matrix<X> inverted_rotation(rotation);
+    inverted_rotation[0u][1u] = X(-1, -2, precision);
+    const auto invalid_rotation = solver(inverted_rotation);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      invalid_rotation.status == Status::INCONCLUSIVE && !invalid_rotation.data);
+
     // Unbounded input cannot certify a finite basis by any fallback.
     using Raw = typename X::RawType;
     Matrix<X> unbounded(dense);

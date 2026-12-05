@@ -43,6 +43,13 @@ namespace Ariadne {
 
 namespace detail {
 
+//! \brief Check the representation of a finite closed interval.
+template<class PR>
+bool finite_ordered_interval(const FloatBounds<PR>& value) {
+    return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
+           static_cast<bool>(value.lower_raw() <= value.upper_raw());
+}
+
 //! \brief Form a rounded midpoint from checked finite interval endpoints.
 template<class PR>
 FloatApproximation<PR> finite_interval_midpoint(const FloatBounds<PR>& value) {

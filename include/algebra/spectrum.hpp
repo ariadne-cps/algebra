@@ -832,10 +832,7 @@ class Spectrum {
         Matrix<AX> midpoint(n, n, AX(0u, _precision));
         for (SizeType i = 0u; i != n; ++i) {
             for (SizeType j = 0u; j != n; ++j) {
-                midpoint[i][j] = AX(A[i][j]);
-                if (!is_finite(midpoint[i][j].raw())) {
-                    return this->_single_cluster(coefficients);
-                }
+                midpoint[i][j] = detail::finite_interval_midpoint(A[i][j]);
             }
         }
         const auto approximate = Spectrum<ApproximateTag, PR>(_precision)(midpoint);
@@ -856,7 +853,7 @@ class Spectrum {
 
     bool _finite(const X& x) const {
         if constexpr (std::is_same_v<P, ValidatedTag>) {
-            return is_finite(x.lower_raw()) && is_finite(x.upper_raw());
+            return detail::finite_ordered_interval(x);
         } else {
             return is_finite(x.raw());
         }

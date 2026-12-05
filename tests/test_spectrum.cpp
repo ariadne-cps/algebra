@@ -619,9 +619,9 @@ Void test_validated_root_clusters(PR precision) {
     }
 
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
-        // The large coefficient has a nonfinite binary64 midpoint,
-        // but the weighted three-cycle's characteristic polynomial is
-        // exactly t^3-2^-15. Certify the full cluster without QR seeds.
+        // The midpoint sum of the large coefficient overflows binary64.
+        // The weighted three-cycle still has characteristic polynomial
+        // t^3-2^-15 and admits a certified full cluster.
         using Raw = typename X::RawType;
         Matrix<X> cycle(3u, 3u, zero);
         cycle[0u][1u] = X(ExactDouble(std::ldexp(1.0, 1023)), precision);
@@ -961,6 +961,10 @@ Void test_small_and_degenerate_cases(PR precision) {
     Matrix<VX> nonfinite_entry2(1u, 1u, VX(0u, precision));
     nonfinite_entry2[0u][0u] = VX(0.0_x, inf, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, validated(nonfinite_entry2).status == Status::INCONCLUSIVE);
+
+    const Matrix<VX> inverted(1u, 1u, VX(1, 0, precision));
+    const auto rejected_bounds = validated(inverted);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejected_bounds.status == Status::INCONCLUSIVE && !rejected_bounds.data);
 
     // With double precision, finite entries can overflow the discriminant or
     // the determinant, and the result is then inconclusive.

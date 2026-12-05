@@ -529,7 +529,7 @@ bool ComplexEigenDecomposition<P, PR>::_finite_real(const X& value) const {
     if constexpr (std::is_same_v<P, ApproximateTag>) {
         return is_finite(value.raw());
     } else {
-        return is_finite(value.lower_raw()) && is_finite(value.upper_raw());
+        return finite_ordered_interval(value);
     }
 }
 
@@ -643,7 +643,7 @@ validated_complex_basis_inverse(const ComplexMatrix<FloatBounds<PR>>& V, PR prec
     const SizeType m = 2u * n;
     const X zero(0u, precision);
     const auto finite = [](const X& value) {
-        return is_finite(value.lower_raw()) && is_finite(value.upper_raw());
+        return finite_ordered_interval(value);
     };
     // Realify V: [Re V, -Im V; Im V, Re V]. Its verified interval
     // inverse encloses the inverses of all independently chosen interval
@@ -703,7 +703,7 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
     const AX aone(1u, precision);
     const X eps(Raw::eps(precision));
     const auto finite = [](const X& v) {
-        return is_finite(v.lower_raw()) && is_finite(v.upper_raw());
+        return finite_ordered_interval(v);
     };
     EigenDecompositionSectionTimer candidate_timer(
         diagnostics ? &diagnostics->candidate_time : nullptr);
@@ -713,10 +713,7 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
             if (!finite(A[row][col])) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
-            midpoint[row][col] = AX(A[row][col]);
-            if (!is_finite(midpoint[row][col].raw())) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
+            midpoint[row][col] = finite_interval_midpoint(A[row][col]);
         }
     }
 
@@ -1090,7 +1087,7 @@ validated_quadratic_complex_eigen_decomposition(
     }
     const X zero(0u, precision);
     const auto finite = [](const X& value) {
-        return is_finite(value.lower_raw()) && is_finite(value.upper_raw());
+        return finite_ordered_interval(value);
     };
     const auto singleton = [&](const X& value) {
         return finite(value) && value.lower_raw() == value.upper_raw();
@@ -2548,7 +2545,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
     // basis. Recursive calls pass through this same public result contract.
     const auto finite = [](const NumericType& value) {
         if constexpr (std::is_same_v<P, ValidatedTag>) {
-            return is_finite(value.lower_raw()) && is_finite(value.upper_raw());
+            return finite_ordered_interval(value);
         } else {
             return is_finite(value.raw());
         }
@@ -2592,8 +2589,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
     for (SizeType row = 0u; row != n; ++row) {
         for (SizeType col = 0u; col != n; ++col) {
             if constexpr (std::is_same_v<P, ValidatedTag>) {
-                if (!is_finite(M[row][col].lower_raw()) ||
-                    !is_finite(M[row][col].upper_raw())) {
+                if (!finite_ordered_interval(M[row][col])) {
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
             } else if (!is_finite(M[row][col].raw())) {
@@ -3924,10 +3920,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
         bool symmetric_midpoint = true;
         for (SizeType row = 0u; row != n; ++row) {
             for (SizeType col = 0u; col != n; ++col) {
-                midpoint[row][col] = ApproximateX(A[row][col]);
-                if (!is_finite(midpoint[row][col].raw())) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
+                midpoint[row][col] = finite_interval_midpoint(A[row][col]);
             }
         }
         for (SizeType row = 0u; row != n; ++row) {
@@ -4114,11 +4107,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
     if constexpr (!std::is_same_v<P, ValidatedTag>) {
         return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
     } else {
-        // The similarity attempt only leaves the midpoint slot empty
-        // when converting the input midpoint was inconclusive.
-        if (!seeds.midpoint) {
-            return {Status::INCONCLUSIVE, std::nullopt};
-        }
+        // The preceding similarity attempt populated the midpoint slot
+        // with its result, including when numerical generation failed.
         using X = NumericType;
         using AX = FloatApproximation<PR>;
         using Raw = typename AX::RawType;
@@ -4135,7 +4125,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
         Matrix<AX> midpoint(n, n, approximate_zero);
         for (SizeType row = 0u; row != n; ++row) {
             for (SizeType col = 0u; col != n; ++col) {
-                midpoint[row][col] = AX(A[row][col]);
+                midpoint[row][col] = finite_interval_midpoint(A[row][col]);
             }
         }
         const auto& midpoint_candidates = *seeds.midpoint;
