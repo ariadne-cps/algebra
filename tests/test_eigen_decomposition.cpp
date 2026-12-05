@@ -1349,6 +1349,26 @@ Void test_approximate_squarefree_real_basis(PR precision) {
     }
     check(repeated, {1.0, 1.0, 2.0});
 
+    const X extent(ExactDouble(std::ldexp(1.0, 1022)), precision);
+    const Matrix<X> large = repeated * extent;
+    const auto recovered = detail::approximate_squarefree_real_fallback(large, precision, nullptr);
+    auto& ctx = AlgebraTesting::context();
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      recovered.status == EigenDecompositionStatus::SUCCESS && recovered.real_data());
+    if (const auto* factors = recovered.real_data()) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, factors->eigenvalues.size() == 3u &&
+                                                   factors->inverse_eigenvector_matrix().has_value());
+        const Matrix<X> action = repeated * factors->eigenvectors;
+        for (SizeType j = 0u; j != 3u; ++j) {
+            const X eigenvalue = factors->eigenvalues[j] / extent;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(eigenvalue.get_d() - (j == 2u ? 2.0 : 1.0)) < 1e-8);
+            for (SizeType i = 0u; i != 3u; ++i) {
+                const X residual = action[i][j] - eigenvalue * factors->eigenvectors[i][j];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, std::abs(residual.get_d()) < 1e-8);
+            }
+        }
+    }
+
     // A complex seed consumer must not pay for certified real recovery.
     // Public approximate diagonalization above must still succeed.
     EigenDecompositionDiagnostics seed_diagnostics;

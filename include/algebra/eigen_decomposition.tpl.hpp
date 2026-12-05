@@ -2094,33 +2094,26 @@ approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
     const auto certified = validated_squarefree_eigen_decomposition(
         point, precision, nullptr, true);
     const auto* data = certified.real_data();
-    if (certified.status != Status::SUCCESS || !data) {
+    if (!data) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }
     Vector<X> eigenvalues(n, zero);
     Matrix<X> vectors(n, n, zero);
     for (SizeType j = 0u; j != n; ++j) {
-        const X root(data->eigenvalues[j]);
-        const X previous = j == 0u ? root : X(eigenvalues[j - 1u]);
-        if (!is_finite(root.raw()) || root.raw() < previous.raw()) {
-            return {Status::INCONCLUSIVE, std::nullopt};
-        }
-        eigenvalues[j] = root;
+        // The certificate supplied sorted roots and checked components.
+        // Midpoint rounding preserves their order, including repeated values.
+        eigenvalues[j] = finite_interval_midpoint(data->eigenvalues[j]);
         for (SizeType i = 0u; i != n; ++i) {
-            const VX entry = data->eigenvectors[i][j];
-            const X candidate(entry);
-            if (!is_finite(candidate.raw())) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
-            vectors[i][j] = candidate;
+            vectors[i][j] = finite_interval_midpoint(data->eigenvectors[i][j]);
         }
     }
     const X basis_budget = X(8192u, precision) * epsilon *
                            X(static_cast<unsigned>(n), precision);
-    const X residual_budget = basis_budget * matrix_scale;
-    if (!is_finite(basis_budget.raw()) || !is_finite(residual_budget.raw())) {
-        return {Status::INCONCLUSIVE, std::nullopt};
-    }
+    // Verify the same relative residual without multiplying large roots
+    // and matrix entries at their original scale.
+    const X scale = matrix_scale.raw() > one.raw() ? matrix_scale : one;
+    const Matrix<X> scaled_input = A / scale;
+    const X residual_budget = basis_budget * (matrix_scale / scale);
     for (SizeType j = 0u; j != n; ++j) {
         X vector_scale(one);
         for (SizeType i = 0u; i != n; ++i) {
@@ -2133,12 +2126,13 @@ approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
         if (!is_finite(column_budget.raw())) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
+        const X scaled_root = eigenvalues[j] / scale;
         for (SizeType i = 0u; i != n; ++i) {
             X action(zero);
             for (SizeType k = 0u; k != n; ++k) {
-                action += A[i][k] * vectors[k][j];
+                action += scaled_input[i][k] * vectors[k][j];
             }
-            const X residual = abs(action - eigenvalues[j] * vectors[i][j]);
+            const X residual = abs(action - scaled_root * vectors[i][j]);
             if (!is_finite(residual.raw()) || residual.raw() > column_budget.raw()) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }

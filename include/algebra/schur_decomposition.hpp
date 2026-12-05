@@ -41,6 +41,27 @@
 
 namespace Ariadne {
 
+namespace detail {
+
+//! \brief Form a rounded midpoint from checked finite interval endpoints.
+template<class PR>
+FloatApproximation<PR> finite_interval_midpoint(const FloatBounds<PR>& value) {
+    using AX = FloatApproximation<PR>;
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        const auto midpoint = value.value_raw();
+        if (is_finite(midpoint)) {
+            return AX(midpoint);
+        }
+        // If the sum overflowed, the endpoints have the same sign and
+        // their exact halves sum to the representable midpoint range.
+        return AX(add(near, hlf(value.lower_raw()), hlf(value.upper_raw())));
+    } else {
+        return AX(value);
+    }
+}
+
+} // namespace detail
+
 //! \brief Status of a Schur computation; INCONCLUSIVE is not nonexistence.
 enum class SchurStatus { SUCCESS,
                          INCONCLUSIVE,

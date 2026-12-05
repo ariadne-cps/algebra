@@ -41,27 +41,6 @@
 
 namespace Ariadne {
 
-namespace detail {
-
-//! \brief Form a Schur seed from checked finite interval endpoints.
-template<class PR>
-FloatApproximation<PR> schur_graph_midpoint(const FloatBounds<PR>& value) {
-    using AX = FloatApproximation<PR>;
-    if constexpr (std::is_same_v<PR, DoublePrecision>) {
-        const auto midpoint = value.value_raw();
-        if (is_finite(midpoint)) {
-            return AX(midpoint);
-        }
-        // If the sum overflowed, the endpoints have the same sign and
-        // their exact halves sum to the representable midpoint range.
-        return AX(add(near, hlf(value.lower_raw()), hlf(value.upper_raw())));
-    } else {
-        return AX(value);
-    }
-}
-
-} // namespace detail
-
 //! \brief A certified coordinate subspace for a family of real matrices.
 //! \details Every member A of the input interval matrix family preserves
 //! the REAL subspace spanned by the indicated coordinate basis columns.
@@ -826,7 +805,7 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
                 A[i][j].lower_raw() > A[i][j].upper_raw()) {
                 return std::nullopt;
             }
-            midpoint[i][j] = detail::schur_graph_midpoint(A[i][j]);
+            midpoint[i][j] = detail::finite_interval_midpoint(A[i][j]);
         }
     }
     const auto candidate = approximate_invariant_graph_from_schur(
@@ -908,7 +887,7 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
             if (!finite(input[i][j])) {
                 return std::nullopt;
             }
-            midpoint[i][j] = detail::schur_graph_midpoint(input[i][j]);
+            midpoint[i][j] = detail::finite_interval_midpoint(input[i][j]);
         }
     }
     std::vector<SizeType> order;
@@ -1539,7 +1518,7 @@ certified_spectral_clusters_from_schur(
                 if (!finite(remainder[i][j])) {
                     return std::nullopt;
                 }
-                midpoint[i][j] = detail::schur_graph_midpoint(remainder[i][j]);
+                midpoint[i][j] = detail::finite_interval_midpoint(remainder[i][j]);
             }
         }
         const auto schur = SchurDecomposition<ApproximateTag, PR>(precision)(midpoint);
