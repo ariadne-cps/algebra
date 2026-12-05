@@ -256,7 +256,8 @@ class MatrixExponential {
         // after each division so any underflow is also covered by the bound.
         unsigned scalings = 0u;
         auto radius = this->_radius(B);
-        while (!radius || _upper(*radius) > _upper(half)) {
+        // Force short-circuit evaluation before dereferencing an absent radius.
+        while (!radius || static_cast<bool>(_upper(*radius) > _upper(half))) {
             if (scalings == maximum_scalings) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }

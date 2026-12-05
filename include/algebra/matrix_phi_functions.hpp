@@ -297,7 +297,8 @@ class MatrixPhiFunctions {
         }
         unsigned scalings = 0u;
         auto radius = exponential._radius(B);
-        while (!radius || Exponential::_upper(*radius) > Exponential::_upper(half)) {
+        // Force short-circuit evaluation before dereferencing an absent radius.
+        while (!radius || static_cast<bool>(Exponential::_upper(*radius) > Exponential::_upper(half))) {
             if (scalings == maximum_scalings) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }

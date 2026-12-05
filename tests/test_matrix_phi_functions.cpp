@@ -296,6 +296,23 @@ void test_phi_limits(PR precision) {
         const Matrix<VX> rapid_growth(1u, 1u, VX(1024u, precision));
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(direct(rapid_growth, 1u)));
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(augmented(rapid_growth, 1u)));
+
+        // The row sum of A overflows, yet A^2=0 and phi_1(A)=I+A/2
+        // fits in binary64. The direct method must rescale before Taylor.
+        using AX = FloatApproximation<PR>;
+        const AX extent(ExactDouble(std::ldexp(1.0, 1023)), precision);
+        Matrix<AX> nilpotent(3u, 3u, AX(0u, precision));
+        nilpotent[0u][1u] = nilpotent[0u][2u] = extent;
+        const MatrixPhiFunctions<ApproximateTag, PR> approximate(precision, Method::DIRECT);
+        const auto recovered = approximate(nilpotent, 1u);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, recovered.status == Status::SUCCESS && recovered.data);
+        if (recovered.data) {
+            const auto& phi = (*recovered.data)[1u];
+            const AX half_extent = extent / AX(2u, precision);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, phi[0u][0u].get_d() == 1.0 &&
+                                                       phi[0u][1u].raw() == half_extent.raw() &&
+                                                       phi[0u][2u].raw() == half_extent.raw());
+        }
     }
 }
 
