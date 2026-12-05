@@ -106,6 +106,38 @@ void test_logarithmic_norms(PR precision) {
     }
 }
 
+//! \brief Finite weighted entries can have unrepresentable weight ratios.
+template<class PR>
+void test_weight_ratio_range(PR precision) {
+    using X = FloatBounds<PR>;
+    using AX = FloatApproximation<PR>;
+    using Raw = typename X::RawType;
+    auto& ctx = AlgebraTesting::context();
+    const Raw raw_zero(0u, precision);
+    const Raw large(ExactDouble(std::ldexp(1.0, 1023)), precision);
+    const Raw small(ExactDouble(std::ldexp(1.0, -1023)), precision);
+    Vector<Raw> weights(2u, small);
+    weights[1u] = large;
+    const auto check = [&](SizeType row, SizeType column, const Raw& entry, const Raw& exact) {
+        Matrix<X> interval(2u, 2u, X(raw_zero));
+        Matrix<AX> point(2u, 2u, AX(raw_zero));
+        interval[row][column] = X(entry);
+        point[row][column] = AX(entry);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, weighted_log_norm(interval, weights).raw() == exact);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, weighted_log_norm(point, weights).raw() == exact);
+    };
+    check(0u, 1u, small, large);
+    check(1u, 0u, large, small);
+
+    const Matrix<X> interval(2u, 2u, X(raw_zero));
+    weights[0u] = raw_zero;
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)weighted_log_norm(interval, weights));
+    weights[0u] = -small;
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)weighted_log_norm(interval, weights));
+    weights[0u] = Raw::inf(precision);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)weighted_log_norm(interval, weights));
+}
+
 //! \brief Test zero, uncertain time, growth, and saturation under contraction.
 template<class PR>
 void test_semigroup_bounds(PR precision) {
@@ -167,6 +199,8 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_logarithmic_norms(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_logarithmic_norms(MultiplePrecision(80u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_weight_ratio_range(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_weight_ratio_range(MultiplePrecision(80u)));
     });
     suite.add("semigroup and integral bounds", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

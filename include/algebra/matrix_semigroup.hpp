@@ -28,10 +28,12 @@
 #ifndef ARIADNE_MATRIX_SEMIGROUP_HPP
 #define ARIADNE_MATRIX_SEMIGROUP_HPP
 
+#include <type_traits>
 #include <utility>
 
 #include "algebra/matrix.hpp"
 #include "algebra/symmetric_matrix.hpp"
+#include "numeric/rational.hpp"
 
 namespace Ariadne {
 
@@ -45,6 +47,36 @@ template<class X>
 auto log_norm_1(const Matrix<X>& A) -> decltype(log_norm(A)) {
     return log_norm(Matrix<X>(transpose(A)));
 }
+
+namespace detail {
+
+//! \brief Scale an off-diagonal entry without losing an extreme weight ratio.
+template<class X>
+X weighted_norm_entry(const X& entry, const typename X::RawType& numerator,
+                      const typename X::RawType& denominator) {
+    const X ratio = X(numerator) / X(denominator);
+    // In binary64 the ratio can overflow or lose its positive lower
+    // endpoint while the final product is representable. Positive
+    // weights preserve endpoint order in the exact fallback.
+    if constexpr (std::is_same_v<X, FloatDPBounds>) {
+        const FloatDP zero(0u, entry.precision());
+        if ((!is_finite(ratio.upper_raw()) || ratio.lower_raw() == zero) &&
+            is_finite(entry.lower_raw()) && is_finite(entry.upper_raw())) {
+            const Rational factor = Rational(numerator) / Rational(denominator);
+            return X(Rational(entry.lower_raw()) * factor,
+                     Rational(entry.upper_raw()) * factor, entry.precision());
+        }
+    } else if constexpr (std::is_same_v<X, FloatDPApproximation>) {
+        const FloatDP zero(0u, entry.precision());
+        if ((!is_finite(ratio.raw()) || ratio.raw() == zero) && is_finite(entry.raw())) {
+            const Rational factor = Rational(numerator) / Rational(denominator);
+            return X(FloatDP(Rational(entry.raw()) * factor, near, entry.precision()));
+        }
+    }
+    return entry * ratio;
+}
+
+} // namespace detail
 
 //! \brief Logarithmic norm in a weighted vector infinity norm.
 //! \param A Square real matrix.
@@ -74,7 +106,7 @@ auto weighted_log_norm(const Matrix<X>& A,
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
             if (i != j) {
-                scaled[i][j] = A[i][j] * (X(weights[j]) / X(weights[i]));
+                scaled[i][j] = detail::weighted_norm_entry(A[i][j], weights[j], weights[i]);
             }
         }
     }
