@@ -694,6 +694,26 @@ contracts. This roadmap records development status and outstanding verification.
   checking the same extreme midpoint through both Schur graph APIs
   and the smallest positive binary64 squared disk radius.
 
+## Finalization after local coverage campaign
+
+- Resume from `570e85e` on eigen, 129 commits ahead of main and zero
+  behind. All five functional workflows passed. The user accepted the
+  achieved coverage on 2026-12-05; no further coverage campaign or changes
+  to Codecov thresholds. Preserve the local numerical fixes.
+- Remove temporary solver diagnostics, including strategy/stage enums,
+  timings, attempt traces, cache-hit counters, pointer parameters and
+  the public profiling overload. Retain all algorithmic dispatch, proof
+  gates, per-input caches and conjugate reuse. The C++ benchmark retains
+  the unprofiled CSV schema, status checks, statistics and width metrics;
+  remove the profiling CLI and reporting. Replace diagnostic-specific
+  assertions with semantic checks and direct cache/algorithm tests where
+  applicable. Historical profiling measurements above remain historical.
+  CI and unprofiled comparison with `570e85e` pending. Tests retain
+  direct cache-state observations and independent conjugate certificates;
+  the original dense and symmetric numerical fixtures remain in use.
+- Complete Python Schur and invariant graph parity next, without exposing
+  the removed diagnostics, then matching tutorials and final review.
+
 Keep the roadmap current at each functional milestone. Update the design
 reference when functionality or mathematical contracts change, not for
 test-only changes.

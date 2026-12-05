@@ -29,7 +29,6 @@
 #ifndef ARIADNE_EIGEN_DECOMPOSITION_HPP
 #define ARIADNE_EIGEN_DECOMPOSITION_HPP
 
-#include <chrono>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -53,101 +52,7 @@ enum class EigenDecompositionStatus {
     UNSUPPORTED_DIMENSION //!< Unsupported structure or dimension for the requested paradigm.
 };
 
-//! \brief Algorithm attempted or successfully used by a decomposition.
-enum class EigenDecompositionStrategy {
-    NONE,             //!< No strategy attempted.
-    ANALYTIC,         //!< 1x1/2x2 closed form.
-    TRIANGULAR,       //!< Triangular eigenvector substitution.
-    BLOCK_DIAGONAL,   //!< Eigenbasis assembled from independent blocks.
-    BLOCK_TRIANGULAR, //!< Eigenvectors lifted from coupled triangular blocks.
-    JACOBI,           //!< Approximate symmetric Jacobi rotations.
-    SHIFTED_QR,       //!< Approximate nonsymmetric real Schur QR and Newton refinement.
-    COMPLEX_SCHUR,    //!< Approximate complex eigenvectors from real Schur blocks.
-    GERSHGORIN,       //!< Direct validated disk separation.
-    SIMILARITY,       //!< Verified similarity plus disk separation.
-    KRAWCZYK,         //!< Verified real eigenpair root inclusion.
-    COMPLEX_KRAWCZYK, //!< Verified complex eigenpairs via a realified system.
-    COMPLEX_QUADRATIC, //!< Verified complex basis from an exact quadratic identity.
-    COMPLEX_SQUAREFREE, //!< Verified repeated mixed spectrum via a square-free polynomial.
-    REAL_SQUAREFREE, //!< Repeated real spectrum via a certified square-free polynomial.
-    COMPLEX_BLOCK_DIAGONAL //!< Verified direct sum of independent real/complex eigenbases.
-};
-
-//! \brief Instrumented dispatch stage, including attempts that find no candidate.
-enum class EigenDecompositionStage {
-    REAL_PATH, //!< Inclusive real solver, including structural dispatch.
-    JACOBI, SHIFTED_QR, GERSHGORIN, SIMILARITY, KRAWCZYK, //!< Dense real subattempts.
-    APPROXIMATE_SCHUR, //!< Schur probe and, if applicable, complex extraction.
-    APPROXIMATE_SQUAREFREE, //!< Certified candidates rounded to approximate real factors.
-    COMPLEX_KRAWCZYK, COMPLEX_QUADRATIC, SQUAREFREE, INDEPENDENT_BLOCKS //!< Validated fallbacks.
-};
-
-//! \brief One completed dispatch attempt; durations include its internal work.
-//! \details REAL_PATH includes the dense real subattempts, so do not sum it
-//! with those rows. Recursive block solvers contribute to aggregate counters
-//! but their individual traces are not copied into the parent.
-struct EigenDecompositionAttempt {
-    EigenDecompositionStage stage;
-    EigenDecompositionStatus status;
-    std::chrono::nanoseconds elapsed_time;
-    std::chrono::nanoseconds candidate_time;
-    std::chrono::nanoseconds verification_time;
-};
-
-//! \brief Optional per-call performance diagnostics for benchmark analysis.
-//! \details Timings are collected only when explicitly requested.
-//! The two disjoint counters cover approximate candidate generation and
-//! interval verification. Algorithm dispatch and minor bookkeeping are
-//! included in neither. Timing incurs overhead and is not a certification.
-//! On failure, strategy identifies the last attempted algorithm.
-struct EigenDecompositionDiagnostics {
-    EigenDecompositionStrategy strategy = EigenDecompositionStrategy::NONE;
-    std::chrono::nanoseconds candidate_time{0};
-    std::chrono::nanoseconds verification_time{0};
-    std::vector<EigenDecompositionAttempt> attempts; //!< Completion order; REAL_PATH is inclusive.
-    SizeType real_midpoint_seed_solves = 0u; //!< Direct dense validated real-path seed computations.
-    SizeType real_symmetrized_seed_solves = 0u; //!< Direct symmetrized seed computations.
-    SizeType real_seed_cache_hits = 0u; //!< Reuses of either seed result, including failures.
-    SizeType complex_midpoint_cache_hits = 0u; //!< Reuses of the actual-midpoint real result.
-    SizeType complex_schur_cache_hits = 0u; //!< Reuses of its Schur factors on real failure.
-    SizeType complex_krawczyk_eigenpair_attempts = 0u; //!< Direct normalized eigenpair proofs, including failed attempts.
-    SizeType complex_conjugate_reuses = 0u; //!< Certified eigenpairs obtained by conjugation (including retries).
-    std::chrono::nanoseconds similarity_inverse_time{0}; //!< Point-basis construction and validated inversion.
-    std::chrono::nanoseconds similarity_transform_time{0}; //!< Interval similarity products.
-    std::chrono::nanoseconds similarity_gershgorin_time{0}; //!< Gershgorin proof on transformed family.
-    std::chrono::nanoseconds similarity_lift_time{0}; //!< Lift certified eigenvectors to original coordinates.
-};
-
 namespace detail {
-
-//! \brief Record one completed dispatch attempt, including unsuccessful ones.
-//! \details With no diagnostics, call the operation directly without reading
-//! the clock or allocating trace storage. Complex and real status enums are
-//! mapped by their named values, not by their integral representations.
-template<class Operation>
-auto record_eigen_attempt(EigenDecompositionDiagnostics* diagnostics,
-                          EigenDecompositionStage stage, Operation&& operation) {
-    if (!diagnostics) {
-        return operation();
-    }
-    const auto candidate_before = diagnostics->candidate_time;
-    const auto verification_before = diagnostics->verification_time;
-    const auto start = std::chrono::steady_clock::now();
-    auto result = operation();
-    const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
-        std::chrono::steady_clock::now() - start);
-    using Outcome = decltype(result.status);
-    const auto outcome = result.status == Outcome::SUCCESS
-        ? EigenDecompositionStatus::SUCCESS
-        : result.status == Outcome::UNSUPPORTED_DIMENSION
-            ? EigenDecompositionStatus::UNSUPPORTED_DIMENSION
-            : EigenDecompositionStatus::INCONCLUSIVE;
-    diagnostics->attempts.push_back({stage, outcome, elapsed,
-        diagnostics->candidate_time - candidate_before,
-        diagnostics->verification_time - verification_before});
-    return result;
-}
-
 
 //! \brief Dense, explicitly initialized storage of complex entries.
 //! \details The generic Matrix<Complex<X>> currently requires scalar
@@ -218,12 +123,10 @@ struct ComplexEigenDecompositionResult {
 //! Exact annihilating-polynomial fallbacks additionally handle semisimple repetitions.
 //! \param A Original square interval matrix.
 //! \param precision Working coefficient precision.
-//! \param diagnostics Optional candidate and verification timings.
 template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
 validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
-                                      PR precision,
-                                      EigenDecompositionDiagnostics* diagnostics = nullptr);
+                                      PR precision);
 
 //! \brief Internal complex eigenvector engine called only by the unified EigenDecomposition.
 //!
@@ -442,23 +345,14 @@ class RealEigenDecomposition {
     //! \details A non-square matrix violates the precondition. Orders
     //! greater than two may be triangular or admit a dense real eigensolver;
     //! ValidatedTag requires a certified real eigenbasis.
-    ResultType operator()(const Matrix<NumericType>& M) const;
-
-    //! \brief Run the same eigendecomposition, collecting optional timings.
-    //! \details Diagnostics are reset on entry; passing nullptr is equivalent
-    //! to the ordinary overload, with no clock reads.
-    ResultType operator()(const Matrix<NumericType>& M,
-                          EigenDecompositionDiagnostics* diagnostics) const;
-
-    //! \brief Forward available Schur factors on real-path failure.
+    //! \par Schur factors on real-path failure
     //! \details Move Q,T even for an all-real partition if real basis
     //! construction fails. The output-only Schur cache remains empty on
     //! successful real paths. The optional seed cache belongs only to
     //! this input and is populated by the dense validated real path.
     ResultType operator()(const Matrix<NumericType>& M,
-                          EigenDecompositionDiagnostics* diagnostics,
                           std::optional<SchurDecompositionData<P, PR>>*
-                              complex_candidate,
+                              complex_candidate = nullptr,
                           RealEigenSeedCache<PR>* shared_seeds = nullptr) const;
 
   private:
@@ -466,7 +360,6 @@ class RealEigenDecomposition {
     //! \details The public operator rejects nonfinite results produced by
     //! intermediate numerical overflow, regardless of chosen strategy.
     ResultType _attempt(const Matrix<NumericType>& M,
-                        EigenDecompositionDiagnostics* diagnostics,
                         std::optional<SchurDecompositionData<P, PR>>*
                             complex_candidate,
                         RealEigenSeedCache<PR>* shared_seeds) const;
@@ -536,7 +429,6 @@ class RealEigenDecomposition {
     //! Gershgorin on the rigorously transformed original matrix
     //! determines whether the eigenpairs can be certified.
     ResultType _preconditioned(const Matrix<NumericType>& A,
-                               EigenDecompositionDiagnostics* diagnostics,
                                RealEigenSeedCache<PR>& seeds) const;
 
     //! \brief Certify a real simple eigenpair with an interval Krawczyk operator.
@@ -552,7 +444,6 @@ class RealEigenDecomposition {
     //! Fehlerschranken", Computing 4, 187-201 (1969).
     //! Uncertified candidates remain INCONCLUSIVE.
     ResultType _krawczyk(const Matrix<NumericType>& A,
-                         EigenDecompositionDiagnostics* diagnostics,
                          const RealEigenSeedCache<PR>& seeds) const;
 
     PR _precision;
@@ -599,22 +490,19 @@ namespace detail {
 template<class P, class PR>
 Ariadne::EigenDecompositionResult<P, PR>
 eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
-                         EigenDecompositionDiagnostics* diagnostics,
                          bool allow_approximate_squarefree);
 
 //! \brief Recover approximate real factors from a certified repeated point spectrum.
 template<class PR>
 Ariadne::EigenDecompositionResult<ApproximateTag, PR>
 approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
-                                     PR precision,
-                                     EigenDecompositionDiagnostics* diagnostics);
+                                     PR precision);
 
 //! \brief Validated fallback returning real factors for a certified real spectrum.
 template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
 validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
                                        PR precision,
-                                       EigenDecompositionDiagnostics* diagnostics,
                                        const RealEigenSeedCache<PR>* seeds = nullptr);
 
 } // namespace detail
@@ -670,7 +558,6 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
 //! \par Performance contract
 //! A common REAL success does not call the complex solver, does not
 //! allocate ComplexMatrix, and does not perform complex arithmetic.
-//! Benchmark DP/MP real-spectrum performance before campaign closure.
 template<class P, class PR>
 class EigenDecomposition {
   public:
@@ -684,16 +571,7 @@ class EigenDecomposition {
 
     //! \brief Attempt diagonalization, preferring a real basis.
     ResultType operator()(const Matrix<NumericType>& A) const {
-        return (*this)(A, nullptr);
-    }
-
-    //! \brief Collect optional real/complex solver diagnostics.
-    //! \details A successful real path incurs no complex-search timing
-    //! overhead. COMPLEX_SCHUR and COMPLEX_KRAWCZYK identify the numerical
-    //! and validated complex fallback strategies.
-    ResultType operator()(const Matrix<NumericType>& A,
-                          EigenDecompositionDiagnostics* diagnostics) const {
-        return detail::eigen_decomposition_impl<P, PR>(A, _precision, diagnostics, true);
+        return detail::eigen_decomposition_impl<P, PR>(A, _precision, true);
     }
 
   private:

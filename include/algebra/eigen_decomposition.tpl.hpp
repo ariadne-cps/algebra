@@ -45,7 +45,6 @@ namespace detail {
 template<class P, class PR>
 Ariadne::EigenDecompositionResult<P, PR>
 eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
-                         EigenDecompositionDiagnostics* diagnostics,
                          bool allow_approximate_squarefree) {
     using ResultType = Ariadne::EigenDecompositionResult<P, PR>;
     using RealData = typename ResultType::RealData;
@@ -56,17 +55,9 @@ eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
     // with the complex certificate. No cache escapes this call.
     std::optional<SchurDecompositionData<P, PR>> complex_candidate;
     RealEigenSeedCache<PR> shared_seeds;
-    // The real solver resets diagnostics on entry. Start the
-    // inclusive attempt from zero, even when the caller reuses it.
-    if (diagnostics) {
-        *diagnostics = {};
-    }
-    auto real = detail::record_eigen_attempt(
-        diagnostics, EigenDecompositionStage::REAL_PATH, [&] {
-            return detail::RealEigenDecomposition<P, PR>(precision)(
-                A, diagnostics, &complex_candidate,
-                std::is_same_v<P, ValidatedTag> ? &shared_seeds : nullptr);
-        });
+    auto real = detail::RealEigenDecomposition<P, PR>(precision)(
+        A, &complex_candidate,
+        std::is_same_v<P, ValidatedTag> ? &shared_seeds : nullptr);
     if (real.status == EigenDecompositionStatus::SUCCESS) {
         return {EigenDecompositionStatus::SUCCESS,
                 Data(std::in_place_type<RealData>, std::move(*real.data))};
@@ -74,57 +65,30 @@ eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
     if constexpr (std::is_same_v<P, ApproximateTag>) {
         if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
             bool has_nonreal_block = false;
-            auto complex_result = detail::record_eigen_attempt(
-                diagnostics, EigenDecompositionStage::APPROXIMATE_SCHUR,
-                [&]() -> ResultType {
-                    using Clock = std::chrono::steady_clock;
-                    const auto start = diagnostics
-                        ? Clock::now() : Clock::time_point{};
-                    if (!complex_candidate) {
-                        auto schur = SchurDecomposition<P, PR>(precision)(A);
-                        if (schur.data) {
-                            complex_candidate = std::move(*schur.data);
-                        }
+            if (!complex_candidate) {
+                auto schur = SchurDecomposition<P, PR>(precision)(A);
+                if (schur.data) {
+                    complex_candidate = std::move(*schur.data);
+                }
+            }
+            if (complex_candidate) {
+                for (const SizeType width: complex_candidate->block_sizes) {
+                    if (width == 2u) {
+                        has_nonreal_block = true;
+                        break;
                     }
-                    if (complex_candidate) {
-                        for (const SizeType width: complex_candidate->block_sizes) {
-                            if (width == 2u) {
-                                has_nonreal_block = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (has_nonreal_block) {
-                        if (diagnostics) {
-                            diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_SCHUR;
-                        }
-                        auto complex = detail::ComplexEigenDecomposition<P, PR>(
-                            precision)(A, *complex_candidate);
-                        if (diagnostics) {
-                            diagnostics->candidate_time +=
-                                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                    Clock::now() - start);
-                        }
-                        if (complex.status == detail::ComplexEigenDecompositionStatus::SUCCESS) {
-                            return {EigenDecompositionStatus::SUCCESS,
-                                Data(std::in_place_type<ComplexData>, std::move(*complex.data))};
-                        }
-                    } else if (diagnostics) {
-                        diagnostics->candidate_time +=
-                            std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                Clock::now() - start);
-                    }
-                    return {EigenDecompositionStatus::INCONCLUSIVE, std::nullopt};
-                });
-            if (complex_result.status == EigenDecompositionStatus::SUCCESS) {
-                return complex_result;
+                }
+            }
+            if (has_nonreal_block) {
+                auto complex = detail::ComplexEigenDecomposition<P, PR>(
+                    precision)(A, *complex_candidate);
+                if (complex.status == detail::ComplexEigenDecompositionStatus::SUCCESS) {
+                    return {EigenDecompositionStatus::SUCCESS,
+                        Data(std::in_place_type<ComplexData>, std::move(*complex.data))};
+                }
             }
             if (!has_nonreal_block && allow_approximate_squarefree) {
-                auto fallback = detail::record_eigen_attempt(
-                    diagnostics, EigenDecompositionStage::APPROXIMATE_SQUAREFREE, [&] {
-                        return detail::approximate_squarefree_real_fallback(
-                            A, precision, diagnostics);
-                    });
+                auto fallback = detail::approximate_squarefree_real_fallback(A, precision);
                 if (fallback.status == EigenDecompositionStatus::SUCCESS) {
                     return fallback;
                 }
@@ -133,7 +97,7 @@ eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
     } else if constexpr (std::is_same_v<P, ValidatedTag>) {
         if (real.status == EigenDecompositionStatus::INCONCLUSIVE) {
             auto fallback = detail::validated_eigen_decomposition_fallback(
-                A, precision, diagnostics, &shared_seeds);
+                A, precision, &shared_seeds);
             if (fallback.status == EigenDecompositionStatus::SUCCESS) {
                 return fallback;
             }
@@ -607,28 +571,6 @@ auto ComplexEigenDecomposition<P, PR>::_inverse(const ComplexMatrix<X>& V,
     return inverse;
 }
 
-//! \brief Account for one optional, non-overlapping algorithm stage.
-class EigenDecompositionSectionTimer {
-  public:
-    explicit EigenDecompositionSectionTimer(std::chrono::nanoseconds* counter)
-        : _counter(counter), _start(counter ? Clock::now() : Clock::time_point{}) {}
-    ~EigenDecompositionSectionTimer() { this->stop(); }
-    void stop() {
-        if (_counter) {
-            *_counter += std::chrono::duration_cast<std::chrono::nanoseconds>(
-                Clock::now() - _start);
-            _counter = nullptr;
-        }
-    }
-    EigenDecompositionSectionTimer(const EigenDecompositionSectionTimer&) = delete;
-    EigenDecompositionSectionTimer& operator=(const EigenDecompositionSectionTimer&) = delete;
-
-  private:
-    using Clock = std::chrono::steady_clock;
-    std::chrono::nanoseconds* _counter;
-    Clock::time_point _start;
-};
-
 // An interval Krawczyk certificate for all complex eigenpairs of a real
 // matrix with a simple spectrum. Every complex variable is represented by
 // two real variables, so the existing validated real root contractor can be
@@ -682,7 +624,6 @@ template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
 validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
                                       PR precision,
-                                      EigenDecompositionDiagnostics* diagnostics,
                                       const RealEigenSeedCache<PR>* seeds = nullptr,
                                       bool reuse_conjugates = true) {
     using X = FloatBounds<PR>;
@@ -705,8 +646,6 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
     const auto finite = [](const X& v) {
         return finite_ordered_interval(v);
     };
-    EigenDecompositionSectionTimer candidate_timer(
-        diagnostics ? &diagnostics->candidate_time : nullptr);
     Matrix<AX> midpoint(n, n, azero);
     for (SizeType row = 0u; row != n; ++row) {
         for (SizeType col = 0u; col != n; ++col) {
@@ -723,9 +662,6 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
     // A floating Schur result is never itself a certificate.
     const auto candidates = [&]() -> ComplexEigenDecompositionResult<ApproximateTag, PR> {
         if (seeds && seeds->midpoint) {
-            if (diagnostics) {
-                ++diagnostics->complex_midpoint_cache_hits;
-            }
             // The uncached facade only tries complex extraction after
             // an inconclusive real result. A real success (or unsupported
             // dimension) must still reject this complex certificate.
@@ -743,9 +679,6 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
                 return {Status::INCONCLUSIVE, std::nullopt};
             };
             if (seeds->midpoint_schur) {
-                if (diagnostics) {
-                    ++diagnostics->complex_schur_cache_hits;
-                }
                 return extract(*seeds->midpoint_schur);
             }
             // The real path might have failed structurally without
@@ -757,7 +690,7 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
             return {Status::INCONCLUSIVE, std::nullopt};
         }
         auto uncached = eigen_decomposition_impl<ApproximateTag, PR>(
-            midpoint, precision, nullptr, false);
+            midpoint, precision, false);
         if (uncached.complex_data()) {
             return {Status::SUCCESS,
                 std::get<ComplexEigenDecompositionData<ApproximateTag, PR>>(
@@ -769,10 +702,6 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
         return {Status::INCONCLUSIVE, std::nullopt};
     }
     const auto& approximate = *candidates.data;
-    candidate_timer.stop();
-    if (diagnostics) {
-        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_KRAWCZYK;
-    }
     // Exact, mutually unique conjugate matches of numerical roots select
     // reuse candidates only. Their equality is not a spectral proof.
     std::vector<SizeType> partners;
@@ -823,25 +752,15 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
                     (imag.upper_raw() < zero.lower_raw() &&
                      source_seed.imaginary_part().raw() < azero.raw());
                 if (sign_matches) {
-                    EigenDecompositionSectionTimer reuse_timer(
-                        diagnostics ? &diagnostics->verification_time : nullptr);
                     eigenvalues.emplace_back(lambda.real_part(), -imag);
                     for (SizeType row = 0u; row != n; ++row) {
                         const auto& v = V[row][source];
                         V[row][col] = CX(v.real_part(), -v.imaginary_part());
                     }
                     reused_any = true;
-                    if (diagnostics) {
-                        ++diagnostics->complex_conjugate_reuses;
-                    }
                     continue;
                 }
             }
-            if (diagnostics) {
-                ++diagnostics->complex_krawczyk_eigenpair_attempts;
-            }
-            EigenDecompositionSectionTimer seed_timer(
-                diagnostics ? &diagnostics->candidate_time : nullptr);
             const auto& seed_lambda = approximate.eigenvalues[col];
             SizeType pivot = 0u;
             AX maximum(azero);
@@ -929,9 +848,6 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
             } catch (const std::exception&) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
-            seed_timer.stop();
-            EigenDecompositionSectionTimer verified_timer(
-                diagnostics ? &diagnostics->verification_time : nullptr);
             Matrix<X> preconditioner(m, m, zero);
             Vector<X> center(m, zero);
             for (SizeType row = 0u; row != m; ++row) {
@@ -1016,8 +932,6 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
             }
         }
 
-        EigenDecompositionSectionTimer basis_timer(
-            diagnostics ? &diagnostics->verification_time : nullptr);
         // Each certified box contains one normalized eigenpair for EVERY
         // input matrix. Pairwise disjoint complex rectangles imply n distinct
         // eigenvalues, hence an invertible complex eigenbasis for each matrix.
@@ -1072,8 +986,7 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
 template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
 validated_quadratic_complex_eigen_decomposition(
-    const Matrix<FloatBounds<PR>>& A, PR precision,
-    EigenDecompositionDiagnostics* diagnostics) {
+    const Matrix<FloatBounds<PR>>& A, PR precision) {
     using X = FloatBounds<PR>;
     using AX = FloatApproximation<PR>;
     using CX = Complex<X>;
@@ -1089,8 +1002,6 @@ validated_quadratic_complex_eigen_decomposition(
     const auto singleton = [&](const X& value) {
         return finite(value) && value.lower_raw() == value.upper_raw();
     };
-    EigenDecompositionSectionTimer identity_timer(
-        diagnostics ? &diagnostics->verification_time : nullptr);
     X trace(zero);
     for (SizeType i = 0u; i != n; ++i) {
         for (SizeType j = 0u; j != n; ++j) {
@@ -1124,16 +1035,10 @@ validated_quadratic_complex_eigen_decomposition(
         }
     }
     const X b = sqrt(b_squared); // Positive and finite for a checked positive singleton.
-    identity_timer.stop();
-    if (diagnostics) {
-        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_QUADRATIC;
-    }
 
     // Select e_j such that the real spans of {e_j,B*e_j} successively
     // extend the preceding B-invariant span. This numerical search
     // does not certify rank; the interval inverse below does.
-    EigenDecompositionSectionTimer selection_timer(
-        diagnostics ? &diagnostics->candidate_time : nullptr);
     const AX azero(0u, precision), aone(1u, precision);
     std::vector<std::vector<AX>> orthonormal;
     orthonormal.reserve(n);
@@ -1208,9 +1113,6 @@ validated_quadratic_complex_eigen_decomposition(
         append_normalized(std::move(projected), norm);
         selected.push_back(pivot);
     }
-    selection_timer.stop();
-    EigenDecompositionSectionTimer basis_timer(
-        diagnostics ? &diagnostics->verification_time : nullptr);
     ComplexMatrix<X> V(n, n, CX(zero, zero));
     std::vector<CX> eigenvalues;
     eigenvalues.reserve(n);
@@ -1677,8 +1579,7 @@ Ariadne::EigenDecompositionResult<ValidatedTag, PR>
 validated_squarefree_real_basis(
     const Matrix<FloatBounds<PR>>& A,
     const std::vector<FloatBounds<PR>>& coefficients,
-    const std::vector<Complex<FloatBounds<PR>>>& roots, PR precision,
-    EigenDecompositionDiagnostics* diagnostics) {
+    const std::vector<Complex<FloatBounds<PR>>>& roots, PR precision) {
     using X = FloatBounds<PR>;
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
     using Status = EigenDecompositionStatus;
@@ -1688,11 +1589,6 @@ validated_squarefree_real_basis(
         return is_finite(value.lower_raw()) && is_finite(value.upper_raw()) &&
                value.lower_raw() <= value.upper_raw();
     };
-    if (diagnostics) {
-        diagnostics->strategy = EigenDecompositionStrategy::REAL_SQUAREFREE;
-    }
-    EigenDecompositionSectionTimer proof_timer(
-        diagnostics ? &diagnostics->verification_time : nullptr);
     Matrix<X> candidates(n, count, zero);
     for (SizeType root = 0u; root != degree; ++root) {
         std::vector<X> quotient(degree, zero);
@@ -1722,10 +1618,7 @@ validated_squarefree_real_basis(
             }
         }
     }
-    proof_timer.stop();
     const auto attempt = [&](bool normalize) -> Result {
-        EigenDecompositionSectionTimer selection_timer(
-            diagnostics ? &diagnostics->candidate_time : nullptr);
         auto selected = select_squarefree_basis_columns(candidates, precision, normalize);
         if (!selected) {
             return {Status::INCONCLUSIVE, std::nullopt};
@@ -1736,9 +1629,6 @@ validated_squarefree_real_basis(
         std::stable_sort(columns.begin(), columns.end(), [&](SizeType a, SizeType b) -> bool {
             return roots[a / n].real_part().lower_raw() < roots[b / n].real_part().lower_raw();
         });
-        selection_timer.stop();
-        EigenDecompositionSectionTimer basis_timer(
-            diagnostics ? &diagnostics->verification_time : nullptr);
         Vector<X> eigenvalues(n, zero);
         Matrix<X> V(n, n, zero);
         for (SizeType j = 0u; j != n; ++j) {
@@ -1782,7 +1672,7 @@ template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
 validated_squarefree_eigen_decomposition(
     const Matrix<FloatBounds<PR>>& A, PR precision,
-    EigenDecompositionDiagnostics* diagnostics, bool allow_real) {
+    bool allow_real) {
     using X = FloatBounds<PR>;
     using CX = Complex<X>;
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
@@ -1791,8 +1681,6 @@ validated_squarefree_eigen_decomposition(
     if (n < 3u) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }
-    EigenDecompositionSectionTimer proof_timer(
-        diagnostics ? &diagnostics->verification_time : nullptr);
     const auto exact = exact_common_semisimple_spectral_polynomial(A, precision);
     if (!exact) {
         return {Status::INCONCLUSIVE, std::nullopt};
@@ -1917,11 +1805,8 @@ validated_squarefree_eigen_decomposition(
     }
 
     if (all_real) {
-        proof_timer.stop();
-        auto result = validated_squarefree_real_basis(B, coefficients, roots, precision, diagnostics);
+        auto result = validated_squarefree_real_basis(B, coefficients, roots, precision);
         if (normalized && result.real_data()) {
-            EigenDecompositionSectionTimer rescale_timer(
-                diagnostics ? &diagnostics->verification_time : nullptr);
             auto& data = std::get<typename Result::RealData>(*result.data);
             for (SizeType j = 0u; j != n; ++j) {
                 const X original_root = data.eigenvalues[j] * normalization_factor;
@@ -1975,22 +1860,13 @@ validated_squarefree_eigen_decomposition(
             }
         }
     }
-    proof_timer.stop();
-    if (diagnostics) {
-        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_SQUAREFREE;
-    }
     const auto attempt = [&](bool normalize_columns) -> Result {
-        EigenDecompositionSectionTimer selection_timer(
-            diagnostics ? &diagnostics->candidate_time : nullptr);
         const auto selected = select_squarefree_basis_columns(
             candidates, precision, normalize_columns);
         if (!selected) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
         const auto& columns = selected->columns;
-        selection_timer.stop();
-        EigenDecompositionSectionTimer basis_timer(
-            diagnostics ? &diagnostics->verification_time : nullptr);
         ComplexMatrix<X> V(n, n, czero);
         std::vector<CX> eigenvalues;
         eigenvalues.reserve(n);
@@ -2043,8 +1919,7 @@ validated_squarefree_eigen_decomposition(
 template<class PR>
 Ariadne::EigenDecompositionResult<ApproximateTag, PR>
 approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
-                                     PR precision,
-                                     EigenDecompositionDiagnostics* diagnostics) {
+                                     PR precision) {
     using X = FloatApproximation<PR>;
     using VX = FloatBounds<PR>;
     using Raw = typename X::RawType;
@@ -2053,11 +1928,6 @@ approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
     const SizeType n = A.row_size();
     if (n < 3u || A.column_size() != n) {
         return {Status::INCONCLUSIVE, std::nullopt};
-    }
-    EigenDecompositionSectionTimer candidate_timer(
-        diagnostics ? &diagnostics->candidate_time : nullptr);
-    if (diagnostics) {
-        diagnostics->strategy = EigenDecompositionStrategy::REAL_SQUAREFREE;
     }
     const X zero(0u, precision), one(1u, precision);
     const X epsilon(Raw::eps(precision));
@@ -2079,7 +1949,7 @@ approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
     // A validated computation used internally to generate approximate
     // candidates is charged to candidate time for this paradigm.
     const auto certified = validated_squarefree_eigen_decomposition(
-        point, precision, nullptr, true);
+        point, precision, true);
     const auto* data = certified.real_data();
     if (!data) {
         return {Status::INCONCLUSIVE, std::nullopt};
@@ -2161,7 +2031,6 @@ template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
 validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
                                   PR precision,
-                                  EigenDecompositionDiagnostics* diagnostics,
                                   bool allow_real,
                                   const std::vector<std::vector<SizeType>>* known_components = nullptr) {
     using X = FloatBounds<PR>;
@@ -2258,13 +2127,8 @@ validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
                 block[i][j] = A[component[i]][component[j]];
             }
         }
-        EigenDecompositionDiagnostics subdiagnostics;
         auto result = EigenDecomposition<ValidatedTag, PR>(precision)(
-            block, diagnostics ? &subdiagnostics : nullptr);
-        if (diagnostics) {
-            diagnostics->candidate_time += subdiagnostics.candidate_time;
-            diagnostics->verification_time += subdiagnostics.verification_time;
-        }
+            block);
         if (result.status != Status::SUCCESS || !result.data) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
@@ -2274,9 +2138,6 @@ validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
     if (!has_complex) {
         if (!allow_real) {
             return {Status::INCONCLUSIVE, std::nullopt};
-        }
-        if (diagnostics) {
-            diagnostics->strategy = EigenDecompositionStrategy::BLOCK_DIAGONAL;
         }
         Vector<X> sorted_values(n, zero);
         Matrix<X> sorted_basis(n, n, zero);
@@ -2326,11 +2187,6 @@ validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
             typename Result::RealData{std::move(sorted_values), std::move(sorted_basis)})};
     }
 
-    if (diagnostics) {
-        diagnostics->strategy = EigenDecompositionStrategy::COMPLEX_BLOCK_DIAGONAL;
-    }
-    EigenDecompositionSectionTimer inverse_timer(
-        diagnostics ? &diagnostics->verification_time : nullptr);
     const CX czero(zero, zero);
     ComplexMatrix<X> V(n, n, czero), W(n, n, czero);
     std::vector<CX> eigenvalues;
@@ -2376,31 +2232,22 @@ validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
 template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
 validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
-                                      PR precision,
-                                      EigenDecompositionDiagnostics* diagnostics) {
+                                      PR precision) {
     using Status = ComplexEigenDecompositionStatus;
-    auto simple = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_KRAWCZYK, [&] {
-        return validated_simple_complex_eigen_decomposition(A, precision, diagnostics);
-    });
+    auto simple = validated_simple_complex_eigen_decomposition(A, precision);
     if (simple.status != Status::INCONCLUSIVE) {
         return simple;
     }
-    auto quadratic = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_QUADRATIC, [&] {
-        return validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
-    });
+    auto quadratic = validated_quadratic_complex_eigen_decomposition(A, precision);
     if (quadratic.status != Status::INCONCLUSIVE) {
         return quadratic;
     }
-    auto squarefree = record_eigen_attempt(diagnostics, EigenDecompositionStage::SQUAREFREE, [&] {
-        return validated_squarefree_eigen_decomposition(A, precision, diagnostics, false);
-    });
+    auto squarefree = validated_squarefree_eigen_decomposition(A, precision, false);
     if (squarefree.complex_data()) {
         return {Status::SUCCESS, std::get<ComplexEigenDecompositionData<ValidatedTag, PR>>(
             std::move(*squarefree.data))};
     }
-    auto independent = record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
-        return validated_independent_eigen_blocks(A, precision, diagnostics, false);
-    });
+    auto independent = validated_independent_eigen_blocks(A, precision, false);
     if (independent.complex_data()) {
         return {Status::SUCCESS, std::get<ComplexEigenDecompositionData<ValidatedTag, PR>>(
             std::move(*independent.data))};
@@ -2413,7 +2260,6 @@ template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
 validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
                                        PR precision,
-                                       EigenDecompositionDiagnostics* diagnostics,
                                        const RealEigenSeedCache<PR>* seeds) {
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
     using ComplexStatus = ComplexEigenDecompositionStatus;
@@ -2423,31 +2269,23 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
     const auto* partition = seeds && seeds->independent_components
         ? &*seeds->independent_components : nullptr;
     if (partition && partition->size() > 1u) {
-        auto independent = record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
-            return validated_independent_eigen_blocks(A, precision, diagnostics, true, partition);
-        });
+        auto independent = validated_independent_eigen_blocks(A, precision, true, partition);
         if (independent.status == Status::SUCCESS) {
             return independent;
         }
     }
     // If the local proof fails, retain every global certificate.
-    auto simple = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_KRAWCZYK, [&] {
-        return validated_simple_complex_eigen_decomposition(A, precision, diagnostics, seeds);
-    });
+    auto simple = validated_simple_complex_eigen_decomposition(A, precision, seeds);
     if (simple.status == ComplexStatus::SUCCESS) {
         return {Status::SUCCESS, typename Result::Data(
             std::in_place_type<typename Result::ComplexData>, std::move(*simple.data))};
     }
-    auto quadratic = record_eigen_attempt(diagnostics, EigenDecompositionStage::COMPLEX_QUADRATIC, [&] {
-        return validated_quadratic_complex_eigen_decomposition(A, precision, diagnostics);
-    });
+    auto quadratic = validated_quadratic_complex_eigen_decomposition(A, precision);
     if (quadratic.status == ComplexStatus::SUCCESS) {
         return {Status::SUCCESS, typename Result::Data(
             std::in_place_type<typename Result::ComplexData>, std::move(*quadratic.data))};
     }
-    auto squarefree = record_eigen_attempt(diagnostics, EigenDecompositionStage::SQUAREFREE, [&] {
-        return validated_squarefree_eigen_decomposition(A, precision, diagnostics, true);
-    });
+    auto squarefree = validated_squarefree_eigen_decomposition(A, precision, true);
     if (squarefree.status == Status::SUCCESS) {
         return squarefree;
     }
@@ -2457,9 +2295,7 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
     if (partition) {
         return {Status::INCONCLUSIVE, std::nullopt};
     }
-    return record_eigen_attempt(diagnostics, EigenDecompositionStage::INDEPENDENT_BLOCKS, [&] {
-        return validated_independent_eigen_blocks(A, precision, diagnostics, true);
-    });
+    return validated_independent_eigen_blocks(A, precision, true);
 }
 
 template<class P, class PR>
@@ -2497,23 +2333,8 @@ bool RealEigenDecomposition<P, PR>::_nonzero(const NumericType& x) const {
 
 template<class P, class PR>
 typename RealEigenDecomposition<P, PR>::ResultType
-    RealEigenDecomposition<P, PR>::operator()(const Matrix<NumericType>& M) const {
-    return this->operator()(M, nullptr);
-}
-
-template<class P, class PR>
-typename RealEigenDecomposition<P, PR>::ResultType
     RealEigenDecomposition<P, PR>::operator()(
         const Matrix<NumericType>& M,
-        EigenDecompositionDiagnostics* diagnostics) const {
-    return this->operator()(M, diagnostics, nullptr);
-}
-
-template<class P, class PR>
-typename RealEigenDecomposition<P, PR>::ResultType
-    RealEigenDecomposition<P, PR>::operator()(
-        const Matrix<NumericType>& M,
-        EigenDecompositionDiagnostics* diagnostics,
         std::optional<SchurDecompositionData<P, PR>>*
             complex_candidate,
         RealEigenSeedCache<PR>* shared_seeds) const {
@@ -2524,7 +2345,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
     if (complex_candidate) {
         complex_candidate->reset();
     }
-    auto result = this->_attempt(M, diagnostics, complex_candidate, shared_seeds);
+    auto result = this->_attempt(M, complex_candidate, shared_seeds);
     if (result.status != Status::SUCCESS) {
         return result;
     }
@@ -2558,13 +2379,9 @@ template<class P, class PR>
 typename RealEigenDecomposition<P, PR>::ResultType
     RealEigenDecomposition<P, PR>::_attempt(
         const Matrix<NumericType>& M,
-        EigenDecompositionDiagnostics* diagnostics,
         std::optional<SchurDecompositionData<P, PR>>*
             complex_candidate,
         RealEigenSeedCache<PR>* shared_seeds) const {
-    if (diagnostics) {
-        *diagnostics = {};
-    }
     using X = NumericType;
     using Status = EigenDecompositionStatus;
     ARIADNE_PRECONDITION(M.row_size() == M.column_size());
@@ -2640,11 +2457,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 values[col] = M[pivot][pivot];
                 vectors[pivot][col] = one;
             }
-            if (diagnostics) {
-                diagnostics->strategy = n == 2u
-                                          ? EigenDecompositionStrategy::ANALYTIC
-                                          : EigenDecompositionStrategy::TRIANGULAR;
-            }
             return {
                 Status::SUCCESS, EigenDecompositionData<P, PR>{
                                                                std::move(values), std::move(vectors)}
@@ -2687,9 +2499,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
         }
         if (components.size() > 1u) {
-            if (diagnostics) {
-                diagnostics->strategy = EigenDecompositionStrategy::BLOCK_DIAGONAL;
-            }
             SizeType offset = 0u;
             for (const auto& component: components) {
                 const SizeType m = component.size();
@@ -2699,13 +2508,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
                         block[row][col] = M[component[row]][component[col]];
                     }
                 }
-                EigenDecompositionDiagnostics subdiagnostics;
                 const auto subresult = this->operator()(
-                    block, diagnostics ? &subdiagnostics : nullptr);
-                if (diagnostics) {
-                    diagnostics->candidate_time += subdiagnostics.candidate_time;
-                    diagnostics->verification_time += subdiagnostics.verification_time;
-                }
+                    block);
                 if (subresult.status != Status::SUCCESS || !subresult.data) {
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
@@ -2854,9 +2658,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
 
             if (order.size() == count) {
-                if (diagnostics) {
-                    diagnostics->strategy = EigenDecompositionStrategy::BLOCK_TRIANGULAR;
-                }
                 bool viable = true;
                 std::vector<ResultType> solved_blocks;
                 for (SizeType k = 0u; k != count && viable; ++k) {
@@ -2869,13 +2670,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
                                 M[indices[row]][indices[col]];
                         }
                     }
-                    EigenDecompositionDiagnostics nested_diagnostics;
                     auto answer = this->operator()(
-                        diagonal_block, diagnostics ? &nested_diagnostics : nullptr);
-                    if (diagnostics) {
-                        diagnostics->candidate_time += nested_diagnostics.candidate_time;
-                        diagnostics->verification_time += nested_diagnostics.verification_time;
-                    }
+                        diagonal_block);
                     if (answer.status != Status::SUCCESS) {
                         viable = false;
                     } else {
@@ -2884,11 +2680,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 }
 
                 if (viable) {
-                    EigenDecompositionSectionTimer lifting_time(
-                        diagnostics ? (std::is_same_v<P, ValidatedTag>
-                                           ? &diagnostics->verification_time
-                                           : &diagnostics->candidate_time)
-                                    : nullptr);
                     SizeType output_col = 0u;
                     for (SizeType k = 0u; k != count && viable; ++k) {
                         const auto& indices = components[order[k]];
@@ -3115,13 +2906,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
                             M[permutation[row]][permutation[col]];
                     }
                 }
-                EigenDecompositionDiagnostics nested_diagnostics;
                 const auto triangular = this->operator()(
-                    permuted, diagnostics ? &nested_diagnostics : nullptr);
-                if (diagnostics) {
-                    diagnostics->candidate_time += nested_diagnostics.candidate_time;
-                    diagnostics->verification_time += nested_diagnostics.verification_time;
-                }
+                    permuted);
                 if (triangular.status == Status::SUCCESS && triangular.data) {
                     // Undo the row permutation on the eigenvectors. The
                     // eigenvalues are already sorted by the triangular
@@ -3133,9 +2919,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
                                 triangular.data->eigenvectors[row][col];
                         }
                     }
-                    if (diagnostics) {
-                        diagnostics->strategy = EigenDecompositionStrategy::TRIANGULAR;
-                    }
                     return {
                         Status::SUCCESS, EigenDecompositionData<P, PR>{
                                                                        std::move(values), std::move(vectors)}
@@ -3145,62 +2928,26 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 // another solver cannot handle the matrix; fall through.
             }
             if constexpr (std::is_same_v<P, ApproximateTag>) {
-                if (diagnostics) {
-                    diagnostics->strategy = EigenDecompositionStrategy::JACOBI;
-                }
-                const auto symmetric = record_eigen_attempt(
-                    diagnostics, EigenDecompositionStage::JACOBI, [&] {
-                        EigenDecompositionSectionTimer candidate(
-                            diagnostics ? &diagnostics->candidate_time : nullptr);
-                        return this->_symmetric(M);
-                    });
+                const auto symmetric = this->_symmetric(M);
                 if (symmetric.status != Status::UNSUPPORTED_DIMENSION) {
                     return symmetric;
                 }
-                if (diagnostics) {
-                    diagnostics->strategy = EigenDecompositionStrategy::SHIFTED_QR;
-                }
-                return record_eigen_attempt(
-                    diagnostics, EigenDecompositionStage::SHIFTED_QR, [&] {
-                        EigenDecompositionSectionTimer candidate(
-                            diagnostics ? &diagnostics->candidate_time : nullptr);
-                        return this->_nonsymmetric(M, complex_candidate);
-                    });
+                return this->_nonsymmetric(M, complex_candidate);
             } else {
-                if (diagnostics) {
-                    diagnostics->strategy = EigenDecompositionStrategy::GERSHGORIN;
-                }
-                const auto direct = record_eigen_attempt(
-                    diagnostics, EigenDecompositionStage::GERSHGORIN, [&] {
-                        EigenDecompositionSectionTimer verified(
-                            diagnostics ? &diagnostics->verification_time : nullptr);
-                        return this->_gershgorin(M);
-                    });
+                const auto direct = this->_gershgorin(M);
                 if (direct.status == Status::SUCCESS) {
                     return direct;
-                }
-                if (diagnostics) {
-                    diagnostics->strategy = EigenDecompositionStrategy::SIMILARITY;
                 }
                 // Both certificates use the same numerical midpoint
                 // and symmetrized-midpoint decompositions. Keep even
                 // inconclusive candidates until this dense attempt ends.
                 RealEigenSeedCache<PR> local_seeds;
                 auto& seeds = shared_seeds ? *shared_seeds : local_seeds;
-                const auto preconditioned = record_eigen_attempt(
-                    diagnostics, EigenDecompositionStage::SIMILARITY, [&] {
-                        return this->_preconditioned(M, diagnostics, seeds);
-                    });
+                const auto preconditioned = this->_preconditioned(M, seeds);
                 if (preconditioned.status == Status::SUCCESS) {
                     return preconditioned;
                 }
-                if (diagnostics) {
-                    diagnostics->strategy = EigenDecompositionStrategy::KRAWCZYK;
-                }
-                return record_eigen_attempt(
-                    diagnostics, EigenDecompositionStage::KRAWCZYK, [&] {
-                        return this->_krawczyk(M, diagnostics, seeds);
-                    });
+                return this->_krawczyk(M, seeds);
             }
         }
 
@@ -3295,17 +3042,11 @@ typename RealEigenDecomposition<P, PR>::ResultType
         // Its exact pivots establish invertibility for every interval member.
         // Repeated-eigenvalue equations that cannot be shown identically
         // compatible have already returned INCONCLUSIVE.
-        if (diagnostics) {
-            diagnostics->strategy = EigenDecompositionStrategy::TRIANGULAR;
-        }
         return {
             Status::SUCCESS, EigenDecompositionData<P, PR>{std::move(values), std::move(vectors)}
         };
     }
 
-    if (diagnostics) {
-        diagnostics->strategy = EigenDecompositionStrategy::ANALYTIC;
-    }
     if (n == 1u) {
         values[0u] = M[0u][0u];
         vectors[0u][0u] = one;
@@ -3872,7 +3613,6 @@ template<class P, class PR>
 typename RealEigenDecomposition<P, PR>::ResultType
     RealEigenDecomposition<P, PR>::_preconditioned(
         const Matrix<NumericType>& A,
-        EigenDecompositionDiagnostics* diagnostics,
         RealEigenSeedCache<PR>& seeds) const {
     using Status = EigenDecompositionStatus;
     if constexpr (!std::is_same_v<P, ValidatedTag>) {
@@ -3880,8 +3620,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
     } else {
         using X = NumericType;
         using ApproximateX = FloatApproximation<PR>;
-        EigenDecompositionSectionTimer candidate_timer(
-            diagnostics ? &diagnostics->candidate_time : nullptr);
         const SizeType n = A.row_size();
         const X zero(0u, _precision);
         const X one(1u, _precision);
@@ -3906,11 +3644,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
         }
         RealEigenDecomposition<ApproximateTag, PR> approximate(_precision);
         const auto& midpoint_candidate = seeds.midpoint.emplace(
-            approximate(midpoint, nullptr, &seeds.midpoint_schur));
-        if (diagnostics) {
-            ++diagnostics->real_midpoint_seed_solves;
-        }
-        candidate_timer.stop();
+            approximate(midpoint, &seeds.midpoint_schur));
 
         // All certificate operations are independent of the approximate
         // algorithm that proposed S; failures are inconclusive and may
@@ -3919,10 +3653,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
             if (candidate.status != Status::SUCCESS) {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
-            EigenDecompositionSectionTimer verified_timer(
-                diagnostics ? &diagnostics->verification_time : nullptr);
-            EigenDecompositionSectionTimer inverse_timer(
-                diagnostics ? &diagnostics->similarity_inverse_time : nullptr);
             // S is a point matrix: its floating-point coefficients are treated
             // as exact dyadic constants when constructing the interval matrix.
             // Nothing relies on the computed Jacobi columns being *exactly*
@@ -3987,20 +3717,13 @@ typename RealEigenDecomposition<P, PR>::ResultType
             // The exact similarity B = S^{-1} A S lies inside the interval
             // evaluation below for every input matrix A. Gershgorin certifies
             // simple real eigenvalues and a basis W of B when it succeeds.
-            inverse_timer.stop();
             const auto certify_transformed = [&](bool use_point_products) -> ResultType {
-                EigenDecompositionSectionTimer transform_timer(
-                    diagnostics ? &diagnostics->similarity_transform_time : nullptr);
                 const Matrix<X> transformed = use_point_products
                     ? similarity_point_product(
                         similarity_point_product(inverse, A, false, _precision),
                         similarity, false, _precision)
                     : inverse * A * similarity;
-                transform_timer.stop();
-                EigenDecompositionSectionTimer gershgorin_timer(
-                    diagnostics ? &diagnostics->similarity_gershgorin_time : nullptr);
                 auto transformed_result = this->_gershgorin(transformed);
-                gershgorin_timer.stop();
                 if (transformed_result.status != Status::SUCCESS) {
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
@@ -4008,13 +3731,10 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 // V=S W is the corresponding eigenvector basis of A.
                 // Both S and W are certified invertible; the columns do not
                 // necessarily retain the unit-pivot normalization of W.
-                EigenDecompositionSectionTimer lift_timer(
-                    diagnostics ? &diagnostics->similarity_lift_time : nullptr);
                 Matrix<X> vectors = use_point_products
                     ? similarity_point_product(similarity, transformed_result.data->eigenvectors,
                                                true, _precision)
                     : similarity * transformed_result.data->eigenvectors;
-                lift_timer.stop();
                 return {
                     Status::SUCCESS,
                     EigenDecompositionData<P, PR>{
@@ -4047,8 +3767,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
 
         // Retain the old symmetrized-Jacobi route if QR fails or its
         // fixed-basis Gershgorin certificate is too conservative.
-        EigenDecompositionSectionTimer fallback_timer(
-            diagnostics ? &diagnostics->candidate_time : nullptr);
         const ApproximateX half = ApproximateX(1u, _precision) /
                                   ApproximateX(2u, _precision);
         Matrix<ApproximateX> symmetric_seed(n, n, azero);
@@ -4062,10 +3780,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
         }
         const auto& symmetric_candidate = seeds.symmetrized.emplace(approximate(symmetric_seed));
-        if (diagnostics) {
-            ++diagnostics->real_symmetrized_seed_solves;
-        }
-        fallback_timer.stop();
         return certify_similarity(symmetric_candidate);
     }
 }
@@ -4075,7 +3789,6 @@ template<class P, class PR>
 typename RealEigenDecomposition<P, PR>::ResultType
     RealEigenDecomposition<P, PR>::_krawczyk(
         const Matrix<NumericType>& A,
-        EigenDecompositionDiagnostics* diagnostics,
         const RealEigenSeedCache<PR>& seeds) const {
     using Status = EigenDecompositionStatus;
     if constexpr (!std::is_same_v<P, ValidatedTag>) {
@@ -4086,8 +3799,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
         using X = NumericType;
         using AX = FloatApproximation<PR>;
         using Raw = typename AX::RawType;
-        EigenDecompositionSectionTimer candidate_timer(
-            diagnostics ? &diagnostics->candidate_time : nullptr);
         const SizeType n = A.row_size();
         const X zero(0u, _precision);
         const X one(1u, _precision);
@@ -4103,10 +3814,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
             }
         }
         const auto& midpoint_candidates = *seeds.midpoint;
-        if (diagnostics) {
-            ++diagnostics->real_seed_cache_hits;
-        }
-        candidate_timer.stop();
 
         // One self-contained attempt. Approximate candidates and Newton
         // iterates determine only the trial boxes: acceptance requires the
@@ -4120,8 +3827,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
             const X eps(Raw::eps(_precision));
 
             for (SizeType col = 0u; col != n; ++col) {
-                EigenDecompositionSectionTimer newton_timer(
-                    diagnostics ? &diagnostics->candidate_time : nullptr);
                 SizeType pivot = 0u;
                 for (SizeType row = 1u; row != n; ++row) {
                     if (abs(candidates.data->eigenvectors[row][col]).raw() >
@@ -4203,9 +3908,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
 
-                newton_timer.stop();
-                EigenDecompositionSectionTimer verified_timer(
-                    diagnostics ? &diagnostics->verification_time : nullptr);
                 Vector<X> center(n, zero);
                 Matrix<X> preconditioner(n, n, zero);
                 for (SizeType k = 0u; k != n; ++k) {
@@ -4295,8 +3997,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 }
             }
 
-            EigenDecompositionSectionTimer ordering_timer(
-                diagnostics ? &diagnostics->verification_time : nullptr);
             // Each verified box contains a real normalized eigenpair for
             // every input matrix. Pairwise disjoint real eigenvalue boxes
             // imply exactly n simple real eigenvalues and an invertible
@@ -4344,9 +4044,6 @@ typename RealEigenDecomposition<P, PR>::ResultType
         // needs the candidate already tried above.
         if (!seeds.symmetrized) {
             return {Status::INCONCLUSIVE, std::nullopt};
-        }
-        if (diagnostics) {
-            ++diagnostics->real_seed_cache_hits;
         }
         return certify_candidates(*seeds.symmetrized);
     }
