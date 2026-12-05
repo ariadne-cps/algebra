@@ -728,8 +728,8 @@ Void test_validated_complex_basis(PR precision) {
             const auto reference = detail::validated_simple_complex_eigen_decomposition<PR>(
                 input, precision, nullptr, false);
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                reference.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
-                reference.data.has_value());
+                                              reference.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
+                                                  reference.data.has_value());
             const auto equal_box = [](const X& a, const X& b) {
                 return a.lower_raw() == b.lower_raw() && a.upper_raw() == b.upper_raw();
             };
@@ -741,8 +741,8 @@ Void test_validated_complex_basis(PR precision) {
                 if (reference.data) {
                     const auto& original = reference.data->eigenvalues[i];
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                        overlaps(root.real_part(), original.real_part()) &&
-                        overlaps(root.imaginary_part(), original.imaginary_part()));
+                                                      overlaps(root.real_part(), original.real_part()) &&
+                                                          overlaps(root.imaginary_part(), original.imaginary_part()));
                 }
                 if (!(root.imaginary_part().lower_raw() > zero.upper_raw())) {
                     continue;
@@ -757,8 +757,8 @@ Void test_validated_complex_basis(PR precision) {
                             const auto& v = factors.eigenvectors[row][i];
                             const auto& w = factors.eigenvectors[row][j];
                             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                                equal_box(v.real_part(), w.real_part()) &&
-                                equal_box(v.imaginary_part(), -w.imaginary_part()));
+                                                              equal_box(v.real_part(), w.real_part()) &&
+                                                                  equal_box(v.imaginary_part(), -w.imaginary_part()));
                         }
                     }
                 }
@@ -771,7 +771,10 @@ Void test_validated_complex_basis(PR precision) {
     Matrix<X> rotation(2u, 2u, zero);
     rotation[0u][1u] = -one;
     rotation[1u][0u] = one;
-    check(rotation, {{0, -1}, {0, 1}});
+    check(rotation, {
+                        {0, -1},
+                        {0,  1}
+    });
 
     // Nontrivial interval family includes exact endpoint spectra +/-i
     // and +/-i*(1+1/1024). Check both endpoints, not just the midpoint.
@@ -779,7 +782,10 @@ Void test_validated_complex_basis(PR precision) {
     const X endpoint = one + one / X(1024u, precision);
     const X width = sqr(endpoint) - one;
     family[0u][1u] -= X(zero.lower_raw(), width.upper_raw());
-    check(family, {{0, -1}, {0, 1}});
+    check(family, {
+                      {0, -1},
+                      {0,  1}
+    });
     const auto family_result = solver(family);
     if (const auto* factors = family_result.complex_data()) {
         for (const X& imaginary: {-endpoint, endpoint}) {
@@ -795,9 +801,9 @@ Void test_validated_complex_basis(PR precision) {
 
     // Reuse the known, irreducible nonsymmetric point-matrix workloads.
     const Int three[3][3] = {
-        {4, 5, 0},
-        {3, 4, -4},
-        {-4, 0, 1}
+        { 4, 5,  0},
+        { 3, 4, -4},
+        {-4, 0,  1}
     };
     Matrix<X> mixed(3u, 3u, zero);
     for (SizeType i = 0u; i != 3u; ++i) {
@@ -805,21 +811,25 @@ Void test_validated_complex_basis(PR precision) {
             mixed[i][j] = X(three[i][j], precision);
         }
     }
-    check(mixed, {{9, 0}, {0, -3}, {0, 3}});
+    check(mixed, {
+                     {9,  0},
+                     {0, -3},
+                     {0,  3}
+    });
     // Compare the shared-seed certificate with the uncached complex
     // certificate, including every interval endpoint of the factors.
     detail::RealEigenSeedCache<PR> seeds;
     detail::RealEigenDecomposition<ValidatedTag, PR> real_solver(precision);
     const auto mixed_real = real_solver(mixed, nullptr, &seeds);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        mixed_real.status == Status::INCONCLUSIVE && seeds.midpoint && seeds.midpoint_schur);
+                                      mixed_real.status == Status::INCONCLUSIVE && seeds.midpoint && seeds.midpoint_schur);
     const auto cached = solver(mixed);
     const auto uncached = detail::validated_simple_complex_eigen_decomposition(
         mixed, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        cached.status == Status::SUCCESS && cached.complex_data() != nullptr &&
-        uncached.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
-        uncached.data.has_value());
+                                      cached.status == Status::SUCCESS && cached.complex_data() != nullptr &&
+                                          uncached.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
+                                          uncached.data.has_value());
     if (cached.complex_data() && uncached.data) {
         const auto& left = *cached.complex_data();
         const auto& right = *uncached.data;
@@ -832,11 +842,11 @@ Void test_validated_complex_basis(PR precision) {
         };
         for (SizeType j = 0u; j != 3u; ++j) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                equal_complex(left.eigenvalues[j], right.eigenvalues[j]));
+                                              equal_complex(left.eigenvalues[j], right.eigenvalues[j]));
             for (SizeType i = 0u; i != 3u; ++i) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    equal_complex(left.eigenvectors[i][j], right.eigenvectors[i][j]) &&
-                    equal_complex(left.inverse_eigenvectors[i][j], right.inverse_eigenvectors[i][j]));
+                                                  equal_complex(left.eigenvectors[i][j], right.eigenvectors[i][j]) &&
+                                                      equal_complex(left.inverse_eigenvectors[i][j], right.inverse_eigenvectors[i][j]));
             }
         }
     }
@@ -856,7 +866,7 @@ Void test_validated_complex_basis(PR precision) {
     });
     const auto joined_real = real_solver(joined, nullptr, &seeds);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        joined_real.status == Status::INCONCLUSIVE && seeds.midpoint && !seeds.midpoint_schur);
+                                      joined_real.status == Status::INCONCLUSIVE && seeds.midpoint && !seeds.midpoint_schur);
     const auto joined_result = solver(joined);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       joined_result.status == Status::SUCCESS && joined_result.complex_data());
@@ -883,10 +893,10 @@ Void test_validated_complex_basis(PR precision) {
     }
 
     const Int four[4][4] = {
-        {0, 0, -1, 2},
-        {0, 0, -2, 1},
-        {1, 2, 0, 0},
-        {-2, -1, 0, 0}
+        { 0,  0, -1, 2},
+        { 0,  0, -2, 1},
+        { 1,  2,  0, 0},
+        {-2, -1,  0, 0}
     };
     Matrix<X> pairs(4u, 4u, zero);
     for (SizeType i = 0u; i != 4u; ++i) {
@@ -894,7 +904,12 @@ Void test_validated_complex_basis(PR precision) {
             pairs[i][j] = X(four[i][j], precision);
         }
     }
-    check(pairs, {{0, -1}, {0, 1}, {0, -3}, {0, 3}});
+    check(pairs, {
+                     {0, -1},
+                     {0,  1},
+                     {0, -3},
+                     {0,  3}
+    });
 
     // Independent repeated rotation blocks now use the direct-sum
     // certificate first. The dense cases below exercise the quadratic proof.
@@ -903,7 +918,13 @@ Void test_validated_complex_basis(PR precision) {
     repeated[1u][0u] = one;
     repeated[2u][3u] = -one;
     repeated[3u][2u] = one;
-    check(repeated, {{0, -1}, {0, -1}, {0, 1}, {0, 1}}, false);
+    check(repeated, {
+                        {0, -1},
+                        {0, -1},
+                        {0,  1},
+                        {0,  1}
+    },
+          false);
     // A numerical candidate has a complete basis, but every numerical
     // complex root has two conjugate matches. A simple-root proof may
     // not reuse that ambiguous pairing or certify a repeated root.
@@ -921,12 +942,15 @@ Void test_validated_complex_basis(PR precision) {
     const auto quadratic_repeated = detail::validated_quadratic_complex_eigen_decomposition(
         repeated, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        quadratic_repeated.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
-        quadratic_repeated.data.has_value());
+                                      quadratic_repeated.status == detail::ComplexEigenDecompositionStatus::SUCCESS &&
+                                          quadratic_repeated.data.has_value());
 
     // Dense similarity of repeated rotations: A^2=-I.
     const Int dense_entries[4][4] = {
-        {0, 0, 0, -1}, {3, 1, -2, -1}, {1, 1, -1, -2}, {1, 0, 0, 0}
+        {0, 0,  0, -1},
+        {3, 1, -2, -1},
+        {1, 1, -1, -2},
+        {1, 0,  0,  0}
     };
     Matrix<X> dense(4u, 4u, zero);
     for (SizeType i = 0u; i != 4u; ++i) {
@@ -934,7 +958,13 @@ Void test_validated_complex_basis(PR precision) {
             dense[i][j] = X(dense_entries[i][j], precision);
         }
     }
-    check(dense, {{0, -1}, {0, -1}, {0, 1}, {0, 1}}, false);
+    check(dense, {
+                     {0, -1},
+                     {0, -1},
+                     {0,  1},
+                     {0,  1}
+    },
+          false);
     check_direct(dense, {
                             {0, -1},
                             {0, -1},
@@ -942,9 +972,9 @@ Void test_validated_complex_basis(PR precision) {
                             {0,  1}
     },
                  [&](const Matrix<X>& a) {
-        const auto direct = detail::validated_quadratic_complex_eigen_decomposition(a, precision);
-        return direct.status == detail::ComplexEigenDecompositionStatus::SUCCESS && direct.data.has_value();
-    });
+                     const auto direct = detail::validated_quadratic_complex_eigen_decomposition(a, precision);
+                     return direct.status == detail::ComplexEigenDecompositionStatus::SUCCESS && direct.data.has_value();
+                 });
     // B^2=-I with very different coordinate scales. The certificate
     // uses the direction of B*e_j, whose unscaled norm can underflow.
     const X large_coordinate(ExactDouble(std::ldexp(1.0, 600)), precision);
@@ -971,13 +1001,22 @@ Void test_validated_complex_basis(PR precision) {
     for (SizeType i = 0u; i != 4u; ++i) {
         dense[i][i] += X(2u, precision);
     }
-    check(dense, {{2, -3}, {2, -3}, {2, 3}, {2, 3}}, false);
+    check(dense, {
+                     {2, -3},
+                     {2, -3},
+                     {2,  3},
+                     {2,  3}
+    },
+          false);
 
     // Mixed repeated semisimple spectra with square-free polynomial
     // (t-2)(t^2+1), in dense integer similarity coordinates.
     const Int mixed_repeated_entries[5][5] = {
-        {3, 2, -5, -2, -1}, {1, 4, -3, -1, -2}, {2, -1, -2, -1, 0},
-        {1, 2, -2, -1, 0}, {0, 5, -2, -1, -2}
+        {3,  2, -5, -2, -1},
+        {1,  4, -3, -1, -2},
+        {2, -1, -2, -1,  0},
+        {1,  2, -2, -1,  0},
+        {0,  5, -2, -1, -2}
     };
     Matrix<X> mixed_repeated(5u, 5u, zero);
     for (SizeType i = 0u; i != 5u; ++i) {
@@ -985,7 +1024,14 @@ Void test_validated_complex_basis(PR precision) {
             mixed_repeated[i][j] = X(mixed_repeated_entries[i][j], precision);
         }
     }
-    check(mixed_repeated, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}}, false);
+    check(mixed_repeated, {
+                              {0, -1},
+                              {0, -1},
+                              {0,  1},
+                              {0,  1},
+                              {2,  0}
+    },
+          false);
     check_direct(mixed_repeated, {
                                      {0, -1},
                                      {0, -1},
@@ -994,11 +1040,14 @@ Void test_validated_complex_basis(PR precision) {
                                      {2,  0}
     },
                  [&](const Matrix<X>& a) {
-        const auto direct = detail::validated_squarefree_eigen_decomposition(a, precision, false);
-        return direct.status == Status::SUCCESS && direct.complex_data() != nullptr;
-    });
+                     const auto direct = detail::validated_squarefree_eigen_decomposition(a, precision, false);
+                     return direct.status == Status::SUCCESS && direct.complex_data() != nullptr;
+                 });
     const Int repeated_real_entries[4][4] = {
-        {1, 4, -3, 4}, {-2, 5, -1, 3}, {2, 2, -2, 2}, {3, -2, -1, 0}
+        { 1,  4, -3, 4},
+        {-2,  5, -1, 3},
+        { 2,  2, -2, 2},
+        { 3, -2, -1, 0}
     };
     Matrix<X> repeated_real(4u, 4u, zero);
     for (SizeType i = 0u; i != 4u; ++i) {
@@ -1006,12 +1055,21 @@ Void test_validated_complex_basis(PR precision) {
             repeated_real[i][j] = X(repeated_real_entries[i][j], precision);
         }
     }
-    check(repeated_real, {{2, 0}, {2, 0}, {0, -1}, {0, 1}}, false);
+    check(repeated_real, {
+                             {2,  0},
+                             {2,  0},
+                             {0, -1},
+                             {0,  1}
+    },
+          false);
 
     // Same characteristic polynomial as mixed_repeated but defective.
     const Int mixed_defective_entries[5][5] = {
-        {2, 1, -3, -1, 0}, {1, 4, -3, -1, -2}, {1, -1, -1, 0, 0},
-        {1, 1, -1, -1, 1}, {1, 5, -3, -2, -2}
+        {2,  1, -3, -1,  0},
+        {1,  4, -3, -1, -2},
+        {1, -1, -1,  0,  0},
+        {1,  1, -1, -1,  1},
+        {1,  5, -3, -2, -2}
     };
     Matrix<X> mixed_defective(5u, 5u, zero);
     for (SizeType i = 0u; i != 5u; ++i) {
@@ -1021,12 +1079,15 @@ Void test_validated_complex_basis(PR precision) {
     }
     const auto rejected_mixed = solver(mixed_defective);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        rejected_mixed.status == Status::INCONCLUSIVE && !rejected_mixed.data);
+                                      rejected_mixed.status == Status::INCONCLUSIVE && !rejected_mixed.data);
 
     // Nonrational roots: p=(t-2)(t^2+2).
     const Int irrational_entries[5][5] = {
-        {5, 1, -7, -4, 0}, {2, 4, -4, -2, -2}, {3, -1, -3, -2, 0},
-        {2, 1, -3, -2, 1}, {1, 5, -3, -2, -2}
+        {5,  1, -7, -4,  0},
+        {2,  4, -4, -2, -2},
+        {3, -1, -3, -2,  0},
+        {2,  1, -3, -2,  1},
+        {1,  5, -3, -2, -2}
     };
     Matrix<X> irrational(5u, 5u, zero);
     for (SizeType i = 0u; i != 5u; ++i) {
@@ -1036,7 +1097,7 @@ Void test_validated_complex_basis(PR precision) {
     }
     const auto irrational_result = solver(irrational);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        irrational_result.status == Status::SUCCESS && irrational_result.complex_data());
+                                      irrational_result.status == Status::SUCCESS && irrational_result.complex_data());
     if (const auto* factors = irrational_result.complex_data()) {
         const X magnitude = sqrt(X(2u, precision));
         for (const X& imaginary: {-magnitude, magnitude}) {
@@ -1072,14 +1133,21 @@ Void test_validated_complex_basis(PR precision) {
     const X coupling = X(0, 1, precision) / X(1024u, precision);
     fixed_spectrum_family[0u][4u] = coupling;
     fixed_spectrum_family[2u][4u] = coupling;
-    check(fixed_spectrum_family, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}}, false);
+    check(fixed_spectrum_family, {
+                                     {0, -1},
+                                     {0, -1},
+                                     {0,  1},
+                                     {0,  1},
+                                     {2,  0}
+    },
+          false);
     // An additional independent coupling between equal-eigenvalue
     // rotation blocks can create a defective member.
     fixed_spectrum_family[0u][2u] = coupling;
     const auto rejected_fixed_family = solver(fixed_spectrum_family);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        rejected_fixed_family.status == Status::INCONCLUSIVE &&
-        !rejected_fixed_family.data);
+                                      rejected_fixed_family.status == Status::INCONCLUSIVE &&
+                                          !rejected_fixed_family.data);
 
     // Two independent interleaved rotation blocks have overlapping
     // variable eigenvalues; no common fixed annihilator is possible.
@@ -1092,7 +1160,14 @@ Void test_validated_complex_basis(PR precision) {
     varying_blocks[1u][3u] = -frequency_squared;
     varying_blocks[3u][1u] = one;
     varying_blocks[4u][4u] = X(2, 3, precision);
-    check(varying_blocks, {{0, -1}, {0, -1}, {0, 1}, {0, 1}, {2, 0}}, false);
+    check(varying_blocks, {
+                              {0, -1},
+                              {0, -1},
+                              {0,  1},
+                              {0,  1},
+                              {2,  0}
+    },
+          false);
     check_direct(varying_blocks, {
                                      {0, -1},
                                      {0, -1},
@@ -1101,12 +1176,12 @@ Void test_validated_complex_basis(PR precision) {
                                      {2,  0}
     },
                  [&](const Matrix<X>& a) {
-        const auto direct = detail::validated_independent_eigen_blocks(a, precision, false);
-        return direct.status == Status::SUCCESS && direct.complex_data() != nullptr;
-    });
+                     const auto direct = detail::validated_independent_eigen_blocks(a, precision, false);
+                     return direct.status == Status::SUCCESS && direct.complex_data() != nullptr;
+                 });
     const auto varying_result = solver(varying_blocks);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        varying_result.status == Status::SUCCESS && varying_result.complex_data());
+                                      varying_result.status == Status::SUCCESS && varying_result.complex_data());
     if (const auto* factors = varying_result.complex_data()) {
         const X upper_frequency = sqrt(upper_frequency_squared);
         for (const X& imaginary: {-upper_frequency, upper_frequency}) {
@@ -1136,7 +1211,11 @@ Void test_validated_complex_basis(PR precision) {
     coupled_blocks[0u][1u] = coupling;
     coupled_blocks[2u][3u] = coupling;
     // A cached partition must not hide an uncertain off-block coupling.
-    const std::vector<std::vector<SizeType>> original_partition{{0u, 2u}, {1u, 3u}, {4u}};
+    const std::vector<std::vector<SizeType>> original_partition{
+        {0u, 2u},
+        {1u, 3u},
+        {4u}
+    };
     const auto reject_partition = [&](const Matrix<X>& input,
                                       const std::vector<std::vector<SizeType>>& partition) {
         const auto result = detail::validated_independent_eigen_blocks(
@@ -1222,14 +1301,14 @@ Void test_validated_complex_basis(PR precision) {
 
     const auto rejected_coupled_blocks = solver(coupled_blocks);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        rejected_coupled_blocks.status == Status::INCONCLUSIVE &&
-        !rejected_coupled_blocks.data);
+                                      rejected_coupled_blocks.status == Status::INCONCLUSIVE &&
+                                          !rejected_coupled_blocks.data);
 
     // Independent blocks do not excuse an uncertifiable local basis.
     varying_blocks[0u][2u] = X(-1, 0, precision);
     const auto rejected_local_block = solver(varying_blocks);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        rejected_local_block.status == Status::INCONCLUSIVE && !rejected_local_block.data);
+                                      rejected_local_block.status == Status::INCONCLUSIVE && !rejected_local_block.data);
 
     // Defective coupled rotations do not satisfy the identity.
     Matrix<X> defective(repeated);
@@ -1261,18 +1340,18 @@ Void test_exact_semisimple_spectral_polynomial(PR precision) {
                                       const std::vector<Rational>& expected) {
         const auto result = detail::exact_semisimple_spectral_polynomial(matrix);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            result.has_value());
+                                          result.has_value());
         if (!result) {
             return;
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            result->size() == expected.size());
+                                          result->size() == expected.size());
         if (result->size() != expected.size()) {
             return;
         }
         for (SizeType i = 0u; i != expected.size(); ++i) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                (*result)[i] == expected[i]);
+                                              (*result)[i] == expected[i]);
         }
     };
 
@@ -1287,24 +1366,24 @@ Void test_exact_semisimple_spectral_polynomial(PR precision) {
     mixed[2u][3u] = -one;
     mixed[3u][2u] = one;
     check_polynomial(mixed,
-        {Rational(-2), Rational(1), Rational(-2), Rational(1)});
+                     {Rational(-2), Rational(1), Rational(-2), Rational(1)});
 
     // The same characteristic polynomial, but a defective Jordan block.
     mixed[0u][1u] = one;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !detail::exact_semisimple_spectral_polynomial(mixed));
+                                      !detail::exact_semisimple_spectral_polynomial(mixed));
 
     // A nondegenerate family is outside the exact point-matrix proof.
     mixed[0u][1u] = X(0, 1, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !detail::exact_semisimple_spectral_polynomial(mixed));
+                                      !detail::exact_semisimple_spectral_polynomial(mixed));
 
     // No repeated roots: the gcd is constant.
     Matrix<X> distinct(3u, 3u, zero);
     distinct[1u][1u] = one;
     distinct[2u][2u] = X(2u, precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !detail::exact_semisimple_spectral_polynomial(distinct));
+                                      !detail::exact_semisimple_spectral_polynomial(distinct));
 }
 
 //! \brief Prove common polynomial identities, including mixed-variable terms.
@@ -1321,13 +1400,13 @@ Void test_exact_common_semisimple_spectral_polynomial(PR precision) {
         }
         const std::vector<Rational> expected{Rational(2), Rational(-3), Rational(1)};
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            result->size() == expected.size());
+                                          result->size() == expected.size());
         if (result->size() != expected.size()) {
             return;
         }
         for (SizeType i = 0u; i != expected.size(); ++i) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                (*result)[i] == expected[i]);
+                                              (*result)[i] == expected[i]);
         }
     };
     Matrix<X> family(3u, 3u, zero);
@@ -1343,8 +1422,8 @@ Void test_exact_common_semisimple_spectral_polynomial(PR precision) {
     const auto result = detail::validated_squarefree_eigen_decomposition(
         family, precision, true);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        result.status == EigenDecompositionStatus::SUCCESS &&
-        result.real_data() != nullptr && result.complex_data() == nullptr);
+                                      result.status == EigenDecompositionStatus::SUCCESS &&
+                                          result.real_data() != nullptr && result.complex_data() == nullptr);
     if (const auto* factors = result.real_data()) {
         const auto inv = factors->inverse_eigenvector_matrix();
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), inv.has_value());
@@ -1354,14 +1433,14 @@ Void test_exact_common_semisimple_spectral_polynomial(PR precision) {
         };
         for (SizeType j = 0u; j != 3u; ++j) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                encloses(factors->eigenvalues[j], j == 2u ? two_value : one));
+                                              encloses(factors->eigenvalues[j], j == 2u ? two_value : one));
             for (SizeType i = 0u; i != 3u; ++i) {
                 X action(zero);
                 for (SizeType k = 0u; k != 3u; ++k) {
                     action += family[i][k] * factors->eigenvectors[k][j];
                 }
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    encloses(action - factors->eigenvalues[j] * factors->eigenvectors[i][j], zero));
+                                                  encloses(action - factors->eigenvalues[j] * factors->eigenvectors[i][j], zero));
             }
         }
     }
@@ -1379,16 +1458,16 @@ Void test_exact_common_semisimple_spectral_polynomial(PR precision) {
     verify(slices);
     slices[0u][1u] = coupling;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !detail::exact_common_semisimple_spectral_polynomial(slices, precision));
+                                      !detail::exact_common_semisimple_spectral_polynomial(slices, precision));
     const auto rejected = EigenDecomposition<ValidatedTag, PR>(precision)(slices);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        rejected.status == EigenDecompositionStatus::INCONCLUSIVE && !rejected.data);
+                                      rejected.status == EigenDecompositionStatus::INCONCLUSIVE && !rejected.data);
 
     // Varying eigenvalues cannot be inferred to remain fixed from one
     // point of the family, even when that point is semisimple.
     family[0u][0u] = one + coupling;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !detail::exact_common_semisimple_spectral_polynomial(family, precision));
+                                      !detail::exact_common_semisimple_spectral_polynomial(family, precision));
 }
 
 //! \brief Repeated-root certificates must not depend on global matrix magnitude.
@@ -1402,11 +1481,16 @@ Void test_scaled_squarefree_certificates(PR precision) {
                box.upper_raw() >= value.upper_raw();
     };
     const Int mixed_entries[5][5] = {
-        {3, 2, -5, -2, -1}, {1, 4, -3, -1, -2}, {2, -1, -2, -1, 0},
-        {1, 2, -2, -1, 0}, {0, 5, -2, -1, -2}
+        {3,  2, -5, -2, -1},
+        {1,  4, -3, -1, -2},
+        {2, -1, -2, -1,  0},
+        {1,  2, -2, -1,  0},
+        {0,  5, -2, -1, -2}
     };
     const Int real_entries[3][3] = {
-        {2, 1, -1}, {1, 2, -1}, {1, 1, 0}
+        {2, 1, -1},
+        {1, 2, -1},
+        {1, 1,  0}
     };
     // These are exact dyadic scale factors in both DP and MP. For a
     // cubic annihilator, the unscaled constant coefficient at 2^400
@@ -1431,18 +1515,18 @@ Void test_scaled_squarefree_certificates(PR precision) {
             const auto result = detail::validated_squarefree_eigen_decomposition(
                 input, precision, true);
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                result.status == EigenDecompositionStatus::SUCCESS &&
-                result.complex_data() != nullptr);
+                                              result.status == EigenDecompositionStatus::SUCCESS &&
+                                                  result.complex_data() != nullptr);
             if (!result.complex_data()) {
                 return;
             }
             const auto& data = *result.complex_data();
             const SizeType n = input.row_size();
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                data.eigenvalues.size() == n && data.eigenvectors.row_size() == n &&
-                data.eigenvectors.column_size() == n &&
-                data.inverse_eigenvectors.row_size() == n &&
-                data.inverse_eigenvectors.column_size() == n);
+                                              data.eigenvalues.size() == n && data.eigenvectors.row_size() == n &&
+                                                  data.eigenvectors.column_size() == n &&
+                                                  data.inverse_eigenvectors.row_size() == n &&
+                                                  data.inverse_eigenvectors.column_size() == n);
             if (data.eigenvalues.size() != n || data.eigenvectors.row_size() != n ||
                 data.eigenvectors.column_size() != n ||
                 data.inverse_eigenvectors.row_size() != n ||
@@ -1478,9 +1562,9 @@ Void test_scaled_squarefree_certificates(PR precision) {
                     const CX residual = action - data.eigenvalues[j] * data.eigenvectors[i][j];
                     const X identity(i == j ? 1u : 0u, precision);
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                        contains(residual.real_part(), zero) && contains(residual.imaginary_part(), zero) &&
-                        contains(left.real_part(), identity) && contains(left.imaginary_part(), zero) &&
-                        contains(right.real_part(), identity) && contains(right.imaginary_part(), zero));
+                                                      contains(residual.real_part(), zero) && contains(residual.imaginary_part(), zero) &&
+                                                          contains(left.real_part(), identity) && contains(left.imaginary_part(), zero) &&
+                                                          contains(right.real_part(), identity) && contains(right.imaginary_part(), zero));
                 }
             }
         };
@@ -1509,7 +1593,7 @@ Void test_scaled_squarefree_certificates(PR precision) {
         const auto defective = detail::validated_squarefree_eigen_decomposition(
             family, precision, true);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            defective.status == EigenDecompositionStatus::INCONCLUSIVE && !defective.data);
+                                          defective.status == EigenDecompositionStatus::INCONCLUSIVE && !defective.data);
 
         Matrix<X> real_matrix(3u, 3u, zero);
         for (SizeType i = 0u; i != 3u; ++i) {
@@ -1520,11 +1604,11 @@ Void test_scaled_squarefree_certificates(PR precision) {
         const auto real_result = detail::validated_squarefree_eigen_decomposition(
             real_matrix, precision, true);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            real_result.status == EigenDecompositionStatus::SUCCESS &&
-            real_result.real_data() != nullptr);
+                                          real_result.status == EigenDecompositionStatus::SUCCESS &&
+                                              real_result.real_data() != nullptr);
         if (const auto* data = real_result.real_data()) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                data->eigenvalues.size() == 3u);
+                                              data->eigenvalues.size() == 3u);
             if (data->eigenvalues.size() != 3u) {
                 continue;
             }
@@ -1536,7 +1620,7 @@ Void test_scaled_squarefree_certificates(PR precision) {
             const Matrix<X> product = (*inv) * data->eigenvectors;
             for (SizeType j = 0u; j != 3u; ++j) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    contains(data->eigenvalues[j], j == 2u ? twice_factor : factor));
+                                                  contains(data->eigenvalues[j], j == 2u ? twice_factor : factor));
                 for (SizeType i = 0u; i != 3u; ++i) {
                     X action(zero);
                     for (SizeType k = 0u; k != 3u; ++k) {
@@ -1544,8 +1628,8 @@ Void test_scaled_squarefree_certificates(PR precision) {
                     }
                     const X residual = action - data->eigenvalues[j] * data->eigenvectors[i][j];
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                        contains(residual, zero) &&
-                        contains(product[i][j], i == j ? one : zero));
+                                                      contains(residual, zero) &&
+                                                          contains(product[i][j], i == j ? one : zero));
                 }
             }
         }
@@ -1577,7 +1661,7 @@ Void test_scaled_squarefree_column_selection(PR precision) {
     const auto real_selected = detail::select_squarefree_basis_columns(
         real_candidates, precision, true);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        real_selected.has_value());
+                                      real_selected.has_value());
     if (real_selected) {
         Matrix<X> basis(3u, 3u, zero);
         for (SizeType j = 0u; j != 3u; ++j) {
@@ -1587,7 +1671,7 @@ Void test_scaled_squarefree_column_selection(PR precision) {
                 const X entry = real_candidates[i][source];
                 basis[i][j] = entry / real_selected->divisors[source];
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    contains(basis[i][j], i == source ? one : zero));
+                                                  contains(basis[i][j], i == source ? one : zero));
             }
         }
         const Matrix<X> basis_inverse = inverse(basis);
@@ -1595,7 +1679,7 @@ Void test_scaled_squarefree_column_selection(PR precision) {
         for (SizeType i = 0u; i != 3u; ++i) {
             for (SizeType j = 0u; j != 3u; ++j) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    contains(product[i][j], i == j ? one : zero));
+                                                  contains(product[i][j], i == j ? one : zero));
             }
         }
     }
@@ -1622,7 +1706,7 @@ Void test_scaled_squarefree_column_selection(PR precision) {
     const auto complex_selected = detail::select_squarefree_basis_columns(
         complex_candidates, precision, true);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        complex_selected.has_value());
+                                      complex_selected.has_value());
     if (complex_selected) {
         detail::ComplexMatrix<X> basis(4u, 4u, CX(zero, zero));
         for (SizeType j = 0u; j != 4u; ++j) {
@@ -1632,16 +1716,17 @@ Void test_scaled_squarefree_column_selection(PR precision) {
                 const auto& entry = complex_candidates[i][source];
                 const X& divisor_value = complex_selected->divisors[source];
                 basis[i][j] = CX(entry.real_part() / divisor_value,
-                                entry.imaginary_part() / divisor_value);
+                                 entry.imaginary_part() / divisor_value);
             }
             const CX lambda(zero, source % 2u == 0u ? one : -one);
             for (SizeType i = 0u; i != 4u; ++i) {
                 const CX action = i % 2u == 0u
-                    ? CX(zero, zero) - basis[i + 1u][j] : basis[i - 1u][j];
+                                    ? CX(zero, zero) - basis[i + 1u][j]
+                                    : basis[i - 1u][j];
                 const CX residual = action - lambda * basis[i][j];
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    contains(residual.real_part(), zero) &&
-                    contains(residual.imaginary_part(), zero));
+                                                  contains(residual.real_part(), zero) &&
+                                                      contains(residual.imaginary_part(), zero));
             }
         }
         const auto inv = detail::validated_complex_basis_inverse(basis, precision);
@@ -1656,8 +1741,8 @@ Void test_scaled_squarefree_column_selection(PR precision) {
                     }
                     const X identity(i == j ? 1u : 0u, precision);
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                        contains(left.real_part(), identity) && contains(left.imaginary_part(), zero) &&
-                        contains(right.real_part(), identity) && contains(right.imaginary_part(), zero));
+                                                      contains(left.real_part(), identity) && contains(left.imaginary_part(), zero) &&
+                                                          contains(right.real_part(), identity) && contains(right.imaginary_part(), zero));
                 }
             }
         }
@@ -1766,33 +1851,33 @@ int main(int argc, char** argv) {
               [](Ariadne::Testing::Context& ctx) {
                   AlgebraTesting::CaseScope capture(ctx);
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                      test_exact_semisimple_spectral_polynomial(dp));
+                                                      test_exact_semisimple_spectral_polynomial(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                      test_exact_semisimple_spectral_polynomial(MultiplePrecision(80u)));
+                                                      test_exact_semisimple_spectral_polynomial(MultiplePrecision(80u)));
               });
     suite.add("exact common square-free spectral polynomial",
               [](Ariadne::Testing::Context& ctx) {
                   AlgebraTesting::CaseScope capture(ctx);
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                      test_exact_common_semisimple_spectral_polynomial(dp));
+                                                      test_exact_common_semisimple_spectral_polynomial(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                      test_exact_common_semisimple_spectral_polynomial(MultiplePrecision(80u)));
+                                                      test_exact_common_semisimple_spectral_polynomial(MultiplePrecision(80u)));
               });
     suite.add("square-free certificates at extreme scales",
               [](Ariadne::Testing::Context& ctx) {
                   AlgebraTesting::CaseScope capture(ctx);
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                      test_scaled_squarefree_certificates(dp));
+                                                      test_scaled_squarefree_certificates(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                      test_scaled_squarefree_certificates(MultiplePrecision(80u)));
+                                                      test_scaled_squarefree_certificates(MultiplePrecision(80u)));
               });
     suite.add("scale-independent square-free column selection",
               [](Ariadne::Testing::Context& ctx) {
                   AlgebraTesting::CaseScope capture(ctx);
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                      test_scaled_squarefree_column_selection(dp));
+                                                      test_scaled_squarefree_column_selection(dp));
                   ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(),
-                      test_scaled_squarefree_column_selection(MultiplePrecision(80u)));
+                                                      test_scaled_squarefree_column_selection(MultiplePrecision(80u)));
               });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

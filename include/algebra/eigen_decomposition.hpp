@@ -125,8 +125,8 @@ struct ComplexEigenDecompositionResult {
 //! \param precision Working coefficient precision.
 template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
-validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
-                                      PR precision);
+    validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
+                                          PR precision);
 
 //! \brief Internal complex eigenvector engine called only by the unified EigenDecomposition.
 //!
@@ -489,21 +489,21 @@ namespace detail {
 //! complex numerical paths, with no change to the public API.
 template<class P, class PR>
 Ariadne::EigenDecompositionResult<P, PR>
-eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
-                         bool allow_approximate_squarefree);
+    eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
+                             bool allow_approximate_squarefree);
 
 //! \brief Recover approximate real factors from a certified repeated point spectrum.
 template<class PR>
 Ariadne::EigenDecompositionResult<ApproximateTag, PR>
-approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
-                                     PR precision);
+    approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
+                                         PR precision);
 
 //! \brief Validated fallback returning real factors for a certified real spectrum.
 template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
-validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
-                                       PR precision,
-                                       const RealEigenSeedCache<PR>* seeds = nullptr);
+    validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
+                                           PR precision,
+                                           const RealEigenSeedCache<PR>* seeds = nullptr);
 
 } // namespace detail
 

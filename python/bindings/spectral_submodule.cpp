@@ -144,10 +144,10 @@ void export_certified_spectral_subspace(pybind11::module& module, const std::str
         .def_readonly("inside_eigenvalues", &D::inside_eigenvalues)
         .def_readonly("outside_eigenvalues", &D::outside_eigenvalues);
     module.def("certified_spectral_subspace_from_schur",
-        [](const Matrix<X>& A, const std::vector<SizeType>& blocks,
-           const X& center, const X& radius, PR precision) {
-            return certified_spectral_subspace_from_schur(A, blocks, center, radius, precision);
-        });
+               [](const Matrix<X>& A, const std::vector<SizeType>& blocks,
+                  const X& center, const X& radius, PR precision) {
+                   return certified_spectral_subspace_from_schur(A, blocks, center, radius, precision);
+               });
     using B = CertifiedSpectralDecompositionData<PR>;
     pybind11::class_<B>(module, (prefix + "CertifiedSpectralDecompositionData").c_str())
         .def_readonly("subspace", &B::subspace)
@@ -156,10 +156,10 @@ void export_certified_spectral_subspace(pybind11::module& module, const std::str
         .def_readonly("basis_enclosure", &B::basis_enclosure)
         .def_readonly("inverse_basis_enclosure", &B::inverse_basis_enclosure);
     module.def("certified_spectral_decomposition_from_schur",
-        [](const Matrix<X>& A, const std::vector<SizeType>& blocks,
-           const X& center, const X& radius, PR precision) {
-            return certified_spectral_decomposition_from_schur(A, blocks, center, radius, precision);
-        });
+               [](const Matrix<X>& A, const std::vector<SizeType>& blocks,
+                  const X& center, const X& radius, PR precision) {
+                   return certified_spectral_decomposition_from_schur(A, blocks, center, radius, precision);
+               });
     using C = CertifiedSpectralClustersData<PR>;
     pybind11::class_<C>(module, (prefix + "CertifiedSpectralClustersData").c_str())
         .def_readonly("restrictions", &C::restrictions)
@@ -167,9 +167,9 @@ void export_certified_spectral_subspace(pybind11::module& module, const std::str
         .def_readonly("basis_enclosure", &C::basis_enclosure)
         .def_readonly("inverse_basis_enclosure", &C::inverse_basis_enclosure);
     module.def("certified_spectral_clusters_from_schur",
-        [](const Matrix<X>& A, const std::vector<std::pair<X, X>>& disks, PR precision) {
-            return certified_spectral_clusters_from_schur(A, disks, precision);
-        });
+               [](const Matrix<X>& A, const std::vector<std::pair<X, X>>& disks, PR precision) {
+                   return certified_spectral_clusters_from_schur(A, disks, precision);
+               });
 }
 
 } // namespace

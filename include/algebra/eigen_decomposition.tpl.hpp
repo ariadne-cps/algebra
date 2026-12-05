@@ -44,8 +44,8 @@ namespace detail {
 
 template<class P, class PR>
 Ariadne::EigenDecompositionResult<P, PR>
-eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
-                         bool allow_approximate_squarefree) {
+    eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
+                             bool allow_approximate_squarefree) {
     using ResultType = Ariadne::EigenDecompositionResult<P, PR>;
     using RealData = typename ResultType::RealData;
     using ComplexData = typename ResultType::ComplexData;
@@ -84,7 +84,7 @@ eigen_decomposition_impl(const Matrix<FloatType<P, PR>>& A, PR precision,
                     precision)(A, *complex_candidate);
                 if (complex.status == detail::ComplexEigenDecompositionStatus::SUCCESS) {
                     return {EigenDecompositionStatus::SUCCESS,
-                        Data(std::in_place_type<ComplexData>, std::move(*complex.data))};
+                            Data(std::in_place_type<ComplexData>, std::move(*complex.data))};
                 }
             }
             if (!has_nonreal_block && allow_approximate_squarefree) {
@@ -282,7 +282,7 @@ auto ComplexEigenDecomposition<P, PR>::operator()(const Matrix<X>& A,
             // vectors; the common residual and inverse checks below
             // still apply to every eigenpair and the full basis.
             const X rank_threshold = separation *
-                X(static_cast<unsigned>(n), _precision);
+                                     X(static_cast<unsigned>(n), _precision);
             const X rank_squared = sqr(rank_threshold);
             for (const auto& group: groups) {
                 const CX lambda = scaled_roots[group.front()];
@@ -578,7 +578,7 @@ auto ComplexEigenDecomposition<P, PR>::_inverse(const ComplexMatrix<X>& V,
 //! \brief Enclose the inverse of every complex matrix in an interval basis.
 template<class PR>
 std::optional<ComplexMatrix<FloatBounds<PR>>>
-validated_complex_basis_inverse(const ComplexMatrix<FloatBounds<PR>>& V, PR precision) {
+    validated_complex_basis_inverse(const ComplexMatrix<FloatBounds<PR>>& V, PR precision) {
     using X = FloatBounds<PR>;
     using CX = Complex<X>;
     const SizeType n = V.row_size();
@@ -622,10 +622,10 @@ validated_complex_basis_inverse(const ComplexMatrix<FloatBounds<PR>>& V, PR prec
 
 template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
-validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
-                                      PR precision,
-                                      const RealEigenSeedCache<PR>* seeds = nullptr,
-                                      bool reuse_conjugates = true) {
+    validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
+                                                 PR precision,
+                                                 const RealEigenSeedCache<PR>* seeds = nullptr,
+                                                 bool reuse_conjugates = true) {
     using X = FloatBounds<PR>;
     using AX = FloatApproximation<PR>;
     using CX = Complex<X>;
@@ -693,8 +693,8 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
             midpoint, precision, false);
         if (uncached.complex_data()) {
             return {Status::SUCCESS,
-                std::get<ComplexEigenDecompositionData<ApproximateTag, PR>>(
-                    std::move(*uncached.data))};
+                    std::get<ComplexEigenDecompositionData<ApproximateTag, PR>>(
+                        std::move(*uncached.data))};
         }
         return {Status::INCONCLUSIVE, std::nullopt};
     }();
@@ -812,8 +812,8 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
             // In the v_j coordinate columns the derivative block is
             // [ A_ij-d_ij*a, +d_ij*b; -d_ij*b, A_ij-d_ij*a ].
             const auto jacobian_at = [&]<class Y>(
-                const Matrix<Y>& matrix, const Vector<Y>& at,
-                const Y& scalar_zero, const Y& scalar_one) {
+                                         const Matrix<Y>& matrix, const Vector<Y>& at,
+                                         const Y& scalar_zero, const Y& scalar_one) {
                 Matrix<Y> jacobian(m, m, scalar_zero);
                 std::vector<Y> real_vector(n, scalar_zero);
                 std::vector<Y> imaginary_vector(n, scalar_zero);
@@ -961,8 +961,8 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
         return {
             Status::SUCCESS,
             ComplexEigenDecompositionData<ValidatedTag, PR>{
-                std::move(eigenvalues), std::move(V),
-                std::move(*inverse_vectors)}
+                                                            std::move(eigenvalues), std::move(V),
+                                                            std::move(*inverse_vectors)}
         };
     };
     auto result = certify_basis(reuse_conjugates);
@@ -985,8 +985,8 @@ validated_simple_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
 //! interval inversion proves that the n chosen columns form a basis.
 template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
-validated_quadratic_complex_eigen_decomposition(
-    const Matrix<FloatBounds<PR>>& A, PR precision) {
+    validated_quadratic_complex_eigen_decomposition(
+        const Matrix<FloatBounds<PR>>& A, PR precision) {
     using X = FloatBounds<PR>;
     using AX = FloatApproximation<PR>;
     using CX = Complex<X>;
@@ -1134,7 +1134,7 @@ validated_quadratic_complex_eigen_decomposition(
     return {
         Status::SUCCESS,
         ComplexEigenDecompositionData<ValidatedTag, PR>{
-            std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)}
+                                                        std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)}
     };
 }
 
@@ -1146,7 +1146,7 @@ validated_quadratic_complex_eigen_decomposition(
 //! rank heuristic can establish semisimplicity.
 template<class PR>
 std::optional<std::vector<Rational>>
-exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
+    exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
     const SizeType n = A.row_size();
     const Rational qzero(0u), qone(1u);
     std::vector<Rational> point(n * n, qzero);
@@ -1280,8 +1280,8 @@ exact_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A) {
 //! avoid combinatorial growth. Exhaustion is inconclusive.
 template<class PR>
 std::optional<std::vector<Rational>>
-exact_common_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A,
-                                            PR precision) {
+    exact_common_semisimple_spectral_polynomial(const Matrix<FloatBounds<PR>>& A,
+                                                PR precision) {
     using X = FloatBounds<PR>;
     const SizeType n = A.row_size();
     ARIADNE_PRECONDITION(n == A.column_size());
@@ -1437,7 +1437,7 @@ struct SquarefreeColumnSelection {
 //! must verify the inverse of the selected, identically scaled basis.
 template<class PR, class M>
 std::optional<SquarefreeColumnSelection<PR>>
-select_squarefree_basis_columns(const M& candidates, PR precision, bool normalize) {
+    select_squarefree_basis_columns(const M& candidates, PR precision, bool normalize) {
     using X = FloatBounds<PR>;
     using AX = FloatApproximation<PR>;
     using ACX = Complex<AX>;
@@ -1576,10 +1576,10 @@ select_squarefree_basis_columns(const M& candidates, PR precision, bool normaliz
 //! interval inversion verifies independence. No complex basis is allocated.
 template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
-validated_squarefree_real_basis(
-    const Matrix<FloatBounds<PR>>& A,
-    const std::vector<FloatBounds<PR>>& coefficients,
-    const std::vector<Complex<FloatBounds<PR>>>& roots, PR precision) {
+    validated_squarefree_real_basis(
+        const Matrix<FloatBounds<PR>>& A,
+        const std::vector<FloatBounds<PR>>& coefficients,
+        const std::vector<Complex<FloatBounds<PR>>>& roots, PR precision) {
     using X = FloatBounds<PR>;
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
     using Status = EigenDecompositionStatus;
@@ -1651,8 +1651,8 @@ validated_squarefree_real_basis(
             return {Status::INCONCLUSIVE, std::nullopt};
         }
         return {Status::SUCCESS, typename Result::Data(
-            std::in_place_type<typename Result::RealData>,
-            typename Result::RealData{std::move(eigenvalues), std::move(V)})};
+                                     std::in_place_type<typename Result::RealData>,
+                                     typename Result::RealData{std::move(eigenvalues), std::move(V)})};
     };
     auto normalized = attempt(true);
     if (normalized.status == Status::SUCCESS) {
@@ -1670,9 +1670,9 @@ validated_squarefree_real_basis(
 //! A complete basis then establishes the eigenvalue multiplicities as well.
 template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
-validated_squarefree_eigen_decomposition(
-    const Matrix<FloatBounds<PR>>& A, PR precision,
-    bool allow_real) {
+    validated_squarefree_eigen_decomposition(
+        const Matrix<FloatBounds<PR>>& A, PR precision,
+        bool allow_real) {
     using X = FloatBounds<PR>;
     using CX = Complex<X>;
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
@@ -1898,9 +1898,9 @@ validated_squarefree_eigen_decomposition(
             return {Status::INCONCLUSIVE, std::nullopt};
         }
         return {Status::SUCCESS, typename Result::Data(
-            std::in_place_type<typename Result::ComplexData>,
-            typename Result::ComplexData{
-                std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)})};
+                                     std::in_place_type<typename Result::ComplexData>,
+                                     typename Result::ComplexData{
+                                         std::move(eigenvalues), std::move(V), std::move(*inverse_vectors)})};
     };
     auto normalized_basis = attempt(true);
     if (normalized_basis.status == Status::SUCCESS) {
@@ -1918,8 +1918,8 @@ validated_squarefree_eigen_decomposition(
 //! No call to the public validated facade or real QR recursion is necessary.
 template<class PR>
 Ariadne::EigenDecompositionResult<ApproximateTag, PR>
-approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
-                                     PR precision) {
+    approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
+                                         PR precision) {
     using X = FloatApproximation<PR>;
     using VX = FloatBounds<PR>;
     using Raw = typename X::RawType;
@@ -2016,8 +2016,8 @@ approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
         }
     }
     return {Status::SUCCESS, typename Result::Data(
-        std::in_place_type<typename Result::RealData>,
-        typename Result::RealData{std::move(eigenvalues), std::move(vectors)})};
+                                 std::in_place_type<typename Result::RealData>,
+                                 typename Result::RealData{std::move(eigenvalues), std::move(vectors)})};
 }
 
 //! \brief Assemble coherent eigenbases of exactly independent coordinate blocks.
@@ -2029,10 +2029,10 @@ approximate_squarefree_real_fallback(const Matrix<FloatApproximation<PR>>& A,
 //! For mixed factors assemble the direct sum of the verified inverses.
 template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
-validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
-                                  PR precision,
-                                  bool allow_real,
-                                  const std::vector<std::vector<SizeType>>* known_components = nullptr) {
+    validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
+                                       PR precision,
+                                       bool allow_real,
+                                       const std::vector<std::vector<SizeType>>* known_components = nullptr) {
     using X = FloatBounds<PR>;
     using CX = Complex<X>;
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
@@ -2183,8 +2183,8 @@ validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
             }
         }
         return {Status::SUCCESS, typename Result::Data(
-            std::in_place_type<typename Result::RealData>,
-            typename Result::RealData{std::move(sorted_values), std::move(sorted_basis)})};
+                                     std::in_place_type<typename Result::RealData>,
+                                     typename Result::RealData{std::move(sorted_values), std::move(sorted_basis)})};
     }
 
     const CX czero(zero, zero);
@@ -2223,16 +2223,16 @@ validated_independent_eigen_blocks(const Matrix<FloatBounds<PR>>& A,
         offset += m;
     }
     return {Status::SUCCESS, typename Result::Data(
-        std::in_place_type<typename Result::ComplexData>,
-        typename Result::ComplexData{
-            std::move(eigenvalues), std::move(V), std::move(W)})};
+                                 std::in_place_type<typename Result::ComplexData>,
+                                 typename Result::ComplexData{
+                                     std::move(eigenvalues), std::move(V), std::move(W)})};
 }
 
 //! \brief Try simple eigenpair inclusion, then exact polynomial and structural certificates.
 template<class PR>
 ComplexEigenDecompositionResult<ValidatedTag, PR>
-validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
-                                      PR precision) {
+    validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
+                                          PR precision) {
     using Status = ComplexEigenDecompositionStatus;
     auto simple = validated_simple_complex_eigen_decomposition(A, precision);
     if (simple.status != Status::INCONCLUSIVE) {
@@ -2245,12 +2245,12 @@ validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
     auto squarefree = validated_squarefree_eigen_decomposition(A, precision, false);
     if (squarefree.complex_data()) {
         return {Status::SUCCESS, std::get<ComplexEigenDecompositionData<ValidatedTag, PR>>(
-            std::move(*squarefree.data))};
+                                     std::move(*squarefree.data))};
     }
     auto independent = validated_independent_eigen_blocks(A, precision, false);
     if (independent.complex_data()) {
         return {Status::SUCCESS, std::get<ComplexEigenDecompositionData<ValidatedTag, PR>>(
-            std::move(*independent.data))};
+                                     std::move(*independent.data))};
     }
     return {Status::INCONCLUSIVE, std::nullopt};
 }
@@ -2258,16 +2258,17 @@ validated_complex_eigen_decomposition(const Matrix<FloatBounds<PR>>& A,
 //! \brief Validated public fallback retaining the real result variant.
 template<class PR>
 Ariadne::EigenDecompositionResult<ValidatedTag, PR>
-validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
-                                       PR precision,
-                                       const RealEigenSeedCache<PR>* seeds) {
+    validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
+                                           PR precision,
+                                           const RealEigenSeedCache<PR>* seeds) {
     using Result = Ariadne::EigenDecompositionResult<ValidatedTag, PR>;
     using ComplexStatus = ComplexEigenDecompositionStatus;
     using Status = EigenDecompositionStatus;
     // A known independent split can certify a basis without a global
     // simple-root or annihilating-polynomial certificate.
     const auto* partition = seeds && seeds->independent_components
-        ? &*seeds->independent_components : nullptr;
+                              ? &*seeds->independent_components
+                              : nullptr;
     if (partition && partition->size() > 1u) {
         auto independent = validated_independent_eigen_blocks(A, precision, true, partition);
         if (independent.status == Status::SUCCESS) {
@@ -2278,12 +2279,12 @@ validated_eigen_decomposition_fallback(const Matrix<FloatBounds<PR>>& A,
     auto simple = validated_simple_complex_eigen_decomposition(A, precision, seeds);
     if (simple.status == ComplexStatus::SUCCESS) {
         return {Status::SUCCESS, typename Result::Data(
-            std::in_place_type<typename Result::ComplexData>, std::move(*simple.data))};
+                                     std::in_place_type<typename Result::ComplexData>, std::move(*simple.data))};
     }
     auto quadratic = validated_quadratic_complex_eigen_decomposition(A, precision);
     if (quadratic.status == ComplexStatus::SUCCESS) {
         return {Status::SUCCESS, typename Result::Data(
-            std::in_place_type<typename Result::ComplexData>, std::move(*quadratic.data))};
+                                     std::in_place_type<typename Result::ComplexData>, std::move(*quadratic.data))};
     }
     auto squarefree = validated_squarefree_eigen_decomposition(A, precision, true);
     if (squarefree.status == Status::SUCCESS) {
@@ -3280,8 +3281,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
 //! elimination order and interval operations for the general fallback.
 template<class PR>
 std::optional<Vector<FloatBounds<PR>>>
-gershgorin_gaussian_column(const Matrix<FloatBounds<PR>>& input, SizeType pivot,
-                           const FloatBounds<PR>& eigenvalue, PR precision) {
+    gershgorin_gaussian_column(const Matrix<FloatBounds<PR>>& input, SizeType pivot,
+                               const FloatBounds<PR>& eigenvalue, PR precision) {
     using X = FloatBounds<PR>;
     const SizeType m = input.row_size() - 1u;
     const X zero(0u, precision);
@@ -3339,10 +3340,10 @@ gershgorin_gaussian_column(const Matrix<FloatBounds<PR>>& input, SizeType pivot,
 //! q_r*||y||_infinity/(1-q). All bounds below use interval arithmetic.
 template<class PR>
 std::optional<Vector<FloatBounds<PR>>>
-gershgorin_neumann_column(const Matrix<FloatBounds<PR>>& input,
-                          const std::vector<FloatBounds<PR>>& row_radii,
-                          SizeType pivot, const FloatBounds<PR>& eigenvalue,
-                          PR precision) {
+    gershgorin_neumann_column(const Matrix<FloatBounds<PR>>& input,
+                              const std::vector<FloatBounds<PR>>& row_radii,
+                              SizeType pivot, const FloatBounds<PR>& eigenvalue,
+                              PR precision) {
     using X = FloatBounds<PR>;
     const SizeType m = input.row_size() - 1u;
     const X zero(0u, precision), one(1u, precision);
@@ -3551,9 +3552,9 @@ typename RealEigenDecomposition<P, PR>::ResultType
 //! specialization is private to the Similarity certificate.
 template<class PR>
 Matrix<FloatBounds<PR>>
-similarity_point_product(const Matrix<FloatBounds<PR>>& left,
-                         const Matrix<FloatBounds<PR>>& right,
-                         bool point_on_left, PR precision) {
+    similarity_point_product(const Matrix<FloatBounds<PR>>& left,
+                             const Matrix<FloatBounds<PR>>& right,
+                             bool point_on_left, PR precision) {
     using X = FloatBounds<PR>;
     ARIADNE_PRECONDITION(left.column_size() == right.row_size());
     const auto& point = point_on_left ? left : right;
@@ -3719,10 +3720,10 @@ typename RealEigenDecomposition<P, PR>::ResultType
             // simple real eigenvalues and a basis W of B when it succeeds.
             const auto certify_transformed = [&](bool use_point_products) -> ResultType {
                 const Matrix<X> transformed = use_point_products
-                    ? similarity_point_product(
-                        similarity_point_product(inverse, A, false, _precision),
-                        similarity, false, _precision)
-                    : inverse * A * similarity;
+                                                ? similarity_point_product(
+                                                      similarity_point_product(inverse, A, false, _precision),
+                                                      similarity, false, _precision)
+                                                : inverse * A * similarity;
                 auto transformed_result = this->_gershgorin(transformed);
                 if (transformed_result.status != Status::SUCCESS) {
                     return {Status::INCONCLUSIVE, std::nullopt};
@@ -3732,14 +3733,14 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 // Both S and W are certified invertible; the columns do not
                 // necessarily retain the unit-pivot normalization of W.
                 Matrix<X> vectors = use_point_products
-                    ? similarity_point_product(similarity, transformed_result.data->eigenvectors,
-                                               true, _precision)
-                    : similarity * transformed_result.data->eigenvectors;
+                                      ? similarity_point_product(similarity, transformed_result.data->eigenvectors,
+                                                                 true, _precision)
+                                      : similarity * transformed_result.data->eigenvectors;
                 return {
                     Status::SUCCESS,
                     EigenDecompositionData<P, PR>{
-                        std::move(transformed_result.data->eigenvalues),
-                        std::move(vectors)}
+                                                  std::move(transformed_result.data->eigenvalues),
+                                                  std::move(vectors)}
                 };
             };
             // Avoid the finite/singleton scans and FMA setup for tiny

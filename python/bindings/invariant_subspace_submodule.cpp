@@ -69,8 +69,7 @@ void export_schur(pybind11::module& module, const std::string& prefix) {
         .def_readonly("data", &R::data);
     pybind11::class_<S>(module, (prefix + "SchurDecomposition").c_str())
         .def(pybind11::init<PR>(), pybind11::arg("precision"))
-        .def("__call__", [](const S& solver, const Matrix<X>& input) { return solver(input); },
-             pybind11::arg("matrix"));
+        .def("__call__", [](const S& solver, const Matrix<X>& input) { return solver(input); }, pybind11::arg("matrix"));
 }
 
 //! \brief Expose the public graph operations, including supplied-box and automatic proofs.
@@ -93,34 +92,12 @@ void export_invariant_graphs(pybind11::module& module, const std::string& prefix
         .def_readonly("graph_enclosure", &E::graph_enclosure)
         .def_readonly("basis_enclosure", &E::basis_enclosure)
         .def_readonly("restriction_enclosure", &E::restriction_enclosure);
-    module.def("certified_coordinate_invariant_subspace",
-        [](const Matrix<X>& input, const std::vector<SizeType>& coordinates, PR precision) {
-            return certified_coordinate_invariant_subspace(input, coordinates, precision);
-        }, pybind11::arg("matrix"), pybind11::arg("coordinates"), pybind11::arg("precision"));
-    module.def("certified_invariant_graph",
-        [](const Matrix<X>& input, const Matrix<X>& graph, PR precision) {
-            return certified_invariant_graph(input, graph, precision);
-        }, pybind11::arg("matrix"), pybind11::arg("graph"), pybind11::arg("precision"));
-    module.def("certified_invariant_graph_near",
-        [](const Matrix<X>& input, const Matrix<X>& center, const Matrix<X>& box,
-           const Matrix<X>& preconditioner, PR precision) {
-            return certified_invariant_graph_near(input, center, box, preconditioner, precision);
-        }, pybind11::arg("matrix"), pybind11::arg("graph_center"), pybind11::arg("graph_box"),
-           pybind11::arg("preconditioner"), pybind11::arg("precision"));
-    module.def("approximate_invariant_graph_from_schur",
-        [](const Matrix<AX>& input, const std::vector<SizeType>& blocks, PR precision) {
-            return approximate_invariant_graph_from_schur(input, blocks, precision);
-        }, pybind11::arg("matrix"), pybind11::arg("selected_blocks"), pybind11::arg("precision"));
-    module.def("certified_invariant_graph_from_schur",
-        [](const Matrix<X>& input, const std::vector<SizeType>& blocks,
-           const Matrix<X>& box, const Matrix<X>& preconditioner, PR precision) {
-            return certified_invariant_graph_from_schur(input, blocks, box, preconditioner, precision);
-        }, pybind11::arg("matrix"), pybind11::arg("selected_blocks"), pybind11::arg("graph_box"),
-           pybind11::arg("preconditioner"), pybind11::arg("precision"));
-    module.def("certified_invariant_graph_from_schur",
-        [](const Matrix<X>& input, const std::vector<SizeType>& blocks, PR precision) {
-            return certified_invariant_graph_from_schur(input, blocks, precision);
-        }, pybind11::arg("matrix"), pybind11::arg("selected_blocks"), pybind11::arg("precision"));
+    module.def("certified_coordinate_invariant_subspace", [](const Matrix<X>& input, const std::vector<SizeType>& coordinates, PR precision) { return certified_coordinate_invariant_subspace(input, coordinates, precision); }, pybind11::arg("matrix"), pybind11::arg("coordinates"), pybind11::arg("precision"));
+    module.def("certified_invariant_graph", [](const Matrix<X>& input, const Matrix<X>& graph, PR precision) { return certified_invariant_graph(input, graph, precision); }, pybind11::arg("matrix"), pybind11::arg("graph"), pybind11::arg("precision"));
+    module.def("certified_invariant_graph_near", [](const Matrix<X>& input, const Matrix<X>& center, const Matrix<X>& box, const Matrix<X>& preconditioner, PR precision) { return certified_invariant_graph_near(input, center, box, preconditioner, precision); }, pybind11::arg("matrix"), pybind11::arg("graph_center"), pybind11::arg("graph_box"), pybind11::arg("preconditioner"), pybind11::arg("precision"));
+    module.def("approximate_invariant_graph_from_schur", [](const Matrix<AX>& input, const std::vector<SizeType>& blocks, PR precision) { return approximate_invariant_graph_from_schur(input, blocks, precision); }, pybind11::arg("matrix"), pybind11::arg("selected_blocks"), pybind11::arg("precision"));
+    module.def("certified_invariant_graph_from_schur", [](const Matrix<X>& input, const std::vector<SizeType>& blocks, const Matrix<X>& box, const Matrix<X>& preconditioner, PR precision) { return certified_invariant_graph_from_schur(input, blocks, box, preconditioner, precision); }, pybind11::arg("matrix"), pybind11::arg("selected_blocks"), pybind11::arg("graph_box"), pybind11::arg("preconditioner"), pybind11::arg("precision"));
+    module.def("certified_invariant_graph_from_schur", [](const Matrix<X>& input, const std::vector<SizeType>& blocks, PR precision) { return certified_invariant_graph_from_schur(input, blocks, precision); }, pybind11::arg("matrix"), pybind11::arg("selected_blocks"), pybind11::arg("precision"));
 }
 
 } // namespace

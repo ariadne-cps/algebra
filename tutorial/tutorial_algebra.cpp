@@ -119,7 +119,8 @@ void show_spectral_analysis(PR precision) {
     rotation[1u][0u] = aone;
     const auto pair = SchurDecomposition<ApproximateTag, PR>(precision)(rotation);
     require(pair.status == SchurStatus::SUCCESS && pair.data &&
-            pair.data->block_sizes == std::vector<SizeType>{2u}, "conjugate Schur block");
+                pair.data->block_sizes == std::vector<SizeType>{2u},
+            "conjugate Schur block");
     std::cout << "rotation has one Schur block of size 2\n";
     const auto validated_schur = SchurDecomposition<ValidatedTag, PR>(precision)(bounded_jordan);
     require(validated_schur.status == SchurStatus::INCONCLUSIVE && !validated_schur.data,
@@ -197,7 +198,11 @@ void show_spectral_analysis(PR precision) {
     multi[0u][2u] = one;
     multi[1u][2u] = one;
     multi[2u][3u] = one;
-    const std::vector<std::pair<VX, VX>> disks{{two_value, one}, {five, one}, {VX(8u, precision), one}};
+    const std::vector<std::pair<VX, VX>> disks{
+        {two_value, one},
+        {five, one},
+        {VX(8u, precision), one}
+    };
     const auto partition = certified_spectral_clusters_from_schur(multi, disks, precision);
     require(partition && partition->restrictions.size() == 3u, "three-block spectral partition");
     for (SizeType i = 0u; i != partition->restrictions.size(); ++i) {
@@ -206,7 +211,11 @@ void show_spectral_analysis(PR precision) {
     }
     std::cout << "cluster basis = " << partition->basis_enclosure << "\n";
     std::cout << "cluster inverse basis = " << partition->inverse_basis_enclosure << "\n";
-    require(!certified_spectral_clusters_from_schur(multi, {{two_value, one}, {five, one}}, precision),
+    require(!certified_spectral_clusters_from_schur(multi, {
+                                                               {two_value, one},
+                                                               {     five, one}
+    },
+                                                    precision),
             "incomplete disk cover must not certify");
     std::cout << "incomplete disk cover: inconclusive\n";
 }

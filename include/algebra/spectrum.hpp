@@ -120,9 +120,9 @@ std::pair<FloatType<P, PR>, FloatType<P, PR>>
 //! as in the two-buffer recurrence. One reserved vector suffices.
 template<class PR>
 std::vector<Complex<FloatBounds<PR>>>
-shifted_spectral_coefficients(const std::vector<FloatBounds<PR>>& coefficients,
-                              const Complex<FloatBounds<PR>>& center,
-                              PR precision) {
+    shifted_spectral_coefficients(const std::vector<FloatBounds<PR>>& coefficients,
+                                  const Complex<FloatBounds<PR>>& center,
+                                  PR precision) {
     using X = FloatBounds<PR>;
     using CX = Complex<X>;
     if (coefficients.empty()) {
@@ -155,8 +155,8 @@ shifted_spectral_coefficients(const std::vector<FloatBounds<PR>>& coefficients,
 //! Neither a rounded equality nor a nonfinite intermediate proves a count.
 template<class PR>
 bool certifies_rouche_monomial(const std::vector<FloatBounds<PR>>& magnitudes,
-                              const FloatBounds<PR>& radius, SizeType count,
-                              PR precision) {
+                               const FloatBounds<PR>& radius, SizeType count,
+                               PR precision) {
     using X = FloatBounds<PR>;
     const X zero(0u, precision), one(1u, precision);
     const auto finite = [](const X& value) {
@@ -619,7 +619,8 @@ class Spectrum {
                 return {Status::INCONCLUSIVE, std::nullopt};
             }
             X radius(slack.upper_raw() > estimate.upper_raw()
-                         ? slack.upper_raw() : estimate.upper_raw());
+                         ? slack.upper_raw()
+                         : estimate.upper_raw());
             if (radius.upper_raw() > limit.upper_raw()) {
                 radius = limit;
             }
@@ -648,7 +649,8 @@ class Spectrum {
             result.eigenvalues.emplace_back(
                 center.real_part() + displacement,
                 this->_zero(center.imaginary_part())
-                    ? zero : center.imaginary_part() + displacement);
+                    ? zero
+                    : center.imaginary_part() + displacement);
         }
         return {Status::SUCCESS, std::move(result)};
     }
@@ -683,7 +685,8 @@ class Spectrum {
             return std::nullopt;
         }
         X radius(slack.upper_raw() > spread.upper_raw()
-                     ? slack.upper_raw() : spread.upper_raw());
+                     ? slack.upper_raw()
+                     : spread.upper_raw());
         if (radius.upper_raw() > limit.upper_raw()) {
             radius = limit;
         }
@@ -716,7 +719,8 @@ class Spectrum {
         const X displacement(-radius.upper_raw(), radius.upper_raw());
         const X re = center.real_part() + displacement;
         const X im = count == 1u && this->_zero(center.imaginary_part())
-                         ? zero : center.imaginary_part() + displacement;
+                       ? zero
+                       : center.imaginary_part() + displacement;
         for (SizeType k = 0u; k != count; ++k) {
             result.eigenvalues.emplace_back(re, im);
         }

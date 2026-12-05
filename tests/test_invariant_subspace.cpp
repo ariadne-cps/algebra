@@ -1312,21 +1312,21 @@ Void test_certified_spectral_subspace(PR precision) {
             return;
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            result->graph.basis_enclosure.row_size() == 3u &&
-            result->graph.basis_enclosure.column_size() == 2u &&
-            result->inside_eigenvalues.size() == 2u &&
-            result->outside_eigenvalues.size() == 1u &&
-            encloses(result->graph.restriction_enclosure[0u][1u], one) &&
-            encloses(result->quotient_enclosure[0u][0u], five));
+                                          result->graph.basis_enclosure.row_size() == 3u &&
+                                              result->graph.basis_enclosure.column_size() == 2u &&
+                                              result->inside_eigenvalues.size() == 2u &&
+                                              result->outside_eigenvalues.size() == 1u &&
+                                              encloses(result->graph.restriction_enclosure[0u][1u], one) &&
+                                              encloses(result->quotient_enclosure[0u][0u], five));
         for (const auto& root: result->inside_eigenvalues) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                encloses(root.real_part(), two_value) &&
-                encloses(root.imaginary_part(), zero));
+                                              encloses(root.real_part(), two_value) &&
+                                                  encloses(root.imaginary_part(), zero));
         }
         for (const auto& root: result->outside_eigenvalues) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                encloses(root.real_part(), five) &&
-                encloses(root.imaginary_part(), zero));
+                                              encloses(root.real_part(), five) &&
+                                                  encloses(root.imaginary_part(), zero));
         }
     };
     check_jordan(jordan);
@@ -1341,7 +1341,7 @@ Void test_certified_spectral_subspace(PR precision) {
     vertical[1u][2u] = one;
     vertical[2u][2u] = two_value;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_invariant_graph_from_schur(vertical, {1u, 2u}, precision));
+                                      !certified_invariant_graph_from_schur(vertical, {1u, 2u}, precision));
     const auto check_vertical = [&](const Matrix<X>& A) {
         const auto result = certified_spectral_subspace_from_schur(
             A, {1u, 2u}, two_value, half, precision);
@@ -1351,26 +1351,26 @@ Void test_certified_spectral_subspace(PR precision) {
         }
         const std::vector<SizeType> expected_order{1u, 2u, 0u};
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            result->coordinate_order == expected_order &&
-            result->inside_eigenvalues.size() == 2u &&
-            result->outside_eigenvalues.size() == 1u &&
-            encloses(result->quotient_enclosure[0u][0u], five) &&
-            encloses(result->graph.restriction_enclosure[0u][1u], one));
+                                          result->coordinate_order == expected_order &&
+                                              result->inside_eigenvalues.size() == 2u &&
+                                              result->outside_eigenvalues.size() == 1u &&
+                                              encloses(result->quotient_enclosure[0u][0u], five) &&
+                                              encloses(result->graph.restriction_enclosure[0u][1u], one));
         for (SizeType j = 0u; j != 2u; ++j) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                encloses(result->basis_enclosure[0u][j], zero));
+                                              encloses(result->basis_enclosure[0u][j], zero));
             for (SizeType i = 0u; i != 2u; ++i) {
                 const X expected = i == j ? one : zero;
                 const X& value = result->basis_enclosure[i + 1u][j];
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    value.lower_raw() == expected.lower_raw() &&
-                    value.upper_raw() == expected.upper_raw());
+                                                  value.lower_raw() == expected.lower_raw() &&
+                                                      value.upper_raw() == expected.upper_raw());
             }
         }
         for (const auto& root: result->inside_eigenvalues) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                encloses(root.real_part(), two_value) &&
-                encloses(root.imaginary_part(), zero));
+                                              encloses(root.real_part(), two_value) &&
+                                                  encloses(root.imaginary_part(), zero));
         }
     };
     check_vertical(vertical);
@@ -1391,9 +1391,9 @@ Void test_certified_spectral_subspace(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, plane.has_value());
     if (plane) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            plane->inside_eigenvalues.size() == 2u &&
-            plane->outside_eigenvalues.size() == 1u &&
-            plane->graph.basis_enclosure.column_size() == 2u);
+                                          plane->inside_eigenvalues.size() == 2u &&
+                                              plane->outside_eigenvalues.size() == 1u &&
+                                              plane->graph.basis_enclosure.column_size() == 2u);
         for (const X& imaginary: {-one, one}) {
             SizeType hits = 0u;
             for (const auto& root: plane->inside_eigenvalues) {
@@ -1409,19 +1409,19 @@ Void test_certified_spectral_subspace(PR precision) {
     // A locally certified graph is not enough: reject the wrong disk,
     // a disk containing the quotient, or touching the conjugate pair.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, half, precision));
+                                      !certified_spectral_subspace_from_schur(rotation, {1u}, zero, half, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, five, precision));
+                                      !certified_spectral_subspace_from_schur(rotation, {1u}, zero, five, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, one, precision));
+                                      !certified_spectral_subspace_from_schur(rotation, {1u}, zero, one, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_subspace_from_schur(rotation, {0u}, zero, radius, precision));
+                                      !certified_spectral_subspace_from_schur(rotation, {0u}, zero, radius, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_subspace_from_schur(rotation, {}, zero, radius, precision));
+                                      !certified_spectral_subspace_from_schur(rotation, {}, zero, radius, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_subspace_from_schur(rotation, {1u}, zero, zero, precision));
+                                      !certified_spectral_subspace_from_schur(rotation, {1u}, zero, zero, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_subspace_from_schur(rotation, {1u}, X(-1, 1, precision), radius, precision));
+                                      !certified_spectral_subspace_from_schur(rotation, {1u}, X(-1, 1, precision), radius, precision));
 }
 
 //! \brief Verify the outside spectral basis and coherent block similarity.
@@ -1453,13 +1453,13 @@ Void test_certified_spectral_decomposition(PR precision) {
             for (SizeType j = 0u; j != 2u; ++j) {
                 const X& g = spectral->graph.graph_enclosure[0u][j];
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    g.lower_raw() == zero.lower_raw() &&
-                    g.upper_raw() == zero.upper_raw());
+                                                  g.lower_raw() == zero.lower_raw() &&
+                                                      g.upper_raw() == zero.upper_raw());
                 for (SizeType i = 0u; i != 2u; ++i) {
                     const X& entry = spectral->graph.restriction_enclosure[i][j];
                     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                        entry.lower_raw() == input[i][j].lower_raw() &&
-                        entry.upper_raw() == input[i][j].upper_raw());
+                                                      entry.lower_raw() == input[i][j].lower_raw() &&
+                                                          entry.upper_raw() == input[i][j].upper_raw());
                 }
             }
         }
@@ -1472,13 +1472,13 @@ Void test_certified_spectral_decomposition(PR precision) {
         const X h1 = one / three;
         const X h0 = (c + h1) / three;
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            encloses(result->sylvester_enclosure[0u][0u], h0) &&
-            encloses(result->sylvester_enclosure[1u][0u], h1) &&
-            encloses(result->complementary_basis_enclosure[0u][0u], h0) &&
-            encloses(result->complementary_basis_enclosure[1u][0u], h1) &&
-            encloses(result->complementary_basis_enclosure[2u][0u], one) &&
-            encloses(result->inverse_basis_enclosure[0u][2u], -h0) &&
-            encloses(result->inverse_basis_enclosure[1u][2u], -h1));
+                                          encloses(result->sylvester_enclosure[0u][0u], h0) &&
+                                              encloses(result->sylvester_enclosure[1u][0u], h1) &&
+                                              encloses(result->complementary_basis_enclosure[0u][0u], h0) &&
+                                              encloses(result->complementary_basis_enclosure[1u][0u], h1) &&
+                                              encloses(result->complementary_basis_enclosure[2u][0u], one) &&
+                                              encloses(result->inverse_basis_enclosure[0u][2u], -h0) &&
+                                              encloses(result->inverse_basis_enclosure[1u][2u], -h1));
         const Matrix<X> product = result->inverse_basis_enclosure * result->basis_enclosure;
         Matrix<X> diagonal(3u, 3u, zero);
         diagonal[0u][0u] = two_value;
@@ -1490,8 +1490,8 @@ Void test_certified_spectral_decomposition(PR precision) {
         for (SizeType i = 0u; i != 3u; ++i) {
             for (SizeType j = 0u; j != 3u; ++j) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    encloses(product[i][j], i == j ? one : zero) &&
-                    encloses(defect[i][j], zero));
+                                                  encloses(product[i][j], i == j ? one : zero) &&
+                                                      encloses(defect[i][j], zero));
             }
         }
     };
@@ -1501,7 +1501,7 @@ Void test_certified_spectral_decomposition(PR precision) {
     check(A, one - delta);
     check(A, one + delta);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_decomposition_from_schur(A, {0u, 1u}, two_value, three, precision));
+                                      !certified_spectral_decomposition_from_schur(A, {0u, 1u}, two_value, three, precision));
 
     // The inside basis requires a nonidentity chart permutation.
     Matrix<X> vertical(3u, 3u, zero);
@@ -1515,12 +1515,12 @@ Void test_certified_spectral_decomposition(PR precision) {
     if (split) {
         const std::vector<SizeType> order{1u, 2u, 0u};
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            split->subspace.coordinate_order == order &&
-            encloses(split->complementary_basis_enclosure[0u][0u], one) &&
-            encloses(split->complementary_basis_enclosure[1u][0u], zero) &&
-            encloses(split->complementary_basis_enclosure[2u][0u], zero) &&
-            encloses(split->inverse_basis_enclosure[2u][0u], one) &&
-            encloses(split->inverse_basis_enclosure[0u][1u], one));
+                                          split->subspace.coordinate_order == order &&
+                                              encloses(split->complementary_basis_enclosure[0u][0u], one) &&
+                                              encloses(split->complementary_basis_enclosure[1u][0u], zero) &&
+                                              encloses(split->complementary_basis_enclosure[2u][0u], zero) &&
+                                              encloses(split->inverse_basis_enclosure[2u][0u], one) &&
+                                              encloses(split->inverse_basis_enclosure[0u][1u], one));
     }
 
     // Both graph factors nonzero: eigenvalues 2 and 5, eigenvectors (2,1),(1,2).
@@ -1537,13 +1537,13 @@ Void test_certified_spectral_decomposition(PR precision) {
     const auto& pair = first ? first : second;
     if (pair) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            pair->subspace.coordinate_order[0u] == 0u &&
-            encloses(pair->subspace.graph.graph_enclosure[0u][0u], one / two_value) &&
-            encloses(pair->sylvester_enclosure[0u][0u], two_value / three) &&
-            encloses(pair->complementary_basis_enclosure[0u][0u], two_value / three) &&
-            encloses(pair->complementary_basis_enclosure[1u][0u], X(4u, precision) / three) &&
-            encloses(pair->inverse_basis_enclosure[0u][0u], X(4u, precision) / three) &&
-            encloses(pair->inverse_basis_enclosure[1u][0u], -one / two_value));
+                                          pair->subspace.coordinate_order[0u] == 0u &&
+                                              encloses(pair->subspace.graph.graph_enclosure[0u][0u], one / two_value) &&
+                                              encloses(pair->sylvester_enclosure[0u][0u], two_value / three) &&
+                                              encloses(pair->complementary_basis_enclosure[0u][0u], two_value / three) &&
+                                              encloses(pair->complementary_basis_enclosure[1u][0u], X(4u, precision) / three) &&
+                                              encloses(pair->inverse_basis_enclosure[0u][0u], X(4u, precision) / three) &&
+                                              encloses(pair->inverse_basis_enclosure[1u][0u], -one / two_value));
     }
 }
 
@@ -1568,7 +1568,11 @@ Void test_certified_spectral_clusters(PR precision) {
     A[0u][2u] = one;
     A[1u][2u] = one;
     A[2u][3u] = one;
-    const Disks disks{{two_value, one}, {five, one}, {eight, one}};
+    const Disks disks{
+        {two_value, one},
+        {     five, one},
+        {    eight, one}
+    };
     const auto check = [&](const Matrix<X>& input) {
         const auto result = certified_spectral_clusters_from_schur(input, disks, precision);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.has_value());
@@ -1576,7 +1580,7 @@ Void test_certified_spectral_clusters(PR precision) {
             return;
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            result->restrictions.size() == 3u && result->eigenvalues.size() == 3u);
+                                          result->restrictions.size() == 3u && result->eigenvalues.size() == 3u);
         if (result->restrictions.size() != 3u || result->eigenvalues.size() != 3u) {
             return;
         }
@@ -1586,8 +1590,8 @@ Void test_certified_spectral_clusters(PR precision) {
             const auto& R = result->restrictions[i];
             const SizeType width = i == 0u ? 2u : 1u;
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                R.row_size() == width && R.column_size() == width &&
-                result->eigenvalues[i].size() == width);
+                                              R.row_size() == width && R.column_size() == width &&
+                                                  result->eigenvalues[i].size() == width);
             if (R.row_size() != width || R.column_size() != width) {
                 return;
             }
@@ -1598,25 +1602,25 @@ Void test_certified_spectral_clusters(PR precision) {
             }
             for (const auto& root: result->eigenvalues[i]) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    encloses(root.real_part(), disks[i].first) &&
-                    encloses(root.imaginary_part(), zero));
+                                                  encloses(root.real_part(), disks[i].first) &&
+                                                      encloses(root.imaginary_part(), zero));
             }
             offset += width;
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            encloses(diagonal[0u][1u], one) &&
-            encloses(result->basis_enclosure[0u][2u], X(4u, precision) / X(9u, precision)) &&
-            encloses(result->basis_enclosure[0u][3u], X(7u, precision) / X(108u, precision)) &&
-            encloses(result->basis_enclosure[1u][3u], one / X(18u, precision)) &&
-            encloses(result->basis_enclosure[2u][3u], one / three));
+                                          encloses(diagonal[0u][1u], one) &&
+                                              encloses(result->basis_enclosure[0u][2u], X(4u, precision) / X(9u, precision)) &&
+                                              encloses(result->basis_enclosure[0u][3u], X(7u, precision) / X(108u, precision)) &&
+                                              encloses(result->basis_enclosure[1u][3u], one / X(18u, precision)) &&
+                                              encloses(result->basis_enclosure[2u][3u], one / three));
         const Matrix<X> residual = input * result->basis_enclosure -
                                    result->basis_enclosure * diagonal;
         const Matrix<X> product = result->inverse_basis_enclosure * result->basis_enclosure;
         for (SizeType i = 0u; i != 4u; ++i) {
             for (SizeType j = 0u; j != 4u; ++j) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    encloses(residual[i][j], zero) &&
-                    encloses(product[i][j], i == j ? one : zero));
+                                                  encloses(residual[i][j], zero) &&
+                                                      encloses(product[i][j], i == j ? one : zero));
             }
         }
     };
@@ -1627,16 +1631,17 @@ Void test_certified_spectral_clusters(PR precision) {
     // One disk is a valid trivial partition; incomplete, overlapping,
     // boundary-touching and empty selections cannot certify a partition.
     const auto whole = certified_spectral_clusters_from_schur(
-        A, Disks{{five, X(4u, precision)}}, precision);
+        A, Disks{
+               {five, X(4u, precision)}
+    },
+        precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        whole && whole->restrictions.size() == 1u && whole->eigenvalues[0u].size() == 4u);
+                                      whole && whole->restrictions.size() == 1u && whole->eigenvalues[0u].size() == 4u);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_clusters_from_schur(A, Disks{}, precision) &&
-        !certified_spectral_clusters_from_schur(A, Disks{{two_value, one}, {five, one}}, precision) &&
-        !certified_spectral_clusters_from_schur(A, Disks{{two_value, three}, {five, one}}, precision) &&
-        !certified_spectral_clusters_from_schur(A, Disks{{zero, one}, {five, one}, {eight, one}}, precision) &&
-        !certified_spectral_clusters_from_schur(A, Disks{{two_value, zero}}, precision) &&
-        !certified_spectral_clusters_from_schur(A, Disks{{five, three}}, precision));
+                                      !certified_spectral_clusters_from_schur(A, Disks{
+    },
+                                                                              precision) &&
+                                          !certified_spectral_clusters_from_schur(A, Disks{{two_value, one}, {five, one}}, precision) && !certified_spectral_clusters_from_schur(A, Disks{{two_value, three}, {five, one}}, precision) && !certified_spectral_clusters_from_schur(A, Disks{{zero, one}, {five, one}, {eight, one}}, precision) && !certified_spectral_clusters_from_schur(A, Disks{{two_value, zero}}, precision) && !certified_spectral_clusters_from_schur(A, Disks{{five, three}}, precision));
 
     // A conjugate pair stays together, even when its disk is requested
     // after a scalar block. Check a nontrivial ordering of the clusters.
@@ -1647,14 +1652,19 @@ Void test_certified_spectral_clusters(PR precision) {
     rotation[3u][3u] = eight;
     const X radius = three / two_value;
     const auto reordered = certified_spectral_clusters_from_schur(
-        rotation, Disks{{five, one}, {zero, radius}, {eight, one}}, precision);
+        rotation, Disks{
+                      { five,    one},
+                      { zero, radius},
+                      {eight,    one}
+    },
+        precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, reordered.has_value());
     if (reordered && reordered->eigenvalues.size() == 3u) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            reordered->restrictions[0u].row_size() == 1u &&
-            reordered->restrictions[1u].row_size() == 2u &&
-            reordered->restrictions[2u].row_size() == 1u &&
-            reordered->eigenvalues[1u].size() == 2u);
+                                          reordered->restrictions[0u].row_size() == 1u &&
+                                              reordered->restrictions[1u].row_size() == 2u &&
+                                              reordered->restrictions[2u].row_size() == 1u &&
+                                              reordered->eigenvalues[1u].size() == 2u);
         for (const X& imaginary: {-one, one}) {
             SizeType hits = 0u;
             for (const auto& root: reordered->eigenvalues[1u]) {
@@ -1695,7 +1705,10 @@ Void test_spectral_certificate_boundaries(PR precision) {
     }
     family[3u][3u] = five;
     const std::vector<SizeType> blocks{0u, 1u, 2u};
-    const Disks disks{{two_value, one}, {five, one}};
+    const Disks disks{
+        {two_value, one},
+        {     five, one}
+    };
     family[0u][1u] = X(-1, 1, precision);
     family[0u][2u] = X(-1, 1, precision);
     const auto narrow = certified_spectral_decomposition_from_schur(
@@ -1705,10 +1718,10 @@ Void test_spectral_certificate_boundaries(PR precision) {
         // H=( (1+(t+u)/3)/3, 1/3, 1/3 )^T.
         const X third = one / three;
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            encloses(narrow->sylvester_enclosure[0u][0u], one / X(9u, precision)) &&
-            encloses(narrow->sylvester_enclosure[0u][0u], five / X(9u, precision)) &&
-            encloses(narrow->sylvester_enclosure[1u][0u], third) &&
-            encloses(narrow->sylvester_enclosure[2u][0u], third));
+                                          encloses(narrow->sylvester_enclosure[0u][0u], one / X(9u, precision)) &&
+                                              encloses(narrow->sylvester_enclosure[0u][0u], five / X(9u, precision)) &&
+                                              encloses(narrow->sylvester_enclosure[1u][0u], third) &&
+                                              encloses(narrow->sylvester_enclosure[2u][0u], third));
         const auto inverse_product = narrow->inverse_basis_enclosure * narrow->basis_enclosure;
         Matrix<X> block_diagonal(family);
         for (SizeType i = 0u; i != 3u; ++i) {
@@ -1719,8 +1732,8 @@ Void test_spectral_certificate_boundaries(PR precision) {
         for (SizeType i = 0u; i != 4u; ++i) {
             for (SizeType j = 0u; j != 4u; ++j) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                    encloses(inverse_product[i][j], i == j ? one : zero) &&
-                    encloses(residual[i][j], zero));
+                                                  encloses(inverse_product[i][j], i == j ? one : zero) &&
+                                                      encloses(residual[i][j], zero));
             }
         }
     }
@@ -1731,32 +1744,35 @@ Void test_spectral_certificate_boundaries(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, subspace.has_value());
     if (subspace) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            subspace->inside_eigenvalues.size() == 3u &&
-            subspace->outside_eigenvalues.size() == 1u);
+                                          subspace->inside_eigenvalues.size() == 3u &&
+                                              subspace->outside_eigenvalues.size() == 1u);
         for (const auto& root: subspace->inside_eigenvalues) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                encloses(root.real_part(), two_value) &&
-                encloses(root.imaginary_part(), zero));
+                                              encloses(root.real_part(), two_value) &&
+                                                  encloses(root.imaginary_part(), zero));
         }
         for (SizeType j = 0u; j != 3u; ++j) {
             const X& g = subspace->graph.graph_enclosure[0u][j];
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                g.lower_raw() == zero.lower_raw() &&
-                g.upper_raw() == zero.upper_raw());
+                                              g.lower_raw() == zero.lower_raw() &&
+                                                  g.upper_raw() == zero.upper_raw());
         }
     }
     // A conservative failure of the sufficient Sylvester contraction
     // is not a failure of the already certified spectral subspace.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_decomposition_from_schur(
-            family, blocks, two_value, one, precision));
+                                      !certified_spectral_decomposition_from_schur(
+                                          family, blocks, two_value, one, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_clusters_from_schur(family, disks, precision));
+                                      !certified_spectral_clusters_from_schur(family, disks, precision));
     const auto whole = certified_spectral_clusters_from_schur(
-        family, Disks{{three, three}}, precision);
+        family, Disks{
+                    {three, three}
+    },
+        precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        whole.has_value() && whole->eigenvalues.size() == 1u &&
-        whole->eigenvalues[0u].size() == 4u);
+                                      whole.has_value() && whole->eigenvalues.size() == 1u &&
+                                          whole->eigenvalues[0u].size() == 4u);
 
     // An exact coordinate graph need not give a certified spectrum:
     // the 2x2 restriction crosses from real roots to conjugate roots.
@@ -1773,11 +1789,11 @@ Void test_spectral_certificate_boundaries(PR precision) {
     if (graph) {
         const auto roots = Spectrum<ValidatedTag, PR>(precision)(graph->restriction_enclosure);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            roots.status == SpectralStatus::INCONCLUSIVE && !roots.data);
+                                          roots.status == SpectralStatus::INCONCLUSIVE && !roots.data);
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_subspace_from_schur(
-            crossing, {0u, 1u}, two_value, three / two_value, precision));
+                                      !certified_spectral_subspace_from_schur(
+                                          crossing, {0u, 1u}, two_value, three / two_value, precision));
 }
 
 //! \brief The inside graph can be certified when the quotient spectrum cannot.
@@ -1804,8 +1820,8 @@ Void test_unresolved_quotient_spectrum(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, resolved.has_value());
     if (resolved) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            resolved->inside_eigenvalues.size() == 1u &&
-            resolved->outside_eigenvalues.size() == 2u);
+                                          resolved->inside_eigenvalues.size() == 1u &&
+                                              resolved->outside_eigenvalues.size() == 2u);
         for (const X& expected: {one, three}) {
             SizeType hits = 0u;
             for (const auto& root: resolved->outside_eigenvalues) {
@@ -1833,12 +1849,12 @@ Void test_unresolved_quotient_spectrum(PR precision) {
         const auto inside = Spectrum<ValidatedTag, PR>(precision)(
             automatic_graph->restriction_enclosure);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-            inside.status == SpectralStatus::SUCCESS && inside.data.has_value());
+                                          inside.status == SpectralStatus::SUCCESS && inside.data.has_value());
         if (inside.data) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                inside.data->eigenvalues.size() == 1u &&
-                inside.data->eigenvalues[0u].real_part().lower_raw() <= five.lower_raw() &&
-                inside.data->eigenvalues[0u].real_part().upper_raw() >= five.upper_raw());
+                                              inside.data->eigenvalues.size() == 1u &&
+                                                  inside.data->eigenvalues[0u].real_part().lower_raw() <= five.lower_raw() &&
+                                                  inside.data->eigenvalues[0u].real_part().upper_raw() >= five.upper_raw());
         }
     }
     Matrix<X> quotient(2u, 2u, zero);
@@ -1849,19 +1865,22 @@ Void test_unresolved_quotient_spectrum(PR precision) {
     }
     const auto outside = Spectrum<ValidatedTag, PR>(precision)(quotient);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        outside.status == SpectralStatus::INCONCLUSIVE && !outside.data);
+                                      outside.status == SpectralStatus::INCONCLUSIVE && !outside.data);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_subspace_from_schur(
-            family, blocks, five, one, precision));
+                                      !certified_spectral_subspace_from_schur(
+                                          family, blocks, five, one, precision));
 
     // The whole spectrum is mathematically within (3,3). Even a
     // one-disk partition must not report success without certified roots.
     const auto whole_spectrum = Spectrum<ValidatedTag, PR>(precision)(family);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        whole_spectrum.status == SpectralStatus::INCONCLUSIVE && !whole_spectrum.data);
+                                      whole_spectrum.status == SpectralStatus::INCONCLUSIVE && !whole_spectrum.data);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        !certified_spectral_clusters_from_schur(
-            family, Disks{{three, three}}, precision));
+                                      !certified_spectral_clusters_from_schur(
+                                          family, Disks{
+                                                      {three, three}
+    },
+                                          precision));
 }
 
 //! \brief Separated scalar spectra with a large complementary graph.
@@ -1892,11 +1911,11 @@ Void test_large_complementary_graph(PR precision) {
     };
     const X& h = result->sylvester_enclosure[0u][0u];
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-        encloses(h, four) && encloses(h, five) &&
-        encloses(result->basis_enclosure[0u][1u], four) &&
-        encloses(result->basis_enclosure[0u][1u], five) &&
-        encloses(result->inverse_basis_enclosure[0u][1u], -four) &&
-        encloses(result->inverse_basis_enclosure[0u][1u], -five));
+                                      encloses(h, four) && encloses(h, five) &&
+                                          encloses(result->basis_enclosure[0u][1u], four) &&
+                                          encloses(result->basis_enclosure[0u][1u], five) &&
+                                          encloses(result->inverse_basis_enclosure[0u][1u], -four) &&
+                                          encloses(result->inverse_basis_enclosure[0u][1u], -five));
     Matrix<X> diagonal(2u, 2u, zero);
     diagonal[0u][0u] = two_value;
     diagonal[1u][1u] = five;
@@ -1908,9 +1927,9 @@ Void test_large_complementary_graph(PR precision) {
         for (SizeType j = 0u; j != 2u; ++j) {
             const X expected = i == j ? one : zero;
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
-                encloses(residual[i][j], zero) &&
-                encloses(left[i][j], expected) &&
-                encloses(right[i][j], expected));
+                                              encloses(residual[i][j], zero) &&
+                                                  encloses(left[i][j], expected) &&
+                                                  encloses(right[i][j], expected));
         }
     }
 }

@@ -475,7 +475,11 @@ Void test_validated_dense_spectrum(PR precision) {
     };
 
     // Characteristic polynomial (t-3)((t-3)^2-4); irreducible SCC.
-    const Int real[3][3] = {{3, 1, 1}, {2, 3, 0}, {2, 0, 3}};
+    const Int real[3][3] = {
+        {3, 1, 1},
+        {2, 3, 0},
+        {2, 0, 3}
+    };
     Matrix<X> real_matrix(3u, 3u, zero);
     for (SizeType i = 0u; i != 3u; ++i) {
         for (SizeType j = 0u; j != 3u; ++j) {
@@ -495,7 +499,12 @@ Void test_validated_dense_spectrum(PR precision) {
     check(real_matrix * real_scale, real_roots, real_scale);
 
     // Two separated conjugate pairs with exact roots +/-i and +/-3i.
-    const Int four[4][4] = {{0, 0, -1, 2}, {0, 0, -2, 1}, {1, 2, 0, 0}, {-2, -1, 0, 0}};
+    const Int four[4][4] = {
+        { 0,  0, -1, 2},
+        { 0,  0, -2, 1},
+        { 1,  2,  0, 0},
+        {-2, -1,  0, 0}
+    };
     Matrix<X> complex_matrix(4u, 4u, zero);
     for (SizeType i = 0u; i != 4u; ++i) {
         for (SizeType j = 0u; j != 4u; ++j) {
@@ -561,7 +570,10 @@ Void test_validated_root_clusters(PR precision) {
     for (SizeType i = 0u; i != 3u; ++i) {
         semisimple[i][i] = X(2u, precision);
     }
-    check(semisimple, {{1, 0, 2u}, {4, 0, 1u}});
+    check(semisimple, {
+                          {1, 0, 2u},
+                          {4, 0, 1u}
+    });
 
     // All entries are nonzero. A=u*v^T, v^T*u=0, hence A^2=0
     // but A!=0. Its zero eigenvalue has algebraic multiplicity 3
@@ -570,15 +582,17 @@ Void test_validated_root_clusters(PR precision) {
     for (SizeType i = 0u; i != 3u; ++i) {
         nilpotent[i][2u] = X(-2, precision);
     }
-    check(nilpotent, {{0, 0, 3u}});
+    check(nilpotent, {
+                         {0, 0, 3u}
+    });
 
     // An irreducible real matrix with A^2=-I: each of +/-i has
     // algebraic multiplicity two, not four unrelated simple roots.
     const Int coefficients[4][4] = {
-        {0, 0, 0, -1},
+        {0, 0,  0, -1},
         {3, 1, -2, -1},
         {1, 1, -1, -2},
-        {1, 0, 0, 0}
+        {1, 0,  0,  0}
     };
     Matrix<X> repeated_complex(4u, 4u, zero);
     for (SizeType i = 0u; i != 4u; ++i) {
@@ -586,7 +600,10 @@ Void test_validated_root_clusters(PR precision) {
             repeated_complex[i][j] = X(coefficients[i][j], precision);
         }
     }
-    check(repeated_complex, {{0, -1, 2u}, {0, 1, 2u}});
+    check(repeated_complex, {
+                                {0, -1, 2u},
+                                {0,  1, 2u}
+    });
 
     // Every member is close to the defective nilpotent point matrix.
     // The rank-one matrix itself belongs to the family; the three
@@ -595,7 +612,9 @@ Void test_validated_root_clusters(PR precision) {
     // For delta=-1/1024 the nonzero roots are genuinely nonreal.
     Matrix<X> family(nilpotent);
     family[0u][0u] += X(-1, 0, precision) / X(1024u, precision);
-    check(family, {{0, 0, 3u}});
+    check(family, {
+                      {0, 0, 3u}
+    });
     const auto perturbed = solver(family);
     if (perturbed.data) {
         const X delta = -X(1u, precision) / X(1024u, precision);
@@ -706,11 +725,11 @@ Void test_shifted_spectral_coefficients(PR precision) {
             expected = std::move(next);
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            actual.size() == expected.size());
+                                          actual.size() == expected.size());
         if (actual.size() == expected.size()) {
             for (SizeType j = 0u; j != actual.size(); ++j) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                    same_complex(actual[j], expected[j]));
+                                                  same_complex(actual[j], expected[j]));
             }
         }
         return actual;
@@ -725,7 +744,7 @@ Void test_shifted_spectral_coefficients(PR precision) {
     if (shifted.size() == exact.size()) {
         for (SizeType j = 0u; j != shifted.size(); ++j) {
             ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-                same_complex(shifted[j], exact[j]));
+                                              same_complex(shifted[j], exact[j]));
         }
     }
 
@@ -741,7 +760,7 @@ Void test_shifted_spectral_coefficients(PR precision) {
     check_translation({X(-1, 1, precision)}, rounded_center);
     const std::vector<X> empty;
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        detail::shifted_spectral_coefficients(empty, rounded_center, precision).empty());
+                                      detail::shifted_spectral_coefficients(empty, rounded_center, precision).empty());
 }
 
 //! \brief Root counts must not depend on representability of a common power of r.
@@ -754,7 +773,7 @@ Void test_rouche_monomial_scaling(PR precision) {
     const X four_value(4u, precision);
     const X half = one / two_value;
     const auto proves = [&](const std::vector<X>& magnitudes,
-                           const X& radius, SizeType count) {
+                            const X& radius, SizeType count) {
         return detail::certifies_rouche_monomial(magnitudes, radius, count, precision);
     };
 
@@ -763,67 +782,69 @@ Void test_rouche_monomial_scaling(PR precision) {
     // In binary64 the direct r^2 is respectively nonfinite or
     // underflows, although the relative dominance is unambiguous.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        proves({one, one, one}, large_radius, 2u));
+                                      proves({one, one, one}, large_radius, 2u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        proves({zero, zero, one, one}, small_radius, 2u));
+                                      proves({zero, zero, one, one}, small_radius, 2u));
 
     // Both sides of the dominant term contribute. Their magnitudes
     // are chosen so the relative sums stay moderate.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        proves({large_radius, one, two_value, small_radius / four_value},
-               large_radius, 2u));
+                                      proves({large_radius, one, two_value, small_radius / four_value},
+                                             large_radius, 2u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        proves({zero, small_radius / four_value, two_value, large_radius},
-               small_radius, 2u));
+                                      proves({zero, small_radius / four_value, two_value, large_radius},
+                                             small_radius, 2u));
 
     // Exact equality cannot certify a count: these polynomials
     // include a root on the boundary of the corresponding disk.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({zero, large_radius, one}, large_radius, 2u));
+                                      !proves({zero, large_radius, one}, large_radius, 2u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({zero, zero, one, large_radius}, small_radius, 2u));
+                                      !proves({zero, zero, one, large_radius}, small_radius, 2u));
 
     // Multiple nonzero terms on both sides: at r=2 the relative
     // remainder is 1+1+2+2=6, and at r=1/2 it is 1+1+1+1=4.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        proves({four_value, two_value, X(7u, precision), one, half},
-               two_value, 2u));
+                                      proves({four_value, two_value, X(7u, precision), one, half},
+                                             two_value, 2u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({four_value, two_value, X(6u, precision), one, half},
-                two_value, 2u));
+                                      !proves({four_value, two_value, X(6u, precision), one, half},
+                                              two_value, 2u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        proves({half * half, half, X(5u, precision), two_value, four_value},
-               half, 2u));
+                                      proves({half * half, half, X(5u, precision), two_value, four_value},
+                                             half, 2u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({half * half, half, four_value, two_value, four_value},
-                half, 2u));
+                                      !proves({half * half, half, four_value, two_value, four_value},
+                                              half, 2u));
 
     // Interval magnitudes require the lower bound of the dominant
     // coefficient to exceed the sum of all other upper bounds.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        proves({zero, X(0, 1, precision) * small_radius / four_value,
-                X(1, 2, precision), zero}, small_radius, 2u));
+                                      proves({zero, X(0, 1, precision) * small_radius / four_value,
+                                              X(1, 2, precision), zero},
+                                             small_radius, 2u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({zero, X(0, 2, precision) * small_radius,
-                 X(1, 3, precision), zero}, small_radius, 2u));
+                                      !proves({zero, X(0, 2, precision) * small_radius,
+                                               X(1, 3, precision), zero},
+                                              small_radius, 2u));
 
     // Invalid inputs and a zero dominant lower bound are never proofs.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({}, one, 0u));
+                                      !proves({}, one, 0u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({one}, one, 1u));
+                                      !proves({one}, one, 1u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({one}, zero, 0u));
+                                      !proves({one}, zero, 0u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({one}, -one, 0u));
+                                      !proves({one}, -one, 0u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({one}, X(1, 2, precision), 0u));
+                                      !proves({one}, X(1, 2, precision), 0u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({one, -one}, one, 0u));
+                                      !proves({one, -one}, one, 0u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({zero, X(0, 1, precision)}, one, 1u));
+                                      !proves({zero, X(0, 1, precision)}, one, 1u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        !proves({one, X(0.0_x, inf, precision)}, one, 0u));
+                                      !proves({one, X(0.0_x, inf, precision)}, one, 0u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       !proves({one}, X(0.0_x, inf, precision), 0u));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
@@ -841,7 +862,7 @@ Void test_rouche_monomial_scaling(PR precision) {
     }
     // The constant term can also dominate, certifying zero roots.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        proves({two_value, one}, half, 0u));
+                                      proves({two_value, one}, half, 0u));
 }
 
 //! \brief Degenerate dimensions, definite/indefinite 2x2 discriminants,

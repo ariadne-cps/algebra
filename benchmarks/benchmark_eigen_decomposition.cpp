@@ -183,7 +183,11 @@ Matrix<X> matrix_for(Workload w, unsigned n, PR precision) {
             if (n != 3u)
                 throw std::invalid_argument("repeated real workload has order three");
             // Semisimple spectrum {1,1,2}, irreducible nonsymmetric matrix.
-            const Int entries[3][3] = {{2,1,-1},{1,2,-1},{1,1,0}};
+            const Int entries[3][3] = {
+                {2, 1, -1},
+                {1, 2, -1},
+                {1, 1,  0}
+            };
             for (unsigned i = 0u; i != 3u; ++i)
                 for (unsigned j = 0u; j != 3u; ++j)
                     A[i][j] = X(entries[i][j], precision);
@@ -192,8 +196,11 @@ Matrix<X> matrix_for(Workload w, unsigned n, PR precision) {
                 throw std::invalid_argument("repeated mixed workload has order five");
             // Dense similarity of diag(J,J,2), J=[0,-1;1,0].
             const Int entries[5][5] = {
-                {3,2,-5,-2,-1},{1,4,-3,-1,-2},{2,-1,-2,-1,0},
-                {1,2,-2,-1,0},{0,5,-2,-1,-2}
+                {3,  2, -5, -2, -1},
+                {1,  4, -3, -1, -2},
+                {2, -1, -2, -1,  0},
+                {1,  2, -2, -1,  0},
+                {0,  5, -2, -1, -2}
             };
             for (unsigned i = 0u; i != 5u; ++i)
                 for (unsigned j = 0u; j != 5u; ++j)
@@ -401,19 +408,15 @@ void measure(const char* backend, unsigned bits, PR precision,
     bool consistent = true;
     const std::string name = std::string(backend) + "/" + label(workload) +
                              "/n=" + std::to_string(size);
-    const auto samples = runner.run(name, options.samples, [&] {
-            consistent = true;
-        }, [&] {
+    const auto samples = runner.run(name, options.samples, [&] { consistent = true; }, [&] {
             for (unsigned i = 0u; i != options.iterations; ++i) {
                 const auto output = solve(input);
                 consistent = consistent && output.status == expected &&
                     (output.data.has_value() == (expected == Status::SUCCESS));
                 Bench::keep_alive(output);
-            }
-        }, [&] {
+            } }, [&] {
             if (!consistent)
-                throw std::runtime_error("inconsistent benchmark status: " + name);
-        }, static_cast<double>(options.iterations));
+                throw std::runtime_error("inconsistent benchmark status: " + name); }, static_cast<double>(options.iterations));
     auto statistics = Bench::summarize(samples);
     if (!std::isfinite(statistics.median) || statistics.median <= 0.0)
         throw std::runtime_error("invalid benchmark duration: " + name);
@@ -464,7 +467,9 @@ void measure(const char* backend, unsigned bits, PR precision,
 using WorkloadPlan = std::vector<std::pair<Workload, unsigned>>;
 
 WorkloadPlan workload_plan(const Selection& selection, bool validated) {
-    WorkloadPlan plan{{Workload::Dense2, 2u}};
+    WorkloadPlan plan{
+        {Workload::Dense2, 2u}
+    };
     for (unsigned matrix_order: selection.sizes) {
         plan.emplace_back(Workload::Triangular, matrix_order);
         plan.emplace_back(Workload::Separated, matrix_order);

@@ -1130,8 +1130,8 @@ template<class PR>
 struct CertifiedSpectralSubspaceData {
     using X = FloatBounds<PR>;
     CertifiedInvariantGraphEnclosureData<PR> graph; //!< Graph in chart coordinates.
-    std::vector<SizeType> coordinate_order; //!< Original row index of each chart coordinate.
-    Matrix<X> basis_enclosure; //!< Invariant basis in original coordinates.
+    std::vector<SizeType> coordinate_order;         //!< Original row index of each chart coordinate.
+    Matrix<X> basis_enclosure;                      //!< Invariant basis in original coordinates.
     Matrix<X> quotient_enclosure;
     std::vector<Complex<X>> inside_eigenvalues;
     std::vector<Complex<X>> outside_eigenvalues;
@@ -1159,11 +1159,11 @@ struct CertifiedSpectralSubspaceData {
 //! original rows. The returned basis_enclosure uses original rows.
 template<class PR>
 std::optional<CertifiedSpectralSubspaceData<PR>>
-certified_spectral_subspace_from_schur(
-    const Matrix<FloatBounds<PR>>& A,
-    const std::vector<SizeType>& selected_blocks,
-    const FloatBounds<PR>& center,
-    const FloatBounds<PR>& radius, PR precision) {
+    certified_spectral_subspace_from_schur(
+        const Matrix<FloatBounds<PR>>& A,
+        const std::vector<SizeType>& selected_blocks,
+        const FloatBounds<PR>& center,
+        const FloatBounds<PR>& radius, PR precision) {
     using X = FloatBounds<PR>;
     ARIADNE_PRECONDITION(A.row_size() == A.column_size());
     const X zero(0u, precision);
@@ -1236,10 +1236,10 @@ template<class PR>
 struct CertifiedSpectralDecompositionData {
     using X = FloatBounds<PR>;
     CertifiedSpectralSubspaceData<PR> subspace; //!< Inside subspace and both restriction blocks.
-    Matrix<X> sylvester_enclosure; //!< H in chart coordinates.
-    Matrix<X> complementary_basis_enclosure; //!< Outside spectral basis in original coordinates.
-    Matrix<X> basis_enclosure; //!< Combined basis in original coordinates.
-    Matrix<X> inverse_basis_enclosure; //!< Inverse of the coherent combined basis.
+    Matrix<X> sylvester_enclosure;              //!< H in chart coordinates.
+    Matrix<X> complementary_basis_enclosure;    //!< Outside spectral basis in original coordinates.
+    Matrix<X> basis_enclosure;                  //!< Combined basis in original coordinates.
+    Matrix<X> inverse_basis_enclosure;          //!< Inverse of the coherent combined basis.
 };
 
 //! \brief Certify both spectral subspaces separated by the specified disk.
@@ -1252,10 +1252,10 @@ struct CertifiedSpectralDecompositionData {
 //! Failure is inconclusive; the subspace-only operation remains available.
 template<class PR>
 std::optional<CertifiedSpectralDecompositionData<PR>>
-certified_spectral_decomposition_from_schur(
-    const Matrix<FloatBounds<PR>>& A,
-    const std::vector<SizeType>& selected_blocks,
-    const FloatBounds<PR>& center, const FloatBounds<PR>& radius, PR precision) {
+    certified_spectral_decomposition_from_schur(
+        const Matrix<FloatBounds<PR>>& A,
+        const std::vector<SizeType>& selected_blocks,
+        const FloatBounds<PR>& center, const FloatBounds<PR>& radius, PR precision) {
     using X = FloatBounds<PR>;
     using AX = FloatApproximation<PR>;
     using Raw = typename AX::RawType;
@@ -1440,10 +1440,10 @@ certified_spectral_decomposition_from_schur(
 template<class PR>
 struct CertifiedSpectralClustersData {
     using X = FloatBounds<PR>;
-    std::vector<Matrix<X>> restrictions; //!< One nonempty restriction per disk.
+    std::vector<Matrix<X>> restrictions;              //!< One nonempty restriction per disk.
     std::vector<std::vector<Complex<X>>> eigenvalues; //!< Root lists with multiplicity.
-    Matrix<X> basis_enclosure; //!< Combined invariant basis in original coordinates.
-    Matrix<X> inverse_basis_enclosure; //!< Inverse of the coherent combined basis.
+    Matrix<X> basis_enclosure;                        //!< Combined invariant basis in original coordinates.
+    Matrix<X> inverse_basis_enclosure;                //!< Inverse of the coherent combined basis.
 };
 
 //! \brief Certify a complete spectral partition by disjoint real-centered disks.
@@ -1460,10 +1460,10 @@ struct CertifiedSpectralClustersData {
 //! sufficient and failure is inconclusive, not proof of no such partition.
 template<class PR>
 std::optional<CertifiedSpectralClustersData<PR>>
-certified_spectral_clusters_from_schur(
-    const Matrix<FloatBounds<PR>>& A,
-    const std::vector<std::pair<FloatBounds<PR>, FloatBounds<PR>>>& disks,
-    PR precision) {
+    certified_spectral_clusters_from_schur(
+        const Matrix<FloatBounds<PR>>& A,
+        const std::vector<std::pair<FloatBounds<PR>, FloatBounds<PR>>>& disks,
+        PR precision) {
     using X = FloatBounds<PR>;
     using AX = FloatApproximation<PR>;
     ARIADNE_PRECONDITION(A.row_size() == A.column_size());
