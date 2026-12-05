@@ -569,13 +569,14 @@ class RealEigenDecomposition {
     //! QR/Newton (or Jacobi) supplies only a candidate center; an
     //! interval Jacobian and approximate inverse enter Krawczyk's
     //! inclusion test. Only a verified inclusion yields SUCCESS.
+    //! The seeds come from the preceding similarity attempt on the same input.
     //! The interval fixed-point method originates with R. Krawczyk,
     //! "Newton-Algorithmen zur Bestimmung von Nullstellen mit
     //! Fehlerschranken", Computing 4, 187-201 (1969).
     //! Uncertified candidates remain INCONCLUSIVE.
     ResultType _krawczyk(const Matrix<NumericType>& A,
                          EigenDecompositionDiagnostics* diagnostics,
-                         RealEigenSeedCache<PR>& seeds) const;
+                         const RealEigenSeedCache<PR>& seeds) const;
 
     PR _precision;
 };

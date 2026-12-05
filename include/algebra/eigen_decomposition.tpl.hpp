@@ -4128,11 +4128,16 @@ typename RealEigenDecomposition<P, PR>::ResultType
     RealEigenDecomposition<P, PR>::_krawczyk(
         const Matrix<NumericType>& A,
         EigenDecompositionDiagnostics* diagnostics,
-        RealEigenSeedCache<PR>& seeds) const {
+        const RealEigenSeedCache<PR>& seeds) const {
     using Status = EigenDecompositionStatus;
     if constexpr (!std::is_same_v<P, ValidatedTag>) {
         return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
     } else {
+        // The similarity attempt only leaves the midpoint slot empty
+        // when converting the input midpoint was inconclusive.
+        if (!seeds.midpoint) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
         using X = NumericType;
         using AX = FloatApproximation<PR>;
         using Raw = typename AX::RawType;
@@ -4144,30 +4149,18 @@ typename RealEigenDecomposition<P, PR>::ResultType
         const AX approximate_zero(0u, _precision);
         const AX approximate_one(1u, _precision);
 
-        // QR on the actual midpoint provides real nonsymmetric eigenpairs
-        // when available. This is only candidate generation: every proof
-        // still uses outward-rounded operations on the ORIGINAL intervals.
+        // The Newton iteration uses the same finite midpoint that
+        // supplied the cached candidates for the similarity proof.
         Matrix<AX> midpoint(n, n, approximate_zero);
         for (SizeType row = 0u; row != n; ++row) {
             for (SizeType col = 0u; col != n; ++col) {
                 midpoint[row][col] = AX(A[row][col]);
-                if (!is_finite(midpoint[row][col].raw())) {
-                    return {Status::INCONCLUSIVE, std::nullopt};
-                }
             }
         }
-        bool symmetric_midpoint = true;
-        for (SizeType row = 0u; row != n; ++row) {
-            for (SizeType col = row + 1u; col != n; ++col) {
-                if (midpoint[row][col].raw() != midpoint[col][row].raw()) {
-                    symmetric_midpoint = false;
-                }
-            }
+        const auto& midpoint_candidates = *seeds.midpoint;
+        if (diagnostics) {
+            ++diagnostics->real_seed_cache_hits;
         }
-        const RealEigenDecomposition<ApproximateTag, PR> approximate(_precision);
-        const auto& midpoint_candidates = seeds.get(false, diagnostics, [&] {
-            return approximate(midpoint, nullptr, &seeds.midpoint_schur);
-        });
         candidate_timer.stop();
 
         // One self-contained attempt. Approximate candidates and Newton
@@ -4401,32 +4394,16 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 return direct_result;
             }
         }
-        // When the midpoint is symmetric, Jacobi has already been tried:
-        // repeating the same candidates cannot improve certification.
-        if (symmetric_midpoint) {
+        // A nonsymmetric midpoint whose similarity proof failed has
+        // also tried its symmetrized seed. A symmetric midpoint only
+        // needs the candidate already tried above.
+        if (!seeds.symmetrized) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
-
-        // Preserve the original symmetrized-Jacobi seed as a genuine
-        // fallback: QR may fail or its refined eigenpair boxes may be
-        // inconclusive even though another candidate basis can certify.
-        EigenDecompositionSectionTimer fallback_candidate_timer(
-            diagnostics ? &diagnostics->candidate_time : nullptr);
-        const auto& symmetric_candidates = seeds.get(true, diagnostics, [&] {
-            const AX half = approximate_one / AX(2u, _precision);
-            Matrix<AX> symmetric_seed(n, n, approximate_zero);
-            for (SizeType row = 0u; row != n; ++row) {
-                symmetric_seed[row][row] = midpoint[row][row];
-                for (SizeType col = row + 1u; col != n; ++col) {
-                    const AX value = (midpoint[row][col] + midpoint[col][row]) * half;
-                    symmetric_seed[row][col] = value;
-                    symmetric_seed[col][row] = value;
-                }
-            }
-            return approximate(symmetric_seed);
-        });
-        fallback_candidate_timer.stop();
-        return certify_candidates(symmetric_candidates);
+        if (diagnostics) {
+            ++diagnostics->real_seed_cache_hits;
+        }
+        return certify_candidates(*seeds.symmetrized);
     }
 }
 
