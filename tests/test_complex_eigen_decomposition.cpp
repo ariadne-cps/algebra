@@ -1107,6 +1107,37 @@ Void test_validated_complex_basis(PR precision) {
                                          {0u, 2u},
                                          {1u, 3u}
     });
+    Matrix<X> real_partition(3u, 3u, zero);
+    real_partition[0u][0u] = X(5u, precision);
+    real_partition[1u][1u] = X(-2, precision);
+    real_partition[2u][2u] = X(1u, precision);
+    const auto real_blocks = detail::validated_independent_eigen_blocks(real_partition, precision, nullptr, true);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      real_blocks.status == Status::SUCCESS && real_blocks.real_data());
+    if (const auto* factors = real_blocks.real_data()) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          contains(factors->eigenvalues[0u], X(-2, precision)) &&
+                                              contains(factors->eigenvalues[1u], X(1u, precision)) &&
+                                              contains(factors->eigenvalues[2u], X(5u, precision)));
+        const Matrix<X> residual = real_partition * factors->eigenvectors -
+                                   factors->eigenvectors * factors->diagonal_matrix();
+        for (SizeType i = 0u; i != 3u; ++i) {
+            for (SizeType j = 0u; j != 3u; ++j) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), contains(residual[i][j], zero));
+            }
+        }
+    }
+    const auto real_only = detail::validated_independent_eigen_blocks(real_partition, precision, nullptr, false);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      real_only.status == Status::INCONCLUSIVE && !real_only.data);
+
+    // Unbounded input cannot certify a finite basis by any fallback.
+    using Raw = typename X::RawType;
+    Matrix<X> unbounded(dense);
+    unbounded[0u][0u] = X(Raw::inf(precision));
+    const auto invalid = solver(unbounded);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), invalid.status == Status::INCONCLUSIVE && !invalid.data);
+
     const auto rejected_coupled_blocks = solver(coupled_blocks);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
         rejected_coupled_blocks.status == Status::INCONCLUSIVE &&

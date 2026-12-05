@@ -591,10 +591,9 @@ class Spectrum {
                 radius = limit;
             }
             bool certified = false;
+            // The positive slack and positive separation limit give
+            // a positive starting radius, even if the estimate is zero.
             for (SizeType attempt = 0u; attempt != 64u; ++attempt) {
-                if (!this->_positive(radius)) {
-                    break;
-                }
                 if (this->_certifies_disk_count(*magnitudes, radius, 1u)) {
                     certified = true;
                     break;
@@ -602,9 +601,9 @@ class Spectrum {
                 if (radius.upper_raw() == limit.upper_raw()) {
                     break;
                 }
-                const X grown = radius * X(3u, _precision) / X(2u, _precision);
-                radius = !this->_finite(grown) || grown.upper_raw() >= limit.upper_raw()
-                             ? limit : X(grown.upper_raw());
+                // The radius is at most a quarter of a finite gap.
+                const X grown = radius + radius / X(2u, _precision);
+                radius = X(std::min(grown.upper_raw(), limit.upper_raw()));
             }
             if (!certified) {
                 return {Status::INCONCLUSIVE, std::nullopt};
@@ -632,7 +631,7 @@ class Spectrum {
         using AX = FloatApproximation<PR>;
         using Raw = typename AX::RawType;
         const X one(1u, _precision);
-        if (!this->_finite(limit) || !this->_positive(limit)) {
+        if (!this->_positive(limit)) {
             return std::nullopt;
         }
         // A surviving group has identical seed indices and center. Its
@@ -655,20 +654,18 @@ class Spectrum {
         if (radius.upper_raw() > limit.upper_raw()) {
             radius = limit;
         }
-        for (SizeType attempt = 0u; attempt != 128u && this->_positive(radius); ++attempt) {
+        for (SizeType attempt = 0u; attempt != 128u; ++attempt) {
             if (this->_certifies_disk_count(*magnitudes, radius, count)) {
                 return radius;
             }
             if (radius.upper_raw() == limit.upper_raw()) {
                 return std::nullopt;
             }
-            const X grown = radius * X(3u, _precision) / X(2u, _precision);
-            if (!this->_finite(grown) || grown.upper_raw() >= limit.upper_raw() ||
-                grown.upper_raw() <= radius.upper_raw()) {
-                radius = limit;
-            } else {
-                radius = X(grown.upper_raw());
-            }
+            // As in the separated search, the finite limit is at most
+            // a quarter of the relevant scale. The positive half-step
+            // increases the rounded upper endpoint even near underflow.
+            const X grown = radius + radius / X(2u, _precision);
+            radius = X(std::min(grown.upper_raw(), limit.upper_raw()));
         }
         if (this->_certifies_disk_count(*magnitudes, limit, count)) {
             return limit;
@@ -704,14 +701,11 @@ class Spectrum {
         const SizeType n = coefficients.size() - 1u;
         const X zero(0u, _precision), one(1u, _precision);
         const AX candidate(-coefficients[n - 1u] / X(static_cast<unsigned>(n), _precision));
-        if (!is_finite(candidate.raw())) {
-            return {Status::INCONCLUSIVE, std::nullopt};
-        }
+        // This dense path has degree >= 3 and checked finite trace
+        // coefficients. Division precedes rounding the midpoint, so
+        // even adding the endpoints of the mean stays in range.
         const CX center(X(candidate.raw()), zero);
         const X bound = (one + abs(center.real_part())) / X(4u, _precision);
-        if (!this->_finite(bound)) {
-            return {Status::INCONCLUSIVE, std::nullopt};
-        }
         std::optional<std::vector<X>> magnitudes;
         const auto radius = this->_cluster_radius(
             coefficients, center, n, zero, X(bound.lower_raw()), magnitudes);

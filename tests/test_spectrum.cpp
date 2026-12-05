@@ -643,6 +643,38 @@ Void test_validated_root_clusters(PR precision) {
     }
 }
 
+//! \brief A small initial radius must not exhaust the complete cluster search.
+Void test_high_precision_cluster_search() {
+    const MultiplePrecision precision(256u);
+    using X = FloatBounds<MultiplePrecision>;
+    const X zero(0u, precision);
+    const X divisor(1024u, precision);
+    // A=u*v^T at the midpoint and A^2=0 since v^T*u=0. Perturbing
+    // A00 by delta gives t(t^2-delta*t-delta). All roots stay in the
+    // fallback disk of radius 1/4, but exceed the tiny trial radii
+    // from the midpoint and the 256-bit precision slack.
+    Matrix<X> family(3u, 3u, X(1u, precision));
+    for (SizeType i = 0u; i != 3u; ++i) {
+        family[i][2u] = X(-2, precision);
+    }
+    family[0u][0u] += X(-1, 1, precision) / divisor;
+    auto& ctx = AlgebraTesting::context();
+    const auto result = Spectrum<ValidatedTag, MultiplePrecision>(precision)(family);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.status == SpectralStatus::SUCCESS && result.data);
+    if (result.data) {
+        const X delta = X(1u, precision) / divisor;
+        const X largest = (delta + sqrt(sqr(delta) + X(4u, precision) * delta)) / X(2u, precision);
+        const X imaginary = sqrt(X(4u, precision) * delta - sqr(delta)) / X(2u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.data->eigenvalues.size() == 3u);
+        for (const auto& root: result.data->eigenvalues) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, root.real_part().lower_raw() <= zero.lower_raw() &&
+                                                       root.real_part().upper_raw() >= largest.upper_raw());
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, root.imaginary_part().lower_raw() <= (-imaginary).lower_raw() &&
+                                                       root.imaginary_part().upper_raw() >= imaginary.upper_raw());
+        }
+    }
+}
+
 //! \brief In-place translation preserves the original two-buffer enclosure.
 template<class PR>
 Void test_shifted_spectral_coefficients(PR precision) {
@@ -1109,6 +1141,7 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_root_clusters(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_validated_root_clusters(MultiplePrecision(80u)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_high_precision_cluster_search());
     });
     suite.add("small and degenerate cases", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
