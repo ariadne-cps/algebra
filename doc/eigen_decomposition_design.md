@@ -32,7 +32,7 @@ The three solver status types are `SpectralStatus`, `SchurStatus`, and `EigenDec
 | --- | --- | --- | --- |
 | All eigenvalues, with repetitions | `Spectrum<P,PR>` | Complex eigenvalue multiset | Structural scalar/2-by-2 cases and dense root-count certificates, including clusters |
 | Real Schur form | `SchurDecomposition<P,PR>` | Real `Q`, quasi-triangular `T`, block sizes | No validated Schur backend |
-| Full eigenvector basis | `EigenDecomposition<P,PR>` | Real or complex basis, selected by result variant | Real certificates, simple complex eigenpair certificates, and exact annihilating-polynomial complex bases |
+| Full eigenvector basis | `EigenDecomposition<P,PR>` | Real or complex basis, selected by result variant | Real and complex eigenpair certificates, exact annihilating-polynomial bases, and independent-block assembly |
 | Leading or selected Schur invariant subspace | `SchurDecompositionData` methods | Approximate real basis and restriction | No, not from Schur factors alone |
 | Exact coordinate invariant subspace | `certified_coordinate_invariant_subspace` | Fixed coordinate basis and interval restriction | Yes |
 | Fixed invariant graph | `certified_invariant_graph` | Fixed graph basis and interval restriction | Yes, under exact-zero interval residual conditions |
@@ -155,6 +155,22 @@ The internal solver extracts scalar roots and conjugate pairs from the real Schu
 
 **Validated repeated conjugate pairs.** As a separate fallback, let a=trace(A)/n and B=A-aI. Require singleton a and b²>0 and verify B²=-b² I exactly (singleton interval entries) on the original family. For any coordinate e_j, the vectors B e_j ± i b e_j belong to the two conjugate eigenspaces, with eigenvalues a ± i b, respectively, by the quadratic identity. Numerical orthogonalization selects n/2 coordinate pairs; a rigorous realified inverse proves independence of all n complex columns. The identity has distinct roots and thus implies semisimplicity. Interval square-root enclosures are allowed for b. No conclusion of exact equality or semisimplicity is drawn from numerical root clusters. This certificate is sufficient, not general; arbitrary repeated spectra and families that include defective members can still be inconclusive.
 
+### Repeated eigenvalues and independent blocks
+
+**Exact square-free annihilation.** A complete basis with repeated eigenvalues requires a semisimplicity proof, not merely a root-count certificate. For a point matrix, compute the characteristic polynomial with exact rational arithmetic and divide it by its gcd with its derivative to obtain the monic square-free polynomial p. Verify p(A)=0 exactly. Since p has only simple roots, annihilation implies semisimplicity over C; a defective matrix with the same characteristic polynomial cannot pass this identity.
+
+For an interval box, propose p from the exact lower-endpoint matrix A0. Represent each nonsingleton coefficient by an independent formal variable in A=A0+sum_j x_j E_j. Evaluate p(A) by sparse multivariate rational Horner expansion. Every coefficient matrix, including those of mixed monomials, must vanish exactly. This establishes a common annihilator for the entire independent-entry family; checking endpoints or individual coordinate slices would not suffice. The symbolic path bounds storage to 256 monomials and 65536 rational coefficients; resource exhaustion is inconclusive.
+
+Enclose the roots of p by applying Spectrum to its companion matrix and require pairwise disjoint root rectangles before constructing the basis. For each root lambda, synthetic division and Horner evaluation enclose columns of (p(t)/(t-lambda))(A). The identity (A-lambda I)q(A)=p(A)=0 puts these columns in the corresponding eigenspace. Numerical pivoting proposes n independent columns across the eigenspaces; verified inversion of the selected real or realified complex basis establishes independence for every represented matrix. The number of independent columns assigned to each root gives its multiplicity. For all-real spectra, retain the real result and ascending ordering. Neither numerical rank nor approximate coincidence of roots is a proof.
+
+Extreme global magnitudes are handled only after proving the exact original annihilation identity: for a positive singleton scale s, use B=A/s and the exact polynomial p_s(t)=p(s*t)/s^degree, then rescale the eigenvalues, not the eigenvectors. Normalizing candidate columns by exact positive singleton scales can avoid overflow and improve conditioning; columns whose enclosure contains the zero vector are excluded from that normalized attempt. The final inverse certificate applies to the actual scaled basis. If the normalized attempt fails, the unscaled selection remains available. Moderate matrix scales use the original unscaled polynomial.
+
+**Approximate repeated real roots.** When the ordinary real numerical path cannot construct a full basis, the public approximate solver can lift the stored floating entries to exact singleton intervals, use the square-free certificate, and round the resulting real factors. Original-matrix scale-relative residual and inverse checks are still required; rounding discards the interval proof. This recovery is deliberately disabled in the approximate dispatch used solely to generate complex seeds, since its real result cannot help that consumer.
+
+**Independent coordinate blocks.** A direct-sum certificate requires provably zero cross-block entries in both directions. The original matrix need not already be in contiguous block order. Each smaller block is certified recursively, then the coherent local bases and their inverses are assembled in original coordinates. Mixed or complex results need no cross-block root separation; real results retain ascending order through a certified merge, which can be inconclusive for overlapping interval root labels. A failed local certificate, or cross-block coefficients that merely contain zero, cannot establish a global direct sum.
+
+After an inconclusive validated real attempt, a known independent partition is tried before the global simple complex, quadratic and square-free certificates. Cached partitions must still be checked against the original family for coverage and exact-zero coupling. If local certification fails, the global proof attempts retain their relative order. If structure was not inspected, a late independent-block attempt remains available. A known connected graph is not inspected again.
+
 ### Performance boundary
 
 The public solver does not collect timing, strategy or dispatch traces.
@@ -219,6 +235,8 @@ The spectral operation selects a coordinate chart by complete-pivot elimination 
 
 Python exposes the same operation for DP/MP bounds with typed data and optional return, including `coordinate_order`, `graph_enclosure` in chart coordinates and `basis_enclosure` in original coordinates.
 
+An exactly zero graph should not be widened artificially when that would perturb a defective restriction. The spectral path may preserve the singleton zero graph only if it lies in the certified graph box and the fixed-graph verifier proves exact invariance for the entire permuted original family.
+
 ### Certified complementary spectral subspaces
 
 The explicit `certified_spectral_decomposition_from_schur(A, selected_blocks, center, radius, precision)` operation preserves the subspace-only API. In the selected chart, the exact triangular similarity has blocks [R,C;0,D], with C=A12. The outside invariant space of this transformed matrix is the graph [H;I] satisfying R H - H D = -C. Disjoint spectra imply a unique exact H for every coherent pair R,D, including defective blocks. The row-major linear operator has entries L[(i,j),(a,b)] = delta(j,b) R[i,a] - delta(i,a) D[b,j]. The routine encloses its coefficients and right-hand side, proposes a midpoint inverse and center, and verifies strict Krawczyk inclusion and contraction. The norm-based box radius is candidate data only. Independent overestimation of R,D may prevent verification; failure is inconclusive.
@@ -280,6 +298,24 @@ No API should infer the existence of an eigenbasis merely from a complete spectr
 - The C++ spectral templates are exposed in Python for double and multiple precision, both approximate and validated, through the typed `*Spectrum`, `*EigenDecomposition` and `*SchurDecomposition` classes. Python exposes statuses, optional result data and both real/complex factor types. The same complex result representation supports interval-valued certified eigenpairs. Schur exposes block reordering, leading and selected invariant spaces and real-disk selection; validated Schur remains inconclusive. The public coordinate, fixed-graph, local graph and Schur-seeded graph APIs and all three spectral partition operations are exposed at DP and MP, including both supplied-box and automatic graph overloads. Python returns None for absent certificates. The nested spectral-subspace `graph` is the chart-coordinate certificate; the existing flattened fields and the original-coordinate basis remain available.
 - The implementation is independent of PDE assumptions and contains no specialized integration with downstream evolution algorithms.
 
+## Alternatives and design trade-offs
+
+| Alternative | Decision and rationale |
+| --- | --- |
+| Derive the spectrum from a full eigenbasis | Rejected as the general architecture: defective matrices still have complete spectra. Independent polynomial root counts also avoid a Spectrum/EigenDecomposition dependency cycle. |
+| Treat midpoint Schur factors or small residuals as validation | Rejected: they are numerical candidates only; all rigorous certificates refer to the original interval family. |
+| Infer exact repeated eigenvalues from numerical root grouping or numerical nullity | Rejected for validation. Use exact annihilation, certified independent blocks or rigorous root counts, depending on the requested result. |
+| Verify a common polynomial by endpoint or coordinate-slice sampling | Rejected: mixed terms can invalidate the identity on the joint interval box. |
+| Use a fixed graph chart for every spectral subspace | Insufficient for vertical or ill-conditioned spaces. Spectral operations select the chart from the approximate basis and prove the graph on the permuted original family; standalone fixed-chart APIs remain useful. |
+| Use the graph enclosure as the sole proof of a spectral split | Rejected: dimension and invariance alone do not prove which roots lie inside a disk. Spectral separation of the restriction and quotient is additionally required; complementary decomposition also needs a verified Sylvester solve. |
+| Always form the full complex eigenproblem | Rejected as the default. Real arithmetic and reusable Schur blocks avoid unnecessary complex allocation and computation; the complex engine is internal. |
+| Always use interval Gaussian elimination for strongly dominant eigenvector systems | Retained as the general fallback; the bounded Neumann expansion provides a cheaper sufficient certificate without relaxing the basis gate. |
+| Keep two buffers for the polynomial shift or recompute every unchanged seed group | Superseded by the equivalent descending-index in-place shift and per-group cache. Radius limits and strict root counts are always recomputed. |
+| Compute a separate certificate for both members of a conjugate pair | Kept as a fallback. Real input and a certified nonreal normalized eigenpair justify conjugating its enclosure when the candidate match is unambiguous. |
+| Expose solver profiling and strategy tracing in the public API | Not part of the mathematical contract; the solver returns statuses and factors. End-to-end timing and width diagnostics belong in the separate C++ benchmarks. |
+
+The precision, dimension, conditioning and search cutoffs are conservative algorithmic policies, not mathematical existence criteria. An optimization must preserve the original proof gates and fall back when its stronger sufficient conditions are not met. The regression suites in `tests/` and `python/tests/` exercise analytic references, defective controls, interval-family inclusion and rejected proof conditions; [benchmarks/README_eigen.md](../benchmarks/README_eigen.md) describes numerical performance comparisons. Benchmark timings and CI results are not part of this design contract.
+
 ## Mathematical references
 
 - A. S. Householder, “Unitary Triangularization of a Nonsymmetric Matrix,” *Journal of the ACM* 5(4), 339–342 (1958): orthogonal reflection methods.
@@ -290,9 +326,3 @@ No API should infer the existence of an eigenbasis merely from a complete spectr
 - Z. Bai and J. Demmel, “On Swapping Diagonal Blocks in Real Schur Form,” LAPACK Working Note 54 (1993): real Schur reordering.
 - G. W. Stewart and J.-G. Sun, *Matrix Perturbation Theory*, Academic Press (1990): invariant subspaces and graph/Riccati coordinates.
 - R. Krawczyk, “Newton-Algorithmen zur Bestimmung von Nullstellen mit Fehlerschranken,” *Computing* 4, 187–201 (1969): rigorous interval root inclusion.
-
-
-
-## 2026-12-02 — Downstream header compatibility
-
-Integration benchmarks expose namespace shadowing under Clang -Wshadow -Werror: the Schur reorder parameter `order` conflicts with the integration attribute generator and the spectrum loop variable `size` conflicts with the utility attribute generator. Rename them to `block_order` and `block_size`, respectively, including the Doxygen parameter name. No changes to algorithms, public types or warning settings. Downstream CI must be rerun after propagating the dependency pins.
