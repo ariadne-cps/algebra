@@ -880,6 +880,21 @@ Void test_malformed_and_extreme_inputs(PR precision) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({0u, 1u}, precision));
     }
 
+    {
+        auto bad = good;
+        bad.orthogonal[0u][0u] = AX(2u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({0u, 1u}, precision));
+
+        // A zero operator makes the reconstruction exact for any basis,
+        // so the orthogonality check must reject it independently.
+        bad.quasi_triangular = Matrix<AX>(2u, 2u, zero);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({0u, 1u}, precision));
+        if constexpr (std::is_same_v<PR, DoublePrecision>) {
+            bad.orthogonal[0u][0u] = pow(AX(2u, precision), 600);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.reorder_blocks({0u, 1u}, precision));
+        }
+    }
+
     // selected_invariant_subspace rejects empty, oversized and duplicate selections.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.selected_invariant_subspace({}, precision));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.selected_invariant_subspace({0u, 1u, 2u}, precision));

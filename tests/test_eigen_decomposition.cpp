@@ -2799,6 +2799,35 @@ Void test_eigen_jacobi_and_analytic_overflow() {
                                           result.status == EigenDecompositionStatus::INCONCLUSIVE && !result.data.has_value());
     }
 
+    // With negligible third-coordinate coupling, the two nonzero
+    // eigenvalues are +/- hypot(diagonal, coupling). Each test overflows
+    // one intermediate of the Jacobi angle while the spectrum is finite.
+    for (const bool large_diagonal: {true, false}) {
+        const double diagonal = large_diagonal ? 1e308 : 1e307;
+        const double coupling = large_diagonal ? 1e307 : 1e308;
+        Matrix<AX> a(3u, 3u, azero);
+        a[0u][0u] = AX(ExactDouble(diagonal), dp);
+        a[1u][1u] = AX(ExactDouble(-diagonal), dp);
+        a[0u][1u] = a[1u][0u] = AX(ExactDouble(coupling), dp);
+        a[0u][2u] = a[2u][0u] = AX(1u, dp);
+        EigenDecompositionDiagnostics diagnostics;
+        const auto result = approximate(a, &diagnostics);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          diagnostics.strategy == EigenDecompositionStrategy::JACOBI);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          result.status == EigenDecompositionStatus::SUCCESS && result.data);
+        if (result.data) {
+            const double expected = std::hypot(diagonal, coupling);
+            const auto& values = result.data->eigenvalues;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                              std::abs(values[0u].get_d() / expected + 1.0) < 1e-12);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                              std::abs(values[1u].get_d() / expected) < 1e-12);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                              std::abs(values[2u].get_d() / expected - 1.0) < 1e-12);
+        }
+    }
+
     // A fully connected symmetric matrix with every entry near the
     // binary64 overflow threshold makes Jacobi rotations produce a
     // non-finite entry, so the sweep is inconclusive.

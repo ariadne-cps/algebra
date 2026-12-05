@@ -3442,13 +3442,14 @@ typename RealEigenDecomposition<P, PR>::ResultType
             const X app = rotated[pivot_row][pivot_row];
             const X aqq = rotated[pivot_col][pivot_col];
             const X apq = rotated[pivot_row][pivot_col];
-            const X tau = (aqq - app) / (two_value * apq);
-            // tau is always finite here: the pivot apq is the largest
-            // off-diagonal entry and exceeds the convergence tolerance
-            // 64*eps*scale, while every rotated entry is bounded by the
-            // initial Frobenius norm (at most n*scale), so
-            // |tau| <= n/(64*eps) when the tolerance is representable,
-            // and scale < 5e-324/(64*eps) with apq >= 5e-324 otherwise.
+            const X difference = aqq - app;
+            const X doubled_pivot = two_value * apq;
+            // Keep the usual rounding for ordinary angles. If a
+            // difference or doubled pivot overflows, halve both terms
+            // of the difference and use the original pivot.
+            const X tau = is_finite(difference.raw()) && is_finite(doubled_pivot.raw())
+                            ? difference / doubled_pivot
+                            : (aqq / two_value - app / two_value) / apq;
             // The stable Jacobi tangent avoids cancellation in the
             // quadratic formula for the plane rotation.
             const X tangent = (tau.raw() < zero.raw() ? -one : one) /
