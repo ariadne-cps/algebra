@@ -44,8 +44,8 @@ struct DiscardClassification {
 
     SweepingDetail::Reason classify(const MultiIndex& index) const {
         return maximum_degree && index.degree() > *maximum_degree
-                   ? SweepingDetail::Reason::Degree
-                   : reason;
+                 ? SweepingDetail::Reason::Degree
+                 : reason;
     }
 };
 
