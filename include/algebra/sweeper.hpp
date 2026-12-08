@@ -468,7 +468,9 @@ class ErrorBudgetSweeper : public SweeperInterface<F> {
 };
 
 //! \brief Optional removal policy under an independent mandatory degree cap.
-enum class GradedSweepMode { DegreeOnly, Threshold, ErrorBudget };
+enum class GradedSweepMode { DegreeOnly,
+                             Threshold,
+                             ErrorBudget };
 
 //! \brief Stateless sweeping with a hard degree cap and an explicit optional policy.
 //! \details All modes charge removed validated coefficients using their
@@ -532,9 +534,15 @@ class GradedPolicySweeper : public SweeperBase<F> {
     Void _write(OutputStream& os) const override {
         os << "GradedPolicySweeper( degree=" << _maximum_degree;
         switch (_mode) {
-            case GradedSweepMode::DegreeOnly: os << ", degree-only"; break;
-            case GradedSweepMode::Threshold: os << ", sweep_threshold=" << _parameter; break;
-            case GradedSweepMode::ErrorBudget: os << ", budget=" << _parameter; break;
+            case GradedSweepMode::DegreeOnly:
+                os << ", degree-only";
+                break;
+            case GradedSweepMode::Threshold:
+                os << ", sweep_threshold=" << _parameter;
+                break;
+            case GradedSweepMode::ErrorBudget:
+                os << ", budget=" << _parameter;
+                break;
         }
         os << " )";
     }

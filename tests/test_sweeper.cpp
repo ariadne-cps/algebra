@@ -321,7 +321,9 @@ Void test_graded_policy_sweeper(PR precision) {
 
     const auto compare_indices = [&](const auto& actual, const auto& expected) {
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), actual.size(), expected.size());
-        if (actual.size() != expected.size()) { return; }
+        if (actual.size() != expected.size()) {
+            return;
+        }
         auto iter = expected.begin();
         for (auto term: actual) {
             ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), term.index(), iter->index());
@@ -341,18 +343,20 @@ Void test_graded_policy_sweeper(PR precision) {
     };
 
     for (auto mode: {GradedSweepMode::DegreeOnly, GradedSweepMode::Threshold, GradedSweepMode::ErrorBudget}) {
-        const F parameter = mode == GradedSweepMode::DegreeOnly ? zero :
-                            mode == GradedSweepMode::Threshold ? threshold : budget;
+        const F parameter = mode == GradedSweepMode::DegreeOnly ? zero : mode == GradedSweepMode::Threshold ? threshold
+                                                                                                            : budget;
         const GradedPolicySweeper<F> policy(precision, 3u, mode, parameter);
         const Sweeper<F> unified(policy);
         const Sweeper<F> legacy = mode == GradedSweepMode::DegreeOnly
-                                  ? Sweeper<F>(GradedSweeper<F>(precision, 3u))
-                                  : mode == GradedSweepMode::Threshold
+                                    ? Sweeper<F>(GradedSweeper<F>(precision, 3u))
+                                : mode == GradedSweepMode::Threshold
                                     ? Sweeper<F>(GradedThresholdSweeper<F>(precision, 3u, threshold))
                                     : Sweeper<F>(ErrorBudgetSweeper<F>(precision, 3u, budget));
         const auto* cloned = dynamic_cast<const GradedPolicySweeper<F>*>(unified.raw_const_pointer());
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), cloned != nullptr);
-        if (cloned == nullptr) { return; }
+        if (cloned == nullptr) {
+            return;
+        }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), cloned->mode() == mode);
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), cloned->degree(), 3u);
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), cloned->parameter(), parameter);
