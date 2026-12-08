@@ -543,6 +543,9 @@ class GradedPolicySweeper : public SweeperBase<F> {
             case GradedSweepMode::ErrorBudget:
                 os << ", budget=" << _parameter;
                 break;
+            default:
+                os << ", invalid mode";
+                break;
         }
         os << " )";
     }
