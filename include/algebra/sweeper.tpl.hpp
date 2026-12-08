@@ -339,13 +339,19 @@ Void budget_sweep(Expansion<MultiIndex, X>& p, Error<F>& e,
     const bool exceeded = !(charge.raw() <= budget);
     if (!exceeded) {
         std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
-            if (a.weight < b.weight) { return true; }
-            if (b.weight < a.weight) { return false; }
+            if (a.weight < b.weight) {
+                return true;
+            }
+            if (b.weight < a.weight) {
+                return false;
+            }
             return a.position < b.position;
         });
         for (const auto& candidate: candidates) {
             const Error<F> next = charge + Error<F>(candidate.weight);
-            if (!(next.raw() <= budget)) { break; }
+            if (!(next.raw() <= budget)) {
+                break;
+            }
             charge = next;
             ordinary_charge += Error<F>(candidate.weight);
             optional += Error<F>(candidate.weight);
@@ -373,7 +379,9 @@ Void budget_sweep(Expansion<MultiIndex, X>& p, Error<F>& e,
             // Do not count the early tail again in ordinary-sweep telemetry.
             diagnostics->finish_sweep(ordinary_charge);
             ++diagnostics->budget_sweeps;
-            if (exceeded) { ++diagnostics->mandatory_budget_exceeded; }
+            if (exceeded) {
+                ++diagnostics->mandatory_budget_exceeded;
+            }
         }
     }
 }
@@ -387,21 +395,18 @@ Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatErr
 
 template<class F>
 Void ErrorBudgetSweeper<F>::sweep_after_early_cutoff(Expansion<MultiIndex, Float<PR>>& p,
-                                                    FloatError<PR>& e, const F& early_charge) const {
-    budget_sweep(p, e, _maximum_degree, _budget, early_charge,
-                 [](const F& coefficient) -> F { return abs(coefficient); }, true);
+                                                     FloatError<PR>& e, const F& early_charge) const {
+    budget_sweep(p, e, _maximum_degree, _budget, early_charge, [](const F& coefficient) -> F { return abs(coefficient); }, true);
 }
 
 template<class F>
 Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatError<PR>& e) const {
-    budget_sweep(p, e, _maximum_degree, _budget, F(0u, _coefficient_precision),
-                 [](const FloatBounds<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
+    budget_sweep(p, e, _maximum_degree, _budget, F(0u, _coefficient_precision), [](const FloatBounds<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
 }
 
 template<class F>
 Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, FloatError<PR>& e) const {
-    budget_sweep(p, e, _maximum_degree, _budget, F(0u, _coefficient_precision),
-                 [](const FloatUpperInterval<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
+    budget_sweep(p, e, _maximum_degree, _budget, F(0u, _coefficient_precision), [](const FloatUpperInterval<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
 }
 
 template<class F>
@@ -409,8 +414,7 @@ Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatApproximation<PR>>
     // Same selection on the stored approximate coefficients, but no
     // validated error is available or reported for an approximate model.
     FloatError<PR> ignored(0u, _coefficient_precision);
-    budget_sweep(p, ignored, _maximum_degree, _budget, F(0u, _coefficient_precision),
-                 [](const FloatApproximation<PR>& coefficient) -> F { return abs(coefficient.raw()); }, false);
+    budget_sweep(p, ignored, _maximum_degree, _budget, F(0u, _coefficient_precision), [](const FloatApproximation<PR>& coefficient) -> F { return abs(coefficient.raw()); }, false);
 }
 
 } // namespace Ariadne

@@ -221,8 +221,8 @@ Void test_error_budget_sweeper(PR precision) {
     // Mandatory 1/16 plus exactly one of the tied 1/8 terms fits.
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), terms.size(), 3u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), terms.front().index(), MultiIndex({0u}));
-    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), (terms.begin()+1)->index(), MultiIndex({1u}));
-    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), (terms.begin()+2)->index(), MultiIndex({3u}));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), (terms.begin() + 1)->index(), MultiIndex({1u}));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), (terms.begin() + 2)->index(), MultiIndex({3u}));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), error.raw(), F(0.4375_x, precision));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), diagnostics.sweep_charge.raw(), F(0.1875_x, precision));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), diagnostics.bucket(Reason::Degree).charge.raw(), F(0.0625_x, precision));

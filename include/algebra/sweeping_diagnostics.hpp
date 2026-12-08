@@ -36,7 +36,11 @@
 namespace Ariadne::SweepingDetail {
 
 //! \brief Mutually exclusive discard reasons; hard degree takes precedence.
-enum class Reason : std::size_t { Degree, Magnitude, Other, EarlyCutoff, Count };
+enum class Reason : std::size_t { Degree,
+                                  Magnitude,
+                                  Other,
+                                  EarlyCutoff,
+                                  Count };
 
 //! \brief Workload telemetry, not a bound on a final Taylor model error.
 template<class PR>
@@ -57,8 +61,9 @@ struct Diagnostics {
 
     //! \brief Create an empty collector for a single working precision.
     explicit Diagnostics(PR precision)
-        : buckets{{{FloatError<PR>(0u, precision)}, {FloatError<PR>(0u, precision)},
-                   {FloatError<PR>(0u, precision)}, {FloatError<PR>(0u, precision)}}},
+        : buckets{
+              {{FloatError<PR>(0u, precision)}, {FloatError<PR>(0u, precision)}, {FloatError<PR>(0u, precision)}, {FloatError<PR>(0u, precision)}}
+    },
           sweep_charge(0u, precision) {}
 
     //! \brief Precision of the accumulated charges.
