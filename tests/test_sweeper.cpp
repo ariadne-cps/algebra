@@ -230,6 +230,30 @@ Void test_error_budget_sweeper(PR precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), diagnostics.budget_sweeps, 1u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), diagnostics.mandatory_budget_exceeded, 0u);
 
+    // A product's certified, not-yet-charged tail consumes the same budget.
+    // The preexisting model error is deliberately larger than the budget.
+    const ErrorBudgetSweeper<F> concrete(precision, 3u, F(0.1875_x, precision));
+    auto prefixed = source;
+    E prefixed_error(0.25_x, precision);
+    Diagnostics<PR> prefixed_diagnostics(precision);
+    {
+        const Scope<PR> scope(&prefixed_diagnostics);
+        concrete.sweep_after_early_cutoff(prefixed, prefixed_error, F(0.0625_x, precision));
+    }
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), prefixed.size(), 4u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), prefixed_error.raw(), F(0.375_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), prefixed_diagnostics.sweep_charge.raw(), F(0.0625_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), prefixed_diagnostics.mandatory_budget_exceeded, 0u);
+    auto overrun = source;
+    E overrun_error(0u, precision);
+    {
+        const Scope<PR> scope(&prefixed_diagnostics);
+        concrete.sweep_after_early_cutoff(overrun, overrun_error, F(0.25_x, precision));
+    }
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), overrun.size(), 4u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), overrun_error.raw(), F(0.3125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), prefixed_diagnostics.mandatory_budget_exceeded, 1u);
+
     // Mandatory cap overrides a zero budget; no additional removal.
     const Sweeper<F> zero_budget = ErrorBudgetSweeper<F>(precision, 3u, F(0u, precision));
     auto capped = source;

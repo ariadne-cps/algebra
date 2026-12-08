@@ -425,8 +425,8 @@ class GradedThresholdSweeper : public SweeperMixin<GradedThresholdSweeper<F>, F>
 //! \details Hard degree removal is mandatory. If its upward-rounded charge
 //! exceeds the budget, retain all other terms. Otherwise remove the largest
 //! affordable prefix of ascending coefficient magnitudes, with ties resolved
-//! in original expansion order. Existing model error and early product
-//! tails are not part of this per-invocation budget.
+//! in original expansion order. Existing model error is not part of the
+//! budget. A product can explicitly provide its not-yet-charged early tail.
 template<class F>
 class ErrorBudgetSweeper : public SweeperInterface<F> {
     using PR = typename F::PrecisionType;
@@ -447,6 +447,11 @@ class ErrorBudgetSweeper : public SweeperInterface<F> {
     DegreeType degree() const { return _maximum_degree; }
     //! \brief Return the ordinary-sweep charge budget.
     const F& budget() const { return _budget; }
+    //! \brief Sweep a point-coefficient product with its uncharged certified early tail.
+    //! \details Charge early tail and ordinary removals exactly once to e.
+    //! The caller separately records the early-tail diagnostic and counts.
+    Void sweep_after_early_cutoff(Expansion<MultiIndex, Float<PR>>& p,
+                                  FloatError<PR>& e, const F& early_charge) const;
 
   private:
     SweeperInterface<F>* _clone() const override { return new ErrorBudgetSweeper(*this); }

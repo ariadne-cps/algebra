@@ -302,10 +302,12 @@ namespace {
 //! The coefficient magnitude callback must return a raw upper bound.
 template<class F, class X, class Magnitude>
 Void budget_sweep(Expansion<MultiIndex, X>& p, Error<F>& e,
-                  DegreeType maximum_degree, const F& budget,
+                  DegreeType maximum_degree, const F& budget, const F& early_charge,
                   const Magnitude& magnitude, bool collect) {
     using PR = typename F::PrecisionType;
     ARIADNE_PRECONDITION(e.precision() == budget.precision());
+    ARIADNE_PRECONDITION(early_charge.precision() == budget.precision());
+    ARIADNE_PRECONDITION(is_finite(early_charge) && early_charge >= 0);
     struct Candidate {
         SizeType position;
         F weight;
@@ -332,8 +334,9 @@ Void budget_sweep(Expansion<MultiIndex, X>& p, Error<F>& e,
         }
     }
 
-    Error<F> charge = mandatory;
-    const bool exceeded = !(mandatory.raw() <= budget);
+    Error<F> charge = Error<F>(early_charge) + mandatory;
+    Error<F> ordinary_charge = mandatory;
+    const bool exceeded = !(charge.raw() <= budget);
     if (!exceeded) {
         std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
             if (a.weight < b.weight) { return true; }
@@ -344,6 +347,7 @@ Void budget_sweep(Expansion<MultiIndex, X>& p, Error<F>& e,
             const Error<F> next = charge + Error<F>(candidate.weight);
             if (!(next.raw() <= budget)) { break; }
             charge = next;
+            ordinary_charge += Error<F>(candidate.weight);
             optional += Error<F>(candidate.weight);
             removed[candidate.position] = true;
             ++optional_terms;
@@ -366,7 +370,8 @@ Void budget_sweep(Expansion<MultiIndex, X>& p, Error<F>& e,
             using SweepingDetail::Reason;
             diagnostics->record(Reason::Degree, mandatory, mandatory_terms);
             diagnostics->record(Reason::Magnitude, optional, optional_terms);
-            diagnostics->finish_sweep(charge);
+            // Do not count the early tail again in ordinary-sweep telemetry.
+            diagnostics->finish_sweep(ordinary_charge);
             ++diagnostics->budget_sweeps;
             if (exceeded) { ++diagnostics->mandatory_budget_exceeded; }
         }
@@ -377,19 +382,25 @@ Void budget_sweep(Expansion<MultiIndex, X>& p, Error<F>& e,
 
 template<class F>
 Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const {
-    budget_sweep(p, e, _maximum_degree, _budget,
+    sweep_after_early_cutoff(p, e, F(0u, _coefficient_precision));
+}
+
+template<class F>
+Void ErrorBudgetSweeper<F>::sweep_after_early_cutoff(Expansion<MultiIndex, Float<PR>>& p,
+                                                    FloatError<PR>& e, const F& early_charge) const {
+    budget_sweep(p, e, _maximum_degree, _budget, early_charge,
                  [](const F& coefficient) -> F { return abs(coefficient); }, true);
 }
 
 template<class F>
 Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatError<PR>& e) const {
-    budget_sweep(p, e, _maximum_degree, _budget,
+    budget_sweep(p, e, _maximum_degree, _budget, F(0u, _coefficient_precision),
                  [](const FloatBounds<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
 }
 
 template<class F>
 Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, FloatError<PR>& e) const {
-    budget_sweep(p, e, _maximum_degree, _budget,
+    budget_sweep(p, e, _maximum_degree, _budget, F(0u, _coefficient_precision),
                  [](const FloatUpperInterval<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
 }
 
@@ -398,7 +409,7 @@ Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatApproximation<PR>>
     // Same selection on the stored approximate coefficients, but no
     // validated error is available or reported for an approximate model.
     FloatError<PR> ignored(0u, _coefficient_precision);
-    budget_sweep(p, ignored, _maximum_degree, _budget,
+    budget_sweep(p, ignored, _maximum_degree, _budget, F(0u, _coefficient_precision),
                  [](const FloatApproximation<PR>& coefficient) -> F { return abs(coefficient.raw()); }, false);
 }
 
