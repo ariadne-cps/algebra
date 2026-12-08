@@ -26,6 +26,7 @@
 
 #include "algebra/expansion.hpp"
 #include "algebra/sweeper.hpp"
+#include "algebra/sweeping_diagnostics.hpp"
 #include "algebra_testing_context.hpp"
 #include "interval/interval.hpp"
 #include "numeric/numeric.hpp"
@@ -156,6 +157,46 @@ Void test_relative_sweeper() {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), upper_terms.front().index(), MultiIndex({1u}));
 }
 
+template<class PR>
+Void test_sweeping_diagnostics(PR precision) {
+    using F = Float<PR>;
+    using E = FloatError<PR>;
+    using namespace SweepingDetail;
+    const Sweeper<F> sweeper = GradedThresholdSweeper<F>(precision, 2u, F(0.25_x, precision));
+    Expansion<MultiIndex, F> source(1u, precision);
+    source.append(MultiIndex({0u}), F(1u, precision));
+    source.append(MultiIndex({1u}), F(0.125_x, precision));
+    source.append(MultiIndex({2u}), F(0.25_x, precision));
+    source.append(MultiIndex({3u}), F(0.0625_x, precision));
+    source.append(MultiIndex({4u}), F(0.5_x, precision));
+    auto reference = source;
+    E reference_error(0.125_x, precision);
+    sweeper.sweep(reference, reference_error);
+    Diagnostics<PR> diagnostics(precision);
+    E error(0.125_x, precision);
+    {
+        const Scope<PR> scope(&diagnostics);
+        sweeper.sweep(source, error);
+    }
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), source.size(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), source.size(), reference.size());
+    auto expected = reference.begin();
+    for (auto term: source) {
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), term.index(), expected->index());
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), term.coefficient(), expected->coefficient());
+        ++expected;
+    }
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), error.raw(), reference_error.raw());
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), error.raw(), F(0.8125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), diagnostics.sweep_charge.raw(), F(0.6875_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), diagnostics.bucket(Reason::Degree).charge.raw(), F(0.5625_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), diagnostics.bucket(Reason::Magnitude).charge.raw(), F(0.125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), diagnostics.bucket(Reason::Degree).terms, 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), diagnostics.bucket(Reason::Magnitude).terms, 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), diagnostics.sweeps, 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), diagnostics.precision_mismatches, 0u);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -167,6 +208,8 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sweeper_handle());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sweeper_overloads());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_relative_sweeper());
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sweeping_diagnostics(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sweeping_diagnostics(MultiplePrecision(128)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

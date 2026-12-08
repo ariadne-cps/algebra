@@ -26,8 +26,31 @@
  *  @brief Template implementations of polynomial expansion sweepers.
  */
 #include "algebra/sweeper.hpp"
+#include "algebra/sweeping_diagnostics.hpp"
 
 namespace Ariadne {
+
+namespace {
+
+//! \brief Classify an actual discard; never use diagnostics to decide a discard.
+template<class F>
+SweepingDetail::Reason discard_reason(const SweeperBase<F>& sweeper, const MultiIndex& index) {
+    using SweepingDetail::Reason;
+    if (const auto* graded = dynamic_cast<const GradedThresholdSweeper<F>*>(&sweeper)) {
+        return index.degree() > graded->degree() ? Reason::Degree : Reason::Magnitude;
+    }
+    if (dynamic_cast<const GradedSweeper<F>*>(&sweeper) != nullptr ||
+        dynamic_cast<const AffineSweeper<F>*>(&sweeper) != nullptr) {
+        return Reason::Degree;
+    }
+    if (dynamic_cast<const ThresholdSweeper<F>*>(&sweeper) != nullptr ||
+        dynamic_cast<const DegreeThresholdSweeper<F>*>(&sweeper) != nullptr) {
+        return Reason::Magnitude;
+    }
+    return Reason::Other;
+}
+
+} // namespace
 
 template<class F>
 Void SweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const {
@@ -37,9 +60,13 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>&
 
     F::set_rounding_upward();
     FloatError<PR> te(0.0_x, e.precision());
+    auto* diagnostics = SweepingDetail::collector(e.precision());
     while (adv != end) {
         if (this->_discard(adv->index(), adv->coefficient())) {
             te += cast_positive(abs(adv->coefficient()));
+            if (diagnostics != nullptr) {
+                diagnostics->record(discard_reason(*this, adv->index()), cast_positive(abs(adv->coefficient())), 1u);
+            }
         } else {
             *curr = *adv;
             ++curr;
@@ -47,6 +74,9 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>&
         ++adv;
     }
     e += te;
+    if (diagnostics != nullptr) {
+        diagnostics->finish_sweep(te);
+    }
 
     F::set_rounding_to_nearest();
     p.resize(static_cast<SizeType>(curr - p.begin()));
@@ -60,9 +90,13 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatErro
 
     F::set_rounding_upward();
     FloatError<PR> te(0.0_x, e.precision());
+    auto* diagnostics = SweepingDetail::collector(e.precision());
     while (adv != end) {
         if (this->_discard(adv->index(), mag(adv->coefficient()).raw())) {
             te += mag(adv->coefficient());
+            if (diagnostics != nullptr) {
+                diagnostics->record(discard_reason(*this, adv->index()), mag(adv->coefficient()), 1u);
+            }
         } else {
             *curr = *adv;
             ++curr;
@@ -70,6 +104,9 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatErro
         ++adv;
     }
     e += te;
+    if (diagnostics != nullptr) {
+        diagnostics->finish_sweep(te);
+    }
 
     F::set_rounding_to_nearest();
     p.resize(static_cast<SizeType>(curr - p.begin()));
@@ -99,9 +136,13 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, Fl
 
     F::set_rounding_upward();
     FloatError<PR> te(0.0_x, e.precision());
+    auto* diagnostics = SweepingDetail::collector(e.precision());
     while (adv != end) {
         if (this->_discard(adv->index(), mag(adv->coefficient()).raw())) {
             te += mag(adv->coefficient());
+            if (diagnostics != nullptr) {
+                diagnostics->record(discard_reason(*this, adv->index()), mag(adv->coefficient()), 1u);
+            }
         } else {
             *curr = *adv;
             ++curr;
@@ -109,6 +150,9 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, Fl
         ++adv;
     }
     e += te;
+    if (diagnostics != nullptr) {
+        diagnostics->finish_sweep(te);
+    }
 
     F::set_rounding_to_nearest();
     p.resize(static_cast<SizeType>(curr - p.begin()));
@@ -141,9 +185,13 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatEr
 
     F::set_rounding_upward();
     FloatError<PR> te(e.precision());
+    auto* diagnostics = SweepingDetail::collector(e.precision());
     while (adv != end) {
         if (this->_discard(adv->coefficient(), nrm.raw())) {
             te += cast_positive(abs(adv->coefficient()));
+            if (diagnostics != nullptr) {
+                diagnostics->record(SweepingDetail::Reason::Other, cast_positive(abs(adv->coefficient())), 1u);
+            }
         } else {
             *curr = *adv;
             ++curr;
@@ -151,6 +199,9 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatEr
         ++adv;
     }
     e += te;
+    if (diagnostics != nullptr) {
+        diagnostics->finish_sweep(te);
+    }
 
     F::set_rounding_to_nearest();
     p.resize(static_cast<SizeType>(curr - p.begin()));
@@ -166,9 +217,13 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, F
 
     F::set_rounding_upward();
     FloatError<PR> te(e.precision());
+    auto* diagnostics = SweepingDetail::collector(e.precision());
     while (adv != end) {
         if (this->_discard(mag(adv->coefficient()).raw(), nrm.raw())) {
             te += mag(adv->coefficient());
+            if (diagnostics != nullptr) {
+                diagnostics->record(SweepingDetail::Reason::Other, mag(adv->coefficient()), 1u);
+            }
         } else {
             *curr = *adv;
             ++curr;
@@ -176,6 +231,9 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, F
         ++adv;
     }
     e += te;
+    if (diagnostics != nullptr) {
+        diagnostics->finish_sweep(te);
+    }
 
     F::set_rounding_to_nearest();
     p.resize(static_cast<SizeType>(curr - p.begin()));
@@ -210,9 +268,13 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>
 
     F::set_rounding_upward();
     FloatError<PR> te(0u, e.precision());
+    auto* diagnostics = SweepingDetail::collector(e.precision());
     while (adv != end) {
         if (this->_discard(mag(adv->coefficient()).raw(), nrm.raw())) {
             te += mag(adv->coefficient());
+            if (diagnostics != nullptr) {
+                diagnostics->record(SweepingDetail::Reason::Other, mag(adv->coefficient()), 1u);
+            }
         } else {
             *curr = *adv;
             ++curr;
@@ -220,6 +282,9 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>
         ++adv;
     }
     e += te;
+    if (diagnostics != nullptr) {
+        diagnostics->finish_sweep(te);
+    }
 
     F::set_rounding_to_nearest();
     p.resize(static_cast<SizeType>(curr - p.begin()));
