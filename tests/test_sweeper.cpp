@@ -197,6 +197,87 @@ Void test_sweeping_diagnostics(PR precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), diagnostics.precision_mismatches, 0u);
 }
 
+template<class PR>
+Void test_error_budget_sweeper(PR precision) {
+    using F = Float<PR>;
+    using E = FloatError<PR>;
+    using namespace SweepingDetail;
+    Expansion<MultiIndex, F> source(1u, precision);
+    // Deliberately put the cheapest equal weights after a larger coefficient.
+    source.append(MultiIndex({0u}), F(1u, precision));
+    source.append(MultiIndex({1u}), F(0.25_x, precision));
+    source.append(MultiIndex({2u}), F(-0.125_x, precision));
+    source.append(MultiIndex({3u}), F(0.125_x, precision));
+    source.append(MultiIndex({4u}), F(0.0625_x, precision));
+    const auto ctx = []() -> auto& { return AlgebraTesting::context(); };
+    const Sweeper<F> sweeper = ErrorBudgetSweeper<F>(precision, 3u, F(0.1875_x, precision));
+    auto terms = source;
+    E error(0.25_x, precision);
+    Diagnostics<PR> diagnostics(precision);
+    {
+        const Scope<PR> scope(&diagnostics);
+        sweeper.sweep(terms, error);
+    }
+    // Mandatory 1/16 plus exactly one of the tied 1/8 terms fits.
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), terms.size(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), terms.front().index(), MultiIndex({0u}));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), (terms.begin()+1)->index(), MultiIndex({1u}));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), (terms.begin()+2)->index(), MultiIndex({3u}));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), error.raw(), F(0.4375_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), diagnostics.sweep_charge.raw(), F(0.1875_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), diagnostics.bucket(Reason::Degree).charge.raw(), F(0.0625_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), diagnostics.bucket(Reason::Magnitude).charge.raw(), F(0.125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), diagnostics.budget_sweeps, 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), diagnostics.mandatory_budget_exceeded, 0u);
+
+    // Mandatory cap overrides a zero budget; no additional removal.
+    const Sweeper<F> zero_budget = ErrorBudgetSweeper<F>(precision, 3u, F(0u, precision));
+    auto capped = source;
+    E capped_error(0u, precision);
+    {
+        const Scope<PR> scope(&diagnostics);
+        zero_budget.sweep(capped, capped_error);
+    }
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), capped.size(), 4u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), capped_error.raw(), F(0.0625_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), diagnostics.mandatory_budget_exceeded, 1u);
+
+    // An affordable complete sweep removes every term.
+    const Sweeper<F> all_budget = ErrorBudgetSweeper<F>(precision, 3u, F(2u, precision));
+    auto all_terms = source;
+    E all_error(0u, precision);
+    all_budget.sweep(all_terms, all_error);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), all_terms.size(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), all_error.raw(), F(1.5625_x, precision));
+
+    // Exact sum is 1 + 2^-200, strictly above 1 at either tested precision.
+    // Nearest rounding would incorrectly allow both terms to be removed.
+    const F tiny(cast_exact(std::ldexp(1.0, -200)), precision);
+    Expansion<MultiIndex, F> rounding_terms(1u, precision);
+    rounding_terms.append(MultiIndex({0u}), F(1u, precision));
+    rounding_terms.append(MultiIndex({1u}), tiny);
+    const Sweeper<F> unit_budget = ErrorBudgetSweeper<F>(precision, 3u, F(1u, precision));
+    E rounding_error(0u, precision);
+    unit_budget.sweep(rounding_terms, rounding_error);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), rounding_terms.size(), 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), rounding_terms.front().coefficient(), F(1u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), rounding_error.raw(), tiny);
+
+    Expansion<MultiIndex, FloatBounds<PR>> bounds_terms(source);
+    Expansion<MultiIndex, FloatUpperInterval<PR>> upper_terms(bounds_terms);
+    Expansion<MultiIndex, FloatApproximation<PR>> approximate_terms(bounds_terms);
+    E bounds_error(0u, precision), upper_error(0u, precision);
+    sweeper.sweep(bounds_terms, bounds_error);
+    sweeper.sweep(upper_terms, upper_error);
+    const auto* interface = sweeper.raw_const_pointer();
+    interface->sweep(approximate_terms);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), bounds_terms.size(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), upper_terms.size(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), approximate_terms.size(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), bounds_error.raw(), F(0.1875_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), upper_error.raw(), F(0.1875_x, precision));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -210,6 +291,8 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_relative_sweeper());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sweeping_diagnostics(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sweeping_diagnostics(MultiplePrecision(128)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_error_budget_sweeper(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_error_budget_sweeper(MultiplePrecision(128)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

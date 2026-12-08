@@ -421,6 +421,45 @@ class GradedThresholdSweeper : public SweeperMixin<GradedThresholdSweeper<F>, F>
     DegreeType _degree;
 };
 
+//! \brief Greedy absolute error budget for a single ordinary sweep.
+//! \details Hard degree removal is mandatory. If its upward-rounded charge
+//! exceeds the budget, retain all other terms. Otherwise remove the largest
+//! affordable prefix of ascending coefficient magnitudes, with ties resolved
+//! in original expansion order. Existing model error and early product
+//! tails are not part of this per-invocation budget.
+template<class F>
+class ErrorBudgetSweeper : public SweeperInterface<F> {
+    using PR = typename F::PrecisionType;
+    PR _coefficient_precision;
+    DegreeType _maximum_degree;
+    F _budget;
+
+  public:
+    //! \brief Construct with a hard degree cap and a finite nonnegative charge budget.
+    ErrorBudgetSweeper(PR precision, DegreeType maximum_degree, F budget)
+        : _coefficient_precision(precision), _maximum_degree(maximum_degree), _budget(budget) {
+        ARIADNE_PRECONDITION(is_finite(budget) && budget >= 0);
+        ARIADNE_PRECONDITION(budget.precision() == precision);
+    }
+    //! \brief Return the coefficient precision.
+    PR precision() const { return _coefficient_precision; }
+    //! \brief Return the mandatory hard degree cap.
+    DegreeType degree() const { return _maximum_degree; }
+    //! \brief Return the ordinary-sweep charge budget.
+    const F& budget() const { return _budget; }
+
+  private:
+    SweeperInterface<F>* _clone() const override { return new ErrorBudgetSweeper(*this); }
+    PR _precision() const override { return _coefficient_precision; }
+    Void _sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const override;
+    Void _sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatError<PR>& e) const override;
+    Void _sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, FloatError<PR>& e) const override;
+    Void _sweep(Expansion<MultiIndex, FloatApproximation<PR>>& p) const override;
+    Void _write(OutputStream& os) const override {
+        os << "ErrorBudgetSweeper( degree=" << _maximum_degree << ", budget=" << _budget << " )";
+    }
+};
+
 /** @brief Construct a \c Sweeper with the specified characteristics. */
 template<>
 inline Sweeper<FloatDP>::Sweeper()
@@ -454,6 +493,9 @@ GradedSweeper(PR, DegreeType) -> GradedSweeper<RawFloatType<PR>>;
 /** @brief Construct a \c GradedThresholdSweeper with the specified characteristics. */
 template<class PR>
 GradedThresholdSweeper(PR, DegreeType, RawFloatType<PR>) -> GradedThresholdSweeper<RawFloatType<PR>>;
+/** @brief Deduce the coefficient type of an absolute budget sweeper. */
+template<class PR>
+ErrorBudgetSweeper(PR, DegreeType, RawFloatType<PR>) -> ErrorBudgetSweeper<RawFloatType<PR>>;
 
 } // namespace Ariadne
 

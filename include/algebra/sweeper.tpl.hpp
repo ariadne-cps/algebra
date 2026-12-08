@@ -25,6 +25,9 @@
 /** @file algebra/sweeper.tpl.hpp
  *  @brief Template implementations of polynomial expansion sweepers.
  */
+#include <algorithm>
+#include <vector>
+
 #include "algebra/sweeper.hpp"
 #include "algebra/sweeping_diagnostics.hpp"
 
@@ -288,6 +291,115 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>
 
     F::set_rounding_to_nearest();
     p.resize(static_cast<SizeType>(curr - p.begin()));
+}
+
+namespace {
+
+//! \brief Select and charge one ordinary sweep using native directed arithmetic.
+//! \details Sum the mandatory terms first. The same certified total used in
+//! the budget comparison is charged to the model, avoiding a different
+//! summation order that could exceed the selected budget by roundoff.
+//! The coefficient magnitude callback must return a raw upper bound.
+template<class F, class X, class Magnitude>
+Void budget_sweep(Expansion<MultiIndex, X>& p, Error<F>& e,
+                  DegreeType maximum_degree, const F& budget,
+                  const Magnitude& magnitude, bool collect) {
+    using PR = typename F::PrecisionType;
+    ARIADNE_PRECONDITION(e.precision() == budget.precision());
+    struct Candidate {
+        SizeType position;
+        F weight;
+    };
+    std::vector<Candidate> candidates;
+    std::vector<bool> removed(p.size(), false);
+    candidates.reserve(p.size());
+    Error<F> mandatory(0u, e.precision());
+    Error<F> optional(0u, e.precision());
+    SizeType mandatory_terms = 0u;
+    SizeType optional_terms = 0u;
+    const auto& source = p;
+    SizeType position = 0u;
+    for (auto iter = source.begin(); iter != source.end(); ++iter, ++position) {
+        const X coefficient = iter->coefficient();
+        const F weight = magnitude(coefficient);
+        if (iter->index().degree() > maximum_degree) {
+            mandatory += Error<F>(weight);
+            removed[position] = true;
+            ++mandatory_terms;
+        } else if (is_finite(weight) && weight <= budget) {
+            // Nonfinite optional terms are never candidates for removal.
+            candidates.push_back(Candidate{position, weight});
+        }
+    }
+
+    Error<F> charge = mandatory;
+    const bool exceeded = !(mandatory.raw() <= budget);
+    if (!exceeded) {
+        std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+            if (a.weight < b.weight) { return true; }
+            if (b.weight < a.weight) { return false; }
+            return a.position < b.position;
+        });
+        for (const auto& candidate: candidates) {
+            const Error<F> next = charge + Error<F>(candidate.weight);
+            if (!(next.raw() <= budget)) { break; }
+            charge = next;
+            optional += Error<F>(candidate.weight);
+            removed[candidate.position] = true;
+            ++optional_terms;
+        }
+    }
+
+    // Retain original expansion order, not the ranking order.
+    typename Expansion<MultiIndex, X>::Iterator curr = p.begin();
+    position = 0u;
+    for (auto iter = source.begin(); iter != source.end(); ++iter, ++position) {
+        if (!removed[position]) {
+            *curr = *iter;
+            ++curr;
+        }
+    }
+    p.resize(static_cast<SizeType>(curr - p.begin()));
+    e += charge;
+    if (collect) {
+        if (auto* diagnostics = SweepingDetail::collector<PR>(e.precision())) {
+            using SweepingDetail::Reason;
+            diagnostics->record(Reason::Degree, mandatory, mandatory_terms);
+            diagnostics->record(Reason::Magnitude, optional, optional_terms);
+            diagnostics->finish_sweep(charge);
+            ++diagnostics->budget_sweeps;
+            if (exceeded) { ++diagnostics->mandatory_budget_exceeded; }
+        }
+    }
+}
+
+} // namespace
+
+template<class F>
+Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const {
+    budget_sweep(p, e, _maximum_degree, _budget,
+                 [](const F& coefficient) -> F { return abs(coefficient); }, true);
+}
+
+template<class F>
+Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatError<PR>& e) const {
+    budget_sweep(p, e, _maximum_degree, _budget,
+                 [](const FloatBounds<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
+}
+
+template<class F>
+Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, FloatError<PR>& e) const {
+    budget_sweep(p, e, _maximum_degree, _budget,
+                 [](const FloatUpperInterval<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
+}
+
+template<class F>
+Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatApproximation<PR>>& p) const {
+    // Same selection on the stored approximate coefficients, but no
+    // validated error is available or reported for an approximate model.
+    FloatError<PR> ignored(0u, _coefficient_precision);
+    budget_sweep(p, ignored, _maximum_degree, _budget,
+                 [](const FloatApproximation<PR>& coefficient) -> F { return abs(coefficient.raw()); }, false);
 }
 
 } // namespace Ariadne

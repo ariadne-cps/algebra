@@ -52,6 +52,8 @@ struct Diagnostics {
     FloatError<PR> sweep_charge;
     std::size_t sweeps = 0u;
     std::size_t precision_mismatches = 0u;
+    std::size_t budget_sweeps = 0u;
+    std::size_t mandatory_budget_exceeded = 0u;
 
     //! \brief Create an empty collector for a single working precision.
     explicit Diagnostics(PR precision)
