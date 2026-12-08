@@ -377,6 +377,13 @@ Void test_graded_policy_sweeper(PR precision) {
             compare_indices(actual, expected);
             ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), actual_error.raw(), expected_error.raw());
             compare_diagnostics(actual_diagnostics, expected_diagnostics);
+
+            // Diagnostic collection must not influence the selected terms or charge.
+            auto unprofiled = terms;
+            E unprofiled_error(0.125_x, precision);
+            unified.sweep(unprofiled, unprofiled_error);
+            compare_indices(unprofiled, actual);
+            ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), unprofiled_error.raw(), actual_error.raw());
         };
         compare_validated(source);
         const Expansion<MultiIndex, FloatBounds<PR>> bounds(source);

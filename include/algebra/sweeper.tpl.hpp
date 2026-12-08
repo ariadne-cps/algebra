@@ -26,6 +26,7 @@
  *  @brief Template implementations of polynomial expansion sweepers.
  */
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 #include "algebra/sweeper.hpp"
@@ -35,25 +36,38 @@ namespace Ariadne {
 
 namespace {
 
-//! \brief Classify an actual discard; never use diagnostics to decide a discard.
+//! \brief Diagnostic-only classification resolved once per sweep.
+//! \details A degree cap, when present, takes precedence over the fixed reason.
+struct DiscardClassification {
+    SweepingDetail::Reason reason = SweepingDetail::Reason::Other;
+    std::optional<DegreeType> maximum_degree;
+
+    SweepingDetail::Reason classify(const MultiIndex& index) const {
+        return maximum_degree && index.degree() > *maximum_degree
+                   ? SweepingDetail::Reason::Degree
+                   : reason;
+    }
+};
+
+//! \brief Determine the diagnostic rule without inspecting individual terms.
 template<class F>
-SweepingDetail::Reason discard_reason(const SweeperBase<F>& sweeper, const MultiIndex& index) {
+DiscardClassification discard_classification(const SweeperBase<F>& sweeper) {
     using SweepingDetail::Reason;
     if (const auto* graded = dynamic_cast<const GradedThresholdSweeper<F>*>(&sweeper)) {
-        return index.degree() > graded->degree() ? Reason::Degree : Reason::Magnitude;
+        return {Reason::Magnitude, graded->degree()};
     }
     if (dynamic_cast<const GradedSweeper<F>*>(&sweeper) != nullptr ||
         dynamic_cast<const AffineSweeper<F>*>(&sweeper) != nullptr) {
-        return Reason::Degree;
+        return {Reason::Degree, std::nullopt};
     }
     if (dynamic_cast<const ThresholdSweeper<F>*>(&sweeper) != nullptr ||
         dynamic_cast<const DegreeThresholdSweeper<F>*>(&sweeper) != nullptr) {
-        return Reason::Magnitude;
+        return {Reason::Magnitude, std::nullopt};
     }
     if (const auto* policy = dynamic_cast<const GradedPolicySweeper<F>*>(&sweeper)) {
-        return index.degree() > policy->degree() ? Reason::Degree : Reason::Magnitude;
+        return {Reason::Magnitude, policy->degree()};
     }
-    return Reason::Other;
+    return {};
 }
 
 } // namespace
@@ -67,11 +81,12 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>&
     F::set_rounding_upward();
     FloatError<PR> te(0.0_x, e.precision());
     auto* diagnostics = SweepingDetail::collector(e.precision());
+    const auto classification = diagnostics != nullptr ? discard_classification(*this) : DiscardClassification{};
     while (adv != end) {
         if (this->_discard(adv->index(), adv->coefficient())) {
             te += cast_positive(abs(adv->coefficient()));
             if (diagnostics != nullptr) {
-                diagnostics->record(discard_reason(*this, adv->index()), cast_positive(abs(adv->coefficient())), 1u);
+                diagnostics->record(classification.classify(adv->index()), cast_positive(abs(adv->coefficient())), 1u);
             }
         } else {
             *curr = *adv;
@@ -97,11 +112,12 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatErro
     F::set_rounding_upward();
     FloatError<PR> te(0.0_x, e.precision());
     auto* diagnostics = SweepingDetail::collector(e.precision());
+    const auto classification = diagnostics != nullptr ? discard_classification(*this) : DiscardClassification{};
     while (adv != end) {
         if (this->_discard(adv->index(), mag(adv->coefficient()).raw())) {
             te += mag(adv->coefficient());
             if (diagnostics != nullptr) {
-                diagnostics->record(discard_reason(*this, adv->index()), mag(adv->coefficient()), 1u);
+                diagnostics->record(classification.classify(adv->index()), mag(adv->coefficient()), 1u);
             }
         } else {
             *curr = *adv;
@@ -143,11 +159,12 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, Fl
     F::set_rounding_upward();
     FloatError<PR> te(0.0_x, e.precision());
     auto* diagnostics = SweepingDetail::collector(e.precision());
+    const auto classification = diagnostics != nullptr ? discard_classification(*this) : DiscardClassification{};
     while (adv != end) {
         if (this->_discard(adv->index(), mag(adv->coefficient()).raw())) {
             te += mag(adv->coefficient());
             if (diagnostics != nullptr) {
-                diagnostics->record(discard_reason(*this, adv->index()), mag(adv->coefficient()), 1u);
+                diagnostics->record(classification.classify(adv->index()), mag(adv->coefficient()), 1u);
             }
         } else {
             *curr = *adv;

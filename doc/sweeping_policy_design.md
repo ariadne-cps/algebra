@@ -60,3 +60,28 @@ is established should we design coordinated local/reach/endpoint
 error allocation or retire legacy types.
 
 No dependency updates in this stage. Formatting left to the user.
+
+
+## Stage 2: resolve diagnostic classification per sweep (2026-12-08)
+
+Integration activity 7 reports exact numerical agreement in the paired
+LALO20 campaign, but a large Threshold-carried runtime regression with
+profiling enabled (Integration journal 1945c51). In the ordinary validated
+SweeperBase scan, discard_reason used a chain of RTTI queries per removed
+term. Legacy GradedThreshold matches the first cast; GradedPolicy matches
+only after the preceding unsuccessful casts. This is a plausible cause,
+not yet a measured causal attribution.
+
+Resolve the same classification rule once per sweep when a diagnostics
+collector is present, and keep only the optional degree comparison in
+the per-discard path. Preserve the original RTTI precedence, degree-first
+classification, Other fallback for unrecognized subclasses, rounding,
+charge accumulation and diagnostic record order. No RTTI classification
+when the collector is absent. Point, bounds and upper-interval ordinary
+scans use the same rule; approximate, relative and error-budget kernels
+are untouched. No new virtual interface or mutable state. Existing DP/MP
+legacy/unified comparisons cover the diagnostic buckets and early-tail
+semantics; extend all validated coefficient comparisons with unprofiled
+unified sweeps to check identical retained indices and charge. CI and
+format verification pending, followed by necessary gitlink propagation
+and a focused profile-on/off paired experiment. No dependency changes.
