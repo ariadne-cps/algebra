@@ -50,6 +50,9 @@ SweepingDetail::Reason discard_reason(const SweeperBase<F>& sweeper, const Multi
         dynamic_cast<const DegreeThresholdSweeper<F>*>(&sweeper) != nullptr) {
         return Reason::Magnitude;
     }
+    if (const auto* policy = dynamic_cast<const GradedPolicySweeper<F>*>(&sweeper)) {
+        return index.degree() > policy->degree() ? Reason::Degree : Reason::Magnitude;
+    }
     return Reason::Other;
 }
 
@@ -415,6 +418,61 @@ Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatApproximation<PR>>
     // validated error is available or reported for an approximate model.
     FloatError<PR> ignored(0u, _coefficient_precision);
     budget_sweep(p, ignored, _maximum_degree, _budget, F(0u, _coefficient_precision), [](const FloatApproximation<PR>& coefficient) -> F { return abs(coefficient.raw()); }, false);
+}
+
+template<class F>
+Void GradedPolicySweeper<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const {
+    if (_mode == GradedSweepMode::ErrorBudget) {
+        sweep_after_early_cutoff(p, e, F(0u, _coefficient_precision));
+    } else {
+        SweeperBase<F>::_sweep(p, e);
+    }
+}
+
+template<class F>
+Void GradedPolicySweeper<F>::sweep_after_early_cutoff(Expansion<MultiIndex, Float<PR>>& p,
+                                                      FloatError<PR>& e, const F& early_charge) const {
+    ARIADNE_PRECONDITION(e.precision() == _coefficient_precision);
+    ARIADNE_PRECONDITION(early_charge.precision() == _coefficient_precision);
+    ARIADNE_PRECONDITION(is_finite(early_charge) && early_charge >= 0);
+    if (_mode == GradedSweepMode::ErrorBudget) {
+        budget_sweep(p, e, _maximum_degree, _parameter, early_charge,
+                     [](const F& coefficient) -> F { return abs(coefficient); }, true);
+    } else {
+        e += Error<F>(early_charge);
+        SweeperBase<F>::_sweep(p, e);
+    }
+}
+
+template<class F>
+Void GradedPolicySweeper<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatError<PR>& e) const {
+    if (_mode == GradedSweepMode::ErrorBudget) {
+        budget_sweep(p, e, _maximum_degree, _parameter, F(0u, _coefficient_precision),
+                     [](const FloatBounds<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
+    } else {
+        SweeperBase<F>::_sweep(p, e);
+    }
+}
+
+template<class F>
+Void GradedPolicySweeper<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, FloatError<PR>& e) const {
+    if (_mode == GradedSweepMode::ErrorBudget) {
+        budget_sweep(p, e, _maximum_degree, _parameter, F(0u, _coefficient_precision),
+                     [](const FloatUpperInterval<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
+    } else {
+        SweeperBase<F>::_sweep(p, e);
+    }
+}
+
+template<class F>
+Void GradedPolicySweeper<F>::_sweep(Expansion<MultiIndex, FloatApproximation<PR>>& p) const {
+    if (_mode == GradedSweepMode::ErrorBudget) {
+        FloatError<PR> ignored(0u, _coefficient_precision);
+        budget_sweep(p, ignored, _maximum_degree, _parameter, F(0u, _coefficient_precision),
+                     [](const FloatApproximation<PR>& coefficient) -> F { return abs(coefficient.raw()); }, false);
+    } else {
+        SweeperBase<F>::_sweep(p);
+    }
 }
 
 } // namespace Ariadne

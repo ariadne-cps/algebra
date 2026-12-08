@@ -138,6 +138,8 @@ template<class F>
 class SweeperBase
     : public virtual SweeperInterface<F> {
     typedef typename F::PrecisionType PR;
+
+  protected:
     /** @brief Remove terms according to the configured sweeping policy. */
     virtual Void _sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const override;
     /** @brief Remove terms according to the configured sweeping policy. */
@@ -465,6 +467,79 @@ class ErrorBudgetSweeper : public SweeperInterface<F> {
     }
 };
 
+//! \brief Optional removal policy under an independent mandatory degree cap.
+enum class GradedSweepMode { DegreeOnly, Threshold, ErrorBudget };
+
+//! \brief Stateless sweeping with a hard degree cap and an explicit optional policy.
+//! \details All modes charge removed validated coefficients using their
+//! certified magnitudes on the unit box. Threshold uses a strict comparison;
+//! ErrorBudget selects an ascending-magnitude prefix after accounting for the
+//! mandatory tail. The budget limits a single sweep's charge, not the existing
+//! model error, and cannot override mandatory truncation. No mutable budget or
+//! trajectory state is stored in this object.
+template<class F>
+class GradedPolicySweeper : public SweeperBase<F> {
+    using PR = typename F::PrecisionType;
+    PR _coefficient_precision;
+    DegreeType _maximum_degree;
+    GradedSweepMode _mode;
+    F _parameter;
+
+  public:
+    //! \brief Degree-only policy (no optional magnitude removal).
+    GradedPolicySweeper(PR precision, DegreeType maximum_degree)
+        : GradedPolicySweeper(precision, maximum_degree, GradedSweepMode::DegreeOnly, F(0u, precision)) {}
+
+    //! \brief Explicit optional removal mode and its native-precision parameter.
+    //! \details DegreeOnly requires zero; Threshold and ErrorBudget require
+    //! a finite nonnegative threshold or budget, respectively.
+    GradedPolicySweeper(PR precision, DegreeType maximum_degree, GradedSweepMode mode, F parameter)
+        : _coefficient_precision(precision), _maximum_degree(maximum_degree), _mode(mode), _parameter(parameter) {
+        ARIADNE_PRECONDITION(mode == GradedSweepMode::DegreeOnly || mode == GradedSweepMode::Threshold ||
+                             mode == GradedSweepMode::ErrorBudget);
+        ARIADNE_PRECONDITION(parameter.precision() == precision);
+        ARIADNE_PRECONDITION(is_finite(parameter) && parameter >= 0);
+        ARIADNE_PRECONDITION(mode != GradedSweepMode::DegreeOnly || parameter == 0);
+    }
+
+    //! \brief Return the coefficient precision.
+    PR precision() const { return _coefficient_precision; }
+    //! \brief Return the mandatory hard degree cap.
+    DegreeType degree() const { return _maximum_degree; }
+    //! \brief Return the optional removal mode.
+    GradedSweepMode mode() const { return _mode; }
+    //! \brief Return zero, the magnitude threshold, or the per-sweep budget, according to mode().
+    const F& parameter() const { return _parameter; }
+
+    //! \brief Sweep a point-coefficient product with its uncharged certified early tail.
+    //! \details In budget mode the early tail consumes the same budget.
+    //! Otherwise charge it before the ordinary sweep, preserving the existing
+    //! summation order. The caller records early-tail diagnostics separately.
+    Void sweep_after_early_cutoff(Expansion<MultiIndex, Float<PR>>& p,
+                                  FloatError<PR>& e, const F& early_charge) const;
+
+  private:
+    SweeperInterface<F>* _clone() const override { return new GradedPolicySweeper(*this); }
+    PR _precision() const override { return _coefficient_precision; }
+    Bool _discard(const MultiIndex& a, const F& x) const override {
+        return a.degree() > _maximum_degree ||
+               (_mode == GradedSweepMode::Threshold && abs(x) < _parameter);
+    }
+    Void _sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const override;
+    Void _sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatError<PR>& e) const override;
+    Void _sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, FloatError<PR>& e) const override;
+    Void _sweep(Expansion<MultiIndex, FloatApproximation<PR>>& p) const override;
+    Void _write(OutputStream& os) const override {
+        os << "GradedPolicySweeper( degree=" << _maximum_degree;
+        switch (_mode) {
+            case GradedSweepMode::DegreeOnly: os << ", degree-only"; break;
+            case GradedSweepMode::Threshold: os << ", sweep_threshold=" << _parameter; break;
+            case GradedSweepMode::ErrorBudget: os << ", budget=" << _parameter; break;
+        }
+        os << " )";
+    }
+};
+
 /** @brief Construct a \c Sweeper with the specified characteristics. */
 template<>
 inline Sweeper<FloatDP>::Sweeper()
@@ -501,6 +576,12 @@ GradedThresholdSweeper(PR, DegreeType, RawFloatType<PR>) -> GradedThresholdSweep
 /** @brief Deduce the coefficient type of an absolute budget sweeper. */
 template<class PR>
 ErrorBudgetSweeper(PR, DegreeType, RawFloatType<PR>) -> ErrorBudgetSweeper<RawFloatType<PR>>;
+//! \brief Deduce the coefficient type of the common graded policy.
+template<class PR>
+GradedPolicySweeper(PR, DegreeType) -> GradedPolicySweeper<RawFloatType<PR>>;
+//! \brief Deduce the coefficient type of the common graded policy.
+template<class PR>
+GradedPolicySweeper(PR, DegreeType, GradedSweepMode, RawFloatType<PR>) -> GradedPolicySweeper<RawFloatType<PR>>;
 
 } // namespace Ariadne
 

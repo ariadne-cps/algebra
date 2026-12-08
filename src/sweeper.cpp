@@ -37,5 +37,7 @@ template class RelativeSweeperBase<FloatDP>;
 template class RelativeSweeperBase<FloatMP>;
 template class ErrorBudgetSweeper<FloatDP>;
 template class ErrorBudgetSweeper<FloatMP>;
+template class GradedPolicySweeper<FloatDP>;
+template class GradedPolicySweeper<FloatMP>;
 
 } // namespace Ariadne
