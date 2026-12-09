@@ -174,7 +174,9 @@ class Sweeper
             throw std::invalid_argument("Invalid absolute sweeping threshold");
         }
         auto* trial = this->_ptr->_with_absolute_sweep_threshold(threshold);
-        if (trial == nullptr) { throw std::invalid_argument("Sweeper does not support absolute threshold retuning"); }
+        if (trial == nullptr) {
+            throw std::invalid_argument("Sweeper does not support absolute threshold retuning");
+        }
         return Sweeper(trial);
     }
     //! \brief Retune the ordinary charge budget without modifying this policy or its structural cap.
@@ -184,14 +186,18 @@ class Sweeper
             throw std::invalid_argument("Invalid ordinary sweeping budget");
         }
         auto* trial = this->_ptr->_with_ordinary_sweep_budget(budget);
-        if (trial == nullptr) { throw std::invalid_argument("Sweeper does not support ordinary budget retuning"); }
+        if (trial == nullptr) {
+            throw std::invalid_argument("Sweeper does not support ordinary budget retuning");
+        }
         return Sweeper(trial);
     }
     //! \brief Remove optional magnitude sweeping while retaining the original mandatory cap.
     //! \throws std::invalid_argument for unsupported policies.
     Sweeper degree_only_trial() const {
         auto* trial = this->_ptr->_degree_only_trial();
-        if (trial == nullptr) { throw std::invalid_argument("Sweeper does not support degree-only trials"); }
+        if (trial == nullptr) {
+            throw std::invalid_argument("Sweeper does not support degree-only trials");
+        }
         return Sweeper(trial);
     }
     //! \brief Charge an early tail and perform the sweep only for a budgeted policy.
@@ -644,12 +650,16 @@ class GradedPolicySweeper : public SweeperBase<F> {
     }
 
     std::optional<DegreeType> series_degree_hint() const override {
-        if (_mode == GradedSweepMode::DegreeOnly) { return _maximum_degree; }
+        if (_mode == GradedSweepMode::DegreeOnly) {
+            return _maximum_degree;
+        }
         return std::nullopt;
     }
     Bool supports_graded_threshold_trials() const override { return _mode == GradedSweepMode::Threshold; }
     Bool try_sweep_budgeted_early_tail(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e, const F& early_charge) const override {
-        if (_mode != GradedSweepMode::ErrorBudget) { return false; }
+        if (_mode != GradedSweepMode::ErrorBudget) {
+            return false;
+        }
         this->sweep_after_early_cutoff(p, e, early_charge);
         return true;
     }
@@ -664,15 +674,21 @@ class GradedPolicySweeper : public SweeperBase<F> {
   private:
     SweeperInterface<F>* _clone() const override { return new GradedPolicySweeper(*this); }
     SweeperInterface<F>* _with_absolute_sweep_threshold(const F& threshold) const override {
-        if (_mode != GradedSweepMode::Threshold) { return nullptr; }
+        if (_mode != GradedSweepMode::Threshold) {
+            return nullptr;
+        }
         return new GradedPolicySweeper(_coefficient_precision, _maximum_degree, _mode, threshold);
     }
     SweeperInterface<F>* _with_ordinary_sweep_budget(const F& budget) const override {
-        if (_mode != GradedSweepMode::ErrorBudget) { return nullptr; }
+        if (_mode != GradedSweepMode::ErrorBudget) {
+            return nullptr;
+        }
         return new GradedPolicySweeper(_coefficient_precision, _maximum_degree, _mode, budget);
     }
     SweeperInterface<F>* _degree_only_trial() const override {
-        if (_mode != GradedSweepMode::Threshold) { return nullptr; }
+        if (_mode != GradedSweepMode::Threshold) {
+            return nullptr;
+        }
         return new GradedPolicySweeper(_coefficient_precision, _maximum_degree);
     }
     PR _precision() const override { return _coefficient_precision; }
