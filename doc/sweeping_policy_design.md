@@ -127,3 +127,19 @@ trivial/null behavior; existing graded and diagnostic tests retain
 the coefficient-family and budget cases. CI and user formatting
 pending. Next verify Algebra, then propagate only necessary pins
 and migrate Function queries in activity 10.
+
+### Stage 3 compile correction, 2026-12-09
+
+The supplied macOS Release build diagnostics for 52be7af identify two
+independent compilation defects. Adding explicit capability overrides
+exposes missing override specifiers on legacy _write implementations
+under Clang -Winconsistent-missing-override. Annotate all eight legacy
+implementations consistently, including those not yet instantiated by
+the failing build. The shared ordinary scan callbacks also incorrectly
+take a const reference to ExpansionConstIterator, whose operator-> is
+non-const even though it provides read-only term access. Accept the
+existing non-const iterator lvalue by reference in all six callbacks;
+do not mutate or advance it in the callbacks or change the iterator API.
+These are compile corrections only: no change to selection, charging,
+rounding, diagnostic order, policy defaults or dependency pins. Build
+and test verification pending; do not propagate until verified.

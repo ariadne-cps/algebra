@@ -278,7 +278,7 @@ class ThresholdSweeper : public SweeperMixin<ThresholdSweeper<F>, F> {
 
   private:
     /** @brief Write the value to the output stream. */
-    virtual Void _write(OutputStream& os) const { os << "ThresholdSweeper( sweep_threshold=" << this->_sweep_threshold << " )"; };
+    Void _write(OutputStream& os) const override { os << "ThresholdSweeper( sweep_threshold=" << this->_sweep_threshold << " )"; };
 };
 
 //! \brief Sweep with separate strict thresholds below and at/above a degree cutoff.
@@ -311,7 +311,7 @@ class DegreeThresholdSweeper : public SweeperMixin<DegreeThresholdSweeper<F>, F>
 
   private:
     /** @brief Write the value to the output stream. */
-    virtual Void _write(OutputStream& os) const {
+    Void _write(OutputStream& os) const override {
         os << "DegreeThresholdSweeper( degree_cutoff=" << _degree_cutoff
            << ", low_degree_threshold=" << _low_degree_threshold
            << ", high_degree_threshold=" << _high_degree_threshold << " )";
@@ -338,7 +338,7 @@ class RelativeThresholdSweeper : public RelativeSweeperMixin<RelativeThresholdSw
 
   private:
     /** @brief Write the value to the output stream. */
-    virtual Void _write(OutputStream& os) const { os << "RelativeThresholdSweeper( relative_sweep_threshold=" << this->_relative_sweep_threshold << " )"; };
+    Void _write(OutputStream& os) const override { os << "RelativeThresholdSweeper( relative_sweep_threshold=" << this->_relative_sweep_threshold << " )"; };
 };
 
 //! \brief A sweeper class which does not discard any terms at all.
@@ -361,7 +361,7 @@ class TrivialSweeper : public SweeperMixin<TrivialSweeper<F>, F> {
     /** @brief Remove terms according to the configured sweeping policy. */
     virtual Void _sweep(Expansion<MultiIndex, FloatApproximation<PR>>&) const final {}
     /** @brief Write the value to the output stream. */
-    virtual Void _write(OutputStream& os) const { os << "TrivialSweeper"; }
+    Void _write(OutputStream& os) const override { os << "TrivialSweeper"; }
 };
 
 //! \brief A sweeper class which only discards the zero term.
@@ -380,7 +380,7 @@ class NullSweeper : public SweeperMixin<NullSweeper<F>, F> {
 
   private:
     /** @brief Write the value to the output stream. */
-    virtual Void _write(OutputStream& os) const { os << "NullSweeper"; }
+    Void _write(OutputStream& os) const override { os << "NullSweeper"; }
 };
 
 //! \brief A sweeper class which discards non-affine terms.
@@ -400,7 +400,7 @@ class AffineSweeper : public SweeperMixin<AffineSweeper<F>, F> {
 
   private:
     /** @brief Write the value to the output stream. */
-    virtual Void _write(OutputStream& os) const { os << "AffineSweeper"; }
+    Void _write(OutputStream& os) const override { os << "AffineSweeper"; }
 };
 
 //! \brief A sweeper class which discards terms whose total degree is above some threshold.
@@ -422,7 +422,7 @@ class GradedSweeper : public SweeperMixin<GradedSweeper<F>, F> {
 
   private:
     /** @brief Write the value to the output stream. */
-    virtual Void _write(OutputStream& os) const { os << "GradedSweeper( degree=" << this->_degree << " )"; }
+    Void _write(OutputStream& os) const override { os << "GradedSweeper( degree=" << this->_degree << " )"; }
 
   private:
     DegreeType _degree;
@@ -454,7 +454,7 @@ class GradedThresholdSweeper : public SweeperMixin<GradedThresholdSweeper<F>, F>
 
   private:
     /** @brief Write the value to the output stream. */
-    virtual Void _write(OutputStream& os) const { os << "GradedThresholdSweeper( degree=" << this->_degree << ", sweep_threshold=" << this->_sweep_threshold << " )"; }
+    Void _write(OutputStream& os) const override { os << "GradedThresholdSweeper( degree=" << this->_degree << ", sweep_threshold=" << this->_sweep_threshold << " )"; }
 
   private:
     DegreeType _degree;
