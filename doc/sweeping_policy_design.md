@@ -85,3 +85,45 @@ semantics; extend all validated coefficient comparisons with unprofiled
 unified sweeps to check identical retained indices and charge. CI and
 format verification pending, followed by necessary gitlink propagation
 and a focused profile-on/off paired experiment. No dependency changes.
+
+## Stage 3: shared implementation and explicit capabilities (2026-12-09)
+
+Integration activity 7 was closed in e3e4976 after the diagnostic-fix
+campaign. The user reports that the subsequent validation step had
+already been performed and requested proceeding to the next activity.
+The previous validation archive is not available in this session;
+do not infer new numerical results from this report.
+
+Activity 9: consolidate the common validated ordinary scan for point,
+bounds and upper-interval coefficients, retaining directed charge,
+order, diagnostic precedence and the disabled-collector path.
+Share the degree-cap and absolute-threshold selection predicates;
+budget selection already shares its certified greedy kernel.
+Preserve existing constructors, defaults, dynamic types and stream
+labels. Affine is degree-one truncation; graded, graded-threshold and
+error-budget remain compatibility/reference types. Threshold-only
+does not impose a hard degree cap. DegreeThreshold selects a
+threshold by degree, not a hard cap. RelativeThreshold remains
+norm-relative, and Trivial (no removal) and Null (zero removal) are
+distinct. Do not silently strengthen legacy constructor preconditions.
+
+Expose non-pure hard_degree_cap, absolute_sweep_threshold and
+ordinary_sweep_budget queries on SweeperInterface and Sweeper.
+Absent capabilities are distinct from engaged zero values. Unknown
+external subclasses default to no advertised capability; no new
+pure virtual requirements. Function can use these in activity 10
+where the numerical contracts agree. Do not change Function's
+legacy analytic-series semantics by treating every hard cap or
+absolute threshold as an analytic truncation request.
+
+Audit found current Function Taylor multiplication/analytic paths
+and affine conversion, and Integration public solver configuration,
+still use concrete legacy types. Retain them; retirement requires
+the consumer migration and renewed review, not just numerical
+equivalence of the graded modes. No Function or dependency change
+in this commit. DP/MP regressions cover capability presence and
+zero, affine equivalence against an explicit oracle, and distinct
+trivial/null behavior; existing graded and diagnostic tests retain
+the coefficient-family and budget cases. CI and user formatting
+pending. Next verify Algebra, then propagate only necessary pins
+and migrate Function queries in activity 10.

@@ -72,21 +72,27 @@ DiscardClassification discard_classification(const SweeperBase<F>& sweeper) {
 
 } // namespace
 
-template<class F>
-Void SweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const {
-    typename Expansion<MultiIndex, Float<PR>>::ConstIterator end = p.end();
-    typename Expansion<MultiIndex, Float<PR>>::ConstIterator adv = p.begin();
-    typename Expansion<MultiIndex, Float<PR>>::Iterator curr = p.begin();
+namespace {
+
+//! \brief Shared validated scan for point and interval coefficients.
+//! \details Preserve the native rounding, removal order, charge accumulation
+//! and diagnostic record order. Resolve classification only for a collector.
+template<class F, class X, class Discard, class Charge>
+Void ordinary_validated_sweep(const SweeperBase<F>& sweeper, Expansion<MultiIndex, X>& p,
+                              Error<F>& e, const Discard& discard, const Charge& charge) {
+    typename Expansion<MultiIndex, X>::ConstIterator end = p.end();
+    typename Expansion<MultiIndex, X>::ConstIterator adv = p.begin();
+    typename Expansion<MultiIndex, X>::Iterator curr = p.begin();
 
     F::set_rounding_upward();
-    FloatError<PR> te(0.0_x, e.precision());
+    Error<F> te(0.0_x, e.precision());
     auto* diagnostics = SweepingDetail::collector(e.precision());
-    const auto classification = diagnostics != nullptr ? discard_classification(*this) : DiscardClassification{};
+    const auto classification = diagnostics != nullptr ? discard_classification(sweeper) : DiscardClassification{};
     while (adv != end) {
-        if (this->_discard(adv->index(), adv->coefficient())) {
-            te += cast_positive(abs(adv->coefficient()));
+        if (discard(adv)) {
+            te += charge(adv);
             if (diagnostics != nullptr) {
-                diagnostics->record(classification.classify(adv->index()), cast_positive(abs(adv->coefficient())), 1u);
+                diagnostics->record(classification.classify(adv->index()), charge(adv), 1u);
             }
         } else {
             *curr = *adv;
@@ -103,35 +109,20 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>&
     p.resize(static_cast<SizeType>(curr - p.begin()));
 }
 
+} // namespace
+
+template<class F>
+Void SweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const {
+    ordinary_validated_sweep(*this, p, e,
+                             [this](const auto& iter) { return this->_discard(iter->index(), iter->coefficient()); },
+                             [](const auto& iter) { return cast_positive(abs(iter->coefficient())); });
+}
+
 template<class F>
 Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatError<PR>& e) const {
-    typename Expansion<MultiIndex, FloatBounds<PR>>::ConstIterator end = p.end();
-    typename Expansion<MultiIndex, FloatBounds<PR>>::ConstIterator adv = p.begin();
-    typename Expansion<MultiIndex, FloatBounds<PR>>::Iterator curr = p.begin();
-
-    F::set_rounding_upward();
-    FloatError<PR> te(0.0_x, e.precision());
-    auto* diagnostics = SweepingDetail::collector(e.precision());
-    const auto classification = diagnostics != nullptr ? discard_classification(*this) : DiscardClassification{};
-    while (adv != end) {
-        if (this->_discard(adv->index(), mag(adv->coefficient()).raw())) {
-            te += mag(adv->coefficient());
-            if (diagnostics != nullptr) {
-                diagnostics->record(classification.classify(adv->index()), mag(adv->coefficient()), 1u);
-            }
-        } else {
-            *curr = *adv;
-            ++curr;
-        }
-        ++adv;
-    }
-    e += te;
-    if (diagnostics != nullptr) {
-        diagnostics->finish_sweep(te);
-    }
-
-    F::set_rounding_to_nearest();
-    p.resize(static_cast<SizeType>(curr - p.begin()));
+    ordinary_validated_sweep(*this, p, e,
+                             [this](const auto& iter) { return this->_discard(iter->index(), mag(iter->coefficient()).raw()); },
+                             [](const auto& iter) { return mag(iter->coefficient()); });
 }
 
 template<class F>
@@ -152,33 +143,9 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatApproximation<PR>>& p) co
 
 template<class F>
 Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, FloatError<PR>& e) const {
-    typename Expansion<MultiIndex, FloatUpperInterval<PR>>::ConstIterator end = p.end();
-    typename Expansion<MultiIndex, FloatUpperInterval<PR>>::ConstIterator adv = p.begin();
-    typename Expansion<MultiIndex, FloatUpperInterval<PR>>::Iterator curr = p.begin();
-
-    F::set_rounding_upward();
-    FloatError<PR> te(0.0_x, e.precision());
-    auto* diagnostics = SweepingDetail::collector(e.precision());
-    const auto classification = diagnostics != nullptr ? discard_classification(*this) : DiscardClassification{};
-    while (adv != end) {
-        if (this->_discard(adv->index(), mag(adv->coefficient()).raw())) {
-            te += mag(adv->coefficient());
-            if (diagnostics != nullptr) {
-                diagnostics->record(classification.classify(adv->index()), mag(adv->coefficient()), 1u);
-            }
-        } else {
-            *curr = *adv;
-            ++curr;
-        }
-        ++adv;
-    }
-    e += te;
-    if (diagnostics != nullptr) {
-        diagnostics->finish_sweep(te);
-    }
-
-    F::set_rounding_to_nearest();
-    p.resize(static_cast<SizeType>(curr - p.begin()));
+    ordinary_validated_sweep(*this, p, e,
+                             [this](const auto& iter) { return this->_discard(iter->index(), mag(iter->coefficient()).raw()); },
+                             [](const auto& iter) { return mag(iter->coefficient()); });
 }
 
 namespace {
@@ -344,7 +311,7 @@ Void budget_sweep(Expansion<MultiIndex, X>& p, Error<F>& e,
     for (auto iter = source.begin(); iter != source.end(); ++iter, ++position) {
         const X coefficient = iter->coefficient();
         const F weight = magnitude(coefficient);
-        if (iter->index().degree() > maximum_degree) {
+        if (SweeperDetail::exceeds_degree_cap(iter->index(), maximum_degree)) {
             mandatory += Error<F>(weight);
             removed[position] = true;
             ++mandatory_terms;

@@ -443,6 +443,68 @@ Void test_graded_policy_sweeper(PR precision) {
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx(), (void)GradedPolicySweeper<F>(precision, 3u, GradedSweepMode::ErrorBudget, F(-1, precision)));
 }
 
+template<class PR>
+Void test_sweeper_capabilities(PR precision) {
+    using F = Float<PR>;
+    const auto ctx = []() -> auto& { return AlgebraTesting::context(); };
+    const F zero(0u, precision), threshold(0.25_x, precision);
+    const auto check = [&](const Sweeper<F>& sweeper, std::optional<DegreeType> cap,
+                           std::optional<F> absolute, std::optional<F> budget) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), sweeper.hard_degree_cap() == cap);
+        const auto actual_threshold = sweeper.absolute_sweep_threshold();
+        const auto actual_budget = sweeper.ordinary_sweep_budget();
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), actual_threshold.has_value(), absolute.has_value());
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), actual_budget.has_value(), budget.has_value());
+        if (absolute && actual_threshold) {
+            ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), *actual_threshold, *absolute);
+        }
+        if (budget && actual_budget) {
+            ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), *actual_budget, *budget);
+        }
+    };
+    check(Sweeper<F>(TrivialSweeper<F>(precision)), std::nullopt, std::nullopt, std::nullopt);
+    check(Sweeper<F>(NullSweeper<F>(precision)), std::nullopt, std::nullopt, std::nullopt);
+    check(Sweeper<F>(ThresholdSweeper<F>(precision, zero)), std::nullopt, zero, std::nullopt);
+    check(Sweeper<F>(RelativeThresholdSweeper<F>(precision, threshold)), std::nullopt, std::nullopt, std::nullopt);
+    check(Sweeper<F>(DegreeThresholdSweeper<F>(precision, 2u, zero, threshold)), std::nullopt, std::nullopt, std::nullopt);
+    check(Sweeper<F>(AffineSweeper<F>(precision)), 1u, std::nullopt, std::nullopt);
+    check(Sweeper<F>(GradedSweeper<F>(precision, 0u)), 0u, std::nullopt, std::nullopt);
+    check(Sweeper<F>(GradedThresholdSweeper<F>(precision, 3u, zero)), 3u, zero, std::nullopt);
+    check(Sweeper<F>(ErrorBudgetSweeper<F>(precision, 3u, zero)), 3u, std::nullopt, zero);
+    check(Sweeper<F>(GradedPolicySweeper<F>(precision, 0u)), 0u, std::nullopt, std::nullopt);
+    check(Sweeper<F>(GradedPolicySweeper<F>(precision, 3u, GradedSweepMode::Threshold, zero)), 3u, zero, std::nullopt);
+    check(Sweeper<F>(GradedPolicySweeper<F>(precision, 3u, GradedSweepMode::ErrorBudget, zero)), 3u, std::nullopt, zero);
+
+    // Independent oracle: degree-one truncation retains the stored zero,
+    // drops the quadratic term, and charges its magnitude exactly once.
+    Expansion<MultiIndex, F> source(1u, precision);
+    source.append(MultiIndex({0u}), zero);
+    source.append(MultiIndex({1u}), F(1u, precision));
+    source.append(MultiIndex({2u}), F(-0.25_x, precision));
+    for (const auto& sweeper: {Sweeper<F>(AffineSweeper<F>(precision)),
+                              Sweeper<F>(GradedSweeper<F>(precision, 1u)),
+                              Sweeper<F>(GradedPolicySweeper<F>(precision, 1u))}) {
+        auto terms = source;
+        FloatError<PR> error(0.125_x, precision);
+        sweeper.sweep(terms, error);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), terms.size(), 2u);
+        if (terms.size() == 2u) {
+            ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), terms.front().coefficient(), zero);
+        }
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), error.raw(), F(0.375_x, precision));
+    }
+    // Trivial and null are distinct, even at zero threshold.
+    auto trivial = source;
+    auto null = source;
+    FloatError<PR> trivial_error(0u, precision), null_error(0u, precision);
+    TrivialSweeper<F>(precision).sweep(trivial, trivial_error);
+    NullSweeper<F>(precision).sweep(null, null_error);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), trivial.size(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), null.size(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), trivial_error.raw(), zero);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), null_error.raw(), zero);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -460,6 +522,8 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_error_budget_sweeper(MultiplePrecision(128)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_graded_policy_sweeper(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_graded_policy_sweeper(MultiplePrecision(128)));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sweeper_capabilities(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sweeper_capabilities(MultiplePrecision(128)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
