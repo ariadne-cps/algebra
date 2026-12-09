@@ -475,6 +475,36 @@ Void test_sweeper_capabilities(PR precision) {
     check(Sweeper<F>(GradedPolicySweeper<F>(precision, 3u, GradedSweepMode::Threshold, zero)), DegreeType{3u}, zero, std::nullopt);
     check(Sweeper<F>(GradedPolicySweeper<F>(precision, 3u, GradedSweepMode::ErrorBudget, zero)), DegreeType{3u}, std::nullopt, zero);
 
+    // Analytic hints are distinct from ordinary sweep capabilities.
+    const Sweeper<F> affine(AffineSweeper<F>{precision});
+    const Sweeper<F> threshold_only(ThresholdSweeper<F>{precision, threshold});
+    const Sweeper<F> legacy_graded(GradedSweeper<F>{precision, DegreeType{3u}});
+    const Sweeper<F> unified_graded(GradedPolicySweeper<F>{precision, DegreeType{3u}});
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), !affine.series_degree_hint());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), threshold_only.series_threshold_hint().has_value());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), legacy_graded.series_degree_hint() == DegreeType{3u});
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), unified_graded.series_degree_hint() == DegreeType{3u});
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), !affine.supports_graded_threshold_trials());
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), !threshold_only.supports_graded_threshold_trials());
+    check(threshold_only.with_absolute_sweep_threshold(zero), std::nullopt, zero, std::nullopt);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx(), (void)affine.with_absolute_sweep_threshold(zero));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx(), (void)threshold_only.with_ordinary_sweep_budget(zero));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx(), (void)threshold_only.degree_only_trial());
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx(), (void)threshold_only.with_absolute_sweep_threshold(F(-1, precision)));
+    for (const auto& sweeper: {Sweeper<F>(GradedThresholdSweeper<F>(precision, 3u, threshold)),
+                               Sweeper<F>(GradedPolicySweeper<F>(precision, 3u, GradedSweepMode::Threshold, threshold))}) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), sweeper.supports_graded_threshold_trials());
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), !sweeper.series_threshold_hint());
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), !sweeper.series_degree_hint());
+        const auto trial = sweeper.with_absolute_sweep_threshold(zero);
+        const auto fallback = sweeper.degree_only_trial();
+        check(trial, DegreeType{3u}, zero, std::nullopt);
+        check(fallback, DegreeType{3u}, std::nullopt, std::nullopt);
+        check(sweeper, DegreeType{3u}, threshold, std::nullopt);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), fallback.series_degree_hint() == DegreeType{3u});
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), trial.supports_graded_threshold_trials());
+    }
+
     // Independent oracle: degree-one truncation retains the stored zero,
     // drops the quadratic term, and charges its magnitude exactly once.
     Expansion<MultiIndex, F> source(1u, precision);
@@ -493,6 +523,26 @@ Void test_sweeper_capabilities(PR precision) {
         }
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), error.raw(), F(0.375_x, precision));
     }
+    // The budgeted early-tail capability charges mandatory and optional
+    // removals against the same budget; the zero term can be removed.
+    for (const auto& sweeper: {Sweeper<F>(ErrorBudgetSweeper<F>(precision, 1u, F(0.375_x, precision))),
+                               Sweeper<F>(GradedPolicySweeper<F>(precision, 1u, GradedSweepMode::ErrorBudget, F(0.375_x, precision)))}) {
+        auto terms = source;
+        FloatError<PR> error(0.125_x, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), !sweeper.supports_graded_threshold_trials());
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), !sweeper.series_degree_hint());
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), sweeper.try_sweep_budgeted_early_tail(terms, error, F(0.125_x, precision)));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), terms.size(), 1u);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), error.raw(), F(0.5_x, precision));
+        check(sweeper.with_ordinary_sweep_budget(zero), DegreeType{1u}, std::nullopt, zero);
+        check(sweeper, DegreeType{1u}, std::nullopt, F(0.375_x, precision));
+    }
+    auto unbudgeted = source;
+    FloatError<PR> unbudgeted_error(0.125_x, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx(), !affine.try_sweep_budgeted_early_tail(unbudgeted, unbudgeted_error, threshold));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), unbudgeted.size(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), unbudgeted_error.raw(), F(0.125_x, precision));
+
     // Trivial and null are distinct, even at zero threshold.
     auto trivial = source;
     auto null = source;

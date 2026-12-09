@@ -164,3 +164,42 @@ seven engaged expected-capability arguments in the DP/MP test, to
 avoid the identical warning when the test translation unit is built.
 All values, capability semantics and assertions are unchanged.
 Functional CI remains pending; no dependency or formatting changes.
+
+## Stage 4: operational capabilities for downstream numerical control (2026-12-09)
+
+Activity 9 initial implementation at 4f60604 passed all six workflows.
+Geometry 95081d8 pins it and passed all six; Function f22115e pins that
+Geometry revision. The cross-repository audit of activities 10--18
+identified remaining operations which belong to Algebra, rather than
+Function or Integration. Reopen this repository to complete the
+abstraction, not to circumvent it with downstream type checks.
+
+Expose immutable absolute-threshold and ordinary-budget retuning,
+with the same degree cap, precision and concrete policy family; an
+unsupported operation or invalid parameter fails explicitly. Do not
+turn a relative/degree-dependent threshold into an absolute one, or
+silently replace budget/degree-only policies. A separate capability
+advertises graded-threshold trials and permits a degree-only fallback
+with the original hard cap. Legacy and unified trial types are retained
+for the reference campaign. These factories set no accuracy target;
+Function checks each trial afresh and Integration chooses the targets.
+
+Expose budgeted early-tail charging with the existing certified kernel:
+false means no change to the expansion or error, true means the tail
+and sweep are charged exactly once. Preserve the nonbudgeted diagnostic
+order in Function. Separate legacy series hints from ordinary hard caps
+and thresholds: only Threshold supplies the series tolerance, only
+Graded and unified DegreeOnly supply the series order. Affine is not an
+analytic series-order request. No changes to existing defaults, charging
+kernels, analytic series algorithms, or dependency pins.
+
+DP/MP tests cover immutable retuning, unsupported operations, series
+hint distinctions and shared early-tail charging. The Function audit
+also identified the need for stateless physical-coordinate composition
+certificates (including mapped-output arithmetic) and common parameter
+transformation primitives for reconditioning. Those belong in Function,
+not Algebra. Existing Geometry linear_image, Minkowski sum, reduction
+and support operations provide the geometric enclosure primitives;
+no additional Geometry source change is currently identified. Verify
+this Algebra revision before propagating it; no claim of functional CI
+yet.
