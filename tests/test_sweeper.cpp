@@ -482,8 +482,8 @@ Void test_sweeper_capabilities(PR precision) {
     source.append(MultiIndex({1u}), F(1u, precision));
     source.append(MultiIndex({2u}), F(-0.25_x, precision));
     for (const auto& sweeper: {Sweeper<F>(AffineSweeper<F>(precision)),
-                              Sweeper<F>(GradedSweeper<F>(precision, 1u)),
-                              Sweeper<F>(GradedPolicySweeper<F>(precision, 1u))}) {
+                               Sweeper<F>(GradedSweeper<F>(precision, 1u)),
+                               Sweeper<F>(GradedPolicySweeper<F>(precision, 1u))}) {
         auto terms = source;
         FloatError<PR> error(0.125_x, precision);
         sweeper.sweep(terms, error);

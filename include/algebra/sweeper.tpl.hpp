@@ -113,16 +113,12 @@ Void ordinary_validated_sweep(const SweeperBase<F>& sweeper, Expansion<MultiInde
 
 template<class F>
 Void SweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const {
-    ordinary_validated_sweep(*this, p, e,
-                             [this](auto& iter) { return this->_discard(iter->index(), iter->coefficient()); },
-                             [](auto& iter) { return cast_positive(abs(iter->coefficient())); });
+    ordinary_validated_sweep(*this, p, e, [this](auto& iter) { return this->_discard(iter->index(), iter->coefficient()); }, [](auto& iter) { return cast_positive(abs(iter->coefficient())); });
 }
 
 template<class F>
 Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatError<PR>& e) const {
-    ordinary_validated_sweep(*this, p, e,
-                             [this](auto& iter) { return this->_discard(iter->index(), mag(iter->coefficient()).raw()); },
-                             [](auto& iter) { return mag(iter->coefficient()); });
+    ordinary_validated_sweep(*this, p, e, [this](auto& iter) { return this->_discard(iter->index(), mag(iter->coefficient()).raw()); }, [](auto& iter) { return mag(iter->coefficient()); });
 }
 
 template<class F>
@@ -143,9 +139,7 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatApproximation<PR>>& p) co
 
 template<class F>
 Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, FloatError<PR>& e) const {
-    ordinary_validated_sweep(*this, p, e,
-                             [this](auto& iter) { return this->_discard(iter->index(), mag(iter->coefficient()).raw()); },
-                             [](auto& iter) { return mag(iter->coefficient()); });
+    ordinary_validated_sweep(*this, p, e, [this](auto& iter) { return this->_discard(iter->index(), mag(iter->coefficient()).raw()); }, [](auto& iter) { return mag(iter->coefficient()); });
 }
 
 namespace {

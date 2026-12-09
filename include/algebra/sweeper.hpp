@@ -553,11 +553,15 @@ class GradedPolicySweeper : public SweeperBase<F> {
     const F& parameter() const { return _parameter; }
     std::optional<DegreeType> hard_degree_cap() const override { return _maximum_degree; }
     std::optional<F> absolute_sweep_threshold() const override {
-        if (_mode == GradedSweepMode::Threshold) { return _parameter; }
+        if (_mode == GradedSweepMode::Threshold) {
+            return _parameter;
+        }
         return std::nullopt;
     }
     std::optional<F> ordinary_sweep_budget() const override {
-        if (_mode == GradedSweepMode::ErrorBudget) { return _parameter; }
+        if (_mode == GradedSweepMode::ErrorBudget) {
+            return _parameter;
+        }
         return std::nullopt;
     }
 
