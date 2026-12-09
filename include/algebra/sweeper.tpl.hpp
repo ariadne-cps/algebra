@@ -25,21 +25,75 @@
 /** @file algebra/sweeper.tpl.hpp
  *  @brief Template implementations of polynomial expansion sweepers.
  */
+#include <algorithm>
+#include <optional>
+#include <vector>
+
 #include "algebra/sweeper.hpp"
+#include "algebra/sweeping_diagnostics.hpp"
 
 namespace Ariadne {
 
+namespace {
+
+//! \brief Diagnostic-only classification resolved once per sweep.
+//! \details A degree cap, when present, takes precedence over the fixed reason.
+struct DiscardClassification {
+    SweepingDetail::Reason reason = SweepingDetail::Reason::Other;
+    std::optional<DegreeType> maximum_degree;
+
+    SweepingDetail::Reason classify(const MultiIndex& index) const {
+        return maximum_degree && index.degree() > *maximum_degree
+                 ? SweepingDetail::Reason::Degree
+                 : reason;
+    }
+};
+
+//! \brief Determine the diagnostic rule without inspecting individual terms.
 template<class F>
-Void SweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const {
-    typename Expansion<MultiIndex, Float<PR>>::ConstIterator end = p.end();
-    typename Expansion<MultiIndex, Float<PR>>::ConstIterator adv = p.begin();
-    typename Expansion<MultiIndex, Float<PR>>::Iterator curr = p.begin();
+DiscardClassification discard_classification(const SweeperBase<F>& sweeper) {
+    using SweepingDetail::Reason;
+    if (const auto* graded = dynamic_cast<const GradedThresholdSweeper<F>*>(&sweeper)) {
+        return {Reason::Magnitude, graded->degree()};
+    }
+    if (dynamic_cast<const GradedSweeper<F>*>(&sweeper) != nullptr ||
+        dynamic_cast<const AffineSweeper<F>*>(&sweeper) != nullptr) {
+        return {Reason::Degree, std::nullopt};
+    }
+    if (dynamic_cast<const ThresholdSweeper<F>*>(&sweeper) != nullptr ||
+        dynamic_cast<const DegreeThresholdSweeper<F>*>(&sweeper) != nullptr) {
+        return {Reason::Magnitude, std::nullopt};
+    }
+    if (const auto* policy = dynamic_cast<const GradedPolicySweeper<F>*>(&sweeper)) {
+        return {Reason::Magnitude, policy->degree()};
+    }
+    return {};
+}
+
+} // namespace
+
+namespace {
+
+//! \brief Shared validated scan for point and interval coefficients.
+//! \details Preserve the native rounding, removal order, charge accumulation
+//! and diagnostic record order. Resolve classification only for a collector.
+template<class F, class X, class Discard, class Charge>
+Void ordinary_validated_sweep(const SweeperBase<F>& sweeper, Expansion<MultiIndex, X>& p,
+                              Error<F>& e, const Discard& discard, const Charge& charge) {
+    typename Expansion<MultiIndex, X>::ConstIterator end = p.end();
+    typename Expansion<MultiIndex, X>::ConstIterator adv = p.begin();
+    typename Expansion<MultiIndex, X>::Iterator curr = p.begin();
 
     F::set_rounding_upward();
-    FloatError<PR> te(0.0_x, e.precision());
+    Error<F> te(0.0_x, e.precision());
+    auto* diagnostics = SweepingDetail::collector(e.precision());
+    const auto classification = diagnostics != nullptr ? discard_classification(sweeper) : DiscardClassification{};
     while (adv != end) {
-        if (this->_discard(adv->index(), adv->coefficient())) {
-            te += cast_positive(abs(adv->coefficient()));
+        if (discard(adv)) {
+            te += charge(adv);
+            if (diagnostics != nullptr) {
+                diagnostics->record(classification.classify(adv->index()), charge(adv), 1u);
+            }
         } else {
             *curr = *adv;
             ++curr;
@@ -47,32 +101,24 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>&
         ++adv;
     }
     e += te;
+    if (diagnostics != nullptr) {
+        diagnostics->finish_sweep(te);
+    }
 
     F::set_rounding_to_nearest();
     p.resize(static_cast<SizeType>(curr - p.begin()));
 }
 
+} // namespace
+
+template<class F>
+Void SweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const {
+    ordinary_validated_sweep(*this, p, e, [this](auto& iter) { return this->_discard(iter->index(), iter->coefficient()); }, [](auto& iter) { return cast_positive(abs(iter->coefficient())); });
+}
+
 template<class F>
 Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatError<PR>& e) const {
-    typename Expansion<MultiIndex, FloatBounds<PR>>::ConstIterator end = p.end();
-    typename Expansion<MultiIndex, FloatBounds<PR>>::ConstIterator adv = p.begin();
-    typename Expansion<MultiIndex, FloatBounds<PR>>::Iterator curr = p.begin();
-
-    F::set_rounding_upward();
-    FloatError<PR> te(0.0_x, e.precision());
-    while (adv != end) {
-        if (this->_discard(adv->index(), mag(adv->coefficient()).raw())) {
-            te += mag(adv->coefficient());
-        } else {
-            *curr = *adv;
-            ++curr;
-        }
-        ++adv;
-    }
-    e += te;
-
-    F::set_rounding_to_nearest();
-    p.resize(static_cast<SizeType>(curr - p.begin()));
+    ordinary_validated_sweep(*this, p, e, [this](auto& iter) { return this->_discard(iter->index(), mag(iter->coefficient()).raw()); }, [](auto& iter) { return mag(iter->coefficient()); });
 }
 
 template<class F>
@@ -93,25 +139,7 @@ Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatApproximation<PR>>& p) co
 
 template<class F>
 Void SweeperBase<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, FloatError<PR>& e) const {
-    typename Expansion<MultiIndex, FloatUpperInterval<PR>>::ConstIterator end = p.end();
-    typename Expansion<MultiIndex, FloatUpperInterval<PR>>::ConstIterator adv = p.begin();
-    typename Expansion<MultiIndex, FloatUpperInterval<PR>>::Iterator curr = p.begin();
-
-    F::set_rounding_upward();
-    FloatError<PR> te(0.0_x, e.precision());
-    while (adv != end) {
-        if (this->_discard(adv->index(), mag(adv->coefficient()).raw())) {
-            te += mag(adv->coefficient());
-        } else {
-            *curr = *adv;
-            ++curr;
-        }
-        ++adv;
-    }
-    e += te;
-
-    F::set_rounding_to_nearest();
-    p.resize(static_cast<SizeType>(curr - p.begin()));
+    ordinary_validated_sweep(*this, p, e, [this](auto& iter) { return this->_discard(iter->index(), mag(iter->coefficient()).raw()); }, [](auto& iter) { return mag(iter->coefficient()); });
 }
 
 namespace {
@@ -141,9 +169,13 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatEr
 
     F::set_rounding_upward();
     FloatError<PR> te(e.precision());
+    auto* diagnostics = SweepingDetail::collector(e.precision());
     while (adv != end) {
         if (this->_discard(adv->coefficient(), nrm.raw())) {
             te += cast_positive(abs(adv->coefficient()));
+            if (diagnostics != nullptr) {
+                diagnostics->record(SweepingDetail::Reason::Other, cast_positive(abs(adv->coefficient())), 1u);
+            }
         } else {
             *curr = *adv;
             ++curr;
@@ -151,6 +183,9 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatEr
         ++adv;
     }
     e += te;
+    if (diagnostics != nullptr) {
+        diagnostics->finish_sweep(te);
+    }
 
     F::set_rounding_to_nearest();
     p.resize(static_cast<SizeType>(curr - p.begin()));
@@ -166,9 +201,13 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, F
 
     F::set_rounding_upward();
     FloatError<PR> te(e.precision());
+    auto* diagnostics = SweepingDetail::collector(e.precision());
     while (adv != end) {
         if (this->_discard(mag(adv->coefficient()).raw(), nrm.raw())) {
             te += mag(adv->coefficient());
+            if (diagnostics != nullptr) {
+                diagnostics->record(SweepingDetail::Reason::Other, mag(adv->coefficient()), 1u);
+            }
         } else {
             *curr = *adv;
             ++curr;
@@ -176,6 +215,9 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, F
         ++adv;
     }
     e += te;
+    if (diagnostics != nullptr) {
+        diagnostics->finish_sweep(te);
+    }
 
     F::set_rounding_to_nearest();
     p.resize(static_cast<SizeType>(curr - p.begin()));
@@ -210,9 +252,13 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>
 
     F::set_rounding_upward();
     FloatError<PR> te(0u, e.precision());
+    auto* diagnostics = SweepingDetail::collector(e.precision());
     while (adv != end) {
         if (this->_discard(mag(adv->coefficient()).raw(), nrm.raw())) {
             te += mag(adv->coefficient());
+            if (diagnostics != nullptr) {
+                diagnostics->record(SweepingDetail::Reason::Other, mag(adv->coefficient()), 1u);
+            }
         } else {
             *curr = *adv;
             ++curr;
@@ -220,9 +266,187 @@ Void RelativeSweeperBase<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>
         ++adv;
     }
     e += te;
+    if (diagnostics != nullptr) {
+        diagnostics->finish_sweep(te);
+    }
 
     F::set_rounding_to_nearest();
     p.resize(static_cast<SizeType>(curr - p.begin()));
+}
+
+namespace {
+
+//! \brief Select and charge one ordinary sweep using native directed arithmetic.
+//! \details Sum the mandatory terms first. The same certified total used in
+//! the budget comparison is charged to the model, avoiding a different
+//! summation order that could exceed the selected budget by roundoff.
+//! The coefficient magnitude callback must return a raw upper bound.
+template<class F, class X, class Magnitude>
+Void budget_sweep(Expansion<MultiIndex, X>& p, Error<F>& e,
+                  DegreeType maximum_degree, const F& budget, const F& early_charge,
+                  const Magnitude& magnitude, bool collect) {
+    using PR = typename F::PrecisionType;
+    ARIADNE_PRECONDITION(e.precision() == budget.precision());
+    ARIADNE_PRECONDITION(early_charge.precision() == budget.precision());
+    ARIADNE_PRECONDITION(is_finite(early_charge) && early_charge >= 0);
+    struct Candidate {
+        SizeType position;
+        F weight;
+    };
+    std::vector<Candidate> candidates;
+    std::vector<bool> removed(p.size(), false);
+    candidates.reserve(p.size());
+    Error<F> mandatory(0u, e.precision());
+    Error<F> optional(0u, e.precision());
+    SizeType mandatory_terms = 0u;
+    SizeType optional_terms = 0u;
+    const auto& source = p;
+    SizeType position = 0u;
+    for (auto iter = source.begin(); iter != source.end(); ++iter, ++position) {
+        const X coefficient = iter->coefficient();
+        const F weight = magnitude(coefficient);
+        if (SweeperDetail::exceeds_degree_cap(iter->index(), maximum_degree)) {
+            mandatory += Error<F>(weight);
+            removed[position] = true;
+            ++mandatory_terms;
+        } else if (is_finite(weight) && weight <= budget) {
+            // Nonfinite optional terms are never candidates for removal.
+            candidates.push_back(Candidate{position, weight});
+        }
+    }
+
+    Error<F> charge = Error<F>(early_charge) + mandatory;
+    Error<F> ordinary_charge = mandatory;
+    const bool exceeded = !(charge.raw() <= budget);
+    if (!exceeded) {
+        std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+            if (a.weight < b.weight) {
+                return true;
+            }
+            if (b.weight < a.weight) {
+                return false;
+            }
+            return a.position < b.position;
+        });
+        for (const auto& candidate: candidates) {
+            const Error<F> next = charge + Error<F>(candidate.weight);
+            if (!(next.raw() <= budget)) {
+                break;
+            }
+            charge = next;
+            ordinary_charge += Error<F>(candidate.weight);
+            optional += Error<F>(candidate.weight);
+            removed[candidate.position] = true;
+            ++optional_terms;
+        }
+    }
+
+    // Retain original expansion order, not the ranking order.
+    typename Expansion<MultiIndex, X>::Iterator curr = p.begin();
+    position = 0u;
+    for (auto iter = source.begin(); iter != source.end(); ++iter, ++position) {
+        if (!removed[position]) {
+            *curr = *iter;
+            ++curr;
+        }
+    }
+    p.resize(static_cast<SizeType>(curr - p.begin()));
+    e += charge;
+    if (collect) {
+        if (auto* diagnostics = SweepingDetail::collector<PR>(e.precision())) {
+            using SweepingDetail::Reason;
+            diagnostics->record(Reason::Degree, mandatory, mandatory_terms);
+            diagnostics->record(Reason::Magnitude, optional, optional_terms);
+            // Do not count the early tail again in ordinary-sweep telemetry.
+            diagnostics->finish_sweep(ordinary_charge);
+            ++diagnostics->budget_sweeps;
+            if (exceeded) {
+                ++diagnostics->mandatory_budget_exceeded;
+            }
+        }
+    }
+}
+
+} // namespace
+
+template<class F>
+Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const {
+    sweep_after_early_cutoff(p, e, F(0u, _coefficient_precision));
+}
+
+template<class F>
+Void ErrorBudgetSweeper<F>::sweep_after_early_cutoff(Expansion<MultiIndex, Float<PR>>& p,
+                                                     FloatError<PR>& e, const F& early_charge) const {
+    budget_sweep(p, e, _maximum_degree, _budget, early_charge, [](const F& coefficient) -> F { return abs(coefficient); }, true);
+}
+
+template<class F>
+Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatError<PR>& e) const {
+    budget_sweep(p, e, _maximum_degree, _budget, F(0u, _coefficient_precision), [](const FloatBounds<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
+}
+
+template<class F>
+Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, FloatError<PR>& e) const {
+    budget_sweep(p, e, _maximum_degree, _budget, F(0u, _coefficient_precision), [](const FloatUpperInterval<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
+}
+
+template<class F>
+Void ErrorBudgetSweeper<F>::_sweep(Expansion<MultiIndex, FloatApproximation<PR>>& p) const {
+    // Same selection on the stored approximate coefficients, but no
+    // validated error is available or reported for an approximate model.
+    FloatError<PR> ignored(0u, _coefficient_precision);
+    budget_sweep(p, ignored, _maximum_degree, _budget, F(0u, _coefficient_precision), [](const FloatApproximation<PR>& coefficient) -> F { return abs(coefficient.raw()); }, false);
+}
+
+template<class F>
+Void GradedPolicySweeper<F>::_sweep(Expansion<MultiIndex, Float<PR>>& p, FloatError<PR>& e) const {
+    if (_mode == GradedSweepMode::ErrorBudget) {
+        sweep_after_early_cutoff(p, e, F(0u, _coefficient_precision));
+    } else {
+        SweeperBase<F>::_sweep(p, e);
+    }
+}
+
+template<class F>
+Void GradedPolicySweeper<F>::sweep_after_early_cutoff(Expansion<MultiIndex, Float<PR>>& p,
+                                                      FloatError<PR>& e, const F& early_charge) const {
+    ARIADNE_PRECONDITION(e.precision() == _coefficient_precision);
+    ARIADNE_PRECONDITION(early_charge.precision() == _coefficient_precision);
+    ARIADNE_PRECONDITION(is_finite(early_charge) && early_charge >= 0);
+    if (_mode == GradedSweepMode::ErrorBudget) {
+        budget_sweep(p, e, _maximum_degree, _parameter, early_charge, [](const F& coefficient) -> F { return abs(coefficient); }, true);
+    } else {
+        e += Error<F>(early_charge);
+        SweeperBase<F>::_sweep(p, e);
+    }
+}
+
+template<class F>
+Void GradedPolicySweeper<F>::_sweep(Expansion<MultiIndex, FloatBounds<PR>>& p, FloatError<PR>& e) const {
+    if (_mode == GradedSweepMode::ErrorBudget) {
+        budget_sweep(p, e, _maximum_degree, _parameter, F(0u, _coefficient_precision), [](const FloatBounds<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
+    } else {
+        SweeperBase<F>::_sweep(p, e);
+    }
+}
+
+template<class F>
+Void GradedPolicySweeper<F>::_sweep(Expansion<MultiIndex, FloatUpperInterval<PR>>& p, FloatError<PR>& e) const {
+    if (_mode == GradedSweepMode::ErrorBudget) {
+        budget_sweep(p, e, _maximum_degree, _parameter, F(0u, _coefficient_precision), [](const FloatUpperInterval<PR>& coefficient) -> F { return mag(coefficient).raw(); }, true);
+    } else {
+        SweeperBase<F>::_sweep(p, e);
+    }
+}
+
+template<class F>
+Void GradedPolicySweeper<F>::_sweep(Expansion<MultiIndex, FloatApproximation<PR>>& p) const {
+    if (_mode == GradedSweepMode::ErrorBudget) {
+        FloatError<PR> ignored(0u, _coefficient_precision);
+        budget_sweep(p, ignored, _maximum_degree, _parameter, F(0u, _coefficient_precision), [](const FloatApproximation<PR>& coefficient) -> F { return abs(coefficient.raw()); }, false);
+    } else {
+        SweeperBase<F>::_sweep(p);
+    }
 }
 
 } // namespace Ariadne
