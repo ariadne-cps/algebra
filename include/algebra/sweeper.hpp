@@ -376,7 +376,7 @@ class NullSweeper : public SweeperMixin<NullSweeper<F>, F> {
     /** @brief Return the working precision. */
     inline PR precision() const { return _coefficient_precision; }
     /** @brief Discard the specified terms or coordinates. */
-    inline Bool discard(const MultiIndex&, const F& x) const { return x == 0.0; }
+    inline Bool discard(const MultiIndex&, const F& x) const { return is_zero(x); }
 
   private:
     /** @brief Write the value to the output stream. */

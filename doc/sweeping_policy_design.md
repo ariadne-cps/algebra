@@ -143,3 +143,13 @@ do not mutate or advance it in the callbacks or change the iterator API.
 These are compile corrections only: no change to selection, charging,
 rounding, diagnostic order, policy defaults or dependency pins. Build
 and test verification pending; do not propagate until verified.
+
+### Stage 3 NullSweeper compile correction, 2026-12-09
+
+The new DP/MP capability tests instantiate the existing NullSweeper and
+expose its previously invalid comparison of a raw Ariadne float with a
+C++ double literal. Use is_zero(x), confirmed available for both raw
+FloatDP and FloatMP in the pinned Numeric revision 1eae77a. This preserves
+exact-zero selection without conversion or allocation of a native zero
+per term. Retain all semantic tests. No changes to other policies,
+diagnostics, defaults or dependencies. Functional CI still required.
