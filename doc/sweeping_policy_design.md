@@ -153,3 +153,14 @@ FloatDP and FloatMP in the pinned Numeric revision 1eae77a. This preserves
 exact-zero selection without conversion or allocation of a native zero
 per term. Retain all semantic tests. No changes to other policies,
 diagnostics, defaults or dependencies. Functional CI still required.
+
+### Stage 3 MSVC degree capability correction, 2026-12-09
+
+MSVC /W4 /WX rejects the implicit unsigned-int to unsigned-short
+conversion inside std::optional<DegreeType> in AffineSweeper's
+hard_degree_cap return. Construct DegreeType{1u} explicitly before
+conversion to optional. Apply the same typed degree constants to all
+seven engaged expected-capability arguments in the DP/MP test, to
+avoid the identical warning when the test translation unit is built.
+All values, capability semantics and assertions are unchanged.
+Functional CI remains pending; no dependency or formatting changes.

@@ -467,13 +467,13 @@ Void test_sweeper_capabilities(PR precision) {
     check(Sweeper<F>(ThresholdSweeper<F>(precision, zero)), std::nullopt, zero, std::nullopt);
     check(Sweeper<F>(RelativeThresholdSweeper<F>(precision, threshold)), std::nullopt, std::nullopt, std::nullopt);
     check(Sweeper<F>(DegreeThresholdSweeper<F>(precision, 2u, zero, threshold)), std::nullopt, std::nullopt, std::nullopt);
-    check(Sweeper<F>(AffineSweeper<F>(precision)), 1u, std::nullopt, std::nullopt);
-    check(Sweeper<F>(GradedSweeper<F>(precision, 0u)), 0u, std::nullopt, std::nullopt);
-    check(Sweeper<F>(GradedThresholdSweeper<F>(precision, 3u, zero)), 3u, zero, std::nullopt);
-    check(Sweeper<F>(ErrorBudgetSweeper<F>(precision, 3u, zero)), 3u, std::nullopt, zero);
-    check(Sweeper<F>(GradedPolicySweeper<F>(precision, 0u)), 0u, std::nullopt, std::nullopt);
-    check(Sweeper<F>(GradedPolicySweeper<F>(precision, 3u, GradedSweepMode::Threshold, zero)), 3u, zero, std::nullopt);
-    check(Sweeper<F>(GradedPolicySweeper<F>(precision, 3u, GradedSweepMode::ErrorBudget, zero)), 3u, std::nullopt, zero);
+    check(Sweeper<F>(AffineSweeper<F>(precision)), DegreeType{1u}, std::nullopt, std::nullopt);
+    check(Sweeper<F>(GradedSweeper<F>(precision, 0u)), DegreeType{0u}, std::nullopt, std::nullopt);
+    check(Sweeper<F>(GradedThresholdSweeper<F>(precision, 3u, zero)), DegreeType{3u}, zero, std::nullopt);
+    check(Sweeper<F>(ErrorBudgetSweeper<F>(precision, 3u, zero)), DegreeType{3u}, std::nullopt, zero);
+    check(Sweeper<F>(GradedPolicySweeper<F>(precision, 0u)), DegreeType{0u}, std::nullopt, std::nullopt);
+    check(Sweeper<F>(GradedPolicySweeper<F>(precision, 3u, GradedSweepMode::Threshold, zero)), DegreeType{3u}, zero, std::nullopt);
+    check(Sweeper<F>(GradedPolicySweeper<F>(precision, 3u, GradedSweepMode::ErrorBudget, zero)), DegreeType{3u}, std::nullopt, zero);
 
     // Independent oracle: degree-one truncation retains the stored zero,
     // drops the quadratic term, and charges its magnitude exactly once.

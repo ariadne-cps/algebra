@@ -396,7 +396,7 @@ class AffineSweeper : public SweeperMixin<AffineSweeper<F>, F> {
     inline PR precision() const { return _coefficient_precision; }
     /** @brief Discard the specified terms or coordinates. */
     inline Bool discard(const MultiIndex& a, const F&) const { return SweeperDetail::exceeds_degree_cap(a, 1u); }
-    std::optional<DegreeType> hard_degree_cap() const override { return 1u; }
+    std::optional<DegreeType> hard_degree_cap() const override { return DegreeType{1u}; }
 
   private:
     /** @brief Write the value to the output stream. */
