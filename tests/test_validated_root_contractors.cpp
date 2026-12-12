@@ -277,5 +277,23 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_rejections(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_rejections(MultiplePrecision(80u)));
     });
+    suite.add("dimension precondition failures", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        using X = FloatBounds<DoublePrecision>;
+        const X zero(0u, dp), one(1u, dp);
+        const Vector<X> center(1u, one);
+        const Vector<X> box(1u, one);
+        const Vector<X> wrong_size(2u, one);
+        const Matrix<X> identity = Matrix<X>::identity(1u, zero);
+        const Matrix<X> wrong_matrix(2u, 2u, zero);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)krawczyk_image(center, wrong_size, identity, box, identity));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)krawczyk_image(center, center, wrong_matrix, box, identity));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)krawczyk_image(center, center, identity, wrong_size, identity));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)krawczyk_image(center, center, identity, box, wrong_matrix));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)krawczyk_certifies_unique_root(center, wrong_size, identity, box, identity));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)krawczyk_certifies_unique_root(center, center, wrong_matrix, box, identity));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)krawczyk_certifies_unique_root(center, center, identity, wrong_size, identity));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)krawczyk_certifies_unique_root(center, center, identity, box, wrong_matrix));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
