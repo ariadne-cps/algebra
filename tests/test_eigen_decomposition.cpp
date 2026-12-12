@@ -1255,6 +1255,79 @@ Void test_nearly_defective_inconclusive(PR precision) {
                                           !result.data);
 }
 
+//! \brief Hand-crafted Schur data violating a structural precondition is
+//! rejected with INCONCLUSIVE by the approximate complex solver.
+template<class PR>
+Void test_malformed_schur_data_rejections(PR precision) {
+    using X = FloatApproximation<PR>;
+    using Status = detail::ComplexEigenDecompositionStatus;
+    const X zero(0u, precision), one(1u, precision);
+    auto& ctx = AlgebraTesting::context();
+    const detail::ComplexEigenDecomposition<ApproximateTag, PR> solver(precision);
+
+    Matrix<X> a(2u, 2u, zero);
+    a[0u][0u] = one;
+    a[1u][1u] = one;
+
+    Matrix<X> identity(2u, 2u, zero);
+    identity[0u][0u] = one;
+    identity[1u][1u] = one;
+
+    const auto expect_inconclusive = [&](const auto& result) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.status == Status::INCONCLUSIVE && !result.data);
+    };
+
+    // Empty input is unsupported regardless of the supplied factors.
+    {
+        SchurDecompositionData<ApproximateTag, PR> empty{Matrix<X>(0u, 0u, zero), Matrix<X>(0u, 0u, zero), {}};
+        const auto result = solver(Matrix<X>(0u, 0u, zero), empty);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.status == Status::UNSUPPORTED_DIMENSION && !result.data);
+    }
+    // Orthogonal factor of the wrong size.
+    expect_inconclusive(solver(a, SchurDecompositionData<ApproximateTag, PR>{
+                                      Matrix<X>(3u, 3u, zero), identity, {1u, 1u}
+    }));
+    // A diagonal block wider than two.
+    expect_inconclusive(solver(a, SchurDecompositionData<ApproximateTag, PR>{
+                                      identity, identity, {3u}}));
+    // Block sizes that do not sum to the matrix order.
+    expect_inconclusive(solver(a, SchurDecompositionData<ApproximateTag, PR>{
+                                      identity, identity, {1u}}));
+    // A non-finite spectral root on a 1x1 block.
+    {
+        const X huge = X(1e308, precision) * X(1e308, precision);
+        Matrix<X> tri(2u, 2u, zero);
+        tri[0u][0u] = huge;
+        expect_inconclusive(solver(a, SchurDecompositionData<ApproximateTag, PR>{
+                                          identity, tri, {1u, 1u}
+        }));
+    }
+    // Repeated huge roots trigger the fallback; the consistency residual
+    // against the small input overflows and must be rejected.
+    {
+        const X huge(1e308, precision);
+        Matrix<X> tri(2u, 2u, zero);
+        tri[0u][0u] = huge;
+        tri[1u][1u] = huge;
+        expect_inconclusive(solver(a, SchurDecompositionData<ApproximateTag, PR>{
+                                          identity, tri, {1u, 1u}
+        }));
+    }
+    // The validated solver never accepts externally supplied Schur data.
+    {
+        using BX = FloatBounds<PR>;
+        Matrix<BX> videntity(2u, 2u, BX(0u, precision));
+        videntity[0u][0u] = BX(1u, precision);
+        videntity[1u][1u] = BX(1u, precision);
+        Matrix<BX> va(2u, 2u, BX(0u, precision));
+        const detail::ComplexEigenDecomposition<ValidatedTag, PR> vsolver(precision);
+        const auto result = vsolver(va, SchurDecompositionData<ValidatedTag, PR>{
+                                            videntity, videntity, {1u, 1u}
+        });
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, result.status == Status::INCONCLUSIVE && !result.data);
+    }
+}
+
 template<class PR>
 Void test_approximate_squarefree_real_basis(PR precision) {
     using X = FloatApproximation<PR>;
@@ -3012,6 +3085,8 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonsymmetric_approximate(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_approximate_squarefree_real_basis(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nearly_defective_inconclusive(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_malformed_schur_data_rejections(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_malformed_schur_data_rejections(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_approximate_squarefree_real_basis(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_degenerate_dense_nonsymmetric(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_degenerate_dense_nonsymmetric(MultiplePrecision(80u)));
