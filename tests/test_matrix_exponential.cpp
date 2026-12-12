@@ -256,6 +256,12 @@ void test_exponential_limits(PR precision) {
         dense[0u][0u] = dense[1u][1u] = VX(diagonal);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(dense)));
 
+        // Row sums overflow immediately; the radius must be recomputed
+        // after scaling, and the final squaring overflows to INCONCLUSIVE.
+        const Raw huge = shft(Raw(1u, precision), Int(1023));
+        const Matrix<VX> huge_family(2u, 2u, VX(huge));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(validated(huge_family)));
+
         // The first row sum overflows, but A^2=0 and the entries of I+A
         // are representable. The row sum must be recomputed after scaling.
         const AX extent(ExactDouble(std::ldexp(1.0, 1023)), precision);

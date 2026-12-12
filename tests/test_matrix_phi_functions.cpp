@@ -325,6 +325,13 @@ void test_phi_limits(PR precision) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(direct(rapid_growth, 1u)));
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(augmented(rapid_growth, 1u)));
 
+        // Row sums overflow: the augmented work matrix and the direct
+        // scaling budget both reject the family.
+        const Raw huge = shft(Raw(1u, precision), Int(1023));
+        const Matrix<VX> huge_family(2u, 2u, VX(huge));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(direct(huge_family, 1u)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(augmented(huge_family, 1u)));
+
         // exp(710) exceeds binary64 while phi_1(710) remains finite.
         // The entire result must fail even when the higher order fits.
         const Matrix<VX> first_block_overflow(1u, 1u, VX(710u, precision));
