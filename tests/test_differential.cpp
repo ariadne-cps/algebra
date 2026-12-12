@@ -938,12 +938,12 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         using X = RoundedFloatDP;
         using DF = Differential<X>;
-        const X zero(0u, dp), one(1u, dp), two(2u, dp);
+        const X zero(0u, dp), one(1u, dp), two_value(2u, dp);
         // Disjoint supports exercise the merge branches of Add and Sub.
         DF x(2u, 2u, zero);
         x[MultiIndex({2u, 0u})] = one;
         DF y(2u, 2u, zero);
-        y[MultiIndex({0u, 1u})] = two;
+        y[MultiIndex({0u, 1u})] = two_value;
         const DF sum = x + y;
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), sum.expansion().size(), 2u);
         const DF diff = x - y;
