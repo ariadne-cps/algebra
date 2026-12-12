@@ -754,5 +754,20 @@ int main(int argc, char** argv) {
 
         TestPolynomial().test();
     });
+    suite.add("disjoint support arithmetic", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        using P = Polynomial<MultiIndex, RoundedFloatDP>;
+        const RoundedFloatDP zero(0u, dp), one(1u, dp), two(2u, dp);
+        P x(2u, zero);
+        x[MultiIndex({2u, 0u})] = one;
+        P y(2u, zero);
+        y[MultiIndex({0u, 1u})] = two;
+        const P sum = x + y;
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), sum.expansion().size(), 2u);
+        const P diff = x - y;
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), diff.expansion().size(), 2u);
+        const P prod = x * y;
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), prod[MultiIndex({2u, 1u})], two);
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

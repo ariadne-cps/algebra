@@ -934,5 +934,24 @@ int main(int argc, char** argv) {
         TestDifferential<Differential<FloatDPApproximation> > tf;
         TestDifferentialVector<Differential<FloatDPApproximation> > tfv;
     });
+    suite.add("disjoint support arithmetic", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        using X = RoundedFloatDP;
+        using DF = Differential<X>;
+        const X zero(0u, dp), one(1u, dp), two(2u, dp);
+        // Disjoint supports exercise the merge branches of Add and Sub.
+        DF x(2u, 2u, zero);
+        x[MultiIndex({2u, 0u})] = one;
+        DF y(2u, 2u, zero);
+        y[MultiIndex({0u, 1u})] = two;
+        const DF sum = x + y;
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), sum.expansion().size(), 2u);
+        const DF diff = x - y;
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), diff.expansion().size(), 2u);
+        // abs of a differential with zero value throws.
+        DF z(2u, 1u, zero);
+        z[MultiIndex({0u, 0u})] = zero;
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)abs(z));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
