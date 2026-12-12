@@ -179,6 +179,16 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)validated_series[0]);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)exact_series[0]);
 
+        AnalyticFunction analytic_log{Log()};
+        AnalyticFunction analytic_sin{Sin()};
+        AnalyticFunction analytic_cos{Cos()};
+        const auto log_series = analytic_log.series(FloatDPBounds(2.0_x, dp));
+        const auto sin_series = analytic_sin.series(FloatDPBounds(0.5_x, dp));
+        const auto cos_series = analytic_cos.series(FloatDPBounds(0.5_x, dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)log_series[2]);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)sin_series[2]);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)cos_series[2]);
+
         std::ostringstream analytic_stream;
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), analytic_stream << analytic_exp);
     });

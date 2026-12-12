@@ -295,5 +295,12 @@ int main(int argc, char** argv) {
 
         TestGraded<RoundedFloatDP>(dp).test();
     });
+    suite.add("create_zero", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        Graded<FloatDP> g(FloatDP(1u, dp));
+        g.append(FloatDP(2u, dp));
+        const auto z = g.create_zero();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), z.degree() == g.degree());
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

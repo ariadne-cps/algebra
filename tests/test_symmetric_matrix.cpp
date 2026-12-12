@@ -110,5 +110,15 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_construction_and_access());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_dense_conversion());
     });
+    suite.add("stream output", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        SymmetricMatrix<FloatDP> m(2u, FloatDP(0u, dp));
+        m.at(0u, 0u) = FloatDP(1u, dp);
+        m.at(1u, 1u) = FloatDP(2u, dp);
+        m.at(0u, 1u) = FloatDP(0.5_x, dp);
+        std::ostringstream os;
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), os << m);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), !os.str().empty());
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

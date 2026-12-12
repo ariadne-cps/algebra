@@ -380,6 +380,16 @@ int main(int argc, char** argv) {
         const MultiIndex unit = MultiIndex::unit(2u, 1u);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), unit.get(1u) == 1u && unit.get(0u) == 0u);
     });
+    suite.add("default construction and resize", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        MultiIndex mi;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), mi.size() == 0u);
+        mi.resize(3u);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), mi.size() == 3u);
+        mi.resize(3u);
+        mi.resize(1u);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), mi.size() == 1u);
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
 

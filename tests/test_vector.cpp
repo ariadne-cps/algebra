@@ -415,5 +415,12 @@ int main(int argc, char** argv) {
 
         TestVector().test();
     });
+    suite.add("norm and join coverage", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const Vector<FloatDP> v({1.0_x, 2.0_x}, dp);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)two_norm(v));
+        const Vector<FloatDP> w({3.0_x}, dp);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), join(v, w).size() == 3u);
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

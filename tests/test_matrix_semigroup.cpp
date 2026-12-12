@@ -232,5 +232,19 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_semigroup_bounds(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_semigroup_bounds(MultiplePrecision(80u)));
     });
+    suite.add("bound edge cases", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        using X = FloatBounds<DoublePrecision>;
+        using Raw = typename X::RawType;
+        const FloatUpperBound<DoublePrecision> mu(FloatDP(1u, dp));
+        const X zero_time(0.0_x, dp);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)semigroup_bound(mu, zero_time));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)semigroup_integral_bound(mu, zero_time));
+        Matrix<X> A(2u, 2u, X(0u, dp));
+        A[0u][1u] = X(1u, dp);
+        Vector<Raw> extreme(2u, Raw(1u, dp));
+        extreme[0u] = 0x1p1000_x;
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)weighted_log_norm(A, extreme));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

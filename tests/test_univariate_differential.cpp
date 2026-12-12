@@ -171,5 +171,16 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_derivative());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_factory_and_misc());
     });
+    suite.add("division and reciprocal", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        D x(2u, X(1u, dp));
+        x[1u] = X(1u, dp);
+        D y(2u, X(2u, dp));
+        y[1u] = X(1u, dp);
+        const auto q = x / y;
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)q[0]);
+        const auto r = rec(y);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)r[0]);
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
