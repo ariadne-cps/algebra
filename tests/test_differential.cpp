@@ -912,6 +912,11 @@ int main(int argc, char** argv) {
 
         MultiplePrecision mp(128);
         test_differential_tpl_instantiation_branches<RoundedFloatDP>(dp);
+        {
+            const Differential<RoundedFloatDP> x(1u, 1u, dp);
+            const auto z = create_zero(x);
+            ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), z.degree(), x.degree());
+        }
         test_differential_tpl_instantiation_branches<FloatDPApproximation>(dp);
         test_differential_tpl_instantiation_branches<FloatDPBounds>(dp);
         test_differential_tpl_instantiation_branches<FloatDPUpperInterval>(dp);

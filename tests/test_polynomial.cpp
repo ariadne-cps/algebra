@@ -668,6 +668,7 @@ Void TestPolynomial::test_evaluate_univariate_without_constant() {
 
 Void TestPolynomial::test_variables() {
     ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), UnivariatePolynomial<RoundedFloatDP>::coordinates(SizeOne(), dp));
+    ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), UnivariatePolynomial<RoundedFloatDP>::variables(SizeOne(), dp));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)MultivariatePolynomial<RoundedFloatDP>::coordinate(2u, 2u, dp));
 
     Vector<MultivariatePolynomial<RoundedFloatDP>> x = MultivariatePolynomial<RoundedFloatDP>::variables(3, dp);
