@@ -1237,6 +1237,24 @@ Void test_nonsymmetric_approximate(PR precision) {
 }
 
 //! \brief The public approximate facade recovers real semisimple repetitions.
+//! \brief A defective Jordan block fails the numerical-nullity certificate.
+template<class PR>
+Void test_nearly_defective_inconclusive(PR precision) {
+    using X = FloatApproximation<PR>;
+    const X zero(0u, precision), one(1u, precision);
+    auto& ctx = AlgebraTesting::context();
+    // The Jordan block has a repeated eigenvalue but geometric multiplicity one.
+    Matrix<X> jordan(2u, 2u, zero);
+    jordan[0u][0u] = one;
+    jordan[0u][1u] = one;
+    jordan[1u][1u] = one;
+    const auto result = detail::eigen_decomposition_impl<ApproximateTag, PR>(
+        jordan, precision, true);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      result.status == EigenDecompositionStatus::INCONCLUSIVE &&
+                                          !result.data);
+}
+
 template<class PR>
 Void test_approximate_squarefree_real_basis(PR precision) {
     using X = FloatApproximation<PR>;
@@ -2993,6 +3011,7 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonsymmetric_approximate(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonsymmetric_approximate(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_approximate_squarefree_real_basis(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nearly_defective_inconclusive(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_approximate_squarefree_real_basis(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_degenerate_dense_nonsymmetric(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_degenerate_dense_nonsymmetric(MultiplePrecision(80u)));

@@ -377,6 +377,8 @@ int main(int argc, char** argv) {
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), mi.get(1u) == 3u);
         mi.set(0u, 5u);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), mi.get(0u) == 5u);
+        const MultiIndex unit = MultiIndex::unit(2u, 1u);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), unit.get(1u) == 1u && unit.get(0u) == 0u);
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
