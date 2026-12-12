@@ -1242,5 +1242,55 @@ int main(int argc, char** argv) {
         const ExpansionConstReference<UniIndex, FloatDP> r1(*first), r2(*first);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(r1, r2));
     });
+    suite.add("expansion edge coverage", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        using E = Expansion<MultiIndex, double>;
+        // Zero coefficients are skipped by the list constructor.
+        E with_zero({
+            {{0u, 0u}, 0.0},
+            {{1u, 0u}, 2.0}
+        });
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), with_zero.size() == 1u);
+        // Growing resize appends zero terms.
+        E growing({
+            {{0u, 0u}, 1.0}
+        });
+        growing.resize(3u);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), growing.size() == 3u);
+        // combine_terms merges duplicate indices.
+        E dup(2u, std::tuple<>());
+        dup.append(MultiIndex({0u, 0u}), 1.0);
+        dup.append(MultiIndex({0u, 0u}), 2.0);
+        combine_terms(dup);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          dup.size() == 1u && dup[MultiIndex({0u, 0u})] == 3.0);
+        // Equality against an expansion with a trailing zero term.
+        E a({
+            {{0u, 0u}, 1.0}
+        });
+        E b({
+            {{0u, 0u}, 1.0},
+            {{1u, 0u}, 0.0}
+        });
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(a, b));
+        // find on a missing index runs to the end.
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                          a.find(MultiIndex({1u, 1u})) == a.end());
+        // Streaming with positive, negative and non-unit coefficients.
+        E w({
+            {{0u, 0u},  2.0},
+            {{1u, 0u},  3.0},
+            {{0u, 1u}, -4.0}
+        });
+        std::ostringstream os;
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), os << w);
+        // SortedExpansion accessors on a missing index.
+        SortedExpansion<MultiIndex, double, GradedIndexLess> se(E(2u, std::tuple<>()));
+        se.insert(MultiIndex({0u, 0u}), 1.0);
+        (void)se.get(MultiIndex({1u, 0u}));
+        (void)se.at(MultiIndex({1u, 0u}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(),
+                                             se.insert(MultiIndex({0u, 0u}), 2.0));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
