@@ -133,6 +133,7 @@ template<class X>
 Void TestChebyshevPolynomial<X>::test_univariate() {
     UnivariateChebyshevPolynomial<X> one = UnivariateChebyshevPolynomial<X>::constant(1, pr);
     UnivariateChebyshevPolynomial<X> x = UnivariateChebyshevPolynomial<X>::coordinate(pr);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), x.degree(), 1u);
 
     std::function<X(DegreeType)> coefficients = [this](DegreeType i) {
         return X(static_cast<Nat>(i) + 1u, pr);

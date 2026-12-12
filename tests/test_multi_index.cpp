@@ -369,6 +369,15 @@ int main(int argc, char** argv) {
 
         TestMultiIndex().test();
     });
+    suite.add("index data accessors", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+
+        MultiIndex mi({1u, 3u});
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), mi.get(0u) == 1u);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), mi.get(1u) == 3u);
+        mi.set(0u, 5u);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), mi.get(0u) == 5u);
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
 

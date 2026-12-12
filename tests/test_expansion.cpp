@@ -1230,5 +1230,17 @@ int main(int argc, char** argv) {
         TestExpansion<RoundedFloatDP>(zero_dp).test();
         TestExpansion<Rounded<FloatMP>>(zero_mp).test();
     });
+    suite.add("swap and reference sameness helpers", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+
+        UniIndex a(1u), b(2u);
+        swap(a, b);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), a == 2u && b == 1u);
+        Expansion<UniIndex, FloatDP> univariate(SizeOne(), double_precision);
+        univariate.append(UniIndex(2u), FloatDP(1u, double_precision));
+        const auto first = univariate.begin();
+        const ExpansionConstReference<UniIndex, FloatDP> r1(*first), r2(*first);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(r1, r2));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
