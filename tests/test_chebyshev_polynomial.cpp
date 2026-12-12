@@ -39,6 +39,7 @@
 
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 
 #include "algebra/chebyshev_polynomial.hpp"
 #include "algebra/chebyshev_polynomial.tpl.hpp"
@@ -265,6 +266,22 @@ int main(int argc, char** argv) {
         MultiplePrecision mp(128);
         TestChebyshevPolynomial<FloatDPApproximation>(dp).test();
         TestChebyshevPolynomial<FloatMPApproximation>(mp).test();
+    });
+    suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        using X = FloatDPApproximation;
+        using P = MultivariateChebyshevPolynomial<X>;
+        // Disjoint supports exercise the Add merge branches.
+        P a = P::coordinate(2u, 0u, dp);
+        P b = P::coordinate(2u, 1u, dp);
+        const P sum = a + b;
+        const Vector<X> point({X(3u, dp), X(5u, dp)});
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), evaluate(sum, point) == X(8u, dp));
+        // Streaming a non-first negative coefficient prints a '+' separator.
+        P mixed = P::constant(2u, X(2u, dp)) - P::coordinate(2u, 1u, dp);
+        std::ostringstream os;
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), os << mixed);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), os.str().find('+') != String::npos);
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
