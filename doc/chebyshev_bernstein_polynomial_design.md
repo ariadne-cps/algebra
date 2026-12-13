@@ -143,3 +143,37 @@ rejection. Add a DP maximum-degree generator case with a prompt wrap guard.
 The tests inspect coefficients rather than evaluating large-degree series.
 No existing assertion, binding, workflow, concept or dependency pin changed.
 CI pending; no local compilation or apply-format.
+
+## 2026-12-13 — A1 validated coefficient arithmetic
+
+A0 reference 1681e6ec6a35e8878bf1d9bd971cb9254494fa23 passed Ubuntu,
+macOS, Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+All nine new approximate Chebyshev cases passed, including the boundary
+cases. The two previous GCC x86 dependency setup failures are no longer
+present at this baseline. A0 is complete within its basic arithmetic scope.
+
+Explicitly instantiate both univariate and multivariate Chebyshev polynomial
+classes for FloatDPBounds and FloatMPBounds in the library, in addition to
+the existing approximate types. This follows the monomial polynomial's
+coefficient paradigm rather than introducing a separate model hierarchy.
+The Bounds coefficients denote independently uncertain real coefficients;
+there is no arbitrary uniform function remainder at the Algebra level.
+No change to the existing arithmetic algorithms in this increment.
+
+Two new DP/MP128 cases exercise non-singleton coefficients [2,3] and
+[-1,1], native expansion construction and coefficient replacement, exact
+dyadic point evaluation, coefficient magnitude bounds, zero, halving,
+addition, negation, scaling, basis-product identities and non-dyadic scalar
+division followed by multiplication. In particular a coefficient containing
+zero must not be discarded. Independently derived endpoint tests check both
+inclusion directions for the natural interval evaluation of the resulting
+polynomial. Products can lose dependencies between coefficients generated
+from the same source; check inclusion of the tighter analytic value set as
+well as the expected wider interval evaluation. These are not claims of
+optimal interval polynomial range or exact family equality after arithmetic.
+
+The new registrations and explicit instantiations need CI verification.
+Mixed coefficient/argument types, certified range over a box, conversions,
+calculus, restriction and Python parity are still open A1 work. No binding,
+workflow, gitlink, public concept or pre-existing assertion changes; no local
+compilation or apply-format.

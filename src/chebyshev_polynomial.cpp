@@ -49,4 +49,9 @@ template class UnivariateChebyshevPolynomial<FloatMPApproximation>;
 template class MultivariateChebyshevPolynomial<FloatDPApproximation>;
 template class MultivariateChebyshevPolynomial<FloatMPApproximation>;
 
+template class UnivariateChebyshevPolynomial<FloatDPBounds>;
+template class UnivariateChebyshevPolynomial<FloatMPBounds>;
+template class MultivariateChebyshevPolynomial<FloatDPBounds>;
+template class MultivariateChebyshevPolynomial<FloatMPBounds>;
+
 } // namespace Ariadne

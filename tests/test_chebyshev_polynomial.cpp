@@ -490,6 +490,92 @@ void test_maximum_degree_generator() {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), generated[limit], X(1u, dp));
 }
 
+
+//! \brief Check enclosure inclusion and tightness for independent interval coefficients.
+template<class X>
+void test_validated_coefficients(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X one(1u, precision);
+    const X zero_value(0u, precision);
+    const X uncertain(2.0_x, 3.0_x, precision);
+    const X crosses_zero(-1.0_x, 1.0_x, precision);
+    const X point(0.5_x, precision);
+    const auto check_bounds = [&](const X& actual, const X& expected) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, expected, actual);
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, actual, expected);
+    };
+
+    // p(t) = 1 + b T_1(t) + a T_2(t), a in [2,3], b in [-1,1].
+    Expansion<UniIndex, X> univariate_terms(SizeOne(), precision);
+    univariate_terms.append(UniIndex(2u), uncertain);
+    univariate_terms.append(UniIndex(0u), one);
+    U univariate(univariate_terms);
+    univariate.set_coefficient(1u, crosses_zero);
+    check_bounds(univariate[1u], crosses_zero);
+    check_bounds(univariate[2u], uncertain);
+    check_bounds(univariate[3u], zero_value);
+    check_bounds(evaluate(univariate, point), X(-1.0_x, 0.5_x, precision));
+    check_bounds(evaluate(univariate, X(-1, precision)), X(2.0_x, 5.0_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), univariate.sup_norm(), mag(X(5u, precision)));
+    check_bounds(evaluate(nul(univariate), point), zero_value);
+    check_bounds(evaluate(hlf(univariate), point), X(-0.5_x, 0.25_x, precision));
+    check_bounds(evaluate(univariate + one, point), X(0.0_x, 1.5_x, precision));
+    check_bounds(evaluate(-univariate, point), X(-0.5_x, 1.0_x, precision));
+    check_bounds(evaluate(univariate * X(2u, precision), point), X(-2.0_x, 1.0_x, precision));
+
+    // T_1 T_2 = (T_3+T_1)/2; T_1 T_1 = (T_2+T_0)/2.
+    const U product = univariate * U::coordinate(precision);
+    check_bounds(product[0u], X(-0.5_x, 0.5_x, precision));
+    check_bounds(product[1u], X(2.0_x, 2.5_x, precision));
+    check_bounds(product[2u], X(-0.5_x, 0.5_x, precision));
+    check_bounds(product[3u], X(1.0_x, 1.5_x, precision));
+    const X product_value = evaluate(product, point);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(-0.5_x, 0.25_x, precision), product_value);
+    check_bounds(product_value, X(-1.25_x, 1.0_x, precision));
+    const X three(3u, precision);
+    const U divided = univariate / three;
+    const X reconstructed = evaluate(divided * three, point);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(-1.0_x, 0.5_x, precision), reconstructed);
+
+    // q(s,t) = 1 + a T_2(s)T_1(t) + b T_1(s).
+    const MultiIndex mixed_index{2u, 1u};
+    const MultiIndex x_index{1u, 0u};
+    const Vector<X> argument{point, X(-0.25_x, precision)};
+    Expansion<MultiIndex, X> multivariate_terms(2u, precision);
+    multivariate_terms.append(mixed_index, uncertain);
+    multivariate_terms.append(MultiIndex::zero(2u), one);
+    V multivariate(multivariate_terms);
+    multivariate.set_coefficient(x_index, crosses_zero);
+    check_bounds(multivariate[mixed_index], uncertain);
+    check_bounds(multivariate[x_index], crosses_zero);
+    check_bounds(evaluate(multivariate, argument), X(0.75_x, 1.875_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), multivariate.sup_norm(), mag(X(5u, precision)));
+    check_bounds(evaluate(hlf(multivariate), argument), X(0.375_x, 0.9375_x, precision));
+    check_bounds(evaluate(nul(multivariate), argument), zero_value);
+    check_bounds(evaluate(multivariate + one, argument), X(1.75_x, 2.875_x, precision));
+
+    const V tensor_product = multivariate * V::coordinate(2u, 1u, precision);
+    const MultiIndex sum_index{2u, 2u};
+    const MultiIndex difference_index{2u, 0u};
+    const MultiIndex cross_index{1u, 1u};
+    const MultiIndex y_index{0u, 1u};
+    check_bounds(tensor_product[sum_index], X(1.0_x, 1.5_x, precision));
+    check_bounds(tensor_product[difference_index], X(1.0_x, 1.5_x, precision));
+    check_bounds(tensor_product[cross_index], crosses_zero);
+    check_bounds(tensor_product[y_index], one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), tensor_product.number_of_terms(), 4u);
+    const X tensor_value = evaluate(tensor_product, argument);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(-0.46875_x, -0.1875_x, precision), tensor_value);
+    check_bounds(tensor_value, X(-0.6875_x, 0.03125_x, precision));
+    const X tensor_reconstructed = evaluate((multivariate / three) * three, argument);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(0.75_x, 1.875_x, precision), tensor_reconstructed);
+    const V copied(multivariate.expansion());
+    check_bounds(evaluate(copied, argument), X(0.75_x, 1.875_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), copied.precision(), precision);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), copied.argument_size(), 2u);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -536,6 +622,14 @@ int main(int argc, char** argv) {
     suite.add("maximum degree generator DP", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_maximum_degree_generator();
+    });
+    suite.add("validated coefficient arithmetic DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_validated_coefficients<FloatDPBounds>(dp);
+    });
+    suite.add("validated coefficient arithmetic MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_validated_coefficients<FloatMPBounds>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
