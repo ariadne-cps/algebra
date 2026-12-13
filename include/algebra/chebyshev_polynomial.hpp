@@ -56,6 +56,7 @@
 #include "algebra/operations.hpp"
 #include "algebra/vector.hpp"
 #include "utility/array.hpp"
+#include "utility/container.hpp"
 #include "utility/macros.hpp"
 #include "utility/pointer.hpp"
 #include "utility/typedefs.hpp"
@@ -234,7 +235,7 @@ auto UnivariateChebyshevPolynomial<X>::_evaluate(const UnivariateChebyshevPolyno
     R p = x * 0 + 1;
     R c(x);
     R n(x);
-    Y tx = x * 2;
+    R tx = c * 2;
     SizeType k = 1;
     auto iter = f._terms.begin();
     if (iter->index() == 0) {
@@ -338,6 +339,11 @@ class MultivariateChebyshevPolynomial
     X operator()(const Vector<X>& x) const;
     /** @brief Evaluate at the supplied argument. */
     friend X evaluate(const ChebyshevPolynomial<X>& f, const Vector<X>& x) { return f(x); }
+    /** @brief Evaluate with mixed coefficient and argument types, retaining the arithmetic result type. */
+    template<class Y>
+    friend auto evaluate(const ChebyshevPolynomial<X>& f, const Vector<Y>& x) -> ArithmeticType<X, Y> {
+        return _evaluate(f, x);
+    }
 
   private:
 
@@ -362,6 +368,13 @@ class MultivariateChebyshevPolynomial
     static ChebyshevPolynomial<X> apply(Add, ChebyshevPolynomial<X> cm1, const Scalar<X>& s2);
     /** @brief Apply the supplied operation to the operands. */
     static ChebyshevPolynomial<X> apply(Mul, ChebyshevPolynomial<X> cm1, const Scalar<X>& s2);
+
+  private:
+    /** @brief Common native and mixed tensor-product evaluation kernel. */
+    template<class Y>
+    static auto _evaluate(const ChebyshevPolynomial<X>& f, const Vector<Y>& x) -> ArithmeticType<X, Y>;
+
+  public:
     /** @brief Write the value to the output stream. */
     OutputStream& _write(OutputStream& os) const;
 };
@@ -369,6 +382,58 @@ class MultivariateChebyshevPolynomial
 /** @brief Operations supported by algebra objects. */
 template<class X>
 struct AlgebraOperations<MultivariateChebyshevPolynomial<X>, X> : public MultivariateChebyshevPolynomial<X> {};
+
+namespace ChebyshevPolynomialDetail {
+
+/** @brief Workspace of Chebyshev basis values for polynomial evaluation. */
+template<class X>
+class ChebyshevValues {
+    mutable List<X> _lst;
+
+  public:
+    /** @brief Construct a \c ChebyshevValues from x. */
+    ChebyshevValues(const X& x) : _lst() {
+        _lst.reserve(16);
+        _lst.append(X(1, x.precision()));
+        _lst.append(x);
+    }
+    /** @brief Return the selected element or component. */
+    const X& operator[](SizeType i) const {
+        for (SizeType j = _lst.size(); j <= i; ++j) {
+            _lst.append(2 * _lst[1] * _lst[j - 1] - _lst[j - 2]);
+        }
+        return _lst[i];
+    }
+};
+
+} // namespace ChebyshevPolynomialDetail
+
+template<class X>
+template<class Y>
+auto MultivariateChebyshevPolynomial<X>::_evaluate(const ChebyshevPolynomial<X>& f, const Vector<Y>& x) -> ArithmeticType<X, Y> {
+    using R = ArithmeticType<X, Y>;
+    ARIADNE_PRECONDITION(x.size() == f.argument_size());
+
+    R r(x.zero_element());
+    if (f._terms.empty()) {
+        return r;
+    }
+
+    List<ChebyshevPolynomialDetail::ChebyshevValues<R>> values;
+    values.reserve(x.size());
+    for (SizeType i = 0u; i != x.size(); ++i) {
+        values.append(ChebyshevPolynomialDetail::ChebyshevValues<R>(R(x[i])));
+    }
+
+    for (auto entry: f._terms) {
+        R term(entry.coefficient());
+        for (SizeType i = 0u; i != x.size(); ++i) {
+            term *= values[i][entry.index()[i]];
+        }
+        r += term;
+    }
+    return r;
+}
 
 } // namespace Ariadne
 

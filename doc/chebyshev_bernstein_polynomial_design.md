@@ -177,3 +177,31 @@ Mixed coefficient/argument types, certified range over a box, conversions,
 calculus, restriction and Python parity are still open A1 work. No binding,
 workflow, gitlink, public concept or pre-existing assertion changes; no local
 compilation or apply-format.
+
+## 2026-12-13 — Mixed coefficient/argument evaluation
+
+Reference b5af47d4fd9de705a52b0d716f5a07e500f83628 passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+All eleven new Chebyshev cases, including Bounds DP/MP128, are verified.
+
+For univariate evaluation keep the recurrence in ArithmeticType<X,Y>,
+including the doubled argument. A raw floating argument need not be
+closed under multiplication; doubling must not require narrowing a Bounds
+result back to the raw argument type. For the multivariate class add a
+mixed-type free evaluate overload returning ArithmeticType<X,Y>. Preserve
+the existing native operator() and evaluate signatures and route native and
+mixed calls through a common tensor-product recurrence, caching promoted
+basis values in a header-local detail namespace. No conversion of validated
+coefficients to midpoints is introduced. This is native interval evaluation,
+not a claim of sharp range on a box. The existing arithmetic result type
+convention governs the supported numeric combinations and paradigms.
+
+Two additional cases for Bounds coefficients with raw same-precision
+arguments (DP, MP128) check result type, singleton arguments, native versus
+mixed results, non-singleton native boxes, zero, constant, zero-dimensional
+vector input, mismatched argument dimension and precision. Independent
+analytic endpoints: p([1/4,1/2]) via the recurrence is [-17/8,1/2];
+q([1/4,1/2],-1/4) is [3/4,69/32]. Both inclusion directions are tested.
+No claim is made for all cross-precision or mixed-paradigm combinations;
+these need separate evidence. No binding, dependency pin, workflow or
+public concept changes. Existing assertions retained; CI pending.

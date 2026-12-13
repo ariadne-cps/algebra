@@ -576,6 +576,57 @@ void test_validated_coefficients(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), copied.argument_size(), 2u);
 }
 
+
+//! \brief Mixed raw arguments must retain validated coefficient enclosures.
+template<class X>
+void test_mixed_evaluation(PrecisionType<X> precision) {
+    using F = Float<PrecisionType<X>>;
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X one(1u, precision);
+    const X uncertain(2.0_x, 3.0_x, precision);
+    const X crosses_zero(-1.0_x, 1.0_x, precision);
+    const F raw_point(0.5_x, precision);
+    const X box(0.25_x, 0.5_x, precision);
+    const auto check_bounds = [&](const X& actual, const X& expected) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, expected, actual);
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, actual, expected);
+    };
+
+    U p(precision);
+    p.set_coefficient(0u, one);
+    p.set_coefficient(1u, crosses_zero);
+    p.set_coefficient(2u, uncertain);
+    static_assert(Same<decltype(evaluate(p, raw_point)), X>);
+    check_bounds(evaluate(p, raw_point), X(-1.0_x, 0.5_x, precision));
+    check_bounds(evaluate(p, X(raw_point)), evaluate(p, raw_point));
+    check_bounds(evaluate(p, box), X(-2.125_x, 0.5_x, precision));
+    check_bounds(evaluate(U::basis(3u, precision), raw_point), X(-1, precision));
+    check_bounds(evaluate(U(precision), raw_point), X(0u, precision));
+    check_bounds(evaluate(U::constant(uncertain), raw_point), uncertain);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(p, raw_point).precision(), precision);
+
+    V q(2u, precision);
+    q.set_coefficient(MultiIndex{0u, 0u}, one);
+    q.set_coefficient(MultiIndex{1u, 0u}, crosses_zero);
+    q.set_coefficient(MultiIndex{2u, 1u}, uncertain);
+    const Vector<F> argument{raw_point, F(-0.25_x, precision)};
+    const Vector<X> native_argument{X(raw_point), X(-0.25_x, precision)};
+    const Vector<X> box_argument{box, X(-0.25_x, precision)};
+    static_assert(Same<decltype(evaluate(q, argument)), X>);
+    check_bounds(evaluate(q, argument), X(0.75_x, 1.875_x, precision));
+    check_bounds(evaluate(q, native_argument), evaluate(q, argument));
+    check_bounds(evaluate(q, box_argument), X(0.75_x, 2.15625_x, precision));
+    check_bounds(evaluate(V(2u, precision), argument), X(0u, precision));
+    check_bounds(evaluate(V::constant(2u, uncertain), argument), uncertain);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(q, argument).precision(), precision);
+    const Vector<F> wrong_argument(1u, raw_point);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), evaluate(q, wrong_argument));
+    const Vector<F> empty_argument(0u, F(0u, precision));
+    check_bounds(evaluate(V(0u, precision), empty_argument), X(0u, precision));
+    check_bounds(evaluate(V::constant(0u, uncertain), empty_argument), uncertain);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -630,6 +681,14 @@ int main(int argc, char** argv) {
     suite.add("validated coefficient arithmetic MP128", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_validated_coefficients<FloatMPBounds>(MultiplePrecision(128u));
+    });
+    suite.add("mixed validated evaluation DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_mixed_evaluation<FloatDPBounds>(dp);
+    });
+    suite.add("mixed validated evaluation MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_mixed_evaluation<FloatMPBounds>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
