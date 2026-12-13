@@ -189,6 +189,10 @@ class UnivariateChebyshevPolynomial
   public:
     /** @brief Apply the supplied operation to the operands. */
     static ChebyshevPolynomial<X> apply(Pos, ChebyshevPolynomial<X> cm);
+    /** @brief Return zero with the operand's characteristics. */
+    static ChebyshevPolynomial<X> apply(Nul, const ChebyshevPolynomial<X>& cm);
+    /** @brief Halve each basis coefficient. */
+    static ChebyshevPolynomial<X> apply(Hlf, ChebyshevPolynomial<X> cm);
     /** @brief Apply the supplied operation to the operands. */
     static ChebyshevPolynomial<X> apply(Neg, ChebyshevPolynomial<X> cm);
     /** @brief Apply the supplied operation to the operands. */
@@ -328,6 +332,10 @@ class MultivariateChebyshevPolynomial
   public:
     /** @brief Apply the supplied operation to the operands. */
     static ChebyshevPolynomial<X> apply(Pos, ChebyshevPolynomial<X> cm);
+    /** @brief Return zero with the operand's characteristics. */
+    static ChebyshevPolynomial<X> apply(Nul, const ChebyshevPolynomial<X>& cm);
+    /** @brief Halve each basis coefficient. */
+    static ChebyshevPolynomial<X> apply(Hlf, ChebyshevPolynomial<X> cm);
     /** @brief Apply the supplied operation to the operands. */
     static ChebyshevPolynomial<X> apply(Neg, ChebyshevPolynomial<X> cm);
     /** @brief Apply the supplied operation to the operands. */

@@ -144,6 +144,7 @@ auto UnivariateChebyshevPolynomial<X>::coordinate(PR pr) -> ChebyshevPolynomial<
 
 template<class X>
 auto UnivariateChebyshevPolynomial<X>::basis(SizeType k, PR pr) -> ChebyshevPolynomial<X> {
+    ARIADNE_PRECONDITION(k <= std::numeric_limits<DegreeType>::max());
     ChebyshevPolynomial<X> cmr(pr);
     cmr._terms.append(static_cast<DegreeType>(k), X(1, pr));
     return cmr;
@@ -161,6 +162,19 @@ auto UnivariateChebyshevPolynomial<X>::sup_norm() const -> MagType<X> {
         r += mag(term.coefficient());
     }
     return r;
+}
+
+template<class X>
+auto UnivariateChebyshevPolynomial<X>::apply(Nul, const ChebyshevPolynomial<X>& cm) -> ChebyshevPolynomial<X> {
+    return ChebyshevPolynomial<X>(cm.precision());
+}
+
+template<class X>
+auto UnivariateChebyshevPolynomial<X>::apply(Hlf, ChebyshevPolynomial<X> cm) -> ChebyshevPolynomial<X> {
+    for (auto term: cm._terms) {
+        term.coefficient() = hlf(term.coefficient());
+    }
+    return cm;
 }
 
 template<class X>
@@ -332,6 +346,8 @@ auto MultivariateChebyshevPolynomial<X>::coordinate(SizeType as, SizeType i, PR 
 
 template<class X>
 auto MultivariateChebyshevPolynomial<X>::basis(SizeType as, SizeType i, SizeType k, PR pr) -> ChebyshevPolynomial<X> {
+    ARIADNE_PRECONDITION(i < as);
+    ARIADNE_PRECONDITION(k <= std::numeric_limits<DegreeType>::max());
     ChebyshevPolynomial<X> cmr(as, pr);
     cmr._terms.append(MultiIndex::unit(as, i) * static_cast<DegreeType>(k), X(1, pr));
     return cmr;
@@ -349,6 +365,19 @@ auto MultivariateChebyshevPolynomial<X>::sup_norm() const -> MagType<X> {
         r += mag(term.coefficient());
     }
     return r;
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::apply(Nul, const ChebyshevPolynomial<X>& cm) -> ChebyshevPolynomial<X> {
+    return ChebyshevPolynomial<X>(cm.argument_size(), cm.precision());
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::apply(Hlf, ChebyshevPolynomial<X> cm) -> ChebyshevPolynomial<X> {
+    for (auto term: cm._terms) {
+        term.coefficient() = hlf(term.coefficient());
+    }
+    return cm;
 }
 
 template<class X>

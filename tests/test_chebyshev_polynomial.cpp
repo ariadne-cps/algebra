@@ -39,6 +39,7 @@
 
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 
 #include "algebra/chebyshev_polynomial.hpp"
@@ -361,6 +362,70 @@ void test_native_coefficients(PrecisionType<X> precision) {
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), V{multivariate_terms});
 }
 
+
+//! \brief Verify scalar dispatch, zero and halving for either Chebyshev representation.
+template<class P, class X, class A>
+void check_scalar_dispatch(const P& polynomial, const X& scalar, const A& point, const X& expected) {
+    const auto precision = scalar.precision();
+    const X zero_value(0u, precision);
+    const auto ctx_value = [&](const P& result, const X& value) {
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(result, point), value);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result.precision(), precision);
+    };
+    ctx_value(+polynomial, expected);
+    ctx_value(-polynomial, -expected);
+    ctx_value(polynomial + scalar, expected + scalar);
+    ctx_value(scalar + polynomial, scalar + expected);
+    ctx_value(polynomial - scalar, expected - scalar);
+    ctx_value(scalar - polynomial, scalar - expected);
+    ctx_value(polynomial * scalar, expected * scalar);
+    ctx_value(scalar * polynomial, scalar * expected);
+    ctx_value(polynomial / scalar, expected / scalar);
+    ctx_value(hlf(polynomial), hlf(expected));
+    const P empty = nul(polynomial);
+    ctx_value(empty, zero_value);
+    ctx_value(hlf(empty), zero_value);
+    ctx_value(empty + scalar, scalar);
+    ctx_value(empty - scalar, -scalar);
+    ctx_value(scalar - empty, scalar);
+    ctx_value(empty * scalar, zero_value);
+    ctx_value(empty / scalar, zero_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), empty.number_of_terms(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), empty.degree(), 0u);
+    P edited = polynomial;
+    edited += scalar;
+    ctx_value(edited, expected + scalar);
+    edited -= scalar;
+    ctx_value(edited, expected);
+    edited *= scalar;
+    ctx_value(edited, expected * scalar);
+    edited /= scalar;
+    ctx_value(edited, expected);
+    ctx_value(polynomial, expected);
+}
+
+//! \brief Exercise the native scalar algebra and invalid basis indices at both precisions.
+template<class X>
+void test_scalar_dispatch_and_basis(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X scalar(2u, precision);
+    const X point(0.5_dy, precision);
+    const U univariate = U::basis(2u, precision) + U::coordinate(precision) + scalar;
+    check_scalar_dispatch(univariate, scalar, point, X(2u, precision));
+    const Vector<X> argument{point, X(-0.25_dy, precision)};
+    const V multivariate = V::basis(MultiIndex{2u, 1u}, precision) + V::coordinate(2u, 0u, precision) + scalar;
+    check_scalar_dispatch(multivariate, scalar, argument, X(2.625_dy, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), nul(multivariate).argument_size(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), hlf(multivariate).argument_size(), 2u);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), V::basis(2u, 2u, 1u, precision));
+    if constexpr (std::numeric_limits<SizeType>::max() > std::numeric_limits<DegreeType>::max()) {
+        const SizeType invalid_degree = static_cast<SizeType>(std::numeric_limits<DegreeType>::max()) + 1u;
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), U::basis(invalid_degree, precision));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), V::basis(2u, 0u, invalid_degree, precision));
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -387,6 +452,14 @@ int main(int argc, char** argv) {
     suite.add("native coefficients MP128", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_native_coefficients<FloatMPApproximation>(MultiplePrecision(128u));
+    });
+    suite.add("scalar dispatch and basis DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_scalar_dispatch_and_basis<FloatDPApproximation>(dp);
+    });
+    suite.add("scalar dispatch and basis MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_scalar_dispatch_and_basis<FloatMPApproximation>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

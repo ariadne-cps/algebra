@@ -87,3 +87,26 @@ through the read-only expansion, independent analytic values, unchanged
 source expansions, duplicate rejection and dimension checks. These are
 native polynomial contracts, not uniform-remainder model operations.
 No new concept, workflow, binding or gitlink changes. CI pending.
+
+## 2026-12-13 — Scalar dispatch and basis-index preconditions
+
+Complete the Nul and Hlf operations already advertised by
+DispatchAlgebraOperations for both native Chebyshev polynomial classes.
+Zero preserves precision and, for the tensor-product polynomial, argument
+dimension; it has an empty expansion. Halving acts coefficientwise and
+preserves the input structure and characteristics. Do not change the generic
+dispatch or scalar division algorithm. This is native polynomial arithmetic,
+not model remainder propagation.
+
+Require representable DegreeType indices in the two SizeType-based basis
+factories before narrowing; check the coordinate index in the multivariate
+factory. This is a local factory invariant, not a comprehensive overflow
+policy. Products and total-degree accumulation still require separate
+arithmetic overflow analysis before claiming support at extreme degrees.
+
+Two additional cases (approximate DP and MP128) exercise scalar operations
+in both operand orders, in-place operations, halving and zero, empty scalar
+arithmetic, source independence, precision, argument dimension, invalid
+coordinates and (when SizeType is wider than DegreeType) narrowing rejection.
+The analytic test points are dyadic. No existing assertions, bindings,
+concepts, workflow configuration or dependency pins are changed.
