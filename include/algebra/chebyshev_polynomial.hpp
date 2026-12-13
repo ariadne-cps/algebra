@@ -129,7 +129,12 @@ class UnivariateChebyshevPolynomial
     /** @brief Return the read-only native Chebyshev coefficient expansion. */
     const Expansion<UniIndex, X>& expansion() const { return _terms; }
 
-    /** @brief Return the supremum norm. */
+    /** @brief Enclose the polynomial on the normalized unit domain using coefficient magnitudes. */
+    X range() const requires Same<X, FloatBounds<PR>>;
+    /** @brief Return the certified coefficient-based range enclosure on the unit domain. */
+    friend X range(const ChebyshevPolynomial<X>& p) requires Same<X, FloatBounds<PR>> { return p.range(); }
+
+    /** @brief Return the coefficient-magnitude sum bounding the supremum norm on the unit domain. */
     MagType<X> sup_norm() const;
     /** @brief Return the supremum norm. */
     friend MagType<X> sup_norm(ChebyshevPolynomial<X> cm) { return cm.sup_norm(); }
@@ -325,7 +330,12 @@ class MultivariateChebyshevPolynomial
     /** @brief Return the read-only native tensor-product Chebyshev coefficient expansion. */
     const Expansion<MultiIndex, X>& expansion() const { return _terms; }
 
-    /** @brief Return the supremum norm. */
+    /** @brief Enclose the polynomial on the normalized unit domain using coefficient magnitudes. */
+    X range() const requires Same<X, FloatBounds<PR>>;
+    /** @brief Return the certified coefficient-based range enclosure on the unit domain. */
+    friend X range(const ChebyshevPolynomial<X>& p) requires Same<X, FloatBounds<PR>> { return p.range(); }
+
+    /** @brief Return the coefficient-magnitude sum bounding the supremum norm on the unit domain. */
     MagType<X> sup_norm() const;
     /** @brief Return the supremum norm. */
     friend MagType<X> sup_norm(const ChebyshevPolynomial<X>& cm) { return cm.sup_norm(); }

@@ -205,3 +205,33 @@ q([1/4,1/2],-1/4) is [3/4,69/32]. Both inclusion directions are tested.
 No claim is made for all cross-precision or mixed-paradigm combinations;
 these need separate evidence. No binding, dependency pin, workflow or
 public concept changes. Existing assertions retained; CI pending.
+
+## 2026-12-13 — Certified normalized Chebyshev range
+
+Reference a34ed68cb8b02d095dd7bec92c5ce942ad575c69 passed Ubuntu,
+macOS, Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+All thirteen newly registered Chebyshev cases passed.
+
+For both native Chebyshev polynomial classes, add member and free range()
+restricted to FloatBounds coefficients (DP/MP). On [-1,1]^n each tensor
+basis product has absolute value at most one. For coefficient intervals
+C_alpha the enclosure is C_0 + [-rho,rho], where rho is the sum of
+magnitudes of all nonconstant coefficients. Accumulate rho in MagType<X>
+using outward-rounded upper-bound operations, then construct the symmetric
+Bounds interval from its upper endpoint and add the constant using validated
+arithmetic. The zero expansion has range [0,0]; an uncertain constant retains
+its coefficient interval. No certification is advertised for approximate
+coefficients. The algorithm is linear in stored terms for fixed dimension.
+It is not a sharp extrema algorithm and is only certified on the normalized
+unit domain, not outside it. There is no uniform model remainder here.
+The existing sup_norm magnitude sum is retained and its wording clarified.
+
+Two new DP/MP128 cases check shifted uncertain constants, non-singleton
+coefficients including zero, explicitly stored zero terms, signed and halved
+polynomials, tensor bases, zero-dimensional constants, exact point inclusion,
+precision and a non-dyadic coefficient (1/3) with independently constructed
+outward-rounded rational endpoints. Compare the certified bound for T_4
+against the strictly wider natural interval recurrence on [-1,1]; no claim
+that the coefficient bound always dominates interval evaluation is made.
+No existing assertions, public concepts, dependency pins, bindings or
+workflows changed. CI pending; no local compilation or apply-format.

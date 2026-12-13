@@ -627,6 +627,79 @@ void test_mixed_evaluation(PrecisionType<X> precision) {
     check_bounds(evaluate(V::constant(0u, uncertain), empty_argument), uncertain);
 }
 
+
+//! \brief Verify certified unit-domain ranges independently of interval recurrence evaluation.
+template<class X>
+void test_validated_range(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X constant(10.0_x, 11.0_x, precision);
+    const X uncertain(-2.0_x, 3.0_x, precision);
+    const X crosses_zero(-1.0_x, 1.0_x, precision);
+    const X expected(6.0_x, 15.0_x, precision);
+    const auto check_bounds = [&](const X& actual, const X& enclosure) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, enclosure, actual);
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, actual, enclosure);
+    };
+
+    U p(precision);
+    p.set_coefficient(2u, uncertain);
+    p.set_coefficient(0u, constant);
+    p.set_coefficient(1u, crosses_zero);
+    p.set_coefficient(5u, zero_value);
+    static_assert(Same<decltype(range(p)), X>);
+    check_bounds(p.range(), expected);
+    check_bounds(range(p), expected);
+    check_bounds(range(U(precision)), zero_value);
+    check_bounds(range(U::constant(constant)), constant);
+    check_bounds(range(U::basis(4u, precision)), X(-1.0_x, 1.0_x, precision));
+    check_bounds(range(-p), X(-15.0_x, -6.0_x, precision));
+    check_bounds(range(hlf(p)), X(3.0_x, 7.5_x, precision));
+    for (const X& point : {X(-1, precision), X(-0.5_x, precision), zero_value, X(0.5_x, precision), one}) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, point), range(p));
+    }
+    // Natural interval recurrence on a whole box may overestimate even T_4.
+    const U t4 = U::basis(4u, precision);
+    const X unit(-1.0_x, 1.0_x, precision);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, range(t4), evaluate(t4, unit));
+    ARIADNE_ALGEBRA_DECIDED_NOT_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(t4, unit), range(t4));
+
+    V q(2u, precision);
+    q.set_coefficient(MultiIndex{2u, 1u}, uncertain);
+    q.set_coefficient(MultiIndex{0u, 0u}, constant);
+    q.set_coefficient(MultiIndex{1u, 0u}, crosses_zero);
+    q.set_coefficient(MultiIndex{0u, 5u}, zero_value);
+    static_assert(Same<decltype(range(q)), X>);
+    check_bounds(q.range(), expected);
+    check_bounds(range(q), expected);
+    check_bounds(range(V(2u, precision)), zero_value);
+    check_bounds(range(V::constant(2u, constant)), constant);
+    check_bounds(range(V::basis(MultiIndex{2u, 4u}, precision)), unit);
+    check_bounds(range(-q), X(-15.0_x, -6.0_x, precision));
+    check_bounds(range(hlf(q)), X(3.0_x, 7.5_x, precision));
+    check_bounds(range(V(0u, precision)), zero_value);
+    check_bounds(range(V::constant(0u, constant)), constant);
+    for (const X& s : {X(-1, precision), zero_value, X(0.5_x, precision), one}) {
+        for (const X& t : {X(-1, precision), X(-0.25_x, precision), one}) {
+            const Vector<X> point{s, t};
+            ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(q, point), range(q));
+        }
+    }
+    // Non-dyadic coefficients require outward rounding in the radius and endpoints.
+    const X third = one / X(3u, precision);
+    const X exact_enclosure = X(2u, precision) / X(3u, precision);
+    const X exact_upper = X(4u, precision) / X(3u, precision);
+    const X rational_range(exact_enclosure.lower_raw(), exact_upper.upper_raw());
+    const U non_dyadic = U::constant(one) + third * U::coordinate(precision);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, rational_range, range(non_dyadic));
+    const V non_dyadic_tensor = V::constant(2u, one) + third * V::basis(MultiIndex{1u, 1u}, precision);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, rational_range, range(non_dyadic_tensor));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), range(p).precision(), precision);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), range(q).precision(), precision);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -689,6 +762,14 @@ int main(int argc, char** argv) {
     suite.add("mixed validated evaluation MP128", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_mixed_evaluation<FloatMPBounds>(MultiplePrecision(128u));
+    });
+    suite.add("certified normalized range DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_validated_range<FloatDPBounds>(dp);
+    });
+    suite.add("certified normalized range MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_validated_range<FloatMPBounds>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

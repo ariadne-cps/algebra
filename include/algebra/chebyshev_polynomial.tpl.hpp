@@ -159,6 +159,21 @@ auto UnivariateChebyshevPolynomial<X>::create_constant(Number<P> c) -> Chebyshev
 }
 
 template<class X>
+X UnivariateChebyshevPolynomial<X>::range() const requires Same<X, FloatBounds<PR>> {
+    X constant = this->zero_coefficient();
+    MagType<X> radius = mag(this->zero_coefficient());
+    for (auto term: this->_terms) {
+        if (term.index() == 0u) {
+            constant = term.coefficient();
+        } else {
+            radius += mag(term.coefficient());
+        }
+    }
+    // The radius is an outward-rounded positive upper bound.
+    return constant + X(-radius.raw(), radius.raw());
+}
+
+template<class X>
 auto UnivariateChebyshevPolynomial<X>::sup_norm() const -> MagType<X> {
     MagType<X> r = mag(this->zero_coefficient());
     for (auto term: this->_terms) {
@@ -363,6 +378,21 @@ auto MultivariateChebyshevPolynomial<X>::basis(SizeType as, SizeType i, SizeType
 template<class X>
 auto MultivariateChebyshevPolynomial<X>::create_constant(Number<P> c) -> ChebyshevPolynomial<X> {
     return ChebyshevPolynomial<X>::constant(this->argument_size(), c, this->precision());
+}
+
+template<class X>
+X MultivariateChebyshevPolynomial<X>::range() const requires Same<X, FloatBounds<PR>> {
+    X constant = this->zero_coefficient();
+    MagType<X> radius = mag(this->zero_coefficient());
+    for (auto term: this->_terms) {
+        if (_checked_degree(term.index()) == 0u) {
+            constant = term.coefficient();
+        } else {
+            radius += mag(term.coefficient());
+        }
+    }
+    // The radius is an outward-rounded positive upper bound.
+    return constant + X(-radius.raw(), radius.raw());
 }
 
 template<class X>
