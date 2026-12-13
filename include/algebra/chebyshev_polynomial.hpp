@@ -96,6 +96,22 @@ class UnivariateChebyshevPolynomial
     static UnivariateChebyshevPolynomial<X> from_monomial(const UnivariatePolynomial<X>& p);
     /** @brief Convert to the monomial basis; interval coefficient dependencies may be lost. */
     UnivariatePolynomial<X> to_monomial() const;
+    /** @brief Compose a univariate outer polynomial with a univariate inner polynomial. */
+    friend UnivariateChebyshevPolynomial<X> compose(const UnivariateChebyshevPolynomial<X>& p, const UnivariateChebyshevPolynomial<X>& q) {
+        return p._compose(q);
+    }
+    /** @brief Compose a univariate outer polynomial with a tensor-product inner polynomial. */
+    friend MultivariateChebyshevPolynomial<X> compose(const UnivariateChebyshevPolynomial<X>& p, const MultivariateChebyshevPolynomial<X>& q) {
+        return p._compose(q);
+    }
+
+  private:
+    /** @brief Native composition with either Chebyshev representation. */
+    UnivariateChebyshevPolynomial<X> _compose(const UnivariateChebyshevPolynomial<X>& q) const;
+    /** @brief Native composition into the argument space of q. */
+    MultivariateChebyshevPolynomial<X> _compose(const MultivariateChebyshevPolynomial<X>& q) const;
+
+  public:
     /** @brief Differentiate in place with respect to the selected coordinate. */
     UnivariateChebyshevPolynomial<X>& differentiate(SizeType coordinate = 0u);
     /** @brief Integrate in place, choosing the antiderivative zero at coordinate value zero. */

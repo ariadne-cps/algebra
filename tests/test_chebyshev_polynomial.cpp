@@ -1052,6 +1052,106 @@ void test_validated_native_calculus(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, b, recovered[i11]);
 }
 
+
+//! \brief Check native univariate-outer composition into both polynomial algebras.
+template<class X>
+void test_univariate_composition(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+    const X three(3u, precision);
+    const X point(0.5_x, precision);
+    const U p = U::basis(2u, precision) + U::coordinate(precision) * two_value + three;
+    const U q = U::coordinate(precision) * X(0.5_x, precision) + X(0.25_x, precision);
+    const U result = compose(p, q);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result[2u], X(0.25_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result[1u], X(1.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result[0u], X(2.875_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(result, point), X(3.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(result, point), evaluate(p, evaluate(q, point)));
+    const U nested = compose(U::basis(3u, precision), U::basis(2u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), nested.degree(), 6u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), nested[6u], one);
+    for (SizeType i = 0u; i != 6u; ++i) {
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), nested[i], zero_value);
+    }
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), compose(U(precision), q).number_of_terms(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(compose(p, U(precision)), point), two_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), compose(U::constant(three), q)[0u], three);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result.precision(), precision);
+
+    const V tensor = V::basis(MultiIndex{1u, 1u}, precision);
+    const V mixed = compose(p, tensor);
+    const MultiIndex i22{2u, 2u};
+    const MultiIndex i20{2u, 0u};
+    const MultiIndex i02{0u, 2u};
+    const MultiIndex i11{1u, 1u};
+    const MultiIndex i00{0u, 0u};
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), mixed[i22], X(0.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), mixed[i20], X(0.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), mixed[i02], X(0.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), mixed[i11], two_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), mixed[i00], X(2.5_x, precision));
+    const Vector<X> argument{point, X(-0.25_x, precision)};
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(mixed, argument), X(1.78125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(mixed, argument), evaluate(p, evaluate(tensor, argument)));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), mixed.argument_size(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), mixed.precision(), precision);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), compose(U(precision), tensor).argument_size(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), compose(p, V(2u, precision))[i00], two_value);
+    const V scalar = compose(p, V::constant(0u, point));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), scalar.argument_size(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), scalar[MultiIndex::zero(0u)], X(3.5_x, precision));
+
+    constexpr DegreeType limit = std::numeric_limits<DegreeType>::max();
+    const U high = U::basis(limit, precision);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), compose(U::basis(2u, precision), high));
+    const V high_tensor = V::basis(MultiIndex{limit, 0u}, precision);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), compose(U::basis(2u, precision), high_tensor));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), compose(U::constant(one), high)[0u], one);
+}
+
+//! \brief Preserve coefficient uncertainty during native composition.
+template<class X>
+void test_validated_univariate_composition(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X a(2.0_x, 3.0_x, precision);
+    const X b(-1.0_x, 1.0_x, precision);
+    const auto check_bounds = [&](const X& actual, const X& expected) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, expected, actual);
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, actual, expected);
+    };
+    U p(precision);
+    p.set_coefficient(2u, a);
+    p.set_coefficient(1u, b);
+    const U q = U::coordinate(precision) * X(0.5_x, precision) + X(0.25_x, precision);
+    const U result = compose(p, q);
+    check_bounds(result[2u], X(0.5_x, 0.75_x, precision));
+    check_bounds(result[1u], X(0.5_x, 2.0_x, precision));
+    check_bounds(result[0u], X(-2.125_x, -1.0_x, precision));
+    const X point(0.5_x, precision);
+    check_bounds(evaluate(result, point), X(-2.25_x, -0.25_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, evaluate(q, point)), evaluate(result, point));
+    const V tensor = V::basis(MultiIndex{1u, 1u}, precision);
+    const V composed_tensor = compose(p, tensor);
+    const MultiIndex i22{2u, 2u};
+    const MultiIndex i11{1u, 1u};
+    const MultiIndex i00{0u, 0u};
+    check_bounds(composed_tensor[i22], X(1.0_x, 1.5_x, precision));
+    check_bounds(composed_tensor[i11], b);
+    check_bounds(composed_tensor[i00], X(-1.5_x, -1.0_x, precision));
+    const Vector<X> argument{point, X(-0.25_x, precision)};
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, evaluate(tensor, argument)), evaluate(composed_tensor, argument));
+
+    // The inner uncertainty also participates in the polynomial algebra.
+    const U uncertain_inner = U::coordinate(precision) * b;
+    const U square_inner = compose(U::basis(2u, precision), uncertain_inner);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(-1.0_x, -0.5_x, precision), evaluate(square_inner, point));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1176,6 +1276,24 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         test_native_calculus<FloatMPBounds>(MultiplePrecision(128u));
         test_validated_native_calculus<FloatMPBounds>(MultiplePrecision(128u));
+    });
+    suite.add("univariate outer composition approximate DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_univariate_composition<FloatDPApproximation>(dp);
+    });
+    suite.add("univariate outer composition approximate MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_univariate_composition<FloatMPApproximation>(MultiplePrecision(128u));
+    });
+    suite.add("univariate outer composition validated DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_univariate_composition<FloatDPBounds>(dp);
+        test_validated_univariate_composition<FloatDPBounds>(dp);
+    });
+    suite.add("univariate outer composition validated MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_univariate_composition<FloatMPBounds>(MultiplePrecision(128u));
+        test_validated_univariate_composition<FloatMPBounds>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

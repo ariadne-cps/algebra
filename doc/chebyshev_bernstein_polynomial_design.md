@@ -337,3 +337,34 @@ Validated cases additionally check non-singleton coefficients, coefficient
 inclusion on inverse calculus, anchor inclusion and non-dyadic weights.
 No existing assertions, gitlinks, workflows, concepts or bindings modified.
 CI pending; no local compilation or apply-format.
+
+## 2026-12-13 — Native univariate outer composition
+
+Reference 6ad0839fd56f8825f5455685ee7b0a5500d1fbe9 passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+All twenty-seven newly registered Chebyshev cases passed.
+
+Add free compose(p,q) overloads for a univariate Chebyshev outer polynomial
+and either a univariate or tensor-product Chebyshev inner polynomial of the
+same coefficient type. A shared internal kernel evaluates T_k(q) through
+T_0=1, T_1=q, T_(k+1)=2q*T_k-T_(k-1) using native polynomial arithmetic.
+Accumulate the scaled outer terms in ascending degree order, skipping only
+represented exact zeros. Stop at the last required degree; no extraneous
+final multiplication. Use the existing minimum operand precision convention
+and explicit coefficient conversion at the working precision. Preserve the
+inner argument dimension, including zero-dimensional constants. Existing
+product checks reject unrepresentable degrees; do not convert to monomials.
+The recurrence can be expensive at high degree and may retain structural
+zero terms in univariate intermediates. Bounds arithmetic encloses the
+composition but may lose correlations, particularly with uncertain inner
+coefficients; no sharpness or arbitrary mixed-precision guarantee is claimed.
+
+Four additional approximate/validated DP/MP128 cases check affine and
+nonlinear substitution, T_3(T_2)=T_6, tensor output, independent analytic
+coefficients and evaluations, zero and constants, dimension, precision,
+zero-dimensional inputs and degree overflow. Validated cases additionally
+check uncertain outer and inner coefficients, exact dyadic interval
+expectations and pointwise inclusion. Multivariate outer composition,
+restriction, truncation/sweeping and bindings remain subsequent work.
+No existing assertions, gitlinks, workflows, concepts or bindings modified.
+CI pending; no local compilation or apply-format.

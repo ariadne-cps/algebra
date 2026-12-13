@@ -176,6 +176,36 @@ auto UnivariateChebyshevPolynomial<X>::to_monomial() const -> UnivariatePolynomi
 
 namespace ChebyshevPolynomialDetail {
 
+//! \brief Evaluate the outer Chebyshev basis in the inner polynomial algebra.
+template<class X, class Q>
+Q compose_univariate(const UnivariateChebyshevPolynomial<X>& p, const Q& inner, Q zero) {
+    const auto pr = zero.precision();
+    Q result = zero;
+    Q previous = zero + X(1u, pr);
+    Q current = zero + inner;
+    const X two_value(2u, pr);
+    SizeType degree = 1u;
+    for (auto term: p.expansion()) {
+        const X coefficient(term.coefficient(), pr);
+        if (same(coefficient, zero.zero_coefficient())) {
+            continue;
+        }
+        const SizeType k = static_cast<DegreeType>(term.index());
+        if (k == 0u) {
+            result += coefficient;
+        } else {
+            while (degree < k) {
+                Q next = (current * inner) * two_value - previous;
+                previous = std::move(current);
+                current = std::move(next);
+                ++degree;
+            }
+            result += current * coefficient;
+        }
+    }
+    return result;
+}
+
 //! \brief Emit the derivative of one Chebyshev basis element, scaled by its coefficient.
 template<class X, class Emit>
 void differentiate_basis(DegreeType degree, const X& coefficient, Emit emit) {
@@ -231,6 +261,16 @@ void accumulate_calculus_term(Map& terms, const I& index, const X& coefficient) 
 }
 
 } // namespace ChebyshevPolynomialDetail
+
+template<class X>
+auto UnivariateChebyshevPolynomial<X>::_compose(const UnivariateChebyshevPolynomial<X>& q) const -> UnivariateChebyshevPolynomial<X> {
+    return ChebyshevPolynomialDetail::compose_univariate(*this, q, UnivariateChebyshevPolynomial<X>(min(this->precision(), q.precision())));
+}
+
+template<class X>
+auto UnivariateChebyshevPolynomial<X>::_compose(const MultivariateChebyshevPolynomial<X>& q) const -> MultivariateChebyshevPolynomial<X> {
+    return ChebyshevPolynomialDetail::compose_univariate(*this, q, MultivariateChebyshevPolynomial<X>(q.argument_size(), min(this->precision(), q.precision())));
+}
 
 template<class X>
 auto UnivariateChebyshevPolynomial<X>::differentiate(SizeType coordinate) -> UnivariateChebyshevPolynomial<X>& {
