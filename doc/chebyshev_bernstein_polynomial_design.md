@@ -267,3 +267,38 @@ round trip, pointwise inclusion and outward rounding for a non-dyadic
 coefficient. Existing assertions retained. Tensor conversion, calculus,
 affine restriction, and Python binding parity remain separate increments.
 No dependency pin, workflow, concept or binding changes; CI pending.
+
+## 2026-12-13 — Tensor-product basis conversion
+
+Reference 2f61b40d79c03b1343f78c0e615d5a1e658030bd passed Ubuntu,
+macOS, Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+All nineteen newly registered Chebyshev cases passed.
+
+Add MultivariateChebyshevPolynomial<X>::from_monomial(p) and to_monomial()
+with the same coefficient paradigm and precision as the source. A common
+internal tensor conversion kernel reuses the already tested univariate
+conversion of each distinct nonzero component degree, caching its sparse
+factor for the duration of the call. Distribute tensor products only over
+active coordinates and accumulate contributions in reverse lexicographic
+order using a sparse map; no dense multidimensional coefficient grid.
+Handle zero-dimensional constants and empty expansions. Accumulate repeated
+monomial indices rather than silently dropping contributions. Omit only
+represented exact zeros. Reject unrepresentable source total degrees before
+expanding; each output index has component degrees bounded by the input.
+No global changes to monomial polynomial arithmetic or representation.
+
+The conversion factors are obtained with coefficient arithmetic, preserving
+validated inclusion for Bounds and not claiming certification for Approximation.
+Correlations among output coefficients can be lost. Cost depends on the
+number of expanded tensor contributions and distinct degrees; even a sparse
+input can generate many output terms. Recursion depth is the number of active
+coordinates. No claim of efficient arbitrary high-degree conversion.
+
+Four additional approximate/validated DP/MP128 cases check analytic
+coefficients of T_2(x)T_3(y) and x^2*y^3, exact round trips where representable,
+empty and zero-dimensional polynomials, source independence, repeated and
+unsorted terms, existing merge arithmetic, precision, degree overflow rejection,
+independent pointwise enclosure inclusion for uncertain coefficients and
+outward rounding for 1/3. No previous test is modified. Calculus, affine
+restriction, sweeping and Python bindings remain open. No gitlink, workflow,
+public concept or binding changes; CI pending, no local compilation or format.

@@ -297,6 +297,10 @@ class MultivariateChebyshevPolynomial
     MultivariateChebyshevPolynomial(SizeType as, PR pr) : _terms(as, pr) {}
     /** @brief Construct from native tensor-product Chebyshev coefficients, sorting indices and rejecting duplicates. */
     explicit MultivariateChebyshevPolynomial(const Expansion<MultiIndex, X>& terms);
+    /** @brief Convert a monomial polynomial to tensor-product Chebyshev coefficients. */
+    static MultivariateChebyshevPolynomial<X> from_monomial(const MultivariatePolynomial<X>& p);
+    /** @brief Convert to the monomial basis; interval coefficient dependencies may be lost. */
+    MultivariatePolynomial<X> to_monomial() const;
 
     /** @brief Construct a constant with the supplied value. */
     static ChebyshevPolynomial<X> constant(SizeType as, Number<P> y, PR pr);

@@ -43,6 +43,7 @@
  */
 #include <iomanip>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #include "algebra/algebra_operations.tpl.hpp"
@@ -190,6 +191,96 @@ MultivariateChebyshevPolynomial<X>::MultivariateChebyshevPolynomial(const Expans
         ++next;
         ARIADNE_PRECONDITION(next == _terms.end() || iter->index() != next->index());
     }
+}
+
+namespace ChebyshevPolynomialDetail {
+
+//! \brief Apply one-dimensional basis conversions to each active tensor factor.
+//! Cache the conversion of each distinct degree for the duration of a call.
+template<class X, class ConvertBasis>
+Expansion<MultiIndex, X> convert_tensor_basis(const Expansion<MultiIndex, X>& source, ConvertBasis convert_basis) {
+    using Factor = std::vector<std::pair<DegreeType, X>>;
+    const X zero = source.zero_coefficient();
+    const SizeType dimension = source.argument_size();
+    std::map<DegreeType, Factor> cache;
+    std::map<MultiIndex, X, ReverseLexicographicLess> coefficients;
+    for (auto term: source) {
+        if (same(term.coefficient(), zero)) {
+            continue;
+        }
+        const auto input_index = term.index();
+        MultiIndex output_index = MultiIndex::zero(dimension);
+        std::vector<std::pair<SizeType, const Factor*>> factors;
+        for (SizeType i = 0u; i != dimension; ++i) {
+            const DegreeType degree = input_index[i];
+            if (degree == 0u) {
+                continue;
+            }
+            auto [entry, inserted] = cache.try_emplace(degree);
+            if (inserted) {
+                const auto converted = convert_basis(degree);
+                for (auto coefficient: converted.expansion()) {
+                    if (not same(coefficient.coefficient(), zero)) {
+                        entry->second.emplace_back(static_cast<DegreeType>(coefficient.index()), coefficient.coefficient());
+                    }
+                }
+            }
+            factors.emplace_back(i, &entry->second);
+        }
+        // Only nonconstant coordinates take part in the recursion.
+        auto accumulate = [&](auto&& self, SizeType k, const X& value) -> Void {
+            if (k == factors.size()) {
+                auto [entry, inserted] = coefficients.try_emplace(output_index, value);
+                if (not inserted) {
+                    entry->second += value;
+                }
+                return;
+            }
+            const auto& factor = factors[k];
+            for (const auto& [degree, coefficient]: *factor.second) {
+                output_index[factor.first] = degree;
+                self(self, k + 1u, X(value * coefficient));
+            }
+        };
+        accumulate(accumulate, 0u, term.coefficient());
+    }
+    Expansion<MultiIndex, X> result(dimension, zero.precision());
+    for (const auto& [index, coefficient]: coefficients) {
+        if (not same(coefficient, zero)) {
+            result.append(index, coefficient);
+        }
+    }
+    return result;
+}
+
+} // namespace ChebyshevPolynomialDetail
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::from_monomial(const MultivariatePolynomial<X>& p) -> MultivariateChebyshevPolynomial<X> {
+    const X zero = p.expansion().zero_coefficient();
+    // Reject unrepresentable total degrees before any tensor expansion.
+    for (auto term: p.expansion()) {
+        static_cast<void>(_checked_degree(term.index()));
+    }
+    auto terms = ChebyshevPolynomialDetail::convert_tensor_basis(p.expansion(), [&](DegreeType degree) {
+        UnivariatePolynomial<X> power(SizeOne(), zero);
+        power.expansion().append(UniIndex(degree), X(1u, zero.precision()));
+        return UnivariateChebyshevPolynomial<X>::from_monomial(power);
+    });
+    MultivariateChebyshevPolynomial<X> result(p.argument_size(), zero.precision());
+    result._terms = std::move(terms);
+    return result;
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::to_monomial() const -> MultivariatePolynomial<X> {
+    const auto pr = this->precision();
+    auto terms = ChebyshevPolynomialDetail::convert_tensor_basis(_terms, [&](DegreeType degree) {
+        return UnivariateChebyshevPolynomial<X>::basis(degree, pr).to_monomial();
+    });
+    MultivariatePolynomial<X> result(this->argument_size(), this->zero_coefficient());
+    result.expansion() = std::move(terms);
+    return result;
 }
 
 template<class X>
