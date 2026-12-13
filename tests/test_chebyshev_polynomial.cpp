@@ -303,6 +303,64 @@ void test_zero_and_degree(PrecisionType<X> precision) {
     }
 }
 
+
+//! \brief Construct and edit native coefficients without violating merge order.
+template<class X>
+void test_native_coefficients(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X one(1u, precision);
+    const X zero(0u, precision);
+    const X two_value(2u, precision);
+    const X point(0.5_dy, precision);
+    Expansion<UniIndex, X> univariate_terms(SizeOne(), precision);
+    univariate_terms.append(UniIndex(3u), two_value);
+    univariate_terms.append(UniIndex(0u), one);
+    U univariate(univariate_terms);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), univariate.number_of_terms(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), univariate[1u], zero);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), univariate(point), X(-1, precision));
+    univariate.set_coefficient(2u, one);
+    univariate.set_coefficient(0u, two_value);
+    univariate.set_coefficient(1u, univariate[3u]);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), univariate.number_of_terms(), 4u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), univariate[3u], two_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), univariate(point), X(0.5_dy, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), (univariate + U::coordinate(precision))(point), one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), U(univariate.expansion())(point), X(0.5_dy, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), U(univariate_terms)(point), X(-1, precision));
+    univariate_terms.append(UniIndex(3u), one);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), U{univariate_terms});
+
+    const MultiIndex constant_index = MultiIndex::zero(2u);
+    const MultiIndex x_index = MultiIndex::unit(2u, 0u);
+    const MultiIndex y_index = MultiIndex::unit(2u, 1u);
+    const MultiIndex mixed_index{2u, 1u};
+    const Vector<X> argument{point, X(-0.25_dy, precision)};
+    Expansion<MultiIndex, X> multivariate_terms(2u, precision);
+    multivariate_terms.append(mixed_index, two_value);
+    multivariate_terms.append(constant_index, one);
+    V multivariate(multivariate_terms);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), multivariate.number_of_terms(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), multivariate[y_index], zero);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), V::basis(mixed_index, precision)(argument), X(0.125_dy, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), multivariate(argument), X(1.25_dy, precision));
+    multivariate.set_coefficient(x_index, one);
+    multivariate.set_coefficient(y_index, multivariate[mixed_index]);
+    multivariate.set_coefficient(constant_index, two_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), multivariate.number_of_terms(), 4u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), multivariate[mixed_index], two_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), multivariate(argument), X(2.25_dy, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), (multivariate + V::coordinate(2u, 0u, precision))(argument), X(2.75_dy, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), V(multivariate.expansion())(argument), X(2.25_dy, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), V(multivariate_terms)(argument), X(1.25_dy, precision));
+    const MultiIndex invalid_index = MultiIndex::zero(3u);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), multivariate[invalid_index]);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), multivariate.set_coefficient(invalid_index, one));
+    multivariate_terms.append(mixed_index, one);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), V{multivariate_terms});
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -321,6 +379,14 @@ int main(int argc, char** argv) {
     suite.add("zero and structural degree MP128", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_zero_and_degree<FloatMPApproximation>(MultiplePrecision(128u));
+    });
+    suite.add("native coefficients DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_native_coefficients<FloatDPApproximation>(dp);
+    });
+    suite.add("native coefficients MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_native_coefficients<FloatMPApproximation>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

@@ -64,6 +64,64 @@
 namespace Ariadne {
 
 template<class X>
+UnivariateChebyshevPolynomial<X>::UnivariateChebyshevPolynomial(const Expansion<UniIndex, X>& terms)
+    : _terms(terms) {
+    for (auto iter = _terms.begin(); iter != _terms.end(); ++iter) {
+        auto next = iter;
+        ++next;
+        ARIADNE_PRECONDITION(next == _terms.end() || iter->index() != next->index());
+    }
+}
+
+template<class X>
+Void UnivariateChebyshevPolynomial<X>::set_coefficient(SizeType i, const X& coefficient) {
+    ARIADNE_PRECONDITION(i <= std::numeric_limits<DegreeType>::max());
+    const X value = coefficient;
+    _terms.set(UniIndex(static_cast<DegreeType>(i)), value);
+}
+
+template<class X>
+MultivariateChebyshevPolynomial<X>::MultivariateChebyshevPolynomial(const Expansion<MultiIndex, X>& terms)
+    : _terms(terms) {
+    _terms.reverse_lexicographic_sort();
+    for (auto iter = _terms.begin(); iter != _terms.end(); ++iter) {
+        auto next = iter;
+        ++next;
+        ARIADNE_PRECONDITION(next == _terms.end() || iter->index() != next->index());
+    }
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::operator[](const MultiIndex& index) const -> const X& {
+    ARIADNE_PRECONDITION(index.size() == this->argument_size());
+    return _terms[index];
+}
+
+template<class X>
+Void MultivariateChebyshevPolynomial<X>::set_coefficient(const MultiIndex& index, const X& coefficient) {
+    ARIADNE_PRECONDITION(index.size() == this->argument_size());
+    // Copy inputs before an insertion can invalidate references into the expansion.
+    const MultiIndex key = index;
+    const X value = coefficient;
+    auto iter = _terms.begin();
+    while (iter != _terms.end() && reverse_lexicographic_less(iter->index(), key)) {
+        ++iter;
+    }
+    if (iter != _terms.end() && iter->index() == key) {
+        iter->coefficient() = value;
+    } else {
+        _terms.insert(iter, key, value);
+    }
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::basis(const MultiIndex& index, PR pr) -> ChebyshevPolynomial<X> {
+    ChebyshevPolynomial<X> result(index.size(), pr);
+    result._terms.append(index, X(1u, pr));
+    return result;
+}
+
+template<class X>
 auto UnivariateChebyshevPolynomial<X>::constant(const X& x) -> ChebyshevPolynomial<X> {
     UnivariateChebyshevPolynomial<X> cmr(x.precision());
     cmr._terms.append(0u, x);

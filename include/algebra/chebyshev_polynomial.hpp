@@ -47,6 +47,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <map>
 
 #include "algebra/covector.hpp"
@@ -87,6 +88,8 @@ class UnivariateChebyshevPolynomial
 
     /** @brief Construct a \c UnivariateChebyshevPolynomial from pr. */
     UnivariateChebyshevPolynomial(PR pr) : _terms(SizeOne(), pr) {}
+    /** @brief Construct from native Chebyshev coefficients, sorting indices and rejecting duplicates. */
+    explicit UnivariateChebyshevPolynomial(const Expansion<UniIndex, X>& terms);
     /** @brief Construct a \c UnivariateChebyshevPolynomial from d, g. */
     UnivariateChebyshevPolynomial(DegreeType d, const std::function<X(DegreeType)>& g) : _terms(SizeOne(), get_characteristics(g(0))) {
         for (DegreeType i = 0; i <= d; ++i) {
@@ -113,7 +116,16 @@ class UnivariateChebyshevPolynomial
     /** @brief Return a zero with the coefficient characteristics. */
     const X& zero_coefficient() const { return _terms.zero_coefficient(); }
     /** @brief Return the selected element or component. */
-    const X& operator[](SizeType i) const { return _terms[UniIndex(static_cast<DegreeType>(i))]; }
+    const X& operator[](SizeType i) const {
+        ARIADNE_PRECONDITION(i <= std::numeric_limits<DegreeType>::max());
+        return _terms[UniIndex(static_cast<DegreeType>(i))];
+    }
+    /** @brief Insert or replace the selected basis coefficient, preserving index order. */
+    Void set_coefficient(SizeType i, const X& coefficient);
+    /** @brief Return the number of stored basis terms, including any explicit zeros. */
+    SizeType number_of_terms() const { return _terms.number_of_terms(); }
+    /** @brief Return the read-only native Chebyshev coefficient expansion. */
+    const Expansion<UniIndex, X>& expansion() const { return _terms; }
 
     /** @brief Return the supremum norm. */
     MagType<X> sup_norm() const;
@@ -256,6 +268,8 @@ class MultivariateChebyshevPolynomial
 
     /** @brief Construct a \c MultivariateChebyshevPolynomial from as, pr. */
     MultivariateChebyshevPolynomial(SizeType as, PR pr) : _terms(as, pr) {}
+    /** @brief Construct from native tensor-product Chebyshev coefficients, sorting indices and rejecting duplicates. */
+    explicit MultivariateChebyshevPolynomial(const Expansion<MultiIndex, X>& terms);
 
     /** @brief Construct a constant with the supplied value. */
     static ChebyshevPolynomial<X> constant(SizeType as, Number<P> y, PR pr);
@@ -265,6 +279,8 @@ class MultivariateChebyshevPolynomial
     static ChebyshevPolynomial<X> coordinate(SizeType as, SizeType i, PR pr);
     /** @brief Return the selected basis element. */
     static ChebyshevPolynomial<X> basis(SizeType as, SizeType i, SizeType k, PR pr);
+    /** @brief Construct a tensor-product basis element with the supplied multi-index. */
+    static ChebyshevPolynomial<X> basis(const MultiIndex& index, PR pr);
 
     /** @brief Construct a constant object with the supplied value. */
     ChebyshevPolynomial<X> create_constant(Number<P> y);
@@ -283,6 +299,14 @@ class MultivariateChebyshevPolynomial
     PR precision() const { return this->_terms.zero_coefficient().precision(); }
     /** @brief Return a zero with the coefficient characteristics. */
     const X& zero_coefficient() const { return _terms.zero_coefficient(); }
+    /** @brief Return the basis coefficient, or zero for an absent index. */
+    const X& operator[](const MultiIndex& index) const;
+    /** @brief Insert or replace the basis coefficient, preserving reverse lexicographic order. */
+    Void set_coefficient(const MultiIndex& index, const X& coefficient);
+    /** @brief Return the number of stored basis terms, including any explicit zeros. */
+    SizeType number_of_terms() const { return _terms.number_of_terms(); }
+    /** @brief Return the read-only native tensor-product Chebyshev coefficient expansion. */
+    const Expansion<MultiIndex, X>& expansion() const { return _terms; }
 
     /** @brief Return the supremum norm. */
     MagType<X> sup_norm() const;
