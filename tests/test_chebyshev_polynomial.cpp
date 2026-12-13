@@ -1152,6 +1152,132 @@ void test_validated_univariate_composition(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(-1.0_x, -0.5_x, precision), evaluate(square_inner, point));
 }
 
+
+//! \brief Compose tensor-product outer polynomials into both native argument spaces.
+template<class X>
+void test_tensor_composition(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+    const X three(3u, precision);
+    const X point(0.5_x, precision);
+    const MultiIndex mixed{2u, 1u};
+    const MultiIndex first{1u, 0u};
+    const MultiIndex origin{0u, 0u};
+    V p(2u, precision);
+    p.set_coefficient(mixed, one);
+    p.set_coefficient(first, two_value);
+    p.set_coefficient(origin, three);
+    const U x = U::coordinate(precision);
+    const U t2 = U::basis(2u, precision);
+    const Vector<U> inner{x, t2};
+    const U composed = compose(p, inner);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), composed[4u], X(0.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), composed[1u], two_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), composed[0u], X(3.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(composed, point), X(4.25_x, precision));
+    const Vector<X> substituted{evaluate(x, point), evaluate(t2, point)};
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(composed, point), evaluate(p, substituted));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), composed.precision(), precision);
+
+    const V s = V::coordinate(3u, 0u, precision);
+    const V t = V::coordinate(3u, 2u, precision) * X(0.5_x, precision) + X(0.25_x, precision);
+    const Vector<V> tensor_inner{s, t};
+    const V tensor = compose(p, tensor_inner);
+    const MultiIndex i201{2u, 0u, 1u};
+    const MultiIndex i200{2u, 0u, 0u};
+    const MultiIndex i100{1u, 0u, 0u};
+    const MultiIndex i000{0u, 0u, 0u};
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), tensor[i201], X(0.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), tensor[i200], X(0.25_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), tensor[i100], two_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), tensor[i000], three);
+    const Vector<X> argument{point, one, X(-0.25_x, precision)};
+    const Vector<X> tensor_substituted{evaluate(s, argument), evaluate(t, argument)};
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(tensor, argument), X(3.9375_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(tensor, argument), evaluate(p, tensor_substituted));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), tensor.argument_size(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), tensor.precision(), precision);
+
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), compose(V(2u, precision), inner).number_of_terms(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), compose(V(2u, precision), tensor_inner).argument_size(), 3u);
+    const Vector<U> empty_inner(0u, U(precision));
+    const Vector<V> empty_tensor(0u, V(3u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), compose(V::constant(0u, three), empty_inner)[0u], three);
+    const V constant = compose(V::constant(0u, three), empty_tensor);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), constant.argument_size(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), constant[i000], three);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), compose(V(0u, precision), empty_inner).number_of_terms(), 0u);
+    const Vector<V> scalar_inner{V::constant(0u, point), V::constant(0u, X(-0.5_x, precision))};
+    const V scalar = compose(p, scalar_inner);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), scalar.argument_size(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), scalar[MultiIndex::zero(0u)], X(4.25_x, precision));
+    const Vector<U> wrong{x};
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), compose(p, wrong));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), compose(p, empty_tensor));
+    constexpr DegreeType limit = std::numeric_limits<DegreeType>::max();
+    const Vector<U> high{U::basis(limit, precision), x};
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), compose(p, high));
+    const Vector<V> high_tensor{V::basis(MultiIndex{limit, 0u, 0u}, precision), t};
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), compose(p, high_tensor));
+    // A coordinate absent from the outer support must not trigger its recurrence.
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), compose(V::constant(2u, one), high)[0u], one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p[origin], three);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p[mixed], one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), inner[0u][1u], one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), inner.zero_element().number_of_terms(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), empty_tensor.zero_element().argument_size(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(compose(p, Vector<U>{U(precision), U(precision)}), zero_value), three);
+}
+
+//! \brief Check inclusion under tensor composition with uncertain coefficients.
+template<class X>
+void test_validated_tensor_composition(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X a(2.0_x, 3.0_x, precision);
+    const X b(-1.0_x, 1.0_x, precision);
+    const X one(1u, precision);
+    const X point(0.5_x, precision);
+    const auto check_bounds = [&](const X& actual, const X& expected) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, expected, actual);
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, actual, expected);
+    };
+    V p(2u, precision);
+    p.set_coefficient(MultiIndex{2u, 1u}, a);
+    p.set_coefficient(MultiIndex{1u, 0u}, b);
+    p.set_coefficient(MultiIndex{0u, 0u}, one);
+    const Vector<U> inner{U::coordinate(precision), U::basis(2u, precision)};
+    const U composed = compose(p, inner);
+    check_bounds(composed[4u], X(1.0_x, 1.5_x, precision));
+    check_bounds(composed[1u], b);
+    check_bounds(composed[0u], X(2.0_x, 2.5_x, precision));
+    check_bounds(evaluate(composed, point), X(0.75_x, 2.5_x, precision));
+    const Vector<X> substituted{point, X(-0.5_x, precision)};
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, substituted), evaluate(composed, point));
+    const V s = V::coordinate(2u, 0u, precision);
+    const V t = V::coordinate(2u, 1u, precision) * X(0.5_x, precision) + X(0.25_x, precision);
+    const Vector<V> tensor_inner{s, t};
+    const V tensor = compose(p, tensor_inner);
+    const MultiIndex i21{2u, 1u};
+    const MultiIndex i20{2u, 0u};
+    const MultiIndex i10{1u, 0u};
+    const MultiIndex i00{0u, 0u};
+    check_bounds(tensor[i21], X(1.0_x, 1.5_x, precision));
+    check_bounds(tensor[i20], X(0.5_x, 0.75_x, precision));
+    check_bounds(tensor[i10], b);
+    check_bounds(tensor[i00], one);
+    const Vector<X> argument{point, X(-0.25_x, precision)};
+    const Vector<X> substituted_tensor{point, X(0.125_x, precision)};
+    check_bounds(evaluate(tensor, argument), X(0.25_x, 1.4375_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, substituted_tensor), evaluate(tensor, argument));
+    const Vector<U> uncertain_inner{U::coordinate(precision) * b, U::constant(one)};
+    const V outer = V::basis(MultiIndex{2u, 1u}, precision);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(-1.0_x, -0.5_x, precision), evaluate(compose(outer, uncertain_inner), point));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1294,6 +1420,24 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         test_univariate_composition<FloatMPBounds>(MultiplePrecision(128u));
         test_validated_univariate_composition<FloatMPBounds>(MultiplePrecision(128u));
+    });
+    suite.add("tensor outer composition approximate DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_tensor_composition<FloatDPApproximation>(dp);
+    });
+    suite.add("tensor outer composition approximate MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_tensor_composition<FloatMPApproximation>(MultiplePrecision(128u));
+    });
+    suite.add("tensor outer composition validated DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_tensor_composition<FloatDPBounds>(dp);
+        test_validated_tensor_composition<FloatDPBounds>(dp);
+    });
+    suite.add("tensor outer composition validated MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_tensor_composition<FloatMPBounds>(MultiplePrecision(128u));
+        test_validated_tensor_composition<FloatMPBounds>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

@@ -150,6 +150,8 @@ class UnivariateChebyshevPolynomial
     DegreeType degree() const { return _terms.empty() ? DegreeType(0u) : static_cast<DegreeType>(_terms.back().index()); }
     /** @brief Return the working precision. */
     PR precision() const { return _terms.zero_coefficient().precision(); }
+    /** @brief Characteristics for constructing a compatible zero polynomial. */
+    PR characteristics() const { return this->precision(); }
     /** @brief Return a zero with the coefficient characteristics. */
     const X& zero_coefficient() const { return _terms.zero_coefficient(); }
     /** @brief Return the selected element or component. */
@@ -331,6 +333,22 @@ class MultivariateChebyshevPolynomial
     static MultivariateChebyshevPolynomial<X> from_monomial(const MultivariatePolynomial<X>& p);
     /** @brief Convert to the monomial basis; interval coefficient dependencies may be lost. */
     MultivariatePolynomial<X> to_monomial() const;
+    /** @brief Compose a tensor-product outer polynomial with univariate coordinate polynomials. */
+    friend UnivariateChebyshevPolynomial<X> compose(const MultivariateChebyshevPolynomial<X>& p, const Vector<UnivariateChebyshevPolynomial<X>>& q) {
+        return p._compose(q);
+    }
+    /** @brief Compose a tensor-product outer polynomial with tensor-product coordinate polynomials. */
+    friend MultivariateChebyshevPolynomial<X> compose(const MultivariateChebyshevPolynomial<X>& p, const Vector<MultivariateChebyshevPolynomial<X>>& q) {
+        return p._compose(q);
+    }
+
+  private:
+    /** @brief Compose into a univariate argument space. */
+    UnivariateChebyshevPolynomial<X> _compose(const Vector<UnivariateChebyshevPolynomial<X>>& q) const;
+    /** @brief Compose into the common tensor-product argument space. */
+    MultivariateChebyshevPolynomial<X> _compose(const Vector<MultivariateChebyshevPolynomial<X>>& q) const;
+
+  public:
     /** @brief Differentiate in place with respect to the selected coordinate. */
     MultivariateChebyshevPolynomial<X>& differentiate(SizeType coordinate);
     /** @brief Integrate in place, choosing the antiderivative zero at coordinate value zero. */
@@ -372,6 +390,8 @@ class MultivariateChebyshevPolynomial
     }
     /** @brief Return the working precision. */
     PR precision() const { return this->_terms.zero_coefficient().precision(); }
+    /** @brief Characteristics for constructing a compatible zero tensor polynomial. */
+    Tuple<SizeType, PR> characteristics() const { return Tuple<SizeType, PR>(this->argument_size(), this->precision()); }
     /** @brief Return a zero with the coefficient characteristics. */
     const X& zero_coefficient() const { return _terms.zero_coefficient(); }
     /** @brief Return the basis coefficient, or zero for an absent index. */

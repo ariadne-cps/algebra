@@ -368,3 +368,36 @@ expectations and pointwise inclusion. Multivariate outer composition,
 restriction, truncation/sweeping and bindings remain subsequent work.
 No existing assertions, gitlinks, workflows, concepts or bindings modified.
 CI pending; no local compilation or apply-format.
+
+## 2026-12-13 — Native tensor outer composition
+
+Reference 56c8e7ebb94cd88f0d3ceceaa5e2784fa2231f89 passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+All thirty-one newly registered Chebyshev cases passed.
+
+Complete scalar outer composition with a tensor-product outer polynomial
+and a Vector of univariate or tensor-product Chebyshev inner polynomials.
+Add characteristics() to both classes to support homogeneous Vector storage
+and construction of a compatible zero even when the vector is empty. The
+vector carries the inner argument space and precision, including for a
+zero-dimensional outer polynomial. Check vector length against outer
+argument dimension before evaluation. For each nonzero outer coefficient,
+form its product of active T_k(q_i) factors using the verified univariate
+composition recurrence, caching each distinct coordinate/degree pair for
+the duration of a call. Skip constant factors; accumulate using native
+Chebyshev arithmetic at minimum operand precision, with existing degree
+checks. No monomial conversion or new generic public concept. The cache
+may consume substantial memory for high degrees and dense compositions;
+no claim of optimal complexity or enclosure tightness. Bounds arithmetic
+can lose dependencies among intermediate polynomial coefficients.
+
+Four additional approximate/validated DP/MP128 cases check analytic
+coefficients, both output spaces, changed argument dimension, independent
+point evaluations, zero and constant outer/inner polynomials, empty inner
+vectors with explicit characteristics, zero-dimensional output, precision,
+source independence, wrong vector length and degree overflow. Validated
+cases check independently derived interval coefficients and evaluations,
+including uncertainty in the outer and inner polynomial. No existing tests
+modified. Restriction, truncation/sweeping, and Python parity remain open.
+No gitlink, workflow or binding changes; CI pending, no local compilation
+or apply-format.

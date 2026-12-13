@@ -206,6 +206,36 @@ Q compose_univariate(const UnivariateChebyshevPolynomial<X>& p, const Q& inner, 
     return result;
 }
 
+//! \brief Compose a tensor basis using cached native univariate compositions.
+template<class X, class Q>
+Q compose_tensor(const MultivariateChebyshevPolynomial<X>& p, const Vector<Q>& inner, Q zero) {
+    ARIADNE_PRECONDITION(p.argument_size() == inner.size());
+    const auto pr = zero.precision();
+    Q result = zero;
+    std::vector<std::map<DegreeType, Q>> cache(inner.size());
+    for (auto term: p.expansion()) {
+        const X coefficient(term.coefficient(), pr);
+        if (same(coefficient, zero.zero_coefficient())) {
+            continue;
+        }
+        Q contribution = zero + coefficient;
+        for (SizeType i = 0u; i != inner.size(); ++i) {
+            const DegreeType degree = term.index()[i];
+            if (degree == 0u) {
+                continue;
+            }
+            auto entry = cache[i].find(degree);
+            if (entry == cache[i].end()) {
+                const auto basis = UnivariateChebyshevPolynomial<X>::basis(degree, pr);
+                entry = cache[i].emplace(degree, compose(basis, inner[i])).first;
+            }
+            contribution = contribution * entry->second;
+        }
+        result += contribution;
+    }
+    return result;
+}
+
 //! \brief Emit the derivative of one Chebyshev basis element, scaled by its coefficient.
 template<class X, class Emit>
 void differentiate_basis(DegreeType degree, const X& coefficient, Emit emit) {
@@ -425,6 +455,21 @@ auto MultivariateChebyshevPolynomial<X>::to_monomial() const -> MultivariatePoly
     MultivariatePolynomial<X> result(this->argument_size(), this->zero_coefficient());
     result.expansion() = std::move(terms);
     return result;
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::_compose(const Vector<UnivariateChebyshevPolynomial<X>>& q) const -> UnivariateChebyshevPolynomial<X> {
+    ARIADNE_PRECONDITION(q.size() == this->argument_size());
+    const auto pr = min(this->precision(), q.zero_element().precision());
+    return ChebyshevPolynomialDetail::compose_tensor(*this, q, UnivariateChebyshevPolynomial<X>(pr));
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::_compose(const Vector<MultivariateChebyshevPolynomial<X>>& q) const -> MultivariateChebyshevPolynomial<X> {
+    ARIADNE_PRECONDITION(q.size() == this->argument_size());
+    const auto prototype = q.zero_element();
+    const auto pr = min(this->precision(), prototype.precision());
+    return ChebyshevPolynomialDetail::compose_tensor(*this, q, MultivariateChebyshevPolynomial<X>(prototype.argument_size(), pr));
 }
 
 template<class X>
