@@ -110,3 +110,36 @@ arithmetic, source independence, precision, argument dimension, invalid
 coordinates and (when SizeType is wider than DegreeType) narrowing rejection.
 The analytic test points are dyadic. No existing assertions, bindings,
 concepts, workflow configuration or dependency pins are changed.
+
+## 2026-12-13 — Structural degree safety
+
+Reference 1118f935e31855d5b56e0926f8863a7f384b2054: macOS, Coverage and
+Sanitizers passed; Ubuntu six jobs passed and two GCC x86 jobs failed in
+Linux dependency setup before compilation. Infrastructure failures are
+non-blocking per maintainer direction; they are not reported as passing
+jobs. Format remains maintainer-managed. Windows status is tracked separately.
+
+DegreeType is uint16_t. Protect the univariate generator from counter wrap
+at the maximum degree by iterating with SizeType. In univariate multiplication
+check the sum of stored degrees before allocation and perform buffer-size and
+index arithmetic in SizeType, including the final +1. Preserve the existing
+dense workspace, zero short circuit, and structural semantics.
+
+For multivariate Chebyshev polynomials require every stored tensor index to
+have representable total degree. Check construction from expansion, tensor
+basis construction, coefficient mutation and degree queries using bounded
+accumulation in SizeType. Check the all-sum total degree of each nonzero term
+pair before generating product branches; this also bounds each component
+sum. This local invariant intentionally rejects structurally unrepresentable
+terms instead of returning a wrapped degree or silently corrupting arithmetic.
+No global MultiIndex or DegreeType change. Explicitly stored zero terms
+remain structural; univariate multiplication checks their structural degree,
+while the existing multivariate product skips exactly zero products.
+
+Add DP/MP128 boundary scenarios covering overflow of a univariate sum,
+multivariate component/total degrees, valid maximum degree, constant and
+zero multiplication, constructor and setter rejection, and no mutation after
+rejection. Add a DP maximum-degree generator case with a prompt wrap guard.
+The tests inspect coefficients rather than evaluating large-degree series.
+No existing assertion, binding, workflow, concept or dependency pin changed.
+CI pending; no local compilation or apply-format.

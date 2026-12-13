@@ -426,6 +426,70 @@ void test_scalar_dispatch_and_basis(PrecisionType<X> precision) {
     }
 }
 
+
+//! \brief Check degree limits without evaluating high-degree basis polynomials.
+template<class X>
+void test_degree_limits(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    constexpr DegreeType limit = std::numeric_limits<DegreeType>::max();
+    const X one(1u, precision);
+    const X zero_value(0u, precision);
+    const U top = U::basis(limit, precision);
+    const U coordinate = U::coordinate(precision);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), top * coordinate);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), coordinate * top);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), (nul(top) * top).degree(), 0u);
+    const U unchanged = top * U::constant(one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), unchanged.degree(), limit);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), unchanged[limit], one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), unchanged[0u], zero_value);
+
+    const MultiIndex top_index{limit, 0u};
+    const MultiIndex overflow_index{limit, 1u};
+    const V first = V::basis(top_index, precision);
+    const V x = V::coordinate(2u, 0u, precision);
+    const V y = V::coordinate(2u, 1u, precision);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), first.degree(), limit);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), first * x);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), first * y);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), y * first);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), V::basis(overflow_index, precision));
+    V edited = first;
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), edited.set_coefficient(overflow_index, one));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), edited.number_of_terms(), 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), edited[top_index], one);
+    Expansion<MultiIndex, X> invalid(2u, precision);
+    invalid.append(overflow_index, one);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), V{invalid});
+    const V retained = first * V::constant(2u, one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), retained.degree(), limit);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), retained[top_index], one);
+    const V boundary = V::basis(MultiIndex{static_cast<DegreeType>(limit - 1u), 0u}, precision) * y;
+    const MultiIndex boundary_index{static_cast<DegreeType>(limit - 1u), 1u};
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), boundary.degree(), limit);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), boundary[boundary_index], one);
+}
+
+//! \brief The generator must visit the maximum degree exactly once and terminate.
+void test_maximum_degree_generator() {
+    using X = FloatDPApproximation;
+    using U = UnivariateChebyshevPolynomial<X>;
+    constexpr DegreeType limit = std::numeric_limits<DegreeType>::max();
+    SizeType last_visits = 0u;
+    std::function<X(DegreeType)> generator = [&](DegreeType index) {
+        if (index == limit) { ++last_visits; }
+        // Fail promptly rather than looping forever if a narrow counter wraps.
+        ARIADNE_PRECONDITION(last_visits == 0u || index == limit);
+        return X(index == limit ? 1u : 0u, dp);
+    };
+    const U generated(limit, generator);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), last_visits, 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), generated.number_of_terms(), static_cast<SizeType>(limit) + 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), generated.degree(), limit);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), generated[limit], X(1u, dp));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -460,6 +524,18 @@ int main(int argc, char** argv) {
     suite.add("scalar dispatch and basis MP128", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_scalar_dispatch_and_basis<FloatMPApproximation>(MultiplePrecision(128u));
+    });
+    suite.add("degree limits DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_degree_limits<FloatDPApproximation>(dp);
+    });
+    suite.add("degree limits MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_degree_limits<FloatMPApproximation>(MultiplePrecision(128u));
+    });
+    suite.add("maximum degree generator DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_maximum_degree_generator();
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

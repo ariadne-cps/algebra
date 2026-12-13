@@ -85,6 +85,7 @@ MultivariateChebyshevPolynomial<X>::MultivariateChebyshevPolynomial(const Expans
     : _terms(terms) {
     _terms.reverse_lexicographic_sort();
     for (auto iter = _terms.begin(); iter != _terms.end(); ++iter) {
+        static_cast<void>(_checked_degree(iter->index()));
         auto next = iter;
         ++next;
         ARIADNE_PRECONDITION(next == _terms.end() || iter->index() != next->index());
@@ -100,6 +101,7 @@ auto MultivariateChebyshevPolynomial<X>::operator[](const MultiIndex& index) con
 template<class X>
 Void MultivariateChebyshevPolynomial<X>::set_coefficient(const MultiIndex& index, const X& coefficient) {
     ARIADNE_PRECONDITION(index.size() == this->argument_size());
+    static_cast<void>(_checked_degree(index));
     // Copy inputs before an insertion can invalidate references into the expansion.
     const MultiIndex key = index;
     const X value = coefficient;
@@ -116,6 +118,7 @@ Void MultivariateChebyshevPolynomial<X>::set_coefficient(const MultiIndex& index
 
 template<class X>
 auto MultivariateChebyshevPolynomial<X>::basis(const MultiIndex& index, PR pr) -> ChebyshevPolynomial<X> {
+    static_cast<void>(_checked_degree(index));
     ChebyshevPolynomial<X> result(index.size(), pr);
     result._terms.append(index, X(1u, pr));
     return result;
@@ -288,15 +291,19 @@ auto UnivariateChebyshevPolynomial<X>::apply(Mul, const ChebyshevPolynomial<X>& 
     if (cm1._terms.empty() || cm2._terms.empty()) {
         return ChebyshevPolynomial<X>(pr);
     }
+    const SizeType first_degree = cm1.degree();
+    const SizeType second_degree = cm2.degree();
+    constexpr SizeType limit = std::numeric_limits<DegreeType>::max();
+    ARIADNE_PRECONDITION(second_degree <= limit - first_degree);
     X z(pr);
-    Array<X> buf(cm1._terms.back().index() + cm2._terms.back().index() + 1u, z);
+    Array<X> buf(first_degree + second_degree + 1u, z);
     for (auto term1: cm1._terms) {
         for (auto term2: cm2._terms) {
             X coefficient_product = term1.coefficient() * term2.coefficient();
-            DegreeType i1 = term1.index();
-            DegreeType i2 = term2.index();
-            buf[static_cast<SizeType>(i1 >= i2 ? i1 - i2 : i2 - i1)] += coefficient_product;
-            buf[term1.index() + term2.index()] += coefficient_product;
+            const SizeType i1 = static_cast<DegreeType>(term1.index());
+            const SizeType i2 = static_cast<DegreeType>(term2.index());
+            buf[i1 >= i2 ? i1 - i2 : i2 - i1] += coefficient_product;
+            buf[i1 + i2] += coefficient_product;
         }
     }
     UnivariateChebyshevPolynomial<X> cmr(pr);
@@ -470,6 +477,11 @@ auto MultivariateChebyshevPolynomial<X>::apply(Mul, const ChebyshevPolynomial<X>
             }
             auto a = term1.index();
             auto b = term2.index();
+            // Every sum/difference branch is bounded by the all-sum total degree.
+            const SizeType first_degree = _checked_degree(a);
+            const SizeType second_degree = _checked_degree(b);
+            constexpr SizeType limit = std::numeric_limits<DegreeType>::max();
+            ARIADNE_PRECONDITION(second_degree <= limit - first_degree);
             MultiIndex index(n);
             auto accumulate = [&](auto&& self, SizeType k, const X& c) -> Void {
                 if (k == n) {

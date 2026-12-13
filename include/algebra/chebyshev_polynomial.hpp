@@ -92,8 +92,9 @@ class UnivariateChebyshevPolynomial
     explicit UnivariateChebyshevPolynomial(const Expansion<UniIndex, X>& terms);
     /** @brief Construct a \c UnivariateChebyshevPolynomial from d, g. */
     UnivariateChebyshevPolynomial(DegreeType d, const std::function<X(DegreeType)>& g) : _terms(SizeOne(), get_characteristics(g(0))) {
-        for (DegreeType i = 0; i <= d; ++i) {
-            _terms.append(i, g(i));
+        for (SizeType i = 0; i <= static_cast<SizeType>(d); ++i) {
+            const DegreeType index = static_cast<DegreeType>(i);
+            _terms.append(index, g(index));
         }
     }
 
@@ -261,6 +262,17 @@ class MultivariateChebyshevPolynomial
     typedef typename X::PrecisionType PR;
     Expansion<MultiIndex, X> _terms;
 
+    //! \brief Check the structural total degree before narrowing to DegreeType.
+    static DegreeType _checked_degree(const MultiIndexData& index) {
+        SizeType result = 0u;
+        constexpr SizeType limit = std::numeric_limits<DegreeType>::max();
+        for (SizeType i = 0u; i != index.size(); ++i) {
+            ARIADNE_PRECONDITION(static_cast<SizeType>(index[i]) <= limit - result);
+            result += index[i];
+        }
+        return static_cast<DegreeType>(result);
+    }
+
   public:
     template<class XX>
     using ChebyshevPolynomial = MultivariateChebyshevPolynomial<XX>;
@@ -295,7 +307,7 @@ class MultivariateChebyshevPolynomial
     DegreeType degree() const {
         DegreeType result = 0u;
         for (auto term: this->_terms) {
-            result = std::max(result, term.index().degree());
+            result = std::max(result, _checked_degree(term.index()));
         }
         return result;
     }
