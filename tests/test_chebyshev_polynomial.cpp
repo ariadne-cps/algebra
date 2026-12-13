@@ -700,6 +700,101 @@ void test_validated_range(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), range(q).precision(), precision);
 }
 
+
+//! \brief Check both univariate basis conversions with exact dyadic coefficients.
+template<class X>
+void test_univariate_basis_conversion(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using M = UnivariatePolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X point(0.5_x, precision);
+    const M empty_monomial(SizeOne(), zero_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), U::from_monomial(empty_monomial).number_of_terms(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), U(precision).to_monomial().number_of_terms(), 0u);
+    const U constant = U::constant(X(-3, precision));
+    const M monomial_constant = constant.to_monomial();
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), monomial_constant[UniIndex(0u)], X(-3, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), U::from_monomial(monomial_constant)[0u], X(-3, precision));
+
+    // T_4(x) = 8*x^4 - 8*x^2 + 1.
+    const M t4 = U::basis(4u, precision).to_monomial();
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), t4.number_of_terms(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), t4[UniIndex(4u)], X(8u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), t4[UniIndex(2u)], X(-8, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), t4[UniIndex(0u)], one);
+    const U t4_roundtrip = U::from_monomial(t4);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), t4_roundtrip.number_of_terms(), 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), t4_roundtrip[4u], one);
+
+    // x^4 = (T_4 + 4*T_2 + 3*T_0)/8.
+    M power(SizeOne(), zero_value);
+    power.expansion().append(UniIndex(4u), one);
+    const U converted_power = U::from_monomial(power);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), converted_power.number_of_terms(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), converted_power[0u], X(0.375_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), converted_power[2u], X(0.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), converted_power[4u], X(0.125_x, precision));
+    const M power_roundtrip = converted_power.to_monomial();
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), power_roundtrip.number_of_terms(), 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), power_roundtrip[UniIndex(4u)], one);
+
+    // Unsorted source with a repeated degree: 8*x^3 - 3*x - 1.
+    M sparse(SizeOne(), zero_value);
+    sparse.expansion().append(UniIndex(1u), X(-3, precision));
+    sparse.expansion().append(UniIndex(3u), X(5u, precision));
+    sparse.expansion().append(UniIndex(0u), X(-1, precision));
+    sparse.expansion().append(UniIndex(3u), X(3u, precision));
+    const U converted = U::from_monomial(sparse);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), converted[0u], X(-1, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), converted[1u], X(3u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), converted[3u], X(2u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), converted[2u], zero_value);
+    const M roundtrip = converted.to_monomial();
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), horner_evaluate(roundtrip.expansion(), point), X(-1.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(converted, point), X(-1.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), converted.precision(), precision);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), roundtrip.expansion().zero_coefficient().precision(), precision);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), sparse.number_of_terms(), 4u);
+}
+
+//! \brief Validated conversion encloses the same family, possibly losing dependencies.
+template<class X>
+void test_validated_univariate_basis_conversion(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using M = UnivariatePolynomial<X>;
+    const X a(2.0_x, 3.0_x, precision);
+    const X b(-1.0_x, 1.0_x, precision);
+    const auto check_bounds = [&](const X& actual, const X& expected) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, expected, actual);
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, actual, expected);
+    };
+    U p(precision);
+    p.set_coefficient(2u, a);
+    p.set_coefficient(0u, b);
+    const M monomial = p.to_monomial();
+    check_bounds(monomial[UniIndex(2u)], X(4.0_x, 6.0_x, precision));
+    check_bounds(monomial[UniIndex(0u)], X(-4.0_x, -1.0_x, precision));
+    const U recovered = U::from_monomial(monomial);
+    check_bounds(recovered[2u], a);
+    check_bounds(recovered[0u], X(-2.0_x, 2.0_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, b, recovered[0u]);
+    for (const X& point : {X(-1, precision), X(-0.5_x, precision), X(0u, precision), X(0.5_x, precision), X(1u, precision)}) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, point), horner_evaluate(monomial.expansion(), point));
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, point), evaluate(recovered, point));
+    }
+    const X third = X(1u, precision) / X(3u, precision);
+    M non_dyadic(SizeOne(), X(0u, precision));
+    non_dyadic.expansion().append(UniIndex(2u), third);
+    const U converted = U::from_monomial(non_dyadic);
+    const X sixth = X(1u, precision) / X(6u, precision);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, sixth, converted[0u]);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, sixth, converted[2u]);
+    const M restored = converted.to_monomial();
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, third, restored[UniIndex(2u)]);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(0u, precision), restored[UniIndex(0u)]);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -770,6 +865,24 @@ int main(int argc, char** argv) {
     suite.add("certified normalized range MP128", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_validated_range<FloatMPBounds>(MultiplePrecision(128u));
+    });
+    suite.add("univariate basis conversion approximate DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_univariate_basis_conversion<FloatDPApproximation>(dp);
+    });
+    suite.add("univariate basis conversion approximate MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_univariate_basis_conversion<FloatMPApproximation>(MultiplePrecision(128u));
+    });
+    suite.add("univariate basis conversion validated DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_univariate_basis_conversion<FloatDPBounds>(dp);
+        test_validated_univariate_basis_conversion<FloatDPBounds>(dp);
+    });
+    suite.add("univariate basis conversion validated MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_univariate_basis_conversion<FloatMPBounds>(MultiplePrecision(128u));
+        test_validated_univariate_basis_conversion<FloatMPBounds>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

@@ -54,6 +54,7 @@
 #include "algebra/expansion.hpp"
 #include "algebra/multi_index.hpp"
 #include "algebra/operations.hpp"
+#include "algebra/polynomial.hpp"
 #include "algebra/vector.hpp"
 #include "utility/array.hpp"
 #include "utility/container.hpp"
@@ -91,6 +92,10 @@ class UnivariateChebyshevPolynomial
     UnivariateChebyshevPolynomial(PR pr) : _terms(SizeOne(), pr) {}
     /** @brief Construct from native Chebyshev coefficients, sorting indices and rejecting duplicates. */
     explicit UnivariateChebyshevPolynomial(const Expansion<UniIndex, X>& terms);
+    /** @brief Convert a monomial polynomial to Chebyshev coefficients without changing coefficient type. */
+    static UnivariateChebyshevPolynomial<X> from_monomial(const UnivariatePolynomial<X>& p);
+    /** @brief Convert to the monomial basis; interval coefficient dependencies may be lost. */
+    UnivariatePolynomial<X> to_monomial() const;
     /** @brief Construct a \c UnivariateChebyshevPolynomial from d, g. */
     UnivariateChebyshevPolynomial(DegreeType d, const std::function<X(DegreeType)>& g) : _terms(SizeOne(), get_characteristics(g(0))) {
         for (SizeType i = 0; i <= static_cast<SizeType>(d); ++i) {

@@ -43,6 +43,7 @@
  */
 #include <iomanip>
 #include <limits>
+#include <vector>
 
 #include "algebra/algebra_operations.tpl.hpp"
 #include "algebra/chebyshev_polynomial.hpp"
@@ -71,6 +72,105 @@ UnivariateChebyshevPolynomial<X>::UnivariateChebyshevPolynomial(const Expansion<
         ++next;
         ARIADNE_PRECONDITION(next == _terms.end() || iter->index() != next->index());
     }
+}
+
+template<class X>
+auto UnivariateChebyshevPolynomial<X>::from_monomial(const UnivariatePolynomial<X>& p) -> UnivariateChebyshevPolynomial<X> {
+    const X zero = p.expansion().zero_coefficient();
+    UnivariateChebyshevPolynomial<X> result(zero.precision());
+    if (p.expansion().empty()) {
+        return result;
+    }
+    const SizeType degree = p.degree();
+    std::vector<X> coefficients(degree + 1u, zero);
+    for (auto term: p.expansion()) {
+        coefficients[static_cast<DegreeType>(term.index())] += term.coefficient();
+    }
+
+    // Expand x^k in the Chebyshev basis using x*T_0=T_1
+    // and x*T_j=(T_{j-1}+T_{j+1})/2 for j>0.
+    std::vector<X> power(degree + 1u, zero);
+    std::vector<X> next(degree + 1u, zero);
+    std::vector<X> converted(degree + 1u, zero);
+    power[0u] = X(1u, zero.precision());
+    for (SizeType k = 0u; k <= degree; ++k) {
+        if (not same(coefficients[k], zero)) {
+            for (SizeType j = 0u; j <= k; ++j) {
+                if (not same(power[j], zero)) {
+                    converted[j] += coefficients[k] * power[j];
+                }
+            }
+        }
+        if (k == degree) {
+            break;
+        }
+        std::fill(next.begin(), next.end(), zero);
+        next[1u] = power[0u];
+        for (SizeType j = 1u; j <= k; ++j) {
+            const X half = hlf(power[j]);
+            next[j - 1u] += half;
+            next[j + 1u] += half;
+        }
+        power.swap(next);
+    }
+    for (SizeType j = 0u; j <= degree; ++j) {
+        if (not same(converted[j], zero)) {
+            result._terms.append(static_cast<DegreeType>(j), converted[j]);
+        }
+    }
+    return result;
+}
+
+template<class X>
+auto UnivariateChebyshevPolynomial<X>::to_monomial() const -> UnivariatePolynomial<X> {
+    const X zero = this->zero_coefficient();
+    UnivariatePolynomial<X> result(SizeOne(), zero);
+    if (_terms.empty()) {
+        return result;
+    }
+    const SizeType degree = this->degree();
+    std::vector<X> previous(degree + 1u, zero);
+    std::vector<X> current(degree + 1u, zero);
+    std::vector<X> next(degree + 1u, zero);
+    std::vector<X> converted(degree + 1u, zero);
+    current[0u] = X(1u, zero.precision());
+    auto iter = _terms.begin();
+    for (SizeType k = 0u; k <= degree; ++k) {
+        if (iter != _terms.end() && iter->index() == k) {
+            if (not same(iter->coefficient(), zero)) {
+                for (SizeType j = 0u; j <= k; ++j) {
+                    if (not same(current[j], zero)) {
+                        converted[j] += iter->coefficient() * current[j];
+                    }
+                }
+            }
+            ++iter;
+        }
+        if (k == degree) {
+            break;
+        }
+        std::fill(next.begin(), next.end(), zero);
+        if (k == 0u) {
+            next[1u] = current[0u];
+        } else {
+            // T_{k+1}=2*x*T_k-T_{k-1} in the monomial basis.
+            for (SizeType j = 0u; j <= k; ++j) {
+                next[j + 1u] += current[j] * 2;
+            }
+            for (SizeType j = 0u; j < k; ++j) {
+                next[j] -= previous[j];
+            }
+        }
+        previous.swap(current);
+        current.swap(next);
+    }
+    // Monomial Horner evaluation expects descending indices.
+    for (SizeType j = degree + 1u; j != 0u; --j) {
+        if (not same(converted[j - 1u], zero)) {
+            result.expansion().append(UniIndex(static_cast<DegreeType>(j - 1u)), converted[j - 1u]);
+        }
+    }
+    return result;
 }
 
 template<class X>

@@ -235,3 +235,35 @@ against the strictly wider natural interval recurrence on [-1,1]; no claim
 that the coefficient bound always dominates interval evaluation is made.
 No existing assertions, public concepts, dependency pins, bindings or
 workflows changed. CI pending; no local compilation or apply-format.
+
+## 2026-12-13 — Univariate basis conversion
+
+Reference 22e7b2cd5764860c25508d82ec8acf60e3e927aa passed Ubuntu,
+macOS, Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+All fifteen newly registered Chebyshev cases passed.
+
+Add explicit named UnivariateChebyshevPolynomial<X>::from_monomial(p)
+and to_monomial() operations returning the corresponding basis at the
+same coefficient type and precision. No implicit interpretation of a raw
+Expansion as coefficients in a different basis. From monomials, accumulate
+source terms by degree (including repeated indices) and form the powers
+x^k using x*T_0=T_1 and x*T_j=(T_{j-1}+T_{j+1})/2 for j>0. To monomials,
+form T_0, T_1 and T_{k+1}=2*x*T_k-T_{k-1} as monomial coefficient arrays.
+Use coefficient arithmetic throughout, wide loop indices, and omit only
+coefficients exactly represented as zero. Emit ascending Chebyshev indices
+and descending monomial indices, consistent with the existing kernels.
+Both algorithms use O(d^2) arithmetic and O(d) temporary storage for
+maximum degree d; not optimized for very high sparse degrees. Conversion
+with approximate coefficients is not certified. With Bounds coefficients
+it encloses the converted family but may lose correlations, including on
+round trips; large degrees and cancellation can widen intervals greatly.
+No function-model uniform remainder is introduced.
+
+Four additional cases (approximate/validated DP and MP128) check zero,
+constants, T_4 and x^4 analytically, round trips, unsorted and repeated
+monomial terms, odd-degree terms, independent evaluations and precision.
+Validated cases additionally test non-singleton coefficients, a widened
+round trip, pointwise inclusion and outward rounding for a non-dyadic
+coefficient. Existing assertions retained. Tensor conversion, calculus,
+affine restriction, and Python binding parity remain separate increments.
+No dependency pin, workflow, concept or binding changes; CI pending.
