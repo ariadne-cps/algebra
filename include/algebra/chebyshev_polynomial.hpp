@@ -45,6 +45,7 @@
 #ifndef ARIADNE_CHEBYSHEV_POLYNOMIAL_HPP
 #define ARIADNE_CHEBYSHEV_POLYNOMIAL_HPP
 
+#include <algorithm>
 #include <functional>
 #include <map>
 
@@ -105,8 +106,8 @@ class UnivariateChebyshevPolynomial
     /** @brief Construct a constant object with the supplied value. */
     UnivariateChebyshevPolynomial<X> create_constant(Number<P> y);
 
-    /** @brief Return the polynomial or expansion degree. */
-    DegreeType degree() const { return _terms.back().index(); }
+    /** @brief Return the highest stored basis degree, or zero for an empty expansion. */
+    DegreeType degree() const { return _terms.empty() ? DegreeType(0u) : static_cast<DegreeType>(_terms.back().index()); }
     /** @brief Return the working precision. */
     PR precision() const { return _terms.zero_coefficient().precision(); }
     /** @brief Return a zero with the coefficient characteristics. */
@@ -270,6 +271,14 @@ class MultivariateChebyshevPolynomial
 
     /** @brief Return the number of scalar arguments. */
     SizeType argument_size() const { return this->_terms.argument_size(); }
+    /** @brief Return the highest stored total basis degree, or zero for an empty expansion. */
+    DegreeType degree() const {
+        DegreeType result = 0u;
+        for (auto term: this->_terms) {
+            result = std::max(result, term.index().degree());
+        }
+        return result;
+    }
     /** @brief Return the working precision. */
     PR precision() const { return this->_terms.zero_coefficient().precision(); }
     /** @brief Return a zero with the coefficient characteristics. */

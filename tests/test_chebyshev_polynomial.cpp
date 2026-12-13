@@ -258,6 +258,53 @@ Void TestChebyshevPolynomial<X>::test_multivariate() {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), (x * y * y)(v), v[0] * v[1] * v[1]);
 }
 
+
+namespace {
+
+//! \brief Check zero arithmetic and structural degree without a common basis representation.
+template<class X>
+void test_zero_and_degree(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const U empty(precision);
+    const U constant = U::constant(X(3u, precision));
+    const U basis = U::basis(3u, precision);
+    const X point(-0.5_dy, precision);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), empty.degree(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), constant.degree(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), basis.degree(), 3u);
+    for (const auto& zero : {empty * basis, basis * empty, empty * empty,
+                            empty * constant, constant * empty, sqr(empty)}) {
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.degree(), 0u);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.precision(), precision);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(zero, point), X(0u, precision));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.sup_norm(), mag(X(0u, precision)));
+    }
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), (empty + basis)(point), basis(point));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), (basis - empty)(point), basis(point));
+
+    const V vector_empty(2u, precision);
+    const V vector_constant = V::constant(2u, X(3u, precision));
+    const V first = V::basis(2u, 0u, 3u, precision);
+    const V second = V::basis(2u, 1u, 2u, precision);
+    const Vector<X> argument{X(-0.5_dy, precision), X(0.25_dy, precision)};
+    const V mixed = first * second;
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), vector_empty.degree(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), vector_constant.degree(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), (first + second).degree(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), mixed.degree(), 5u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), mixed(argument), first(argument) * second(argument));
+    for (const auto& zero : {vector_empty * mixed, mixed * vector_empty, vector_empty * vector_empty, sqr(vector_empty)}) {
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.degree(), 0u);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.argument_size(), 2u);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.precision(), precision);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero(argument), X(0u, precision));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.sup_norm(), mag(X(0u, precision)));
+    }
+}
+
+} // namespace
+
 int main(int argc, char** argv) {
     Ariadne::Testing::Suite suite("chebyshev_polynomial");
     suite.add("legacy tests", [](Ariadne::Testing::Context& ctx) {
@@ -266,6 +313,14 @@ int main(int argc, char** argv) {
         MultiplePrecision mp(128);
         TestChebyshevPolynomial<FloatDPApproximation>(dp).test();
         TestChebyshevPolynomial<FloatMPApproximation>(mp).test();
+    });
+    suite.add("zero and structural degree DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_zero_and_degree<FloatDPApproximation>(dp);
+    });
+    suite.add("zero and structural degree MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_zero_and_degree<FloatMPApproximation>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

@@ -213,6 +213,9 @@ auto UnivariateChebyshevPolynomial<X>::apply(Sub, const ChebyshevPolynomial<X>& 
 template<class X>
 auto UnivariateChebyshevPolynomial<X>::apply(Mul, const ChebyshevPolynomial<X>& cm1, const ChebyshevPolynomial<X>& cm2) -> ChebyshevPolynomial<X> {
     PR pr = min(cm1.precision(), cm2.precision());
+    if (cm1._terms.empty() || cm2._terms.empty()) {
+        return ChebyshevPolynomial<X>(pr);
+    }
     X z(pr);
     Array<X> buf(cm1._terms.back().index() + cm2._terms.back().index() + 1u, z);
     for (auto term1: cm1._terms) {
