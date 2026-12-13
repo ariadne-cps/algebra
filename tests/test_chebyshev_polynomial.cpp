@@ -914,6 +914,144 @@ void test_validated_tensor_basis_conversion(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(0u, precision), restored[origin]);
 }
 
+
+//! \brief Native derivatives and zero-anchored primitives in both representations.
+template<class X>
+void test_native_calculus(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+    const X three(3u, precision);
+    const U t4 = U::basis(4u, precision);
+    const U d4 = derivative(t4);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), d4.number_of_terms(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), d4[3u], X(8u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), d4[1u], X(8u, precision));
+    const U p = U::basis(3u, precision) + two_value * U::coordinate(precision) + three;
+    const U dp_value = derivative(p, 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), dp_value[2u], X(6u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), dp_value[0u], X(5u, precision));
+    const U integral = antiderivative(p);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), integral[4u], X(0.125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), integral[2u], X(0.25_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), integral[1u], three);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), integral[0u], X(0.125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(integral, zero_value), zero_value);
+    const U restored = derivative(integral);
+    for (SizeType k = 0u; k <= p.degree(); ++k) {
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), restored[k], p[k]);
+    }
+    U edited = p;
+    edited.antidifferentiate().differentiate();
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(edited, X(0.5_x, precision)), evaluate(p, X(0.5_x, precision)));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), derivative(U::constant(three)).number_of_terms(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), antiderivative(U(precision)).number_of_terms(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), integral.precision(), precision);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), derivative(p, 1u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), antiderivative(p, 1u));
+
+    V q(2u, precision);
+    q.set_coefficient(MultiIndex{3u, 2u}, one);
+    q.set_coefficient(MultiIndex{1u, 2u}, two_value);
+    q.set_coefficient(MultiIndex{0u, 1u}, three);
+    const MultiIndex i22{2u, 2u};
+    const MultiIndex i02{0u, 2u};
+    const MultiIndex i42{4u, 2u};
+    const MultiIndex i11{1u, 1u};
+    const MultiIndex i31{3u, 1u};
+    const MultiIndex i00{0u, 0u};
+    const V dx = derivative(q, 0u);
+    const V dy = derivative(q, 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), dx[i22], X(6u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), dx[i02], X(5u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), dy[i31], X(4u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), dy[i11], X(8u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), dy[i00], three);
+    const V primitive = antiderivative(q, 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), primitive[i42], X(0.125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), primitive[i22], X(0.25_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), primitive[i02], X(0.125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), primitive[i11], three);
+    const Vector<X> anchor{zero_value, X(0.5_x, precision)};
+    const Vector<X> point{X(0.5_x, precision), X(-0.25_x, precision)};
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(primitive, anchor), zero_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(derivative(primitive, 0u), point), evaluate(q, point));
+    V edited_tensor = q;
+    edited_tensor.antidifferentiate(0u).differentiate(0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(edited_tensor, point), evaluate(q, point));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), derivative(V::constant(2u, three), 1u).number_of_terms(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), antiderivative(V(2u, precision), 1u).argument_size(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), primitive.precision(), precision);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), derivative(q, 2u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), antiderivative(V(0u, precision), 0u));
+
+    constexpr DegreeType limit = std::numeric_limits<DegreeType>::max();
+    U high = U::basis(limit, precision);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), high.antidifferentiate());
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), high[limit], one);
+    const MultiIndex high_index{static_cast<DegreeType>(limit - 1u), 1u};
+    V high_tensor = V::basis(high_index, precision);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), high_tensor.antidifferentiate(1u));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), high_tensor[high_index], one);
+}
+
+//! \brief Coefficient uncertainty survives native differentiation and integration.
+template<class X>
+void test_validated_native_calculus(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X a(2.0_x, 3.0_x, precision);
+    const X b(-1.0_x, 1.0_x, precision);
+    const X zero_value(0u, precision);
+    const auto check_bounds = [&](const X& actual, const X& expected) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, expected, actual);
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, actual, expected);
+    };
+    U p(precision);
+    p.set_coefficient(3u, a);
+    p.set_coefficient(1u, b);
+    const U dp_value = derivative(p);
+    check_bounds(dp_value[2u], X(12.0_x, 18.0_x, precision));
+    check_bounds(dp_value[0u], X(5.0_x, 10.0_x, precision));
+    const U integral = antiderivative(p);
+    check_bounds(integral[4u], X(0.25_x, 0.375_x, precision));
+    check_bounds(integral[2u], X(-1.0_x, -0.25_x, precision));
+    check_bounds(integral[0u], X(-1.375_x, -0.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, zero_value, evaluate(integral, zero_value));
+    const U restored = derivative(integral);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, a, restored[3u]);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, b, restored[1u]);
+    // Non-dyadic weights in the primitive of T_2: T_3/6 - T_1/2.
+    const U primitive2 = antiderivative(U::basis(2u, precision));
+    const X sixth = X(1u, precision) / X(6u, precision);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, sixth, primitive2[3u]);
+    check_bounds(primitive2[1u], X(-0.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(1u, precision), derivative(primitive2)[2u]);
+
+    V q(2u, precision);
+    q.set_coefficient(MultiIndex{3u, 1u}, a);
+    q.set_coefficient(MultiIndex{1u, 1u}, b);
+    const V dx = derivative(q, 0u);
+    const MultiIndex i21{2u, 1u};
+    const MultiIndex i01{0u, 1u};
+    const MultiIndex i41{4u, 1u};
+    const MultiIndex i31{3u, 1u};
+    const MultiIndex i11{1u, 1u};
+    check_bounds(dx[i21], X(12.0_x, 18.0_x, precision));
+    check_bounds(dx[i01], X(5.0_x, 10.0_x, precision));
+    const V primitive = antiderivative(q, 0u);
+    check_bounds(primitive[i41], X(0.25_x, 0.375_x, precision));
+    check_bounds(primitive[i21], X(-1.0_x, -0.25_x, precision));
+    check_bounds(primitive[i01], X(-1.375_x, -0.5_x, precision));
+    const Vector<X> anchor{zero_value, X(0.5_x, precision)};
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, zero_value, evaluate(primitive, anchor));
+    const V recovered = derivative(primitive, 0u);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, a, recovered[i31]);
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, b, recovered[i11]);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1020,6 +1158,24 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         test_tensor_basis_conversion<FloatMPBounds>(MultiplePrecision(128u));
         test_validated_tensor_basis_conversion<FloatMPBounds>(MultiplePrecision(128u));
+    });
+    suite.add("native calculus approximate DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_native_calculus<FloatDPApproximation>(dp);
+    });
+    suite.add("native calculus approximate MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_native_calculus<FloatMPApproximation>(MultiplePrecision(128u));
+    });
+    suite.add("native calculus validated DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_native_calculus<FloatDPBounds>(dp);
+        test_validated_native_calculus<FloatDPBounds>(dp);
+    });
+    suite.add("native calculus validated MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_native_calculus<FloatMPBounds>(MultiplePrecision(128u));
+        test_validated_native_calculus<FloatMPBounds>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

@@ -302,3 +302,38 @@ independent pointwise enclosure inclusion for uncertain coefficients and
 outward rounding for 1/3. No previous test is modified. Calculus, affine
 restriction, sweeping and Python bindings remain open. No gitlink, workflow,
 public concept or binding changes; CI pending, no local compilation or format.
+
+## 2026-12-13 — Native polynomial calculus
+
+Reference a1532d28a553bdbf365ddcc746f755461c074c7f passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+All twenty-three newly registered Chebyshev cases passed.
+
+Add in-place differentiate and antidifferentiate and free derivative and
+antiderivative for both Chebyshev polynomial classes. Univariate coordinate
+is zero by default; multivariate calculus requires a valid coordinate.
+The monomial Polynomial convention is used for the integration constant:
+the primitive is zero when the integrated coordinate is zero. This is not
+in general equivalent to setting the constant Chebyshev coefficient to zero.
+Apply native identities T_n' = n U_(n-1), with U expanded into T terms
+(coefficient 2n except n for T_0), and integral T_n =
+T_(n+1)/(2(n+1)) - T_(n-1)/(2(n-1)) for n>=2, with special cases T_0 and T_1.
+Add the anchoring constant for odd degrees directly in coefficient arithmetic.
+Reuse shared one-dimensional kernels for each selected tensor coordinate;
+accumulate ordered sparse terms and discard only represented exact zeros.
+No monomial conversion. Construct the result before replacing the input;
+reject integration that would exceed representable total degree. Other tensor
+coordinates, precision and dimension are retained. For Bounds, coefficient
+arithmetic encloses the differentiated/integrated polynomial family, but the
+anchored primitive's interval evaluation at zero may be wider than [0,0]
+because of dependency loss. No claim about differentiating arbitrary uniform
+function-model remainders follows from these polynomial operations.
+
+Four additional approximate/validated DP/MP128 cases check analytic
+coefficients, zero and constants, anchoring, inverse differentiation,
+in-place operations, both tensor derivative coordinates, dimension and
+precision, invalid coordinates and integration overflow without mutation.
+Validated cases additionally check non-singleton coefficients, coefficient
+inclusion on inverse calculus, anchor inclusion and non-dyadic weights.
+No existing assertions, gitlinks, workflows, concepts or bindings modified.
+CI pending; no local compilation or apply-format.

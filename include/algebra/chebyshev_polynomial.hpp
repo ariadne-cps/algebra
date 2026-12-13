@@ -96,6 +96,20 @@ class UnivariateChebyshevPolynomial
     static UnivariateChebyshevPolynomial<X> from_monomial(const UnivariatePolynomial<X>& p);
     /** @brief Convert to the monomial basis; interval coefficient dependencies may be lost. */
     UnivariatePolynomial<X> to_monomial() const;
+    /** @brief Differentiate in place with respect to the selected coordinate. */
+    UnivariateChebyshevPolynomial<X>& differentiate(SizeType coordinate = 0u);
+    /** @brief Integrate in place, choosing the antiderivative zero at coordinate value zero. */
+    UnivariateChebyshevPolynomial<X>& antidifferentiate(SizeType coordinate = 0u);
+    /** @brief Return the polynomial derivative. */
+    friend UnivariateChebyshevPolynomial<X> derivative(UnivariateChebyshevPolynomial<X> p, SizeType coordinate = 0u) {
+        p.differentiate(coordinate);
+        return p;
+    }
+    /** @brief Return the polynomial antiderivative anchored at coordinate value zero. */
+    friend UnivariateChebyshevPolynomial<X> antiderivative(UnivariateChebyshevPolynomial<X> p, SizeType coordinate = 0u) {
+        p.antidifferentiate(coordinate);
+        return p;
+    }
     /** @brief Construct a \c UnivariateChebyshevPolynomial from d, g. */
     UnivariateChebyshevPolynomial(DegreeType d, const std::function<X(DegreeType)>& g) : _terms(SizeOne(), get_characteristics(g(0))) {
         for (SizeType i = 0; i <= static_cast<SizeType>(d); ++i) {
@@ -301,6 +315,20 @@ class MultivariateChebyshevPolynomial
     static MultivariateChebyshevPolynomial<X> from_monomial(const MultivariatePolynomial<X>& p);
     /** @brief Convert to the monomial basis; interval coefficient dependencies may be lost. */
     MultivariatePolynomial<X> to_monomial() const;
+    /** @brief Differentiate in place with respect to the selected coordinate. */
+    MultivariateChebyshevPolynomial<X>& differentiate(SizeType coordinate);
+    /** @brief Integrate in place, choosing the antiderivative zero at coordinate value zero. */
+    MultivariateChebyshevPolynomial<X>& antidifferentiate(SizeType coordinate);
+    /** @brief Return the polynomial derivative. */
+    friend MultivariateChebyshevPolynomial<X> derivative(MultivariateChebyshevPolynomial<X> p, SizeType coordinate) {
+        p.differentiate(coordinate);
+        return p;
+    }
+    /** @brief Return the polynomial antiderivative anchored at coordinate value zero. */
+    friend MultivariateChebyshevPolynomial<X> antiderivative(MultivariateChebyshevPolynomial<X> p, SizeType coordinate) {
+        p.antidifferentiate(coordinate);
+        return p;
+    }
 
     /** @brief Construct a constant with the supplied value. */
     static ChebyshevPolynomial<X> constant(SizeType as, Number<P> y, PR pr);

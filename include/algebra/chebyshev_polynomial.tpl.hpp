@@ -174,6 +174,110 @@ auto UnivariateChebyshevPolynomial<X>::to_monomial() const -> UnivariatePolynomi
     return result;
 }
 
+namespace ChebyshevPolynomialDetail {
+
+//! \brief Emit the derivative of one Chebyshev basis element, scaled by its coefficient.
+template<class X, class Emit>
+void differentiate_basis(DegreeType degree, const X& coefficient, Emit emit) {
+    if (degree == 0u) {
+        return;
+    }
+    const auto pr = coefficient.precision();
+    const X scaled = coefficient * X(static_cast<Nat>(degree), pr);
+    for (SizeType k = degree; k != 0u;) {
+        --k;
+        emit(static_cast<DegreeType>(k), k == 0u ? scaled : X(scaled * 2));
+        if (k == 0u) {
+            break;
+        }
+        --k;
+    }
+}
+
+//! \brief Emit the integral of a scaled basis element with primitive zero at x=0.
+template<class X, class Emit>
+void integrate_basis(DegreeType degree, const X& coefficient, Emit emit) {
+    const auto pr = coefficient.precision();
+    ARIADNE_PRECONDITION(degree < std::numeric_limits<DegreeType>::max());
+    if (degree == 0u) {
+        emit(DegreeType(1u), coefficient);
+        return;
+    }
+    if (degree == 1u) {
+        const X quarter = hlf(hlf(coefficient));
+        emit(DegreeType(2u), quarter);
+        emit(DegreeType(0u), quarter);
+        return;
+    }
+    const SizeType k = degree;
+    const X upper_weight = X(1u, pr) / X(static_cast<Nat>(2u * (k + 1u)), pr);
+    const X lower_weight = X(1u, pr) / X(static_cast<Nat>(2u * (k - 1u)), pr);
+    emit(static_cast<DegreeType>(k + 1u), X(coefficient * upper_weight));
+    emit(static_cast<DegreeType>(k - 1u), X(-coefficient * lower_weight));
+    if (k % 2u != 0u) {
+        const X weight = upper_weight + lower_weight;
+        // T_(k-1)(0) = (-1)^((k-1)/2); the other even basis value has opposite sign.
+        emit(DegreeType(0u), X(coefficient * (((k - 1u) / 2u) % 2u == 0u ? weight : -weight)));
+    }
+}
+
+//! \brief Accumulate independent contributions without removing intervals containing zero.
+template<class Map, class I, class X>
+void accumulate_calculus_term(Map& terms, const I& index, const X& coefficient) {
+    auto [iter, inserted] = terms.try_emplace(index, coefficient);
+    if (not inserted) {
+        iter->second += coefficient;
+    }
+}
+
+} // namespace ChebyshevPolynomialDetail
+
+template<class X>
+auto UnivariateChebyshevPolynomial<X>::differentiate(SizeType coordinate) -> UnivariateChebyshevPolynomial<X>& {
+    ARIADNE_PRECONDITION(coordinate == 0u);
+    const X zero = this->zero_coefficient();
+    std::map<DegreeType, X> terms;
+    for (auto term: _terms) {
+        if (not same(term.coefficient(), zero)) {
+            ChebyshevPolynomialDetail::differentiate_basis(static_cast<DegreeType>(term.index()), term.coefficient(),
+                [&](DegreeType degree, const X& coefficient) {
+                    ChebyshevPolynomialDetail::accumulate_calculus_term(terms, degree, coefficient);
+                });
+        }
+    }
+    UnivariateChebyshevPolynomial<X> result(this->precision());
+    for (const auto& [degree, coefficient]: terms) {
+        if (not same(coefficient, zero)) {
+            result._terms.append(degree, coefficient);
+        }
+    }
+    *this = std::move(result);
+    return *this;
+}
+
+template<class X>
+auto UnivariateChebyshevPolynomial<X>::antidifferentiate(SizeType coordinate) -> UnivariateChebyshevPolynomial<X>& {
+    ARIADNE_PRECONDITION(coordinate == 0u);
+    const X zero = this->zero_coefficient();
+    std::map<DegreeType, X> terms;
+    for (auto term: _terms) {
+        if (not same(term.coefficient(), zero)) {
+            ChebyshevPolynomialDetail::integrate_basis(static_cast<DegreeType>(term.index()), term.coefficient(),
+                [&](DegreeType degree, const X& coefficient) {
+                    ChebyshevPolynomialDetail::accumulate_calculus_term(terms, degree, coefficient);
+                });
+        }
+    }
+    UnivariateChebyshevPolynomial<X> result(this->precision());
+    for (const auto& [degree, coefficient]: terms) {
+        if (not same(coefficient, zero)) {
+            result._terms.append(degree, coefficient);
+        }
+    }
+    *this = std::move(result);
+    return *this;
+}
+
 template<class X>
 Void UnivariateChebyshevPolynomial<X>::set_coefficient(SizeType i, const X& coefficient) {
     ARIADNE_PRECONDITION(i <= std::numeric_limits<DegreeType>::max());
@@ -281,6 +385,57 @@ auto MultivariateChebyshevPolynomial<X>::to_monomial() const -> MultivariatePoly
     MultivariatePolynomial<X> result(this->argument_size(), this->zero_coefficient());
     result.expansion() = std::move(terms);
     return result;
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::differentiate(SizeType coordinate) -> MultivariateChebyshevPolynomial<X>& {
+    ARIADNE_PRECONDITION(coordinate < this->argument_size());
+    const X zero = this->zero_coefficient();
+    std::map<MultiIndex, X, ReverseLexicographicLess> terms;
+    for (auto term: _terms) {
+        if (not same(term.coefficient(), zero)) {
+            MultiIndex index = term.index();
+            ChebyshevPolynomialDetail::differentiate_basis(index[coordinate], term.coefficient(),
+                [&](DegreeType degree, const X& coefficient) {
+                    index[coordinate] = degree;
+                    ChebyshevPolynomialDetail::accumulate_calculus_term(terms, index, coefficient);
+                });
+        }
+    }
+    MultivariateChebyshevPolynomial<X> result(this->argument_size(), this->precision());
+    for (const auto& [index, coefficient]: terms) {
+        if (not same(coefficient, zero)) {
+            result._terms.append(index, coefficient);
+        }
+    }
+    *this = std::move(result);
+    return *this;
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::antidifferentiate(SizeType coordinate) -> MultivariateChebyshevPolynomial<X>& {
+    ARIADNE_PRECONDITION(coordinate < this->argument_size());
+    const X zero = this->zero_coefficient();
+    std::map<MultiIndex, X, ReverseLexicographicLess> terms;
+    for (auto term: _terms) {
+        if (not same(term.coefficient(), zero)) {
+            MultiIndex index = term.index();
+            ARIADNE_PRECONDITION(_checked_degree(index) < std::numeric_limits<DegreeType>::max());
+            ChebyshevPolynomialDetail::integrate_basis(index[coordinate], term.coefficient(),
+                [&](DegreeType degree, const X& coefficient) {
+                    index[coordinate] = degree;
+                    ChebyshevPolynomialDetail::accumulate_calculus_term(terms, index, coefficient);
+                });
+        }
+    }
+    MultivariateChebyshevPolynomial<X> result(this->argument_size(), this->precision());
+    for (const auto& [index, coefficient]: terms) {
+        if (not same(coefficient, zero)) {
+            result._terms.append(index, coefficient);
+        }
+    }
+    *this = std::move(result);
+    return *this;
 }
 
 template<class X>
