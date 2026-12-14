@@ -1,0 +1,130 @@
+/***************************************************************************
+ *            algebra/bernstein_polynomial.tpl.hpp
+ *
+ *  Copyright  2026  Luca Geretti
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Algebra.
+ *
+ *  Ariadne Algebra is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Algebra is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Algebra. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file algebra/bernstein_polynomial.tpl.hpp
+ *  @brief Implementation of univariate Bernstein polynomial operations.
+ */
+#ifndef ARIADNE_BERNSTEIN_POLYNOMIAL_TPL_HPP
+#define ARIADNE_BERNSTEIN_POLYNOMIAL_TPL_HPP
+
+#include <algorithm>
+#include <limits>
+
+#include "algebra/bernstein_polynomial.hpp"
+#include "utility/macros.hpp"
+
+namespace Ariadne {
+
+template<class X>
+UnivariateBernsteinPolynomial<X>::UnivariateBernsteinPolynomial(SizeType degree, PrecisionType precision) {
+    ARIADNE_PRECONDITION(degree <= std::numeric_limits<DegreeType>::max());
+    ARIADNE_PRECONDITION(degree < std::numeric_limits<SizeType>::max());
+    ARIADNE_PRECONDITION(degree < this->_coefficients.max_size());
+    this->_coefficients.assign(degree + 1u, X(0u, precision));
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::constant(SizeType degree, const X& coefficient) -> UnivariateBernsteinPolynomial<X> {
+    UnivariateBernsteinPolynomial<X> result(degree, coefficient.precision());
+    std::fill(result._coefficients.begin(), result._coefficients.end(), coefficient);
+    return result;
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::coordinate(PrecisionType precision) -> UnivariateBernsteinPolynomial<X> {
+    return basis(1u, 1u, precision);
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::basis(SizeType degree, SizeType index, PrecisionType precision) -> UnivariateBernsteinPolynomial<X> {
+    ARIADNE_PRECONDITION(index <= degree);
+    UnivariateBernsteinPolynomial<X> result(degree, precision);
+    result._coefficients[index] = X(1u, precision);
+    return result;
+}
+
+template<class X>
+DegreeType UnivariateBernsteinPolynomial<X>::degree() const {
+    return static_cast<DegreeType>(this->_coefficients.size() - 1u);
+}
+
+template<class X>
+SizeType UnivariateBernsteinPolynomial<X>::number_of_terms() const {
+    return this->_coefficients.size();
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::precision() const -> PrecisionType {
+    return this->_coefficients.front().precision();
+}
+
+template<class X>
+X UnivariateBernsteinPolynomial<X>::zero_coefficient() const {
+    return X(0u, this->precision());
+}
+
+template<class X>
+const X& UnivariateBernsteinPolynomial<X>::operator[](SizeType index) const {
+    ARIADNE_PRECONDITION(index < this->_coefficients.size());
+    return this->_coefficients[index];
+}
+
+template<class X>
+Void UnivariateBernsteinPolynomial<X>::set_coefficient(SizeType index, const X& coefficient) {
+    ARIADNE_PRECONDITION(index < this->_coefficients.size());
+    const X converted(coefficient, this->precision());
+    this->_coefficients[index] = converted;
+}
+
+template<class X>
+X UnivariateBernsteinPolynomial<X>::operator()(const X& argument) const {
+    const auto pr = min(this->precision(), argument.precision());
+    const X point(argument, pr);
+    const X complement = X(1u, pr) - point;
+    std::vector<X> work;
+    work.reserve(this->_coefficients.size());
+    for (const X& coefficient : this->_coefficients) {
+        work.emplace_back(coefficient, pr);
+    }
+    for (SizeType active = work.size(); active > 1u; --active) {
+        for (SizeType i = 0u; i + 1u < active; ++i) {
+            work[i] = complement * work[i] + point * work[i + 1u];
+        }
+    }
+    return work.front();
+}
+
+template<class X>
+X UnivariateBernsteinPolynomial<X>::range() const requires Same<X, FloatBounds<PrecisionType>> {
+    auto lower = this->_coefficients.front().lower_raw();
+    auto upper = this->_coefficients.front().upper_raw();
+    for (const X& coefficient : this->_coefficients) {
+        lower = min(lower, coefficient.lower_raw());
+        upper = max(upper, coefficient.upper_raw());
+    }
+    return X(lower, upper);
+}
+
+} // namespace Ariadne
+
+#endif

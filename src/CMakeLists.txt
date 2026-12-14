@@ -4,6 +4,7 @@ add_library(ALGEBRA_SRC OBJECT
     series.cpp
     polynomial.cpp
     chebyshev_polynomial.cpp
+    bernstein_polynomial.cpp
     multi_index.cpp
     expansion.cpp
     sweeper.cpp

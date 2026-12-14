@@ -29,6 +29,7 @@
 #define ARIADNE_ARIADNE_ALGEBRA_HPP
 
 #include "algebra/algebra.hpp"
+#include "algebra/bernstein_polynomial.hpp"
 #include "algebra/chebyshev_polynomial.hpp"
 #include "algebra/covector.hpp"
 #include "algebra/declarations.hpp"

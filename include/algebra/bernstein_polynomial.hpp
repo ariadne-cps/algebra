@@ -1,0 +1,96 @@
+/***************************************************************************
+ *            algebra/bernstein_polynomial.hpp
+ *
+ *  Copyright  2026  Luca Geretti
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Algebra.
+ *
+ *  Ariadne Algebra is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Algebra is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Algebra. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file algebra/bernstein_polynomial.hpp
+ *  @brief Native univariate Bernstein polynomials on the unit interval.
+ */
+#ifndef ARIADNE_BERNSTEIN_POLYNOMIAL_HPP
+#define ARIADNE_BERNSTEIN_POLYNOMIAL_HPP
+
+#include <vector>
+
+#include "algebra/multi_index.hpp"
+#include "numeric/numeric.hpp"
+
+namespace Ariadne {
+
+/** @brief Polynomial represented by n+1 Bernstein coefficients of degree n on [0,1].
+ *
+ *  The representation degree is not the mathematical degree after cancellation.
+ *  In particular a zero or constant polynomial can have any representation degree.
+ *  Coefficients are dense: zero coefficients are not omitted.
+ */
+template<class X>
+class UnivariateBernsteinPolynomial {
+  public:
+    using NumericType = X;
+    using Paradigm = typename X::Paradigm;
+    using PrecisionType = typename X::PrecisionType;
+
+    /** @brief Construct a zero polynomial of the specified representation degree. */
+    UnivariateBernsteinPolynomial(SizeType degree, PrecisionType precision);
+    /** @brief Construct a constant at the specified representation degree. */
+    static UnivariateBernsteinPolynomial<X> constant(SizeType degree, const X& coefficient);
+    /** @brief Construct the identity coordinate in degree one. */
+    static UnivariateBernsteinPolynomial<X> coordinate(PrecisionType precision);
+    /** @brief Construct B_{index,degree}, rejecting an out-of-range index. */
+    static UnivariateBernsteinPolynomial<X> basis(SizeType degree, SizeType index, PrecisionType precision);
+
+    /** @brief Return the representation degree, including leading zero coefficients. */
+    DegreeType degree() const;
+    /** @brief Return the number of dense coefficients (degree()+1). */
+    SizeType number_of_terms() const;
+    /** @brief Return the coefficient precision. */
+    PrecisionType precision() const;
+    /** @brief Return a zero with the polynomial's coefficient precision. */
+    X zero_coefficient() const;
+    /** @brief Read the specified control coefficient, rejecting an invalid index. */
+    const X& operator[](SizeType index) const;
+    /** @brief Replace one control coefficient, converting at the stored precision. */
+    Void set_coefficient(SizeType index, const X& coefficient);
+
+    /** @brief Evaluate by de Casteljau recurrence, with no restriction on the point.
+     *
+     *  Bounds arithmetic encloses the result; an interval argument can cause dependency loss.
+     *  Working precision is the minimum of the coefficient and argument precisions.
+     */
+    X operator()(const X& argument) const;
+    /** @brief Evaluate the polynomial at the supplied argument. */
+    friend X evaluate(const UnivariateBernsteinPolynomial<X>& p, const X& argument) {
+        return p(argument);
+    }
+
+    /** @brief Certified convex-hull range enclosure on [0,1], for Bounds only. */
+    X range() const requires Same<X, FloatBounds<PrecisionType>>;
+    /** @brief Certified convex-hull range enclosure on [0,1]. */
+    friend X range(const UnivariateBernsteinPolynomial<X>& p) requires Same<X, FloatBounds<PrecisionType>> {
+        return p.range();
+    }
+
+  private:
+    std::vector<X> _coefficients;
+};
+
+} // namespace Ariadne
+
+#endif

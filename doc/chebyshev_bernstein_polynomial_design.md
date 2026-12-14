@@ -636,3 +636,41 @@ are families in Function. Reuse static model contracts and shared helpers,
 then generalise ScaledFunctionPatch<M> and its vector counterpart and reuse
 the existing dynamic FunctionModel interfaces and factories. No premature
 public PolynomialModel hierarchy or mandatory Taylor API migration.
+
+## 2026-12-14 — A1 closure and initial univariate Bernstein representation
+
+Reference 1b7ab2cda5950c4afe68bce95dd689f39e37ba69 passed Ubuntu
+(49346093086), macOS (49346093036), Windows (49346093011), Coverage
+(49346092991) and Sanitizers (49346092985). Format failed (49346092927,
+maintainer-managed). A1 is closed at this reference: 43 added Chebyshev
+C++ cases, six public-header linkage cases and 22 added Python cases
+verified by functional CI. This is polynomial-representation parity within
+the audited scope, not polynomial-model parity or arbitrary mixed types.
+
+Start A2 on [0,1]. Unlike a sparse monomial or Chebyshev expansion, a
+Bernstein coefficient is meaningful only together with the representation
+degree n. Store all n+1 coefficients densely; zero and constant polynomials
+may have arbitrary representation degree. No empty polynomial convention.
+Degree reports representation degree, not the mathematical degree after
+cancellation. Check degree and allocation cardinality before constructing
+storage; no binomial coefficients are formed. Keep the public representation
+concrete and independent of Function and the other polynomial bases.
+
+Implement zero, constant, coordinate and basis construction, checked native
+coefficient access/mutation, precision, and de Casteljau evaluation with
+minimum operand precision. The recurrence is polynomial evaluation even
+outside [0,1]; the convex-hull range proof applies only on the unit interval.
+For Bounds use min of all lower endpoints and max of all upper endpoints,
+justified by nonnegative basis functions and partition of unity. This is a
+certified enclosure, not exact extrema. Approximation has no certified range
+API. Interval point evaluation can lose dependencies. No sampled test is
+used as a certificate. No model remainder or centralisation is introduced.
+
+Explicit library instantiations DP/MP approximate/validated and public-header
+consumer test, CMake registration and umbrella header. Four new test cases
+cover analytic values, endpoints, partition of unity, representation degree,
+zero and constants, checked indices, degree limits, independent copies,
+interval coefficient hull and analytic uncertain evaluation. Degree elevation,
+subdivision, conversion, arithmetic, calculus, mixed evaluation and Python
+remain open, followed by tensor Bernstein A3. No existing tests, gitlinks,
+workflows or algorithms changed. No local build or apply-format; CI pending.
