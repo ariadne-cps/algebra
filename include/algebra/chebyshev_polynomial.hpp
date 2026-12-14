@@ -177,6 +177,17 @@ class UnivariateChebyshevPolynomial
     /** @brief Return the certified coefficient-based range enclosure on the unit domain. */
     friend X range(const ChebyshevPolynomial<X>& p) requires Same<X, FloatBounds<PR>> { return p.range(); }
 
+    /** @brief Remove terms above max_degree (total degree for a tensor polynomial).
+     *  @return Sum of discarded coefficient magnitudes on the unit domain, certified for Bounds
+     *          coefficients and approximate for Approximation coefficients.
+     */
+    MagType<X> truncate(DegreeType max_degree);
+    /** @brief Remove all terms with coefficient magnitude at most the stored cutoff, including constants.
+     *  @return Sum of discarded magnitudes, certified for Bounds and approximate for Approximation.
+     *  The cutoff is per term, not a budget for the total error.
+     */
+    MagType<X> sweep(const MagType<X>& cutoff);
+
     /** @brief Return the coefficient-magnitude sum bounding the supremum norm on the unit domain. */
     MagType<X> sup_norm() const;
     /** @brief Return the supremum norm. */
@@ -419,6 +430,17 @@ class MultivariateChebyshevPolynomial
     X range() const requires Same<X, FloatBounds<PR>>;
     /** @brief Return the certified coefficient-based range enclosure on the unit domain. */
     friend X range(const ChebyshevPolynomial<X>& p) requires Same<X, FloatBounds<PR>> { return p.range(); }
+
+    /** @brief Remove terms above max_degree (total degree for a tensor polynomial).
+     *  @return Sum of discarded coefficient magnitudes on the unit domain, certified for Bounds
+     *          coefficients and approximate for Approximation coefficients.
+     */
+    MagType<X> truncate(DegreeType max_degree);
+    /** @brief Remove all terms with coefficient magnitude at most the stored cutoff, including constants.
+     *  @return Sum of discarded magnitudes, certified for Bounds and approximate for Approximation.
+     *  The cutoff is per term, not a budget for the total error.
+     */
+    MagType<X> sweep(const MagType<X>& cutoff);
 
     /** @brief Return the coefficient-magnitude sum bounding the supremum norm on the unit domain. */
     MagType<X> sup_norm() const;

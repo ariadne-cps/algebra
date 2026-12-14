@@ -642,6 +642,38 @@ X UnivariateChebyshevPolynomial<X>::range() const requires Same<X, FloatBounds<P
 }
 
 template<class X>
+auto UnivariateChebyshevPolynomial<X>::truncate(DegreeType max_degree) -> MagType<X> {
+    UnivariateChebyshevPolynomial<X> retained(this->precision());
+    MagType<X> discarded = mag(this->zero_coefficient());
+    for (auto term: this->_terms) {
+        if (static_cast<DegreeType>(term.index()) > max_degree) {
+            discarded += mag(term.coefficient());
+        } else {
+            retained._terms.append(term.index(), term.coefficient());
+        }
+    }
+    *this = std::move(retained);
+    return discarded;
+}
+
+template<class X>
+auto UnivariateChebyshevPolynomial<X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
+    ARIADNE_PRECONDITION(cutoff.raw() >= 0);
+    UnivariateChebyshevPolynomial<X> retained(this->precision());
+    MagType<X> discarded = mag(this->zero_coefficient());
+    for (auto term: this->_terms) {
+        const auto magnitude = mag(term.coefficient());
+        if (magnitude.raw() <= cutoff.raw()) {
+            discarded += magnitude;
+        } else {
+            retained._terms.append(term.index(), term.coefficient());
+        }
+    }
+    *this = std::move(retained);
+    return discarded;
+}
+
+template<class X>
 auto UnivariateChebyshevPolynomial<X>::sup_norm() const -> MagType<X> {
     MagType<X> r = mag(this->zero_coefficient());
     for (auto term: this->_terms) {
@@ -861,6 +893,38 @@ X MultivariateChebyshevPolynomial<X>::range() const requires Same<X, FloatBounds
     }
     // The radius is an outward-rounded positive upper bound.
     return constant + X(-radius.raw(), radius.raw());
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::truncate(DegreeType max_degree) -> MagType<X> {
+    MultivariateChebyshevPolynomial<X> retained(this->argument_size(), this->precision());
+    MagType<X> discarded = mag(this->zero_coefficient());
+    for (auto term: this->_terms) {
+        if (_checked_degree(term.index()) > max_degree) {
+            discarded += mag(term.coefficient());
+        } else {
+            retained._terms.append(term.index(), term.coefficient());
+        }
+    }
+    *this = std::move(retained);
+    return discarded;
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
+    ARIADNE_PRECONDITION(cutoff.raw() >= 0);
+    MultivariateChebyshevPolynomial<X> retained(this->argument_size(), this->precision());
+    MagType<X> discarded = mag(this->zero_coefficient());
+    for (auto term: this->_terms) {
+        const auto magnitude = mag(term.coefficient());
+        if (magnitude.raw() <= cutoff.raw()) {
+            discarded += magnitude;
+        } else {
+            retained._terms.append(term.index(), term.coefficient());
+        }
+    }
+    *this = std::move(retained);
+    return discarded;
 }
 
 template<class X>

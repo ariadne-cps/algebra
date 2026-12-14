@@ -1405,6 +1405,123 @@ void test_validated_affine_restriction(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(result, point), range(result));
 }
 
+//! \brief Native degree truncation and coefficient sweeping preserve retained terms.
+template<class X>
+void test_chebyshev_simplification(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X quarter(0.25_x, precision);
+    const X eighth(0.125_x, precision);
+    const X three(3u, precision);
+    U p(precision);
+    p.set_coefficient(0u, eighth);
+    p.set_coefficient(1u, three);
+    p.set_coefficient(2u, -quarter);
+    p.set_coefficient(5u, one);
+    const U original = p;
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), p.truncate(2u), mag(one));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p.degree(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p.number_of_terms(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), p.sweep(mag(quarter)), mag(X(0.375_x, precision)));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p.number_of_terms(), 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p[1u], three);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p[0u], zero_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p.precision(), precision);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), original.number_of_terms(), 4u);
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), p.sweep(mag(quarter)), mag(zero_value));
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), p.truncate(0u), mag(three));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p.number_of_terms(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), p.truncate(0u), mag(zero_value));
+    p.set_coefficient(4u, zero_value);
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), p.sweep(mag(zero_value)), mag(zero_value));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p.number_of_terms(), 0u);
+
+    V q(2u, precision);
+    const MultiIndex mixed{2u, 2u};
+    const MultiIndex linear{1u, 0u};
+    const MultiIndex quadratic{0u, 2u};
+    const MultiIndex constant = MultiIndex::zero(2u);
+    q.set_coefficient(mixed, one);
+    q.set_coefficient(linear, three);
+    q.set_coefficient(quadratic, -quarter);
+    q.set_coefficient(constant, eighth);
+    const V original_tensor = q;
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), q.truncate(2u), mag(one));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.degree(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.number_of_terms(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), q.sweep(mag(quarter)), mag(X(0.375_x, precision)));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.number_of_terms(), 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q[linear], three);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q[mixed], zero_value);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.argument_size(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.precision(), precision);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), original_tensor.number_of_terms(), 4u);
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), q.truncate(0u), mag(three));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.argument_size(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.number_of_terms(), 0u);
+    V scalar = V::constant(0u, eighth);
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), scalar.truncate(0u), mag(zero_value));
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), scalar.sweep(mag(quarter)), mag(eighth));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), scalar.argument_size(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), scalar.number_of_terms(), 0u);
+}
+
+//! \brief Bounds sweeping accounts for whole uncertain coefficients, not their midpoints.
+template<class X>
+void test_validated_chebyshev_simplification(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X one(1u, precision);
+    const X zero_value(0u, precision);
+    const X small(-0.25_x, 0.125_x, precision);
+    const X wide(-2.0_x, 2.0_x, precision);
+    const X tail(0.5_x, 0.75_x, precision);
+    const X cutoff(0.25_x, precision);
+    U p = U::constant(one);
+    p.set_coefficient(1u, wide);
+    p.set_coefficient(2u, small);
+    p.set_coefficient(4u, tail);
+    const U original = p;
+    const auto high_error = p.truncate(2u);
+    const auto small_error = p.sweep(mag(cutoff));
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), high_error, mag(X(0.75_x, precision)));
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), small_error, mag(cutoff));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p.number_of_terms(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), p[1u], wide);
+    const auto total_error = high_error + small_error;
+    const X remainder(-total_error.raw(), total_error.raw());
+    for (const X& point : {X(-1, precision), zero_value, X(0.5_x, precision), one}) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(original, point), evaluate(p, point) + remainder);
+    }
+    const MultiIndex linear_index{1u, 0u};
+    V q = V::constant(2u, one);
+    q.set_coefficient(linear_index, wide);
+    q.set_coefficient(MultiIndex{1u, 1u}, small);
+    q.set_coefficient(MultiIndex{2u, 2u}, tail);
+    const V original_tensor = q;
+    const auto tensor_high_error = q.truncate(2u);
+    const auto tensor_small_error = q.sweep(mag(cutoff));
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), tensor_high_error, high_error);
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), tensor_small_error, small_error);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.number_of_terms(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), q[linear_index], wide);
+    for (const X& point : {X(-1, precision), zero_value, X(0.5_x, precision), one}) {
+        const Vector<X> argument{point, -point};
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(original_tensor, argument), evaluate(q, argument) + remainder);
+    }
+    // A non-dyadic coefficient and a unit coefficient require an outward sum.
+    const X third(Rational(1, 3), precision);
+    U rounded(precision);
+    rounded.set_coefficient(1u, one);
+    rounded.set_coefficient(2u, third);
+    const auto error = rounded.truncate(0u);
+    const X exact_sum(Rational(4, 3), precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), error.raw() >= exact_sum.upper_raw());
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), rounded.number_of_terms(), 0u);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1583,6 +1700,24 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         test_affine_restriction<FloatMPBounds>(MultiplePrecision(128u));
         test_validated_affine_restriction<FloatMPBounds>(MultiplePrecision(128u));
+    });
+    suite.add("Chebyshev simplification approximate DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_chebyshev_simplification<FloatDPApproximation>(dp);
+    });
+    suite.add("Chebyshev simplification approximate MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_chebyshev_simplification<FloatMPApproximation>(MultiplePrecision(128u));
+    });
+    suite.add("Chebyshev simplification validated DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_chebyshev_simplification<FloatDPBounds>(dp);
+        test_validated_chebyshev_simplification<FloatDPBounds>(dp);
+    });
+    suite.add("Chebyshev simplification validated MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_chebyshev_simplification<FloatMPBounds>(MultiplePrecision(128u));
+        test_validated_chebyshev_simplification<FloatMPBounds>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

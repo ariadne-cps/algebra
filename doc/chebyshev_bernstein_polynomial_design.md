@@ -436,3 +436,35 @@ with direct coefficient count and order checks. Bounds cases check analytic
 interval coefficients, pointwise inclusion and an uncertain affine offset.
 No previous assertions, gitlinks, workflows, concepts or bindings modified.
 CI pending; no local compilation or apply-format.
+
+## 2026-12-14 — Native Chebyshev degree and magnitude filtering
+
+Reference 8eaa0272e3009588e737c15b3892ce80919e308d passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+All thirty-nine newly registered Chebyshev cases passed.
+
+Add in-place truncate(max_degree) and sweep(cutoff) to both polynomial
+classes. Truncation uses basis degree (total degree for the tensor basis);
+sweeping removes every coefficient with magnitude at most the stored cutoff,
+including constants. The cutoff is a per-term threshold, not a total error
+budget. Both return the sum of removed coefficient magnitudes at polynomial
+precision, using the existing MagType arithmetic. For Bounds, the directed
+sum is an upper bound on the uniform contribution of removed terms because
+all basis products have absolute value at most one on the unit box. For
+Approximation it is a numerical estimate, not a validated error. For uncertain
+coefficients the whole magnitude is used, not a midpoint. No claim outside
+the unit box or about derivative error. The caller of a future validated model
+must add the certified contribution to its previous remainder outwardly.
+The retained coefficients are copied without arithmetic, preserving native
+order, precision and argument dimension, including empty and zero-dimensional
+polynomials. No centralisation or conversion to monomials is involved.
+
+Four additional DP/MP128 approximate/validated test registrations cover
+inclusive thresholds, negative and uncertain coefficients, constants, total
+degree versus coordinate degree, explicit zero terms, repeated calls, empty
+results, retained terms, precision, dimension and independence of copies.
+Validated cases compare independently expected removed magnitudes, pointwise
+inclusion of the original in the retained polynomial plus the remainder,
+and outward rounding for a non-dyadic coefficient sum. No existing tests,
+bindings, workflows, concepts or gitlinks changed. CI pending; no local
+compilation or apply-format.
