@@ -707,3 +707,31 @@ and tightening [−1,1] to [0,1] for the two children of (2t−1)^2 at t=1/2.
 The mathematical certificate is the convex hull of each child, not samples.
 No previous test, binding, workflow or gitlink changes. No local compilation
 or apply-format; CI pending.
+
+## 2026-12-14 — Native Bernstein additive and scalar arithmetic
+
+Reference 37c20e66dfae00f216c0ee458d45a2e7641d0771 passed Ubuntu
+(49359424082), macOS (49359424187), Windows (49359424310), Coverage
+(49359424229) and Sanitizers (49359424059); Format failed (49359424279,
+maintainer-managed). All eight initial Bernstein cases verified by functional
+CI. The ambiguous update_ref was recovered by reading main, not repeating it.
+
+Implement native addition and subtraction by elevating both operands to the
+maximum representation degree at their source precision and combining at the
+minimum precision. Scalar addition and subtraction shift every coefficient,
+using partition of unity; scalar multiplication and division scale every
+coefficient at minimum precision. Reject a zero divisor or a Bounds divisor
+containing zero at the working precision, before mutating the source. Preserve
+representation degree even for zero and cancellation. Provide unary signs,
+nul/pos/neg/hlf, symmetric scalar addition, subtraction and multiplication,
+and in-place operations that replace the value with the computed result (so
+precision and degree can change). No conversion through monomials or Chebyshev.
+Bounds arithmetic encloses the exact coefficients, not a correlation-preserving
+representation of uncertain parameters. No polynomial reciprocal or division.
+Polynomial products and powers will be introduced in a separate increment.
+
+Four additional public-header registrations check analytic coefficients and
+values, both operand orders, mixed degrees and precisions, cancellation,
+scalar and unary operations, in-place aliasing, independent sources, invalid
+divisors and uncertain coefficient arithmetic. No previous test, workflow,
+gitlink or binding changes. No local compilation or apply-format; CI pending.

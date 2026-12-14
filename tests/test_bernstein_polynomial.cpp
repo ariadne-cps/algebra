@@ -193,6 +193,84 @@ void test_validated_elevation_subdivision(Testing::Context& ctx, PrecisionType<X
     ctx.check([&] { return same(uncertain_l[1u], expected_middle) && same(uncertain_r[0u], expected_middle); }, "uncertain child boundary");
 }
 
+/** @brief Exercise native additive and scalar arithmetic without basis conversion. */
+template<class X>
+void test_arithmetic(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const B x = B::coordinate(precision);
+    const B q = B::basis(2u, 2u, precision);
+    const B sum = x + q;
+    const B difference = x - q;
+    ctx.check([&] { return sum.degree() == 2u && difference.degree() == 2u; }, "common representation degree");
+    ctx.check([&] { return same(sum[0u], zero_value) && same(sum[1u], half) && same(sum[2u], two_value); }, "analytic sum coefficients");
+    ctx.check([&] { return same(difference[0u], zero_value) && same(difference[1u], half) && same(difference[2u], zero_value); }, "analytic difference coefficients");
+    ctx.check([&] { return same(sum(half), X(0.75_x, precision)) && same(difference(half), quarter); }, "mixed-degree arithmetic");
+    ctx.check([&] { return same((q + x)(half), sum(half)) && same((q - x)(half), -quarter); }, "reversed mixed degrees");
+    ctx.check([&] { return same((x + B::constant(0u, two_value))(half), X(2.5_x, precision)); }, "degree-zero constant addition");
+    ctx.check([&] { return same((x + one)(half), X(1.5_x, precision)) && same((one + x)(half), X(1.5_x, precision)); }, "both scalar additions");
+    ctx.check([&] { return same((x - one)(half), -half) && same((one - x)(half), half); }, "both scalar subtractions");
+    ctx.check([&] { return same((x * two_value)(half), one) && same((two_value * x)(half), one); }, "both scalar products");
+    ctx.check([&] { return same((x / two_value)(half), quarter) && same((x / (-two_value))(half), -quarter); }, "scalar division");
+    ctx.check([&] { return same((+x)(half), half) && same((-x)(half), -half); }, "unary signs");
+    ctx.check([&] { return same(pos(x)(half), half) && same(neg(x)(half), -half) && same(hlf(x)(half), quarter); }, "named signs and halving");
+    ctx.check([&] { return nul(q).degree() == 2u && same(nul(q)(half), zero_value); }, "compatible zero");
+    ctx.check([&] { return (q - q).degree() == 2u && same((q - q)(half), zero_value); }, "cancellation preserves degree");
+    ctx.check([&] { return (q * zero_value).degree() == 2u && same((q * zero_value)(half), zero_value); }, "zero scaling preserves degree");
+    B changed = x;
+    changed += q;
+    ctx.check([&] { return changed.degree() == 2u && same(changed(half), sum(half)); }, "in-place degree elevation");
+    changed -= q;
+    changed += changed;
+    changed -= one;
+    changed += half;
+    changed *= two_value;
+    changed /= two_value;
+    ctx.check([&] { return changed.degree() == 2u && same(changed(half), half); }, "in-place arithmetic and alias safety");
+    ctx.check([&] { return x.degree() == 1u && same(x(half), half) && same(q(half), quarter); }, "source independence");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, changed /= zero_value);
+    ctx.check([&] { return same(changed(half), half); }, "failed division leaves source unchanged");
+}
+
+/** @brief Check analytic interval coefficient arithmetic and rejection of zero-containing divisors. */
+template<class X>
+void test_validated_arithmetic(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const X half(0.5_x, precision);
+    B p(1u, precision);
+    p.set_coefficient(0u, X(1.0_x, 2.0_x, precision));
+    p.set_coefficient(1u, X(3.0_x, 4.0_x, precision));
+    const B q = B::basis(2u, 2u, precision);
+    const B sum = p + q;
+    ctx.check([&] { return same(sum[0u], X(1.0_x, 2.0_x, precision)) && same(sum[1u], X(2.0_x, 3.0_x, precision)) && same(sum[2u], X(4.0_x, 5.0_x, precision)); }, "interval sum coefficients");
+    ctx.check([&] { return same(sum(half), X(2.25_x, 3.25_x, precision)); }, "analytic interval sum value");
+    ctx.check([&] { return same((p - q)(half), X(1.75_x, 2.75_x, precision)); }, "analytic interval difference");
+    ctx.check([&] { return same((p * X(-2.0_x, -1.0_x, precision))[0u], X(-4.0_x, -1.0_x, precision)); }, "negative interval scalar product");
+    ctx.check([&] { return same((p / X(1.0_x, 2.0_x, precision))[1u], X(1.5_x, 4.0_x, precision)); }, "positive interval divisor");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p / X(-1.0_x, 1.0_x, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p / X(0.0_x, 1.0_x, precision));
+}
+
+/** @brief Verify mixed multiple precisions use the minimum precision, including in-place operations. */
+template<class X>
+void test_mixed_precision_arithmetic(Testing::Context& ctx) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const MultiplePrecision low(64u);
+    const MultiplePrecision high(128u);
+    const B q = B::basis(2u, 2u, low);
+    B p = B::coordinate(high);
+    const X half(0.5_x, low);
+    const B sum = p + q;
+    ctx.check([&] { return sum.precision() == low && same(sum(half), X(0.75_x, low)); }, "mixed polynomial precision");
+    ctx.check([&] { return (p * half).precision() == low && same((p * half)(half), X(0.25_x, low)); }, "mixed scalar precision");
+    p += q;
+    ctx.check([&] { return p.precision() == low && p.degree() == 2u && same(p(half), X(0.75_x, low)); }, "in-place minimum precision");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -224,6 +302,22 @@ int main(int argc, char** argv) {
     suite.add("elevation and subdivision validated MP128", [](Testing::Context& ctx) {
         test_elevation_subdivision<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_validated_elevation_subdivision<FloatMPBounds>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("additive and scalar arithmetic approximate DP", [](Testing::Context& ctx) {
+        test_arithmetic<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("additive and scalar arithmetic approximate MP128", [](Testing::Context& ctx) {
+        test_arithmetic<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_mixed_precision_arithmetic<FloatMPApproximation>(ctx);
+    });
+    suite.add("additive and scalar arithmetic validated DP", [](Testing::Context& ctx) {
+        test_arithmetic<FloatDPBounds>(ctx, dp);
+        test_validated_arithmetic<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("additive and scalar arithmetic validated MP128", [](Testing::Context& ctx) {
+        test_arithmetic<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_validated_arithmetic<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_mixed_precision_arithmetic<FloatMPBounds>(ctx);
     });
     return Testing::run_suite(suite, argc, argv);
 }

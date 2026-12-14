@@ -92,6 +92,53 @@ class UnivariateBernsteinPolynomial {
      */
     std::pair<UnivariateBernsteinPolynomial<X>, UnivariateBernsteinPolynomial<X>> subdivide(const X& split) const;
 
+    /** @brief Add polynomials after elevation to the maximum representation degree.
+     *  Elevation uses each source precision, then arithmetic uses the minimum operand precision.
+     */
+    UnivariateBernsteinPolynomial<X> operator+(const UnivariateBernsteinPolynomial<X>& other) const;
+    /** @brief Subtract polynomials at common representation degree and minimum precision. */
+    UnivariateBernsteinPolynomial<X> operator-(const UnivariateBernsteinPolynomial<X>& other) const;
+    /** @brief Return a copy of the polynomial. */
+    UnivariateBernsteinPolynomial<X> operator+() const { return *this; }
+    /** @brief Negate every control coefficient. */
+    UnivariateBernsteinPolynomial<X> operator-() const;
+    /** @brief Add a scalar to every control coefficient, preserving degree. */
+    UnivariateBernsteinPolynomial<X> operator+(const X& scalar) const;
+    /** @brief Subtract a scalar from every control coefficient, preserving degree. */
+    UnivariateBernsteinPolynomial<X> operator-(const X& scalar) const;
+    /** @brief Multiply every control coefficient by a scalar, preserving degree. */
+    UnivariateBernsteinPolynomial<X> operator*(const X& scalar) const;
+    /** @brief Divide by a nonzero scalar (a Bounds divisor must exclude zero). */
+    UnivariateBernsteinPolynomial<X> operator/(const X& scalar) const;
+    /** @brief Add a scalar to the polynomial. */
+    friend UnivariateBernsteinPolynomial<X> operator+(const X& scalar, const UnivariateBernsteinPolynomial<X>& p) { return p + scalar; }
+    /** @brief Subtract the polynomial from a scalar. */
+    friend UnivariateBernsteinPolynomial<X> operator-(const X& scalar, const UnivariateBernsteinPolynomial<X>& p) { return (-p) + scalar; }
+    /** @brief Multiply the polynomial by a scalar. */
+    friend UnivariateBernsteinPolynomial<X> operator*(const X& scalar, const UnivariateBernsteinPolynomial<X>& p) { return p * scalar; }
+
+    /** @brief Replace by the sum, allowing degree and precision to change. */
+    UnivariateBernsteinPolynomial<X>& operator+=(const UnivariateBernsteinPolynomial<X>& other) { return *this = *this + other; }
+    /** @brief Replace by the difference, allowing degree and precision to change. */
+    UnivariateBernsteinPolynomial<X>& operator-=(const UnivariateBernsteinPolynomial<X>& other) { return *this = *this - other; }
+    /** @brief Add a scalar in place. */
+    UnivariateBernsteinPolynomial<X>& operator+=(const X& scalar) { return *this = *this + scalar; }
+    /** @brief Subtract a scalar in place. */
+    UnivariateBernsteinPolynomial<X>& operator-=(const X& scalar) { return *this = *this - scalar; }
+    /** @brief Scale in place. */
+    UnivariateBernsteinPolynomial<X>& operator*=(const X& scalar) { return *this = *this * scalar; }
+    /** @brief Divide by a nonzero scalar in place. */
+    UnivariateBernsteinPolynomial<X>& operator/=(const X& scalar) { return *this = *this / scalar; }
+
+    /** @brief Zero of the same representation degree and precision. */
+    friend UnivariateBernsteinPolynomial<X> nul(const UnivariateBernsteinPolynomial<X>& p) { return UnivariateBernsteinPolynomial<X>(p.degree(), p.precision()); }
+    /** @brief Positive copy. */
+    friend UnivariateBernsteinPolynomial<X> pos(const UnivariateBernsteinPolynomial<X>& p) { return +p; }
+    /** @brief Negate the polynomial. */
+    friend UnivariateBernsteinPolynomial<X> neg(const UnivariateBernsteinPolynomial<X>& p) { return -p; }
+    /** @brief Halve the polynomial. */
+    friend UnivariateBernsteinPolynomial<X> hlf(const UnivariateBernsteinPolynomial<X>& p) { return p / X(2u, p.precision()); }
+
     /** @brief Certified convex-hull range enclosure on [0,1], for Bounds only. */
     X range() const requires Same<X, FloatBounds<PrecisionType>>;
     /** @brief Certified convex-hull range enclosure on [0,1]. */
@@ -100,6 +147,13 @@ class UnivariateBernsteinPolynomial {
     }
 
   private:
+    /** @brief Apply a binary operation to elevated coefficients at minimum precision. */
+    template<class Operation>
+    UnivariateBernsteinPolynomial<X> _combine(const UnivariateBernsteinPolynomial<X>& other, Operation operation) const;
+    /** @brief Apply a scalar operation to every coefficient at minimum precision. */
+    template<class Operation>
+    UnivariateBernsteinPolynomial<X> _apply_scalar(const X& scalar, Operation operation) const;
+
     std::vector<X> _coefficients;
 };
 

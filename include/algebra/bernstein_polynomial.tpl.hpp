@@ -168,6 +168,78 @@ auto UnivariateBernsteinPolynomial<X>::subdivide(const X& split) const
 }
 
 template<class X>
+template<class Operation>
+auto UnivariateBernsteinPolynomial<X>::_combine(const UnivariateBernsteinPolynomial<X>& other, Operation operation) const -> UnivariateBernsteinPolynomial<X> {
+    const SizeType n = std::max(this->degree(), other.degree());
+    const auto pr = min(this->precision(), other.precision());
+    const auto left = this->elevate_degree(n);
+    const auto right = other.elevate_degree(n);
+    UnivariateBernsteinPolynomial<X> result(n, pr);
+    for (SizeType i = 0u; i < result.number_of_terms(); ++i) {
+        result._coefficients[i] = operation(X(left[i], pr), X(right[i], pr));
+    }
+    return result;
+}
+
+template<class X>
+template<class Operation>
+auto UnivariateBernsteinPolynomial<X>::_apply_scalar(const X& scalar, Operation operation) const -> UnivariateBernsteinPolynomial<X> {
+    const auto pr = min(this->precision(), scalar.precision());
+    const X value(scalar, pr);
+    UnivariateBernsteinPolynomial<X> result(this->degree(), pr);
+    for (SizeType i = 0u; i < result.number_of_terms(); ++i) {
+        result._coefficients[i] = operation(X(this->_coefficients[i], pr), value);
+    }
+    return result;
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::operator+(const UnivariateBernsteinPolynomial<X>& other) const -> UnivariateBernsteinPolynomial<X> {
+    return this->_combine(other, [](const X& a, const X& b) -> X { return a + b; });
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::operator-(const UnivariateBernsteinPolynomial<X>& other) const -> UnivariateBernsteinPolynomial<X> {
+    return this->_combine(other, [](const X& a, const X& b) -> X { return a - b; });
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::operator-() const -> UnivariateBernsteinPolynomial<X> {
+    UnivariateBernsteinPolynomial<X> result(this->degree(), this->precision());
+    for (SizeType i = 0u; i < result.number_of_terms(); ++i) {
+        result._coefficients[i] = -this->_coefficients[i];
+    }
+    return result;
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::operator+(const X& scalar) const -> UnivariateBernsteinPolynomial<X> {
+    return this->_apply_scalar(scalar, [](const X& a, const X& b) -> X { return a + b; });
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::operator-(const X& scalar) const -> UnivariateBernsteinPolynomial<X> {
+    return this->_apply_scalar(scalar, [](const X& a, const X& b) -> X { return a - b; });
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::operator*(const X& scalar) const -> UnivariateBernsteinPolynomial<X> {
+    return this->_apply_scalar(scalar, [](const X& a, const X& b) -> X { return a * b; });
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::operator/(const X& scalar) const -> UnivariateBernsteinPolynomial<X> {
+    const auto pr = min(this->precision(), scalar.precision());
+    const X divisor(scalar, pr);
+    if constexpr (Same<X, FloatBounds<PrecisionType>>) {
+        ARIADNE_PRECONDITION(divisor.lower_raw() > 0 || divisor.upper_raw() < 0);
+    } else {
+        ARIADNE_PRECONDITION(divisor.raw() > 0 || divisor.raw() < 0);
+    }
+    return this->_apply_scalar(divisor, [](const X& a, const X& b) -> X { return a / b; });
+}
+
+template<class X>
 X UnivariateBernsteinPolynomial<X>::range() const requires Same<X, FloatBounds<PrecisionType>> {
     auto lower = this->_coefficients.front().lower_raw();
     auto upper = this->_coefficients.front().upper_raw();
