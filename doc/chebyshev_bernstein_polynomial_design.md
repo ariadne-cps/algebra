@@ -735,3 +735,37 @@ values, both operand orders, mixed degrees and precisions, cancellation,
 scalar and unary operations, in-place aliasing, independent sources, invalid
 divisors and uncertain coefficient arithmetic. No previous test, workflow,
 gitlink or binding changes. No local compilation or apply-format; CI pending.
+
+## 2026-12-14 — Native Bernstein products and nonnegative integer powers
+
+Reference 5ccd26077a6826e6274979ef78f5febed994fced passed Ubuntu
+(49373082663), macOS (49373082662), Windows (49373082975), Coverage
+(49373082686) and Sanitizers (49373082739); Format failed (49373082591,
+maintainer-managed). All twelve Bernstein registrations verified by
+functional CI.
+
+Add native product at the sum of representation degrees using
+C(m,i)*C(n,j)/C(m+n,i+j) as the exact Bernstein weight. Build three
+binomial rows with arbitrary-precision Integer and exact quotients,
+form a Rational for each pair, then convert the weight at the minimum
+operand precision. Bounds encloses each exact weight and accumulation;
+approximate coefficients are not a certificate. No fixed-width binomial
+arithmetic, no floating-point overflow of binomial rows and no conversion
+through monomials. The pairwise algorithm is a correctness-first baseline;
+benchmark its allocation and rational-arithmetic cost before optimization.
+Check degree sum and cardinality before allocation. Degree-zero products
+reuse the scalar operation; zero products retain the sum of representation
+degrees. Add self-alias-safe in-place product, sqr, and nonnegative powers
+by repeated squaring, checking final representation degree before work.
+Power zero is the degree-zero identity, including zero to power zero.
+No polynomial reciprocal or division. Repeated uncertain factors need not
+retain correlation; the interval result is a conservative enclosure.
+
+Four additional public-header registrations DP/MP approximate/validated
+check analytic basis coefficients, native degree sums, zero and constant
+products, non-dyadic weights, uncertain products, mixed MP precision,
+self-aliasing, powers and rejection of overflowing degree. The degree-80
+basis product exercises a binomial denominator exceeding 64 bits and
+compares its single nonzero coefficient with an independent exact rational.
+No prior test, workflow, gitlink or binding changes. No local build or
+apply-format; CI pending. Next: native calculus and basis conversions.

@@ -31,6 +31,8 @@
 #include <limits>
 
 #include "algebra/bernstein_polynomial.hpp"
+#include "numeric/integer.hpp"
+#include "numeric/rational.hpp"
 #include "utility/macros.hpp"
 
 namespace Ariadne {
@@ -237,6 +239,74 @@ auto UnivariateBernsteinPolynomial<X>::operator/(const X& scalar) const -> Univa
         ARIADNE_PRECONDITION(divisor.raw() > 0 || divisor.raw() < 0);
     }
     return this->_apply_scalar(divisor, [](const X& a, const X& b) -> X { return a / b; });
+}
+
+namespace {
+
+/** @brief Exact binomial row without fixed-width integer multiplication. */
+inline std::vector<Integer> bernstein_binomial_row(SizeType degree) {
+    std::vector<Integer> row;
+    row.reserve(degree + 1u);
+    row.emplace_back(1);
+    for (SizeType i = 1u; i <= degree; ++i) {
+        row.push_back(quot(row.back() * Integer(static_cast<Nat>(degree - i + 1u)), Integer(static_cast<Nat>(i))));
+    }
+    return row;
+}
+
+} // namespace
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::operator*(const UnivariateBernsteinPolynomial<X>& other) const -> UnivariateBernsteinPolynomial<X> {
+    const SizeType m = this->degree();
+    const SizeType n = other.degree();
+    ARIADNE_PRECONDITION(n <= std::numeric_limits<DegreeType>::max() - m);
+    ARIADNE_PRECONDITION(n < std::numeric_limits<SizeType>::max() - m);
+    if (m == 0u) {
+        return other * this->_coefficients.front();
+    }
+    if (n == 0u) {
+        return *this * other._coefficients.front();
+    }
+    const auto pr = min(this->precision(), other.precision());
+    UnivariateBernsteinPolynomial<X> result(m + n, pr);
+    const auto left_binomial = bernstein_binomial_row(m);
+    const auto right_binomial = bernstein_binomial_row(n);
+    const auto product_binomial = bernstein_binomial_row(m + n);
+    for (SizeType i = 0u; i <= m; ++i) {
+        const X a(this->_coefficients[i], pr);
+        for (SizeType j = 0u; j <= n; ++j) {
+            const X b(other._coefficients[j], pr);
+            const Rational weight(left_binomial[i] * right_binomial[j], product_binomial[i + j]);
+            result._coefficients[i + j] += X(weight, pr) * (a * b);
+        }
+    }
+    return result;
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::power(Nat exponent) const -> UnivariateBernsteinPolynomial<X> {
+    const SizeType n = this->degree();
+    ARIADNE_PRECONDITION(n == 0u || exponent <= std::numeric_limits<DegreeType>::max() / n);
+    ARIADNE_PRECONDITION(n == 0u || exponent <= (std::numeric_limits<SizeType>::max() - 1u) / n);
+    if (exponent == 0u) {
+        return constant(0u, X(1u, this->precision()));
+    }
+    if (exponent == 1u) {
+        return *this;
+    }
+    auto base = *this;
+    auto result = constant(0u, X(1u, this->precision()));
+    while (exponent != 0u) {
+        if (exponent % 2u != 0u) {
+            result *= base;
+        }
+        exponent /= 2u;
+        if (exponent != 0u) {
+            base *= base;
+        }
+    }
+    return result;
 }
 
 template<class X>

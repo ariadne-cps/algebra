@@ -98,6 +98,12 @@ class UnivariateBernsteinPolynomial {
     UnivariateBernsteinPolynomial<X> operator+(const UnivariateBernsteinPolynomial<X>& other) const;
     /** @brief Subtract polynomials at common representation degree and minimum precision. */
     UnivariateBernsteinPolynomial<X> operator-(const UnivariateBernsteinPolynomial<X>& other) const;
+    /** @brief Native product at the sum of representation degrees and minimum precision.
+     *  Exact rational Bernstein weights are converted to the coefficient type.
+     */
+    UnivariateBernsteinPolynomial<X> operator*(const UnivariateBernsteinPolynomial<X>& other) const;
+    /** @brief Nonnegative integer power, with degree zero for exponent zero. */
+    UnivariateBernsteinPolynomial<X> power(Nat exponent) const;
     /** @brief Return a copy of the polynomial. */
     UnivariateBernsteinPolynomial<X> operator+() const { return *this; }
     /** @brief Negate every control coefficient. */
@@ -121,6 +127,8 @@ class UnivariateBernsteinPolynomial {
     UnivariateBernsteinPolynomial<X>& operator+=(const UnivariateBernsteinPolynomial<X>& other) { return *this = *this + other; }
     /** @brief Replace by the difference, allowing degree and precision to change. */
     UnivariateBernsteinPolynomial<X>& operator-=(const UnivariateBernsteinPolynomial<X>& other) { return *this = *this - other; }
+    /** @brief Replace by the native product, allowing degree and precision to change. */
+    UnivariateBernsteinPolynomial<X>& operator*=(const UnivariateBernsteinPolynomial<X>& other) { return *this = *this * other; }
     /** @brief Add a scalar in place. */
     UnivariateBernsteinPolynomial<X>& operator+=(const X& scalar) { return *this = *this + scalar; }
     /** @brief Subtract a scalar in place. */
@@ -138,6 +146,11 @@ class UnivariateBernsteinPolynomial {
     friend UnivariateBernsteinPolynomial<X> neg(const UnivariateBernsteinPolynomial<X>& p) { return -p; }
     /** @brief Halve the polynomial. */
     friend UnivariateBernsteinPolynomial<X> hlf(const UnivariateBernsteinPolynomial<X>& p) { return p / X(2u, p.precision()); }
+
+    /** @brief Square the polynomial at twice its representation degree. */
+    friend UnivariateBernsteinPolynomial<X> sqr(const UnivariateBernsteinPolynomial<X>& p) { return p * p; }
+    /** @brief Raise the polynomial to a nonnegative integer power. */
+    friend UnivariateBernsteinPolynomial<X> pow(const UnivariateBernsteinPolynomial<X>& p, Nat exponent) { return p.power(exponent); }
 
     /** @brief Certified convex-hull range enclosure on [0,1], for Bounds only. */
     X range() const requires Same<X, FloatBounds<PrecisionType>>;

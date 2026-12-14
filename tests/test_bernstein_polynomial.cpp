@@ -271,6 +271,83 @@ void test_mixed_precision_arithmetic(Testing::Context& ctx) {
     ctx.check([&] { return p.precision() == low && p.degree() == 2u && same(p(half), X(0.75_x, low)); }, "in-place minimum precision");
 }
 
+/** @brief Verify native products, powers, and exact rational weights beyond machine integers. */
+template<class X>
+void test_products(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const B x = B::coordinate(precision);
+    const B square = x * x;
+    ctx.check([&] { return square.degree() == 2u && square.number_of_terms() == 3u; }, "product degree");
+    ctx.check([&] { return same(square[0u], zero_value) && same(square[1u], zero_value) && same(square[2u], one); }, "coordinate square coefficients");
+    ctx.check([&] { return same(square(half), quarter) && same(sqr(x)(half), quarter); }, "coordinate square value");
+    const B complement = one - x;
+    const B mixed = x * complement;
+    ctx.check([&] { return same(mixed[0u], zero_value) && same(mixed[1u], half) && same(mixed[2u], zero_value); }, "mixed basis weight");
+    ctx.check([&] { return same(mixed(half), quarter) && same((complement * x)(half), quarter); }, "both product orders");
+    const B zero = B(3u, precision) * x;
+    ctx.check([&] { return zero.degree() == 4u && same(zero(half), zero_value); }, "zero product preserves degree sum");
+    const B c = B::constant(0u, X(2u, precision));
+    ctx.check([&] { return (c * x).degree() == 1u && same((c * x)(half), one) && same((x * c)(half), one); }, "constant degree zero product");
+    ctx.check([&] { return (c * c).degree() == 0u && same((c * c)[0u], X(4u, precision)); }, "constant product");
+    ctx.check([&] { return pow(x, 0u).degree() == 0u && same(pow(x, 0u)(half), one); }, "power zero");
+    ctx.check([&] { return pow(zero, 0u).degree() == 0u && same(pow(zero, 0u)(half), one); }, "zero to power zero algebraic identity");
+    ctx.check([&] { return pow(x, 1u).degree() == 1u && same(pow(x, 1u)(half), half); }, "power one");
+    const B fifth = pow(x, 5u);
+    ctx.check([&] { return fifth.degree() == 5u && same(fifth(half), X(0.03125_x, precision)); }, "odd power");
+    ctx.check([&] { return pow(x, 4u).degree() == 4u && same(pow(x, 4u)(half), X(0.0625_x, precision)); }, "even power");
+    ctx.check([&] { return same(pow(c, 5u)[0u], X(32u, precision)); }, "constant power");
+    B changed = complement;
+    changed *= changed;
+    ctx.check([&] { return changed.degree() == 2u && same(changed(half), quarter) && same(complement(half), half); }, "self-alias product");
+    const B high = B::basis(40u, 20u, precision);
+    const B high_product = high * high;
+    // C(40,20)^2 / C(80,40), reduced exactly; denominator binomial exceeds 64 bits.
+    const X expected(Rational(Integer("76638160473191460"), Integer("433601713048867373")), precision);
+    ctx.check([&] { return high_product.degree() == 80u && same(high_product[40u], expected); }, "arbitrary precision binomial weight");
+    ctx.check([&] { return same(high_product[39u], zero_value) && same(high_product[41u], zero_value); }, "basis product support");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, pow(square, std::numeric_limits<Nat>::max()));
+}
+
+/** @brief Verify non-dyadic and uncertain products against analytic coefficient enclosures. */
+template<class X>
+void test_validated_products(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const B x = B::coordinate(precision);
+    const B p = x * B::basis(2u, 0u, precision);
+    ctx.check([&] { return p.degree() == 3u && refines(X(Rational(1, 3), precision), p[1u]); }, "one-third weight is outward");
+    ctx.check([&] { return refines(X(0.125_x, precision), p(half)); }, "non-dyadic coefficient product evaluation");
+    B uncertain(1u, precision);
+    uncertain.set_coefficient(0u, X(1.0_x, 2.0_x, precision));
+    uncertain.set_coefficient(1u, X(3.0_x, 4.0_x, precision));
+    const B product = uncertain * (one - x);
+    ctx.check([&] { return same(product[0u], X(1.0_x, 2.0_x, precision))
+                          && same(product[1u], X(1.5_x, 2.0_x, precision))
+                          && same(product[2u], X(0u, precision)); }, "uncertain product coefficients");
+    ctx.check([&] { return same(product(half), X(1.0_x, 1.5_x, precision)); }, "uncertain product value");
+}
+
+/** @brief Verify product uses minimum precision and preserves source operands. */
+template<class X>
+void test_mixed_precision_products(Testing::Context& ctx) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const MultiplePrecision low(64u);
+    const MultiplePrecision high(128u);
+    const B x = B::coordinate(high);
+    const B y = B::coordinate(low);
+    const X half(0.5_x, low);
+    const B product = x * y;
+    ctx.check([&] { return product.precision() == low && same(product(half), X(0.25_x, low)); }, "mixed precision product");
+    B changed = x;
+    changed *= y;
+    ctx.check([&] { return changed.precision() == low && changed.degree() == 2u && x.precision() == high; }, "mixed precision in-place product");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -318,6 +395,22 @@ int main(int argc, char** argv) {
         test_arithmetic<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_validated_arithmetic<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_mixed_precision_arithmetic<FloatMPBounds>(ctx);
+    });
+    suite.add("products and powers approximate DP", [](Testing::Context& ctx) {
+        test_products<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("products and powers approximate MP128", [](Testing::Context& ctx) {
+        test_products<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_mixed_precision_products<FloatMPApproximation>(ctx);
+    });
+    suite.add("products and powers validated DP", [](Testing::Context& ctx) {
+        test_products<FloatDPBounds>(ctx, dp);
+        test_validated_products<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("products and powers validated MP128", [](Testing::Context& ctx) {
+        test_products<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_validated_products<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_mixed_precision_products<FloatMPBounds>(ctx);
     });
     return Testing::run_suite(suite, argc, argv);
 }
