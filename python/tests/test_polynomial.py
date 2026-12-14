@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 
 import pytest
+import pyariadne_algebra as ar
 from pyariadne_algebra import *
 
 
@@ -166,3 +167,87 @@ def test_chebyshev_validated_python_range(precision, scalar):
     for point in (scalar(-1, precision), scalar(0, precision), one):
         error = scalar(exact(-0.25), exact(0.25), precision)
         assert refines(original(point), p(point) + error)
+
+
+@pytest.mark.parametrize("precision,scalar,vector,validated", CHEBYSHEV_CONFIGURATIONS)
+def test_chebyshev_composition(precision, scalar, vector, validated):
+    U = UnivariateChebyshevPolynomial[scalar]
+    V = MultivariateChebyshevPolynomial[scalar]
+    UV = getattr(ar, scalar.__name__ + "UnivariateChebyshevPolynomialVector")
+    VV = getattr(ar, scalar.__name__ + "MultivariateChebyshevPolynomialVector")
+    one = scalar(1, precision)
+    half = scalar(exact(0.5), precision)
+    quarter = scalar(exact(0.25), precision)
+
+    def check(value, reference):
+        check_chebyshev_scalar(value, reference, validated)
+
+    x = U.coordinate(precision)
+    t2 = U.basis(2, precision)
+    p = V.basis(MultiIndex((2, 1)), precision) + scalar(2, precision) * V.coordinate(2, 0, precision) + scalar(3, precision)
+    # T2(T2(t)) = T4(t).
+    u_result = compose(t2, t2)
+    check(u_result[4], one)
+    check(u_result(half), -half)
+    s = V.coordinate(3, 0, precision)
+    v = V.coordinate(3, 2, precision) * half + quarter
+    point = vector([exact(0.5), exact(1.0), exact(-0.25)], precision)
+    check(compose(t2, s)(point), -half)
+
+    inner = UV(2, U(precision))
+    inner[0], inner[1] = x, t2
+    result = compose(p, inner)
+    check(result[4], half)
+    check(result[0], scalar(exact(3.5), precision))
+    check(result(half), scalar(exact(4.25), precision))
+    assert len(inner) == 2
+    detached = inner[0]
+    detached[1] = scalar(2, precision)
+    check(inner[0][1], one)
+
+    tensor = VV(2, V(3, precision))
+    tensor[0], tensor[1] = s, v
+    result_tensor = compose(p, tensor)
+    assert result_tensor.argument_size() == 3
+    check(result_tensor(point), scalar(exact(3.9375), precision))
+    check(result_tensor[MultiIndex((2, 0, 1))], half)
+
+    # Empty vectors retain the target argument space and precision.
+    constant = V.constant(0, one)
+    check(compose(constant, UV(0, U(precision)))[0], one)
+    empty = VV(0, V(3, precision))
+    lifted = compose(constant, empty)
+    assert lifted.argument_size() == 3
+    check(lifted[MultiIndex((0, 0, 0))], one)
+    with pytest.raises(Exception):
+        compose(p, empty)
+    with pytest.raises(ValueError):
+        tensor[0] = V(2, precision)
+    with pytest.raises(IndexError):
+        _ = inner[2]
+    with pytest.raises(IndexError):
+        inner[2] = x
+
+
+@pytest.mark.parametrize("precision,scalar,raw,raw_vector", (
+    (DoublePrecision(), FloatDPBounds, FloatDP, FloatDPVector),
+    (MultiplePrecision(128), FloatMPBounds, FloatMP, FloatMPVector),
+))
+def test_chebyshev_mixed_python_evaluation(precision, scalar, raw, raw_vector):
+    U = UnivariateChebyshevPolynomial[scalar]
+    V = MultivariateChebyshevPolynomial[scalar]
+    one = scalar(1, precision)
+    wide = scalar(exact(-1.0), exact(1.0), precision)
+    uncertain = scalar(exact(2.0), exact(3.0), precision)
+    p = U.constant(one)
+    p[1], p[2] = wide, uncertain
+    point = raw(exact(0.5), precision)
+    expected = scalar(exact(-1.0), exact(0.5), precision)
+    check_chebyshev_scalar(evaluate(p, point), expected, True)
+    q = V.constant(2, one)
+    q[MultiIndex((1, 0))] = wide
+    q[MultiIndex((2, 1))] = uncertain
+    argument = raw_vector(2, precision)
+    argument[0], argument[1] = point, raw(exact(-0.25), precision)
+    expected_tensor = scalar(exact(0.75), exact(1.875), precision)
+    check_chebyshev_scalar(evaluate(q, argument), expected_tensor, True)

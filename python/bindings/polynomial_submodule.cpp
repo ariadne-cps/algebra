@@ -211,6 +211,57 @@ pybind11::class_<MultivariateChebyshevPolynomial<X>>
     return chebyshev_class;
 }
 
+/** @brief Bind a homogeneous vector of inner polynomials, including empty vectors with a prototype. */
+template<class C>
+void export_chebyshev_composition_vector(pybind11::module& module, const std::string& name) {
+    using W = Vector<C>;
+    pybind11::class_<W> cls(module, name.c_str());
+    cls.def(pybind11::init<const W&>());
+    cls.def(pybind11::init<SizeType, const C&>(), pybind11::arg("size"), pybind11::arg("prototype"));
+    cls.def("size", &W::size);
+    cls.def("__len__", &W::size);
+    cls.def("zero_element", &W::zero_element);
+    cls.def("__getitem__", [](const W& v, SizeType i) {
+        if (i >= v.size()) { throw pybind11::index_error(); }
+        return C(v[i]);
+    });
+    cls.def("__setitem__", [](W& v, SizeType i, const C& p) {
+        if (i >= v.size()) { throw pybind11::index_error(); }
+        const C prototype = v.zero_element();
+        if (p.precision() != prototype.precision()) {
+            throw pybind11::value_error("inner polynomial precision must match the vector prototype");
+        }
+        if constexpr (requires { p.argument_size(); }) {
+            if (p.argument_size() != prototype.argument_size()) {
+                throw pybind11::value_error("inner polynomial dimension must match the vector prototype");
+            }
+        }
+        v[i] = p;
+    });
+}
+
+/** @brief Bind all scalar outer composition overloads and the tested mixed evaluation paths. */
+template<class X>
+void export_chebyshev_composition(pybind11::module& module) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    using PR = typename X::PrecisionType;
+
+    export_chebyshev_composition_vector<U>(module, python_template_class_name<X>("UnivariateChebyshevPolynomialVector"));
+    export_chebyshev_composition_vector<V>(module, python_template_class_name<X>("MultivariateChebyshevPolynomialVector"));
+
+    module.def("compose", [](const U& p, const U& q) { return compose(p, q); });
+    module.def("compose", [](const U& p, const V& q) { return compose(p, q); });
+    module.def("compose", [](const V& p, const Vector<U>& q) { return compose(p, q); });
+    module.def("compose", [](const V& p, const Vector<V>& q) { return compose(p, q); });
+
+    if constexpr (Same<X, FloatBounds<PR>>) {
+        using F = Float<PR>;
+        module.def("evaluate", [](const U& p, const F& x) { return evaluate(p, x); });
+        module.def("evaluate", [](const V& p, const Vector<F>& x) { return evaluate(p, x); });
+    }
+}
+
 } // namespace
 
 void polynomial_submodule(pybind11::module& module) {
@@ -233,6 +284,11 @@ void polynomial_submodule(pybind11::module& module) {
     export_multivariate_chebyshev_polynomial<FloatMPApproximation>(module);
     export_multivariate_chebyshev_polynomial<FloatDPBounds>(module);
     export_multivariate_chebyshev_polynomial<FloatMPBounds>(module);
+
+    export_chebyshev_composition<FloatDPApproximation>(module);
+    export_chebyshev_composition<FloatMPApproximation>(module);
+    export_chebyshev_composition<FloatDPBounds>(module);
+    export_chebyshev_composition<FloatMPBounds>(module);
 
     template_<UnivariateChebyshevPolynomial> univariate_chebyshev_template(module, "UnivariateChebyshevPolynomial");
     univariate_chebyshev_template.instantiate<FloatDPApproximation>();

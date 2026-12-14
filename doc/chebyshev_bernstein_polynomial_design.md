@@ -547,3 +547,28 @@ the public-header linkage tests); Windows failed, Ubuntu was in progress,
 and Format failed (maintainer-managed). The supplied macOS import failure
 is no longer observed in that workflow. New CI pending; no local build,
 apply-format, production, binding, workflow or gitlink changes.
+
+## 2026-12-14 — Python scalar outer composition and mixed evaluation
+
+Baseline c14fc4e: Ubuntu, macOS, Windows and Sanitizers passed; Coverage
+was still running at preparation, Format failed (maintainer-managed).
+The Windows Debug shadowing regression is resolved on both architectures.
+
+Expose the four native scalar outer composition overloads in Python for
+all four coefficient specialisations. Tensor outer composition uses typed
+vectors of univariate or tensor Chebyshev polynomials, with a size and a
+prototype as in C++. Empty vectors retain target precision and dimension.
+Bind only the vector operations needed for composition; do not instantiate
+unrelated vector arithmetic or dot products. Element reads return copies;
+assignment checks compatible precision and, for tensor polynomials, argument
+dimension. Native composition still checks outer/inner arity. Expose the
+existing validated mixed evaluate overloads with Float DP/MP scalar or
+vector arguments; no implicit downgrade to approximation. No production
+C++ changes and no additional numerical algorithm.
+
+Four parametrised Python tests check all composition combinations, analytic
+coefficients and point values, independent vector element copies, dimension
+changes, empty vectors and invalid arity/index/dimension. Two validated
+mixed evaluation cases check analytic interval results with raw Float inputs.
+Univariate monomial/expansion bindings remain open. No existing tests,
+workflows or gitlinks changed; CI pending, no local build or apply-format.
