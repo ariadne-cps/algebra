@@ -251,3 +251,73 @@ def test_chebyshev_mixed_python_evaluation(precision, scalar, raw, raw_vector):
     argument[0], argument[1] = point, raw(exact(-0.25), precision)
     expected_tensor = scalar(exact(0.75), exact(1.875), precision)
     check_chebyshev_scalar(evaluate(q, argument), expected_tensor, True)
+
+
+@pytest.mark.parametrize("precision,scalar,vector,validated", CHEBYSHEV_CONFIGURATIONS)
+def test_chebyshev_univariate_conversion(precision, scalar, vector, validated):
+    U = UnivariateChebyshevPolynomial[scalar]
+    P = UnivariatePolynomial[scalar]
+    E = getattr(ar, scalar.__name__ + "UnivariateExpansion")
+    one = scalar(1, precision)
+    zero_value = scalar(0, precision)
+    half = scalar(exact(0.5), precision)
+
+    def check(value, reference):
+        check_chebyshev_scalar(value, reference, validated)
+
+    # In the monomial basis, 4*t^2-1; in Chebyshev, 1+2*T2(t).
+    expansion = E(precision)
+    expansion[0] = -one
+    expansion[2] = scalar(4, precision)
+    monomial = P(expansion)
+    check(monomial(half), zero_value)
+    check(evaluate(monomial, half), zero_value)
+    assert monomial.degree() == 2 and monomial.number_of_terms() == 2
+    chebyshev = U.from_monomial(monomial)
+    check(chebyshev[0], one)
+    check(chebyshev[2], scalar(2, precision))
+    check(chebyshev[1], zero_value)
+    check(chebyshev(half), zero_value)
+    restored = chebyshev.to_monomial()
+    assert isinstance(restored, P)
+    check(restored[0], -one)
+    check(restored[2], scalar(4, precision))
+    check(restored(half), zero_value)
+
+    # Expansion indices refer to the basis of the receiving polynomial.
+    native = chebyshev.expansion()
+    assert isinstance(native, E)
+    native[2] = one
+    check(chebyshev[2], scalar(2, precision))
+    independent = U(native)
+    check(independent[2], one)
+    check(independent(zero_value), zero_value)
+    power_copy = restored.expansion()
+    power_copy[0] = one
+    check(restored[0], -one)
+    check(P(power_copy)[0], one)
+    check(P.coordinate(precision)(half), half)
+    check(P.constant(one)(half), one)
+    check(U.from_monomial(P(precision))(half), zero_value)
+    check(U(precision).to_monomial()(half), zero_value)
+    assert U.from_monomial(P(precision)).number_of_terms() == 0
+
+
+@pytest.mark.parametrize("precision,scalar", (
+    (DoublePrecision(), FloatDPBounds),
+    (MultiplePrecision(128), FloatMPBounds),
+))
+def test_chebyshev_univariate_conversion_uncertainty(precision, scalar):
+    U = UnivariateChebyshevPolynomial[scalar]
+    P = UnivariatePolynomial[scalar]
+    p = P(precision)
+    p[2] = scalar(exact(2.0), exact(3.0), precision)
+    c = U.from_monomial(p)
+    mode = scalar(exact(1.0), exact(1.5), precision)
+    check_chebyshev_scalar(c[0], mode, True)
+    check_chebyshev_scalar(c[2], mode, True)
+    restored = c.to_monomial()
+    for x in (-1.0, -0.5, 0.0, 0.5, 1.0):
+        point = scalar(exact(x), precision)
+        assert refines(p(point), c(point))
+        assert refines(p(point), restored(point))

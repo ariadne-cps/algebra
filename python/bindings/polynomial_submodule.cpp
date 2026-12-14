@@ -36,6 +36,16 @@ using namespace Ariadne;
 namespace Ariadne {
 
 template<>
+struct PythonTemplateName<UnivariatePolynomial> {
+    static std::string get() { return "UnivariatePolynomial"; }
+};
+
+template<class X>
+struct PythonClassName<UnivariatePolynomial<X>> {
+    static std::string get() { return python_template_class_name<X>("UnivariatePolynomial"); }
+};
+
+template<>
 struct PythonTemplateName<MultivariatePolynomial> {
     static std::string get() { return "MultivariatePolynomial"; }
 };
@@ -68,6 +78,48 @@ struct PythonClassName<MultivariateChebyshevPolynomial<X>> {
 } // namespace Ariadne
 
 namespace {
+
+/** @brief Export the native univariate expansion used by both polynomial bases. */
+template<class X>
+void export_univariate_expansion(pybind11::module& module) {
+    using E = Expansion<UniIndex, X>;
+    using PR = typename X::PrecisionType;
+
+    pybind11::class_<E> cls(module, python_template_class_name<X>("UnivariateExpansion").c_str());
+    cls.def(pybind11::init<const E&>());
+    cls.def(pybind11::init([](PR pr) { return E(SizeOne(), pr); }));
+    cls.def("precision", [](const E& expansion) { return expansion.zero_coefficient().precision(); });
+    cls.def("number_of_terms", &E::number_of_terms);
+    cls.def("__getitem__", [](const E& expansion, DegreeType degree) { return X(expansion[UniIndex(degree)]); });
+    cls.def("__setitem__", [](E& expansion, DegreeType degree, const X& coefficient) {
+        expansion.set(UniIndex(degree), coefficient);
+    });
+}
+
+/** @brief Export the monomial polynomial needed for native univariate basis conversion. */
+template<class X>
+void export_univariate_polynomial(pybind11::module& module) {
+    using P = UnivariatePolynomial<X>;
+    using E = Expansion<UniIndex, X>;
+    using PR = typename X::PrecisionType;
+
+    pybind11::class_<P> cls(module, python_class_name<P>().c_str());
+    cls.def(pybind11::init<const P&>());
+    cls.def(pybind11::init([](PR pr) { return P(SizeOne(), pr); }));
+    cls.def(pybind11::init<const E&>());
+    cls.def_static("constant", [](const X& coefficient) { return P::constant(coefficient); });
+    cls.def_static("coordinate", [](PR pr) { return P::coordinate(pr); });
+    cls.def("precision", [](const P& p) { return p.zero_coefficient().precision(); });
+    cls.def("degree", &P::degree);
+    cls.def("number_of_terms", &P::number_of_terms);
+    cls.def("__getitem__", [](const P& p, DegreeType degree) { return X(p[UniIndex(degree)]); });
+    cls.def("__setitem__", [](P& p, DegreeType degree, const X& coefficient) {
+        p[UniIndex(degree)] = coefficient;
+    });
+    cls.def("expansion", [](const P& p) { return E(p.expansion()); });
+    cls.def("__call__", [](const P& p, const X& x) { return P::_evaluate(p, x); });
+    module.def("evaluate", [](const P& p, const X& x) { return P::_evaluate(p, x); });
+}
 
 template<class X>
 pybind11::class_<MultivariatePolynomial<X>>
@@ -146,6 +198,10 @@ pybind11::class_<UnivariateChebyshevPolynomial<X>>
     chebyshev_class.def_static("constant", (C (*)(const X&))&C::constant);
     chebyshev_class.def_static("coordinate", (C (*)(PR))&C::coordinate);
     chebyshev_class.def_static("basis", (C (*)(SizeType, PR))&C::basis);
+    chebyshev_class.def(pybind11::init<const Expansion<UniIndex, X>&>());
+    chebyshev_class.def_static("from_monomial", &C::from_monomial);
+    chebyshev_class.def("to_monomial", &C::to_monomial);
+    chebyshev_class.def("expansion", [](const C& p) { return Expansion<UniIndex, X>(p.expansion()); });
 
     export_chebyshev_operations<C, X>(module, chebyshev_class);
     chebyshev_class.def("__getitem__", [](const C& p, SizeType k) { return X(p[k]); });
@@ -265,6 +321,22 @@ void export_chebyshev_composition(pybind11::module& module) {
 } // namespace
 
 void polynomial_submodule(pybind11::module& module) {
+    export_univariate_expansion<FloatDPApproximation>(module);
+    export_univariate_expansion<FloatDPBounds>(module);
+    export_univariate_expansion<FloatMPApproximation>(module);
+    export_univariate_expansion<FloatMPBounds>(module);
+
+    export_univariate_polynomial<FloatDPApproximation>(module);
+    export_univariate_polynomial<FloatDPBounds>(module);
+    export_univariate_polynomial<FloatMPApproximation>(module);
+    export_univariate_polynomial<FloatMPBounds>(module);
+
+    template_<UnivariatePolynomial> univariate_polynomial_template(module, "UnivariatePolynomial");
+    univariate_polynomial_template.instantiate<FloatDPApproximation>();
+    univariate_polynomial_template.instantiate<FloatDPBounds>();
+    univariate_polynomial_template.instantiate<FloatMPApproximation>();
+    univariate_polynomial_template.instantiate<FloatMPBounds>();
+
     export_multivariate_polynomial<FloatDPApproximation>(module);
     export_multivariate_polynomial<FloatDPBounds>(module);
     export_multivariate_polynomial<FloatMPApproximation>(module);

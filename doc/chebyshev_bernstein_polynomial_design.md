@@ -572,3 +572,33 @@ changes, empty vectors and invalid arity/index/dimension. Two validated
 mixed evaluation cases check analytic interval results with raw Float inputs.
 Univariate monomial/expansion bindings remain open. No existing tests,
 workflows or gitlinks changed; CI pending, no local build or apply-format.
+
+## 2026-12-14 — Python univariate basis conversion and native expansions
+
+Reference 732c3da29a09e37a7bb009bb5e3a487a76f556d5 passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+The preceding c14fc4e also completed all five functional workflows successfully.
+
+Expose the four univariate expansion specialisations (concrete names with
+UnivariateExpansion suffix) and the monomial UnivariatePolynomial classes
+with template-name lookup, construction, independent coefficient access and
+mutation, precision, degree/term count, detached expansion, and native
+evaluation. These monomial bindings are the conversion-facing subset, not
+an audit of all monomial polynomial operations. Expose both native Chebyshev
+conversion directions and construction from/independent copy of an expansion.
+Expansion indices acquire their basis meaning from the receiving polynomial;
+copying Chebyshev coefficients into a monomial polynomial is not a conversion.
+Do not change existing multivariate binding names or expose mutable storage.
+Explicitly instantiate the four univariate reverse-lexicographic sorted
+expansions in expansion.cpp for library linkage of monomial construction.
+No numerical algorithm changed.
+
+Four additional Python parameterisations check analytic coefficients in both
+bases, point evaluation, empty polynomials, detached expansions, construction
+and round trip. Two validated cases check independent expected interval
+modes and inclusion under conversion and round trip (dependency loss allowed).
+Four new cases in the public-header linkage test exercise conversion, monomial
+construction from native expansion and library evaluation for DP/MP and both
+paradigms. No existing assertions weakened, no workflow or gitlink changes;
+CI pending, no local compilation or apply-format. The A1 final API inventory
+and verification remain open.

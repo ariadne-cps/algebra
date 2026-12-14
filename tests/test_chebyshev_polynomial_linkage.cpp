@@ -70,6 +70,25 @@ void test_linkage(Testing::Context& ctx, PrecisionType<X> precision) {
     ctx.check([&] { return same(result(X(0u, precision)), X(0u, precision)); }, "evaluation of 1+T2 at zero");
 }
 
+/** @brief Verify the monomial conversion path with library-provided template symbols. */
+template<class X>
+void test_conversion_linkage(Testing::Context& ctx, PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using P = UnivariatePolynomial<X>;
+    using E = Expansion<UniIndex, X>;
+    const X one(1u, precision);
+    E expansion(SizeOne(), precision);
+    expansion.set(UniIndex(0u), -one);
+    expansion.set(UniIndex(2u), X(4u, precision));
+    const P monomial(expansion);
+    const U chebyshev = U::from_monomial(monomial);
+    ctx.check([&] { return same(chebyshev[0u], one); }, "converted constant mode");
+    ctx.check([&] { return same(chebyshev[2u], X(2u, precision)); }, "converted quadratic mode");
+    const P reconstructed = chebyshev.to_monomial();
+    ctx.check([&] { return same(reconstructed[UniIndex(2u)], X(4u, precision)); }, "reconstructed power");
+    ctx.check([&] { return same(P::_evaluate(reconstructed, X(0.5_x, precision)), X(0u, precision)); }, "reconstructed evaluation");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -79,6 +98,18 @@ int main(int argc, char** argv) {
     });
     suite.add("public-header validated MP128", [](Testing::Context& ctx) {
         test_linkage<FloatMPBounds>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("public-header conversion approximate DP", [](Testing::Context& ctx) {
+        test_conversion_linkage<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("public-header conversion approximate MP128", [](Testing::Context& ctx) {
+        test_conversion_linkage<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("public-header conversion validated DP", [](Testing::Context& ctx) {
+        test_conversion_linkage<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("public-header conversion validated MP128", [](Testing::Context& ctx) {
+        test_conversion_linkage<FloatMPBounds>(ctx, MultiplePrecision(128u));
     });
     return Testing::run_suite(suite, argc, argv);
 }
