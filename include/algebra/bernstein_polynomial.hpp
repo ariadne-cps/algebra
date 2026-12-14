@@ -102,6 +102,19 @@ class UnivariateBernsteinPolynomial {
      *  Exact rational Bernstein weights are converted to the coefficient type.
      */
     UnivariateBernsteinPolynomial<X> operator*(const UnivariateBernsteinPolynomial<X>& other) const;
+    /** @brief Differentiate in place in the normalized coordinate, with degree zero for constants. */
+    UnivariateBernsteinPolynomial<X>& differentiate(SizeType coordinate = 0u);
+    /** @brief Integrate in place in the normalized coordinate, anchored at u=0. */
+    UnivariateBernsteinPolynomial<X>& antidifferentiate(SizeType coordinate = 0u);
+    /** @brief Return the derivative in the normalized coordinate. */
+    friend UnivariateBernsteinPolynomial<X> derivative(UnivariateBernsteinPolynomial<X> p, SizeType coordinate = 0u) {
+        return p.differentiate(coordinate);
+    }
+    /** @brief Return the antiderivative with value zero at u=0. */
+    friend UnivariateBernsteinPolynomial<X> antiderivative(UnivariateBernsteinPolynomial<X> p, SizeType coordinate = 0u) {
+        return p.antidifferentiate(coordinate);
+    }
+
     /** @brief Nonnegative integer power, with degree zero for exponent zero. */
     UnivariateBernsteinPolynomial<X> power(Nat exponent) const;
     /** @brief Return a copy of the polynomial. */

@@ -310,6 +310,38 @@ auto UnivariateBernsteinPolynomial<X>::power(Nat exponent) const -> UnivariateBe
 }
 
 template<class X>
+auto UnivariateBernsteinPolynomial<X>::differentiate(SizeType coordinate) -> UnivariateBernsteinPolynomial<X>& {
+    ARIADNE_PRECONDITION(coordinate == 0u);
+    const SizeType n = this->degree();
+    const auto pr = this->precision();
+    UnivariateBernsteinPolynomial<X> result(n == 0u ? 0u : n - 1u, pr);
+    if (n != 0u) {
+        const X factor(static_cast<Nat>(n), pr);
+        for (SizeType i = 0u; i < n; ++i) {
+            result._coefficients[i] = factor * (this->_coefficients[i + 1u] - this->_coefficients[i]);
+        }
+    }
+    *this = std::move(result);
+    return *this;
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::antidifferentiate(SizeType coordinate) -> UnivariateBernsteinPolynomial<X>& {
+    ARIADNE_PRECONDITION(coordinate == 0u);
+    const SizeType n = this->degree();
+    ARIADNE_PRECONDITION(n < std::numeric_limits<DegreeType>::max());
+    ARIADNE_PRECONDITION(n < std::numeric_limits<SizeType>::max() - 1u);
+    const auto pr = this->precision();
+    UnivariateBernsteinPolynomial<X> result(n + 1u, pr);
+    const X denominator(static_cast<Nat>(n + 1u), pr);
+    for (SizeType i = 0u; i <= n; ++i) {
+        result._coefficients[i + 1u] = result._coefficients[i] + this->_coefficients[i] / denominator;
+    }
+    *this = std::move(result);
+    return *this;
+}
+
+template<class X>
 X UnivariateBernsteinPolynomial<X>::range() const requires Same<X, FloatBounds<PrecisionType>> {
     auto lower = this->_coefficients.front().lower_raw();
     auto upper = this->_coefficients.front().upper_raw();

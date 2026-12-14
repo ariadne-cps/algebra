@@ -348,6 +348,74 @@ void test_mixed_precision_products(Testing::Context& ctx) {
     ctx.check([&] { return changed.precision() == low && changed.degree() == 2u && x.precision() == high; }, "mixed precision in-place product");
 }
 
+/** @brief Check native calculus, representation degrees and the integration anchor. */
+template<class X>
+void test_calculus(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X two_value(2u, precision);
+    const B x = B::coordinate(precision);
+    const B square = x * x;
+    const B slope = derivative(square);
+    ctx.check([&] { return slope.degree() == 1u && same(slope[0u], zero_value) && same(slope[1u], two_value); }, "square derivative coefficients");
+    ctx.check([&] { return same(slope(half), one); }, "square derivative evaluation");
+    const B integral = antiderivative(x);
+    ctx.check([&] { return integral.degree() == 2u && same(integral[0u], zero_value) && same(integral[1u], zero_value) && same(integral[2u], half); }, "coordinate integral coefficients");
+    ctx.check([&] { return same(integral(half), X(0.125_x, precision)) && same(integral(zero_value), zero_value); }, "integral value and anchor");
+    const B recovered = derivative(integral);
+    ctx.check([&] { return recovered.degree() == 1u && same(recovered[0u], x[0u]) && same(recovered[1u], x[1u]); }, "derivative of integral");
+    B p(3u, precision);
+    p.set_coefficient(0u, one);
+    p.set_coefficient(1u, X(2u, precision));
+    p.set_coefficient(2u, X(3u, precision));
+    p.set_coefficient(3u, X(4u, precision));
+    const B q = antiderivative(derivative(p));
+    ctx.check([&] { return q.degree() == 3u && same(q[0u], zero_value) && same(q[1u], one) && same(q[2u], two_value) && same(q[3u], X(3u, precision)); }, "integral of derivative subtracts endpoint");
+    const B constant = B::constant(0u, two_value);
+    ctx.check([&] { return derivative(constant).degree() == 0u && same(derivative(constant)[0u], zero_value); }, "degree-zero derivative");
+    ctx.check([&] { return antiderivative(constant).degree() == 1u && same(antiderivative(constant)[1u], two_value); }, "degree-zero integral");
+    const B elevated_constant = B::constant(3u, one);
+    ctx.check([&] { return derivative(elevated_constant).degree() == 2u && same(derivative(elevated_constant)(half), zero_value); }, "elevated constant derivative degree");
+    const B zero = B(2u, precision);
+    ctx.check([&] { return antiderivative(zero).degree() == 3u && same(antiderivative(zero)(half), zero_value); }, "zero integral degree");
+    B changed = square;
+    ctx.check([&] { return &changed.differentiate() == &changed && changed.degree() == 1u && same(changed[1u], two_value); }, "in-place derivative");
+    ctx.check([&] { return &changed.antidifferentiate() == &changed && changed.degree() == 2u && same(changed[2u], one); }, "in-place integral");
+    ctx.check([&] { return changed.precision() == precision && square.degree() == 2u && same(square[2u], one); }, "precision and source independence");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, changed.differentiate(1u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, changed.antidifferentiate(1u));
+    ctx.check([&] { return changed.degree() == 2u && same(changed[2u], one); }, "invalid coordinate leaves source unchanged");
+}
+
+/** @brief Check analytic interval coefficients and outward non-dyadic integration. */
+template<class X>
+void test_validated_calculus(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    B p(2u, precision);
+    p.set_coefficient(0u, X(1.0_x, 2.0_x, precision));
+    p.set_coefficient(1u, X(3.0_x, 4.0_x, precision));
+    p.set_coefficient(2u, X(-1.0_x, 0.0_x, precision));
+    const B slope = derivative(p);
+    ctx.check([&] { return same(slope[0u], X(2.0_x, 6.0_x, precision)) && same(slope[1u], X(-10.0_x, -6.0_x, precision)); }, "uncertain derivative coefficients");
+    const B integral = antiderivative(p);
+    const X first_lower(Rational(1, 3), precision);
+    const X first_upper(Rational(2, 3), precision);
+    const X last_lower(Rational(1, 1), precision);
+    const X last_upper(Rational(2, 1), precision);
+    ctx.check([&] { return same(integral[0u], X(0u, precision)) && refines(X(first_lower.lower_raw(), first_upper.upper_raw()), integral[1u]); }, "uncertain integral first coefficient");
+    ctx.check([&] { return refines(X(last_lower.lower_raw(), last_upper.upper_raw()), integral[3u]); }, "uncertain integral endpoint");
+    const B recovered = derivative(integral);
+    for (SizeType i = 0u; i < p.number_of_terms(); ++i) {
+        ctx.check([&] { return refines(p[i], recovered[i]); }, "derivative of uncertain integral encloses original coefficient");
+    }
+    const B x2 = B::basis(2u, 2u, precision);
+    const B primitive = antiderivative(x2);
+    ctx.check([&] { return refines(first_lower, primitive[3u]); }, "outward one-third coefficient");
+    ctx.check([&] { return refines(X(Rational(1, 24), precision), primitive(X(0.5_x, precision))); }, "outward one-twenty-fourth value");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -411,6 +479,20 @@ int main(int argc, char** argv) {
         test_products<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_validated_products<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_mixed_precision_products<FloatMPBounds>(ctx);
+    });
+    suite.add("calculus approximate DP", [](Testing::Context& ctx) {
+        test_calculus<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("calculus approximate MP128", [](Testing::Context& ctx) {
+        test_calculus<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("calculus validated DP", [](Testing::Context& ctx) {
+        test_calculus<FloatDPBounds>(ctx, dp);
+        test_validated_calculus<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("calculus validated MP128", [](Testing::Context& ctx) {
+        test_calculus<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_validated_calculus<FloatMPBounds>(ctx, MultiplePrecision(128u));
     });
     return Testing::run_suite(suite, argc, argv);
 }

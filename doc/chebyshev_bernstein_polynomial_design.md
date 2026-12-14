@@ -769,3 +769,28 @@ basis product exercises a binomial denominator exceeding 64 bits and
 compares its single nonzero coefficient with an independent exact rational.
 No prior test, workflow, gitlink or binding changes. No local build or
 apply-format; CI pending. Next: native calculus and basis conversions.
+
+## 2026-12-15 — Native univariate Bernstein calculus
+
+Reference fe50963dcdad8dc582c913fd85a30d63cec3c333 passed Ubuntu
+(49377328449), macOS (49377328505), Windows (49377328606), Coverage
+(49377328369) and Sanitizers (49377328478); Format failed (49377328623,
+maintainer-managed). All sixteen Bernstein registrations verified by
+functional CI.
+
+Add mutating differentiate and antidifferentiate and nonmutating derivative
+and antiderivative, accepting only coordinate zero. In degree n the derivative
+uses n*(b[i+1]-b[i]) in degree n-1 (degree-zero input yields degree-zero zero).
+The primitive uses c[0]=0 and c[i+1]=c[i]+b[i]/(n+1) in degree n+1.
+The anchor is u=0, the left endpoint of the Bernstein reference interval,
+not a privileged expansion centre. Both operations preserve precision and
+use linear-time native coefficient recurrences. Check degree and cardinality
+before integration; preserve the source on precondition failure. Bounds
+arithmetic encloses the coefficient operations, with dependency loss for
+uncertain coefficients; no differentiation of a uniform model remainder.
+Four additional DP/MP approximate/validated public-header cases exercise
+analytic coefficients and values, both calculus identities, degree-zero and
+elevated constants, zero, in-place aliasing, independent sources, invalid
+coordinates, uncertain coefficients and non-dyadic outward integration.
+No previous assertions, gitlinks, workflows or bindings changed. No local
+build or apply-format; CI pending. Next: native basis conversions.
