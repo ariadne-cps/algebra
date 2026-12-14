@@ -52,6 +52,8 @@ template class Expansion<UniIndex, FloatDP>;
 template class Expansion<UniIndex, RoundedFloatDP>;
 template class Expansion<UniIndex, FloatDPApproximation>;
 template class Expansion<UniIndex, FloatMPApproximation>;
+template class Expansion<UniIndex, FloatDPBounds>;
+template class Expansion<UniIndex, FloatMPBounds>;
 
 template class Expansion<MultiIndex, double>;
 template class Expansion<MultiIndex, ExactDouble>;

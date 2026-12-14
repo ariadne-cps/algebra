@@ -499,3 +499,33 @@ add uncertain coefficient range and discarded remainder inclusion. These six
 new pytest registrations do not replace the existing three tests. No C++
 production or test changes, workflow, concept or gitlink changes. New Python
 CI pending; no local compilation or apply-format.
+
+## 2026-12-14 — Export validated univariate expansion specialisations
+
+The Python binding commit c224d5b8aec5449eea35dad752abae0c5899f11c failed
+macOS and Ubuntu Release tutorial import. The maintainer supplied the macOS
+missing symbol for the move constructor of Expansion<UniIndex, FloatDPBounds>.
+The expansion.cpp explicit-instantiation inventory contains univariate
+Approximation DP/MP but neither Bounds DP nor Bounds MP. The Chebyshev
+implementation and existing Chebyshev C++ tests include expansion.tpl.hpp;
+this can hide a missing library instantiation through incidental emission of
+symbols. Python registers copy construction and return-by-value paths from
+public declarations only, exposing the missing symbol in an optimised build.
+Add both validated univariate Expansion explicit class instantiations to the
+existing implementation translation unit; retain the same public APIs and all
+Python variants. No workaround in the tutorial or reduction of test coverage.
+
+Register a separate C++ linkage test using only public headers, not template
+implementation headers. DP/MP128 cases exercise native expansion and polynomial
+copy/move construction and assignment, uncertain coefficients, independent
+mutation and exact point evaluation. The standalone executable is intended to
+expose missing symbols even if the existing implementation-inclusive tests
+pass. CI pending; no local compilation or apply-format.
+
+Baseline c224d5b: all four Ubuntu Debug jobs, Coverage and Sanitizers passed;
+all four Ubuntu Release jobs failed at Check Python algebra tutorial. macOS
+workflow failed and both Windows Debug jobs failed in Build Debug tests and
+bindings; Windows Release passed. Format failed (maintainer-managed). The
+Windows Debug diagnostics are not available through the connector; the missing
+symbol is confirmed by the supplied macOS log only. Do not claim that this
+change resolves the earlier Windows Debug failures without evidence.
