@@ -468,3 +468,34 @@ inclusion of the original in the retained polynomial plus the remainder,
 and outward rounding for a non-dyadic coefficient sum. No existing tests,
 bindings, workflows, concepts or gitlinks changed. CI pending; no local
 compilation or apply-format.
+
+## 2026-12-14 — Python native Chebyshev operations and validated variants
+
+At preparation, a04966e00c9322f94e6e7e93907ab04c929fed8d passed the complete
+Ubuntu workflow; other functional workflows were still running. All new
+C++ simplification cases passed on that Ubuntu workflow. Final cross-platform
+status remains to be acquired separately.
+
+Register Bounds DP/MP alongside the existing Approximation DP/MP univariate
+and tensor polynomial classes. Add the template-name lookup without changing
+existing concrete class names. Export native coefficient mutation and copying,
+precision, structural degree and term count, calculus, diagonal affine pullback,
+truncate and sweep (in place, returning the discarded magnitude), and validated
+range only for Bounds. Use native MagType as cutoff and result; a compatible
+positive cutoff is obtainable from the supremum norm of a constant polynomial.
+No approximation is advertised as certified. The tensor class also exports
+native expansion construction and a detached expansion copy, the multi-index
+basis overload, and conversion to/from the existing monomial polynomial class.
+No raw mutable view of the internal expansion is exposed. Univariate monomial
+and expansion classes are not yet bound; their native conversions, composition
+(including tensor inner vectors), mixed evaluation and residual Python API
+inventory remain for subsequent increments.
+
+Four parameterized native-operation tests exercise exact analytic values and
+coefficient semantics on both representations, DP/MP and both paradigms,
+including range availability, calculus, pullback, independent copies, native
+sweep/truncate, tensor conversion and detached expansion. Two validated tests
+add uncertain coefficient range and discarded remainder inclusion. These six
+new pytest registrations do not replace the existing three tests. No C++
+production or test changes, workflow, concept or gitlink changes. New Python
+CI pending; no local compilation or apply-format.

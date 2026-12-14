@@ -45,6 +45,26 @@ struct PythonClassName<MultivariatePolynomial<X>> {
     static std::string get() { return python_template_class_name<X>("MultivariatePolynomial"); }
 };
 
+template<>
+struct PythonTemplateName<UnivariateChebyshevPolynomial> {
+    static std::string get() { return "UnivariateChebyshevPolynomial"; }
+};
+
+template<class X>
+struct PythonClassName<UnivariateChebyshevPolynomial<X>> {
+    static std::string get() { return python_template_class_name<X>("UnivariateChebyshevPolynomial"); }
+};
+
+template<>
+struct PythonTemplateName<MultivariateChebyshevPolynomial> {
+    static std::string get() { return "MultivariateChebyshevPolynomial"; }
+};
+
+template<class X>
+struct PythonClassName<MultivariateChebyshevPolynomial<X>> {
+    static std::string get() { return python_template_class_name<X>("MultivariateChebyshevPolynomial"); }
+};
+
 } // namespace Ariadne
 
 namespace {
@@ -95,6 +115,24 @@ pybind11::class_<MultivariatePolynomial<X>>
     return polynomial_class;
 }
 
+/** @brief Export operations common to the two native Chebyshev representations. */
+template<class C, class X>
+void export_chebyshev_operations(pybind11::module& module, pybind11::class_<C>& cls) {
+    using PR = typename X::PrecisionType;
+    cls.def(pybind11::init<C>());
+    cls.def("precision", &C::precision);
+    cls.def("number_of_terms", &C::number_of_terms);
+    cls.def("degree", &C::degree);
+    cls.def("sup_norm", &C::sup_norm);
+    cls.def("truncate", &C::truncate, pybind11::arg("max_degree"));
+    cls.def("sweep", &C::sweep, pybind11::arg("cutoff"));
+    if constexpr (Same<X, FloatBounds<PR>>) {
+        cls.def("range", &C::range);
+        module.def("range", [](const C& p) { return p.range(); });
+    }
+    module.def("sup_norm", [](const C& p) { return p.sup_norm(); });
+}
+
 template<class X>
 pybind11::class_<UnivariateChebyshevPolynomial<X>>
     export_univariate_chebyshev_polynomial(pybind11::module& module) {
@@ -109,16 +147,26 @@ pybind11::class_<UnivariateChebyshevPolynomial<X>>
     chebyshev_class.def_static("coordinate", (C (*)(PR))&C::coordinate);
     chebyshev_class.def_static("basis", (C (*)(SizeType, PR))&C::basis);
 
-    chebyshev_class.def("degree", &C::degree);
-    chebyshev_class.def("sup_norm", &C::sup_norm);
-    chebyshev_class.def("__getitem__", &C::operator[]);
+    export_chebyshev_operations<C, X>(module, chebyshev_class);
+    chebyshev_class.def("__getitem__", [](const C& p, SizeType k) { return X(p[k]); });
+    chebyshev_class.def("__setitem__", &C::set_coefficient);
+    chebyshev_class.def("set_coefficient", &C::set_coefficient);
     chebyshev_class.def("__call__", [](const C& p, const X& x) { return p(x); });
+    chebyshev_class.def("differentiate", &C::differentiate, pybind11::arg("coordinate") = 0u,
+                        pybind11::return_value_policy::reference_internal);
+    chebyshev_class.def("antidifferentiate", &C::antidifferentiate, pybind11::arg("coordinate") = 0u,
+                        pybind11::return_value_policy::reference_internal);
+    chebyshev_class.def("affine_restrict", &C::affine_restrict);
+    module.def("derivative", [](const C& p, SizeType i) { return derivative(p, i); },
+               pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
+    module.def("antiderivative", [](const C& p, SizeType i) { return antiderivative(p, i); },
+               pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
+    module.def("affine_restrict", [](const C& p, const X& a, const X& b) { return p.affine_restrict(a, b); });
 
     define_algebra(module, chebyshev_class);
     chebyshev_class.def("__str__", &__cstr__<C>);
 
     module.def("evaluate", [](const C& p, const X& x) { return p(x); });
-    module.def("sup_norm", [](const C& p) { return p.sup_norm(); });
 
     return chebyshev_class;
 }
@@ -137,15 +185,28 @@ pybind11::class_<MultivariateChebyshevPolynomial<X>>
     chebyshev_class.def_static("coordinate", (C (*)(SizeType, SizeType, PR))&C::coordinate);
     chebyshev_class.def_static("basis", (C (*)(SizeType, SizeType, SizeType, PR))&C::basis);
 
+    chebyshev_class.def_static("basis", (C (*)(const MultiIndex&, PR))&C::basis);
+    chebyshev_class.def(pybind11::init<const Expansion<MultiIndex, X>&>());
+    chebyshev_class.def_static("from_monomial", &C::from_monomial);
+    chebyshev_class.def("to_monomial", &C::to_monomial);
+    export_chebyshev_operations<C, X>(module, chebyshev_class);
     chebyshev_class.def("argument_size", &C::argument_size);
-    chebyshev_class.def("sup_norm", &C::sup_norm);
+    chebyshev_class.def("__getitem__", [](const C& p, const MultiIndex& a) { return X(p[a]); });
+    chebyshev_class.def("__setitem__", &C::set_coefficient);
+    chebyshev_class.def("set_coefficient", &C::set_coefficient);
+    chebyshev_class.def("expansion", [](const C& p) { return Expansion<MultiIndex, X>(p.expansion()); });
     chebyshev_class.def("__call__", [](const C& p, const Vector<X>& x) { return p(x); });
+    chebyshev_class.def("differentiate", &C::differentiate, pybind11::return_value_policy::reference_internal);
+    chebyshev_class.def("antidifferentiate", &C::antidifferentiate, pybind11::return_value_policy::reference_internal);
+    chebyshev_class.def("affine_restrict", &C::affine_restrict);
+    module.def("derivative", [](const C& p, SizeType i) { return derivative(p, i); });
+    module.def("antiderivative", [](const C& p, SizeType i) { return antiderivative(p, i); });
+    module.def("affine_restrict", [](const C& p, const Vector<X>& a, const Vector<X>& b) { return p.affine_restrict(a, b); });
 
     define_algebra(module, chebyshev_class);
     chebyshev_class.def("__str__", &__cstr__<C>);
 
     module.def("evaluate", [](const C& p, const Vector<X>& x) { return p(x); });
-    module.def("sup_norm", [](const C& p) { return p.sup_norm(); });
 
     return chebyshev_class;
 }
@@ -166,6 +227,21 @@ void polynomial_submodule(pybind11::module& module) {
 
     export_univariate_chebyshev_polynomial<FloatDPApproximation>(module);
     export_univariate_chebyshev_polynomial<FloatMPApproximation>(module);
+    export_univariate_chebyshev_polynomial<FloatDPBounds>(module);
+    export_univariate_chebyshev_polynomial<FloatMPBounds>(module);
     export_multivariate_chebyshev_polynomial<FloatDPApproximation>(module);
     export_multivariate_chebyshev_polynomial<FloatMPApproximation>(module);
+    export_multivariate_chebyshev_polynomial<FloatDPBounds>(module);
+    export_multivariate_chebyshev_polynomial<FloatMPBounds>(module);
+
+    template_<UnivariateChebyshevPolynomial> univariate_chebyshev_template(module, "UnivariateChebyshevPolynomial");
+    univariate_chebyshev_template.instantiate<FloatDPApproximation>();
+    univariate_chebyshev_template.instantiate<FloatMPApproximation>();
+    univariate_chebyshev_template.instantiate<FloatDPBounds>();
+    univariate_chebyshev_template.instantiate<FloatMPBounds>();
+    template_<MultivariateChebyshevPolynomial> multivariate_chebyshev_template(module, "MultivariateChebyshevPolynomial");
+    multivariate_chebyshev_template.instantiate<FloatDPApproximation>();
+    multivariate_chebyshev_template.instantiate<FloatMPApproximation>();
+    multivariate_chebyshev_template.instantiate<FloatDPBounds>();
+    multivariate_chebyshev_template.instantiate<FloatMPBounds>();
 }
