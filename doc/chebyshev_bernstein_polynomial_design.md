@@ -602,3 +602,37 @@ construction from native expansion and library evaluation for DP/MP and both
 paradigms. No existing assertions weakened, no workflow or gitlink changes;
 CI pending, no local compilation or apply-format. The A1 final API inventory
 and verification remain open.
+
+## 2026-12-14 — Complete Chebyshev Python arithmetic and construction surface
+
+Reference 3983f17f52bee6065dd56aa19ccc9c7c142d170e passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+All previous conversion and linkage tests are included in this baseline.
+
+The API audit found native graded arithmetic missing from define_algebra's
+Python registrations: nul, pos, neg, hlf, sqr, nonnegative integer pow and
+true in-place operations. Expose these directly through existing C++
+operations for both representations and all four coefficient types, with
+no reciprocal or negative-power polynomial operation. Also expose the
+zero coefficient, create_constant and the generic Number<P> constant factory
+with explicit precision. Expose the existing univariate coefficient-generator
+constructor through a synchronous Python callable, preserving explicit zeros
+and propagating callback exceptions. No new numerical kernel or mutable
+expansion view is introduced. characteristics is a C++ construction protocol;
+Python has precision and argument_size separately. The C++ univariate-only
+operator== is not promoted to a new cross-representation equality contract.
+The monomial binding remains conversion-facing, not a complete monomial audit.
+
+Four additional Python cases exercise these operations for approximate and
+validated DP/MP128, including analytic powers, zero/constant construction,
+true in-place aliasing, independent sources, tensor dimension, the generator
+and failure propagation. No previous test changes, production algorithm,
+workflow or gitlink changes. No local build or apply-format. The A1 closure
+gate remains pending CI; it concerns polynomial representations, not models.
+
+Architecture direction approved by the maintainer: Monomial, Chebyshev and
+Bernstein are bases in Algebra; TaylorModel, ChebyshevModel and BernsteinModel
+are families in Function. Reuse static model contracts and shared helpers,
+then generalise ScaledFunctionPatch<M> and its vector counterpart and reuse
+the existing dynamic FunctionModel interfaces and factories. No premature
+public PolynomialModel hierarchy or mandatory Taylor API migration.

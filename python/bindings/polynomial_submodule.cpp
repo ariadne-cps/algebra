@@ -173,6 +173,8 @@ void export_chebyshev_operations(pybind11::module& module, pybind11::class_<C>& 
     using PR = typename X::PrecisionType;
     cls.def(pybind11::init<C>());
     cls.def("precision", &C::precision);
+    cls.def("zero_coefficient", [](const C& p) { return X(p.zero_coefficient()); });
+    cls.def("create_constant", &C::create_constant);
     cls.def("number_of_terms", &C::number_of_terms);
     cls.def("degree", &C::degree);
     cls.def("sup_norm", &C::sup_norm);
@@ -183,6 +185,20 @@ void export_chebyshev_operations(pybind11::module& module, pybind11::class_<C>& 
         module.def("range", [](const C& p) { return p.range(); });
     }
     module.def("sup_norm", [](const C& p) { return p.sup_norm(); });
+    module.def("nul", [](const C& p) { return nul(p); });
+    module.def("pos", [](const C& p) { return pos(p); });
+    module.def("neg", [](const C& p) { return neg(p); });
+    module.def("hlf", [](const C& p) { return hlf(p); });
+    module.def("sqr", [](const C& p) { return sqr(p); });
+    module.def("pow", [](const C& p, Nat n) { return pow(p, n); });
+    cls.def("__pow__", [](const C& p, Nat n) { return pow(p, n); }, pybind11::is_operator());
+    cls.def("__iadd__", [](C& p, const C& q) -> C& { return p += q; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__isub__", [](C& p, const C& q) -> C& { return p -= q; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__imul__", [](C& p, const C& q) -> C& { return p *= q; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__iadd__", [](C& p, const X& c) -> C& { return p += c; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__isub__", [](C& p, const X& c) -> C& { return p -= c; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__imul__", [](C& p, const X& c) -> C& { return p *= c; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__itruediv__", [](C& p, const X& c) -> C& { return p /= c; }, pybind11::return_value_policy::reference_internal);
 }
 
 template<class X>
@@ -195,7 +211,11 @@ pybind11::class_<UnivariateChebyshevPolynomial<X>>
     pybind11::class_<C> chebyshev_class(module, name.c_str());
 
     chebyshev_class.def(pybind11::init<PR>());
+    chebyshev_class.def(pybind11::init([](DegreeType degree, const pybind11::function& generator) {
+        return C(degree, [&generator](DegreeType k) { return generator(k).template cast<X>(); });
+    }), pybind11::arg("degree"), pybind11::arg("generator"));
     chebyshev_class.def_static("constant", (C (*)(const X&))&C::constant);
+    chebyshev_class.def_static("constant", (C (*)(Number<typename X::Paradigm>, PR))&C::constant);
     chebyshev_class.def_static("coordinate", (C (*)(PR))&C::coordinate);
     chebyshev_class.def_static("basis", (C (*)(SizeType, PR))&C::basis);
     chebyshev_class.def(pybind11::init<const Expansion<UniIndex, X>&>());
@@ -238,6 +258,7 @@ pybind11::class_<MultivariateChebyshevPolynomial<X>>
 
     chebyshev_class.def(pybind11::init<SizeType, PR>());
     chebyshev_class.def_static("constant", (C (*)(SizeType, const X&))&C::constant);
+    chebyshev_class.def_static("constant", (C (*)(SizeType, Number<typename X::Paradigm>, PR))&C::constant);
     chebyshev_class.def_static("coordinate", (C (*)(SizeType, SizeType, PR))&C::coordinate);
     chebyshev_class.def_static("basis", (C (*)(SizeType, SizeType, SizeType, PR))&C::basis);
 

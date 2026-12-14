@@ -321,3 +321,68 @@ def test_chebyshev_univariate_conversion_uncertainty(precision, scalar):
         point = scalar(exact(x), precision)
         assert refines(p(point), c(point))
         assert refines(p(point), restored(point))
+
+
+@pytest.mark.parametrize("precision,scalar,vector,validated", CHEBYSHEV_CONFIGURATIONS)
+def test_chebyshev_arithmetic_api(precision, scalar, vector, validated):
+    U = UnivariateChebyshevPolynomial[scalar]
+    V = MultivariateChebyshevPolynomial[scalar]
+    one = scalar(1, precision)
+    zero_value = scalar(0, precision)
+    two_value = scalar(2, precision)
+    half = scalar(exact(0.5), precision)
+    generic = ValidatedNumber("2") if validated else ApproximateNumber("2")
+
+    def check(value, reference):
+        check_chebyshev_scalar(value, reference, validated)
+
+    x = U.coordinate(precision)
+    y = V.coordinate(2, 0, precision)
+    argument = vector([exact(0.5), exact(-0.25)], precision)
+    for cls, coordinate, point in ((U, x, half), (V, y, argument)):
+        check(coordinate.zero_coefficient(), zero_value)
+        constant = coordinate.create_constant(generic)
+        check(constant(point), two_value)
+        check(pos(coordinate)(point), half)
+        check(neg(coordinate)(point), -half)
+        check(nul(coordinate)(point), zero_value)
+        assert nul(coordinate).number_of_terms() == 0
+        check(hlf(coordinate)(point), scalar(exact(0.25), precision))
+        check(sqr(coordinate)(point), scalar(exact(0.25), precision))
+        check(pow(coordinate, 0)(point), one)
+        check(pow(coordinate, 3)(point), scalar(exact(0.125), precision))
+        check((coordinate ** 3)(point), scalar(exact(0.125), precision))
+        check((coordinate ** 0)(point), one)
+        with pytest.raises((TypeError, ValueError, OverflowError)):
+            coordinate ** -1
+        check((two_value - coordinate)(point), scalar(exact(1.5), precision))
+        changed = cls(coordinate)
+        alias = changed
+        changed += coordinate
+        assert changed is alias
+        check(alias(point), one)
+        changed -= coordinate
+        changed *= coordinate
+        check(alias(point), scalar(exact(0.25), precision))
+        changed += one
+        changed -= half
+        changed *= two_value
+        changed /= two_value
+        assert changed is alias
+        check(alias(point), scalar(exact(0.75), precision))
+        check(coordinate(point), half)
+    assert nul(y).argument_size() == 2
+    assert y.create_constant(generic).argument_size() == 2
+    check(U.constant(generic, precision)(half), two_value)
+    check(V.constant(2, generic, precision)(argument), two_value)
+
+    # Native generator coefficients, including the explicit zero T1 term.
+    p = U(2, lambda k: (one, zero_value, two_value)[k])
+    assert p.degree() == 2 and p.number_of_terms() == 3
+    check(p[1], zero_value)
+    check(p[2], two_value)
+    check(p(half), zero_value)
+    with pytest.raises(RuntimeError, match="generator failure"):
+        def fail(k):
+            raise RuntimeError("generator failure")
+        U(2, fail)
