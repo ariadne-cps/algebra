@@ -115,6 +115,59 @@ X UnivariateBernsteinPolynomial<X>::operator()(const X& argument) const {
 }
 
 template<class X>
+auto UnivariateBernsteinPolynomial<X>::elevate_degree(SizeType target_degree) const -> UnivariateBernsteinPolynomial<X> {
+    const SizeType source_degree = this->degree();
+    ARIADNE_PRECONDITION(target_degree >= source_degree);
+    const auto pr = this->precision();
+    UnivariateBernsteinPolynomial<X> result(target_degree, pr);
+    std::copy(this->_coefficients.begin(), this->_coefficients.end(), result._coefficients.begin());
+    // Descend through the coefficients so each step reads the previous degree.
+    for (SizeType n = source_degree; n < target_degree; ++n) {
+        result._coefficients[n + 1u] = result._coefficients[n];
+        const X denominator(static_cast<Nat>(n + 1u), pr);
+        for (SizeType i = n; i > 0u; --i) {
+            const X left_weight = X(static_cast<Nat>(i), pr) / denominator;
+            const X right_weight = X(static_cast<Nat>(n + 1u - i), pr) / denominator;
+            result._coefficients[i] = left_weight * result._coefficients[i - 1u]
+                                    + right_weight * result._coefficients[i];
+        }
+    }
+    return result;
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::subdivide(const X& split) const
+    -> std::pair<UnivariateBernsteinPolynomial<X>, UnivariateBernsteinPolynomial<X>> {
+    if constexpr (Same<X, FloatBounds<PrecisionType>>) {
+        ARIADNE_PRECONDITION(split.lower_raw() >= 0 && split.upper_raw() <= 1);
+    } else {
+        ARIADNE_PRECONDITION(split.raw() >= 0 && split.raw() <= 1);
+    }
+    const auto pr = min(this->precision(), split.precision());
+    const X point(split, pr);
+    const X complement = X(1u, pr) - point;
+    const SizeType n = this->degree();
+    UnivariateBernsteinPolynomial<X> left(n, pr);
+    UnivariateBernsteinPolynomial<X> right(n, pr);
+    std::vector<X> work;
+    work.reserve(this->_coefficients.size());
+    for (const X& coefficient : this->_coefficients) {
+        work.emplace_back(coefficient, pr);
+    }
+    left._coefficients[0u] = work.front();
+    right._coefficients[n] = work.back();
+    for (SizeType level = 1u; level <= n; ++level) {
+        const SizeType last = n - level;
+        for (SizeType i = 0u; i <= last; ++i) {
+            work[i] = complement * work[i] + point * work[i + 1u];
+        }
+        left._coefficients[level] = work.front();
+        right._coefficients[last] = work[last];
+    }
+    return {std::move(left), std::move(right)};
+}
+
+template<class X>
 X UnivariateBernsteinPolynomial<X>::range() const requires Same<X, FloatBounds<PrecisionType>> {
     auto lower = this->_coefficients.front().lower_raw();
     auto upper = this->_coefficients.front().upper_raw();

@@ -27,6 +27,7 @@
 #ifndef ARIADNE_BERNSTEIN_POLYNOMIAL_HPP
 #define ARIADNE_BERNSTEIN_POLYNOMIAL_HPP
 
+#include <utility>
 #include <vector>
 
 #include "algebra/multi_index.hpp"
@@ -79,6 +80,17 @@ class UnivariateBernsteinPolynomial {
     friend X evaluate(const UnivariateBernsteinPolynomial<X>& p, const X& argument) {
         return p(argument);
     }
+
+    /** @brief Elevate to a representation degree at least the current degree.
+     *  Bounds coefficients enclose the exact elevated coefficients; rounding can widen the hull.
+     */
+    UnivariateBernsteinPolynomial<X> elevate_degree(SizeType target_degree) const;
+    /** @brief Split at t in [0,1], returning pullbacks p(t*s) and p(t+(1-t)*s).
+     *  Both children retain the representation degree. For Bounds, an interval t
+     *  contained in [0,1] encloses the coefficients for every admissible split.
+     *  Working precision is the minimum of the polynomial and split precisions.
+     */
+    std::pair<UnivariateBernsteinPolynomial<X>, UnivariateBernsteinPolynomial<X>> subdivide(const X& split) const;
 
     /** @brief Certified convex-hull range enclosure on [0,1], for Bounds only. */
     X range() const requires Same<X, FloatBounds<PrecisionType>>;

@@ -674,3 +674,36 @@ interval coefficient hull and analytic uncertain evaluation. Degree elevation,
 subdivision, conversion, arithmetic, calculus, mixed evaluation and Python
 remain open, followed by tensor Bernstein A3. No existing tests, gitlinks,
 workflows or algorithms changed. No local build or apply-format; CI pending.
+
+## 2026-12-14 — Native Bernstein degree elevation and subdivision
+
+Reference bbe7c0f5bdcd2f97031c49207f46f7df639f3083 passed Ubuntu
+(49348459351), macOS (49348459313), Windows (49348459482), Coverage
+(49348459347) and Sanitizers (49348459302); Format failed (49348459422,
+maintainer-managed). All four initial Bernstein cases verified.
+
+Add nonmutating elevate_degree(target_degree), with a mandatory target at
+least the source representation degree. Iteratively elevate one degree using
+convex weights i/(n+1) and (n+1-i)/(n+1), evaluated separately in the native
+coefficient type; preserve endpoints, precision and the source. Check target
+cardinality using the existing constructor. Bounds coefficients enclose the
+exact coefficients, including non-dyadic weights; finite precision can widen
+the convex hull, so monotonic numerical tightening is not promised.
+
+Add subdivide(split) returning two independently stored same-degree children
+representing p(split*s) and p(split+(1-split)*s) on [0,1]. Use the two edges
+of the de Casteljau triangle, with minimum operand precision. Reject split
+points outside [0,1]; for Bounds require the entire split interval inside
+[0,1] and enclose coefficients for each possible split. Endpoints and degree
+zero are valid; interval coefficients can lose dependencies. No generic
+range claim outside [0,1]. This is a prerequisite for native arithmetic,
+range tightening and certified degree reduction, not yet a reduction algorithm.
+
+Four additional public-header test registrations DP/MP approximate/validated
+verify analytic coefficients, both pullbacks, zero and constant elevation,
+identity, degree/precision/source preservation, endpoint and invalid splits,
+non-dyadic outward elevation, uncertain coefficients and split intervals,
+and tightening [−1,1] to [0,1] for the two children of (2t−1)^2 at t=1/2.
+The mathematical certificate is the convex hull of each child, not samples.
+No previous test, binding, workflow or gitlink changes. No local compilation
+or apply-format; CI pending.
