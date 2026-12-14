@@ -529,3 +529,21 @@ bindings; Windows Release passed. Format failed (maintainer-managed). The
 Windows Debug diagnostics are not available through the connector; the missing
 symbol is confirmed by the supplied macOS log only. Do not claim that this
 change resolves the earlier Windows Debug failures without evidence.
+
+## 2026-12-14 — Avoid shadowing the global rounding tag in a test
+
+The maintainer supplied the Windows MSVC Debug diagnostic for the existing
+validated Chebyshev simplification test: C4459, local variable rounded hides
+Ariadne::rounded (numeric/rounding.hpp), promoted to C2220 by /WX. Rename
+only that local polynomial and its four uses to roundoff_polynomial. Preserve
+both rational coefficients, the truncation, the exact 4/3 reference and all
+assertions and test registrations. This is a compilation fix, not a change
+to the rounding algorithm or acceptance criteria. The diagnostic explains
+the Windows failure in this test, first introduced in a04966e; it does not
+establish that no other Windows failures remain.
+
+At inspection of 75868b5, macOS, Coverage and Sanitizers passed (including
+the public-header linkage tests); Windows failed, Ubuntu was in progress,
+and Format failed (maintainer-managed). The supplied macOS import failure
+is no longer observed in that workflow. New CI pending; no local build,
+apply-format, production, binding, workflow or gitlink changes.

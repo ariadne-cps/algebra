@@ -1513,13 +1513,13 @@ void test_validated_chebyshev_simplification(PrecisionType<X> precision) {
     }
     // A non-dyadic coefficient and a unit coefficient require an outward sum.
     const X third(Rational(1, 3), precision);
-    U rounded(precision);
-    rounded.set_coefficient(1u, one);
-    rounded.set_coefficient(2u, third);
-    const auto error = rounded.truncate(0u);
+    U roundoff_polynomial(precision);
+    roundoff_polynomial.set_coefficient(1u, one);
+    roundoff_polynomial.set_coefficient(2u, third);
+    const auto error = roundoff_polynomial.truncate(0u);
     const X exact_sum(Rational(4, 3), precision);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), error.raw() >= exact_sum.upper_raw());
-    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), rounded.number_of_terms(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), roundoff_polynomial.number_of_terms(), 0u);
 }
 
 } // namespace
