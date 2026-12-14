@@ -1278,6 +1278,133 @@ void test_validated_tensor_composition(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(-1.0_x, -0.5_x, precision), evaluate(compose(outer, uncertain_inner), point));
 }
 
+
+//! \brief Affine pullbacks preserve the selected coordinate map and sparse order.
+template<class X>
+void test_affine_restriction(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+    const X three(3u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const U p = U::basis(2u, precision) + two_value * U::coordinate(precision) + three;
+    const U restricted = affine_restrict(p, quarter, half);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), restricted[0u], X(2.875_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), restricted[1u], X(1.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), restricted[2u], quarter);
+    for (const X& point : {X(-1, precision), zero_value, half, one}) {
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(restricted, point), evaluate(p, quarter + half * point));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(p.affine_restrict(zero_value, -one), point), evaluate(p, -point));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(p.affine_restrict(quarter, zero_value), point), evaluate(p, quarter));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(p.affine_restrict(zero_value, one), point), evaluate(p, point));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(p.affine_restrict(-half, half), point), evaluate(p, -half + half * point));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(p.affine_restrict(half, half), point), evaluate(p, half + half * point));
+    }
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), restricted.precision(), precision);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), U(precision).affine_restrict(quarter, half).number_of_terms(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), U::constant(three).affine_restrict(quarter, half)[0u], three);
+    // The operation is also a polynomial pullback outside the normalized domain.
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(p.affine_restrict(two_value, one), half), evaluate(p, X(2.5_x, precision)));
+
+    const MultiIndex i21{2u, 1u};
+    const MultiIndex i20{2u, 0u};
+    const MultiIndex i11{1u, 1u};
+    const MultiIndex i10{1u, 0u};
+    const MultiIndex i01{0u, 1u};
+    const MultiIndex i00{0u, 0u};
+    V q(2u, precision);
+    q.set_coefficient(i21, one);
+    q.set_coefficient(i10, two_value);
+    q.set_coefficient(i00, three);
+    const Vector<X> offset{quarter, -half};
+    const Vector<X> scale{half, quarter};
+    const V result = affine_restrict(q, offset, scale);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result[i21], X(0.0625_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result[i20], X(-0.125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result[i11], X(0.125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result[i10], X(0.75_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result[i01], X(-0.15625_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result[i00], X(3.8125_x, precision));
+    const Vector<X> point{half, -half};
+    const Vector<X> mapped{half, X(-0.625_x, precision)};
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(result, point), X(4.3125_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(result, point), evaluate(q, mapped));
+    const Vector<X> zero_scale{zero_value, zero_value};
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(q.affine_restrict(offset, zero_scale), point), evaluate(q, offset));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result.argument_size(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), result.precision(), precision);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), V(2u, precision).affine_restrict(offset, scale).number_of_terms(), 0u);
+    const Vector<X> empty(0u, zero_value);
+    const V scalar = V::constant(0u, three).affine_restrict(empty, empty);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), scalar.argument_size(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), scalar[MultiIndex::zero(0u)], three);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), q.affine_restrict(empty, scale));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), q.affine_restrict(offset, empty));
+
+    // A scalar shift must maintain the reverse-lexicographic unique-term invariant.
+    const V x = V::coordinate(2u, 0u, precision);
+    const V shifted = x + one;
+    const V merged = shifted + V::constant(2u, two_value);
+    const V shifted_again = merged + one;
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), shifted_again.number_of_terms(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), shifted_again[i00], X(4u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), shifted_again[i10], one);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), shifted_again.expansion().front().index() == i10);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), shifted_again.expansion().back().index() == i00);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(shifted_again, point), X(4.5_x, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q[i00], three);
+}
+
+//! \brief Validated affine restriction encloses uncertain polynomial families.
+template<class X>
+void test_validated_affine_restriction(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X a(2.0_x, 3.0_x, precision);
+    const X b(-1.0_x, 1.0_x, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const auto check_bounds = [&](const X& actual, const X& expected) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, expected, actual);
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, actual, expected);
+    };
+    U p(precision);
+    p.set_coefficient(2u, a);
+    p.set_coefficient(1u, b);
+    const U restricted = p.affine_restrict(quarter, half);
+    check_bounds(restricted[0u], X(-2.125_x, -1.0_x, precision));
+    check_bounds(restricted[1u], X(0.5_x, 2.0_x, precision));
+    check_bounds(restricted[2u], X(0.5_x, 0.75_x, precision));
+    for (const X& point : {X(-1, precision), zero_value, half, X(1u, precision)}) {
+        ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, quarter + half * point), evaluate(restricted, point));
+    }
+    const X uncertain_shift(-0.25_x, 0.25_x, precision);
+    const U uncertain_map = U::coordinate(precision).affine_restrict(uncertain_shift, half);
+    check_bounds(uncertain_map[0u], uncertain_shift);
+    check_bounds(uncertain_map[1u], half);
+    check_bounds(evaluate(uncertain_map, half), X(0.0_x, 0.5_x, precision));
+
+    V q(2u, precision);
+    q.set_coefficient(MultiIndex{2u, 1u}, a);
+    q.set_coefficient(MultiIndex{1u, 0u}, b);
+    const Vector<X> offset{zero_value, -half};
+    const Vector<X> scale{half, quarter};
+    const V result = q.affine_restrict(offset, scale);
+    check_bounds(result[MultiIndex{2u, 1u}], X(0.125_x, 0.1875_x, precision));
+    check_bounds(result[MultiIndex{2u, 0u}], X(-0.375_x, -0.25_x, precision));
+    check_bounds(result[MultiIndex{0u, 1u}], X(-0.5625_x, -0.375_x, precision));
+    check_bounds(result[MultiIndex{0u, 0u}], X(0.75_x, 1.125_x, precision));
+    check_bounds(result[MultiIndex{1u, 0u}], X(-0.5_x, 0.5_x, precision));
+    const Vector<X> point{half, -half};
+    const Vector<X> mapped{quarter, X(-0.625_x, precision)};
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(q, mapped), evaluate(result, point));
+    ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(result, point), range(result));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1438,6 +1565,24 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         test_tensor_composition<FloatMPBounds>(MultiplePrecision(128u));
         test_validated_tensor_composition<FloatMPBounds>(MultiplePrecision(128u));
+    });
+    suite.add("affine restriction approximate DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_affine_restriction<FloatDPApproximation>(dp);
+    });
+    suite.add("affine restriction approximate MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_affine_restriction<FloatMPApproximation>(MultiplePrecision(128u));
+    });
+    suite.add("affine restriction validated DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_affine_restriction<FloatDPBounds>(dp);
+        test_validated_affine_restriction<FloatDPBounds>(dp);
+    });
+    suite.add("affine restriction validated MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_affine_restriction<FloatMPBounds>(MultiplePrecision(128u));
+        test_validated_affine_restriction<FloatMPBounds>(MultiplePrecision(128u));
     });
     suite.add("multivariate merge and output branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

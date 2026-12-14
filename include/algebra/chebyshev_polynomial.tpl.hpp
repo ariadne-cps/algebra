@@ -293,6 +293,22 @@ void accumulate_calculus_term(Map& terms, const I& index, const X& coefficient) 
 } // namespace ChebyshevPolynomialDetail
 
 template<class X>
+auto UnivariateChebyshevPolynomial<X>::affine_restrict(const X& offset, const X& scale) const -> UnivariateChebyshevPolynomial<X> {
+    const auto pr = min(this->precision(), min(offset.precision(), scale.precision()));
+    UnivariateChebyshevPolynomial<X> inner(pr);
+    const X zero(0u, pr);
+    const X shift(offset, pr);
+    const X slope(scale, pr);
+    if (not same(shift, zero)) {
+        inner.set_coefficient(0u, shift);
+    }
+    if (not same(slope, zero)) {
+        inner.set_coefficient(1u, slope);
+    }
+    return compose(*this, inner);
+}
+
+template<class X>
 auto UnivariateChebyshevPolynomial<X>::_compose(const UnivariateChebyshevPolynomial<X>& q) const -> UnivariateChebyshevPolynomial<X> {
     return ChebyshevPolynomialDetail::compose_univariate(*this, q, UnivariateChebyshevPolynomial<X>(min(this->precision(), q.precision())));
 }
@@ -455,6 +471,27 @@ auto MultivariateChebyshevPolynomial<X>::to_monomial() const -> MultivariatePoly
     MultivariatePolynomial<X> result(this->argument_size(), this->zero_coefficient());
     result.expansion() = std::move(terms);
     return result;
+}
+
+template<class X>
+auto MultivariateChebyshevPolynomial<X>::affine_restrict(const Vector<X>& offset, const Vector<X>& scale) const -> MultivariateChebyshevPolynomial<X> {
+    const SizeType dimension = this->argument_size();
+    ARIADNE_PRECONDITION(offset.size() == dimension);
+    ARIADNE_PRECONDITION(scale.size() == dimension);
+    const auto pr = min(this->precision(), min(offset.zero_element().precision(), scale.zero_element().precision()));
+    const X zero(0u, pr);
+    Vector<MultivariateChebyshevPolynomial<X>> inner(dimension, MultivariateChebyshevPolynomial<X>(dimension, pr));
+    for (SizeType i = 0u; i != dimension; ++i) {
+        const X shift(offset[i], pr);
+        const X slope(scale[i], pr);
+        if (not same(shift, zero)) {
+            inner[i].set_coefficient(MultiIndex::zero(dimension), shift);
+        }
+        if (not same(slope, zero)) {
+            inner[i].set_coefficient(MultiIndex::unit(dimension, i), slope);
+        }
+    }
+    return compose(*this, inner);
 }
 
 template<class X>
@@ -866,12 +903,11 @@ auto MultivariateChebyshevPolynomial<X>::apply(Neg, ChebyshevPolynomial<X> cm) -
 
 template<class X>
 auto MultivariateChebyshevPolynomial<X>::apply(Add, ChebyshevPolynomial<X> cm, const Scalar<X>& s) -> ChebyshevPolynomial<X> {
-    if (cm._terms.empty()) {
-        cm._terms.append(MultiIndex::zero(cm.argument_size()), s);
-    } else if (cm._terms.front().index().degree() == 0) {
-        cm._terms.front().coefficient() += s;
+    // Reverse lexicographic order places the zero multi-index last.
+    if (not cm._terms.empty() && cm._terms.back().index().degree() == 0u) {
+        cm._terms.back().coefficient() += s;
     } else {
-        cm._terms.prepend(MultiIndex::zero(cm.argument_size()), s);
+        cm._terms.append(MultiIndex::zero(cm.argument_size()), s);
     }
     return cm;
 }

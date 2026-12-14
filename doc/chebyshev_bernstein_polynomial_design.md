@@ -401,3 +401,38 @@ including uncertainty in the outer and inner polynomial. No existing tests
 modified. Restriction, truncation/sweeping, and Python parity remain open.
 No gitlink, workflow or binding changes; CI pending, no local compilation
 or apply-format.
+
+## 2026-12-14 — Native diagonal affine restriction
+
+Reference c7e9b3357d82424fa58fcec43152c61d35124afe passed Ubuntu, macOS,
+Windows, Coverage and Sanitizers; Format failed (maintainer-managed).
+All thirty-five newly registered Chebyshev cases passed.
+
+Add member and free affine_restrict(p, offset, scale) operations. The
+meaning is the polynomial pullback p(offset+scale*t), coordinatewise for
+tensor polynomials. Construct the affine coordinate polynomials directly
+in the native basis and reuse the tested composition kernels. Use minimum
+operand precision, explicit numeric conversion, and retain argument dimension
+including zero-dimensional constants. Check both vector lengths. Negative
+scales reverse orientation; zero scales collapse coordinates without reducing
+dimension. The polynomial pullback is defined even for an image outside the
+unit domain; it is a subdomain restriction only when the image is contained
+in that domain. No implicit claim that a function-model remainder remains
+valid outside its original domain. A future model restriction must verify
+containment separately. Bounds arithmetic can lose coefficient correlations.
+No monomial conversion or new generic hierarchy; performance not benchmarked.
+
+Fix a related existing invariant violation in multivariate scalar addition:
+reverse lexicographic order puts the zero multi-index last, not first.
+Use the last term or append the constant, rather than prepend it. This
+prevents duplicate constants after subsequent merge operations.
+
+Four additional approximate/validated DP/MP128 cases exercise analytic
+coefficients, anisotropic maps, identity, reversal, degenerate coordinates,
+left/right half intervals, zero and constants, dimension and precision,
+source independence, wrong vector lengths and polynomial extension outside
+the unit domain. Test scalar shifts followed by merge and repeated shift
+with direct coefficient count and order checks. Bounds cases check analytic
+interval coefficients, pointwise inclusion and an uncertain affine offset.
+No previous assertions, gitlinks, workflows, concepts or bindings modified.
+CI pending; no local compilation or apply-format.

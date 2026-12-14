@@ -96,6 +96,12 @@ class UnivariateChebyshevPolynomial
     static UnivariateChebyshevPolynomial<X> from_monomial(const UnivariatePolynomial<X>& p);
     /** @brief Convert to the monomial basis; interval coefficient dependencies may be lost. */
     UnivariatePolynomial<X> to_monomial() const;
+    /** @brief Pull back by x=offset+scale*t; a subdomain restriction when the image lies in [-1,1]. */
+    UnivariateChebyshevPolynomial<X> affine_restrict(const X& offset, const X& scale) const;
+    /** @brief Pull back the polynomial by a scalar affine coordinate map. */
+    friend UnivariateChebyshevPolynomial<X> affine_restrict(const UnivariateChebyshevPolynomial<X>& p, const X& offset, const X& scale) {
+        return p.affine_restrict(offset, scale);
+    }
     /** @brief Compose a univariate outer polynomial with a univariate inner polynomial. */
     friend UnivariateChebyshevPolynomial<X> compose(const UnivariateChebyshevPolynomial<X>& p, const UnivariateChebyshevPolynomial<X>& q) {
         return p._compose(q);
@@ -333,6 +339,12 @@ class MultivariateChebyshevPolynomial
     static MultivariateChebyshevPolynomial<X> from_monomial(const MultivariatePolynomial<X>& p);
     /** @brief Convert to the monomial basis; interval coefficient dependencies may be lost. */
     MultivariatePolynomial<X> to_monomial() const;
+    /** @brief Pull back by x_i=offset_i+scale_i*t_i, preserving argument dimension. */
+    MultivariateChebyshevPolynomial<X> affine_restrict(const Vector<X>& offset, const Vector<X>& scale) const;
+    /** @brief Pull back the polynomial by a diagonal affine coordinate map. */
+    friend MultivariateChebyshevPolynomial<X> affine_restrict(const MultivariateChebyshevPolynomial<X>& p, const Vector<X>& offset, const Vector<X>& scale) {
+        return p.affine_restrict(offset, scale);
+    }
     /** @brief Compose a tensor-product outer polynomial with univariate coordinate polynomials. */
     friend UnivariateChebyshevPolynomial<X> compose(const MultivariateChebyshevPolynomial<X>& p, const Vector<UnivariateChebyshevPolynomial<X>>& q) {
         return p._compose(q);
