@@ -1552,6 +1552,114 @@ void test_tensor_validated_calculus(Testing::Context& ctx, PrecisionType<X> prec
                           && refines(half, non_dyadic(Vector<X>{half, half})); }, "outward non-dyadic strided primitive");
 }
 
+/** @brief Native tensor composition and separable affine pullback in the same coordinates. */
+template<class X>
+void test_tensor_composition(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    using U = UnivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const B x = B::coordinate(2u, 0u, precision);
+    const B y = B::coordinate(2u, 1u, precision);
+    const B p = sqr(x) + two_value*y + one;
+    const B s = B::coordinate(3u, 2u, precision);
+    const B t = B::coordinate(3u, 0u, precision);
+    const Vector<B> maps{s, sqr(t)};
+    const B q = compose(p, maps);
+    const Vector<X> point{half, one, quarter};
+    ctx.check([&] { return q.degrees() == MultiIndex{2u, 0u, 2u} && q.number_of_terms() == 9u
+                          && same(q[MultiIndex{2u, 0u, 2u}], X(4u, precision)); }, "anisotropic composition across dimensions");
+    ctx.check([&] { return same(q(point), X(1.5625_x, precision))
+                          && same(q(point), p(Vector<X>{quarter, quarter})); }, "analytic tensor composition");
+    const B mixed = compose(x*y, Vector<B>{x, one-x});
+    ctx.check([&] { return mixed.degrees() == MultiIndex{2u, 0u}
+                          && same(mixed[MultiIndex{1u, 0u}], half)
+                          && same(mixed(Vector<X>{half, quarter}), quarter); }, "overlapping inner axis");
+    const U u = U::coordinate(precision);
+    const U univariate = compose(x*y, Vector<U>{u, one-u});
+    ctx.check([&] { return univariate.degree() == 2u && same(univariate[1u], half)
+                          && same(univariate(half), quarter); }, "tensor to univariate composition");
+    const B lifted = compose(sqr(u), x*y);
+    ctx.check([&] { return lifted.degrees() == MultiIndex{2u, 2u}
+                          && same(lifted(Vector<X>{half, half}), X(0.0625_x, precision)); }, "univariate to tensor composition");
+    const B zero = compose(B(p.degrees(), precision), maps);
+    ctx.check([&] { return zero.degrees() == q.degrees() && same(zero(point), zero_value); }, "zero composition retains target shape");
+    const B scalar = B::constant(MultiIndex::zero(0u), two_value);
+    const Vector<B> empty(0u, B(3u, precision));
+    const B constant = compose(scalar, empty);
+    ctx.check([&] { return constant.degrees() == MultiIndex::zero(3u) && same(constant(point), two_value)
+                          && same(compose(scalar, Vector<U>(0u, U(precision)))(half), two_value); }, "empty outer dimension and prototypes");
+    const Vector<B> constants{B::constant(MultiIndex::zero(0u), half), B::constant(MultiIndex::zero(0u), quarter)};
+    const B scalar_result = compose(p, constants);
+    ctx.check([&] { return scalar_result.argument_size() == 0u
+                          && same(scalar_result(Vector<X>(0u, zero_value)), X(1.75_x, precision)); }, "zero-dimensional inner box");
+    const Vector<X> arg{half, quarter};
+    const Vector<X> offsets{quarter, one};
+    const Vector<X> scales{half, -one};
+    const B restricted = affine_restrict(p, offsets, scales);
+    ctx.check([&] { return restricted.degrees() == p.degrees() && same(restricted(arg), X(2.75_x, precision))
+                          && same(restricted(arg), p(Vector<X>{half, X(0.75_x, precision)})); }, "anisotropic affine restriction and reversed axis");
+    const B collapsed = p.affine_restrict(Vector<X>{quarter, zero_value}, Vector<X>{zero_value, one});
+    ctx.check([&] { return collapsed.degrees() == p.degrees() && same(collapsed(arg), X(1.5625_x, precision)); }, "collapsed axis retains representation degree");
+    const B extended = p.affine_restrict(Vector<X>{one, zero_value}, Vector<X>{one, one});
+    ctx.check([&] { return same(extended(arg), X(3.75_x, precision)); }, "affine polynomial extrapolation");
+    ctx.check([&] { return same(p.affine_restrict(Vector<X>{zero_value, zero_value}, Vector<X>{one, one})(arg), p(arg))
+                          && same(scalar.affine_restrict(Vector<X>(0u, zero_value), Vector<X>(0u, zero_value))(Vector<X>(0u, zero_value)), two_value); }, "identity and zero-dimensional affine pullback");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compose(p, empty));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compose(p, Vector<U>{u}));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.affine_restrict(Vector<X>{zero_value}, scales));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.affine_restrict(offsets, Vector<X>{one}));
+    if constexpr (std::numeric_limits<DegreeType>::digits <= 16) {
+        const B high(MultiIndex{std::numeric_limits<DegreeType>::max(), 0u}, precision);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compose(p, Vector<B>{high, y}));
+    }
+}
+
+/** @brief Check uncertain composition and outward non-dyadic basis weights. */
+template<class X>
+void test_tensor_validated_composition(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const B x = B::coordinate(2u, 0u, precision);
+    const B y = B::coordinate(2u, 1u, precision);
+    const B p = x*y;
+    const B q = compose(p, Vector<B>{x*X(1.0_x, 2.0_x, precision), y});
+    ctx.check([&] { return refines(X(1.0_x, 2.0_x, precision), q[MultiIndex{1u, 1u}])
+                          && refines(X(0.25_x, 0.5_x, precision), q(Vector<X>{half, half})); }, "uncertain inner tensor enclosure");
+    const B cubic = B::basis(MultiIndex{2u, 0u}, MultiIndex{0u, 0u}, precision);
+    const B product = compose(p, Vector<B>{x, cubic});
+    ctx.check([&] { return product.degrees() == MultiIndex{3u, 0u}
+                          && refines(X(Rational(1, 3), precision), product[MultiIndex{1u, 0u}])
+                          && refines(X(0.125_x, precision), product(Vector<X>{half, half})); }, "non-dyadic composition weight");
+    const B pulled = p.affine_restrict(Vector<X>{X(0.0_x, 0.25_x, precision), zero_value}, Vector<X>{half, one});
+    ctx.check([&] { return refines(X(0.125_x, 0.25_x, precision), pulled(Vector<X>{half, half})); }, "uncertain affine pullback enclosure");
+}
+
+/** @brief Check composition and affine pullback minimum MP precision. */
+template<class X>
+void test_tensor_composition_precision(Testing::Context& ctx) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    using U = UnivariateBernsteinPolynomial<X>;
+    const MultiplePrecision low(64u);
+    const MultiplePrecision high(128u);
+    const B p = B::coordinate(2u, 0u, high);
+    const B x = B::coordinate(2u, 1u, low);
+    const X half(0.5_x, low);
+    const Vector<X> point{half, half};
+    const B q = compose(p, Vector<B>{x, x});
+    ctx.check([&] { return q.precision() == low && same(q(point), half) && p.precision() == high; }, "minimum tensor composition precision");
+    const U u = U::coordinate(low);
+    const U composed = compose(p, Vector<U>{u, u});
+    ctx.check([&] { return composed.precision() == low && same(composed(half), half); }, "minimum univariate result precision");
+    const B pulled = p.affine_restrict(Vector<X>{X(0u, high), X(0u, high)}, Vector<X>{half, half});
+    ctx.check([&] { return pulled.precision() == low && same(pulled(point), X(0.25_x, low)); }, "minimum affine precision");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1814,6 +1922,22 @@ int main(int argc, char** argv) {
     suite.add("tensor calculus validated MP128", [](Testing::Context& ctx) {
         test_tensor_calculus<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_validated_calculus<FloatMPBounds>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("tensor composition approximate DP", [](Testing::Context& ctx) {
+        test_tensor_composition<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("tensor composition approximate MP128", [](Testing::Context& ctx) {
+        test_tensor_composition<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_tensor_composition_precision<FloatMPApproximation>(ctx);
+    });
+    suite.add("tensor composition validated DP", [](Testing::Context& ctx) {
+        test_tensor_composition<FloatDPBounds>(ctx, dp);
+        test_tensor_validated_composition<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("tensor composition validated MP128", [](Testing::Context& ctx) {
+        test_tensor_composition<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_validated_composition<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_composition_precision<FloatMPBounds>(ctx);
     });
     return Testing::run_suite(suite, argc, argv);
 }

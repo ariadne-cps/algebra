@@ -1283,3 +1283,39 @@ outward non-dyadic integration and inclusion after differentiation of an
 interval primitive. No prior assertions, bindings, workflows or gitlinks
 changed. No local build or apply-format; CI pending. Next: composition and
 affine restriction.
+
+## 2026-12-15 — Native Bernstein tensor composition and affine restriction
+
+Reference 57a24579891a1f1c135110b5ecd67a520c48cfaf passed Ubuntu
+(49627977070), macOS (49627977301), Windows (49627977677), Coverage
+(49627977029) and Sanitizers (49627977119); Format failed (49627977439,
+maintainer-managed). All twenty-eight tensor C++ registrations verified.
+
+Add native composition of a tensor outer polynomial with a Vector of
+univariate or tensor inner polynomials, and a univariate outer with a tensor
+inner. Add degree-zero constructors and characteristics excluding mutable
+representation degrees, to allow Ariadne Vector prototypes with variable
+inner degrees (dimension and precision remain characteristics). Match
+Chebyshev's composition surface without imposing a common hierarchy.
+Lift univariate tensors directly, with no basis conversion. Preflight
+result multidegree D_k=sum_i d_i*degree_k(q_i), total degree and cardinality;
+use the vector prototype for result dimension and precision even for empty
+substitution. Reduce outer fibres by polynomial-valued de Casteljau using
+native product and sum, skipping inactive axes and compacting scratch.
+Use minimum precision across operands. No centralisation or model remainder.
+Affine pullback u_i=a_i+b_i*s_i is separable: preserve multidegree, including
+collapsed axes, and apply the existing univariate pullback independently
+to strided fibres. Reversal and extrapolation are polynomial operations;
+no certificate for a function model outside its valid domain. Bounds
+arithmetic encloses coefficients with possible dependency widening.
+Polynomial-valued de Casteljau is correctness-first and can be costly;
+preflight bounds representability, not physical memory availability.
+
+Four additional DP/MP approximate/validated public-header registrations
+check different input/output dimensions, shared and independent axes,
+univariate/tensor composition in both directions, analytic values and
+coefficients, zero and constant shape, empty prototypes, affine identity,
+reversal, collapse, extrapolation, invalid shapes, degree overflow,
+uncertain inner coefficients, non-dyadic weights and MP working precision.
+No previous assertions, bindings, workflows or gitlinks changed. No local
+build or apply-format; CI pending. Next: certified reduction and sweeping.

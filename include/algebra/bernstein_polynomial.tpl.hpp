@@ -1058,6 +1058,108 @@ auto MultivariateBernsteinPolynomial<X>::antidifferentiate(SizeType coordinate) 
 }
 
 template<class X>
+auto MultivariateBernsteinPolynomial<X>::_lift(const UnivariateBernsteinPolynomial<X>& p)
+    -> MultivariateBernsteinPolynomial<X> {
+    MultivariateBernsteinPolynomial<X> result(MultiIndex{p.degree()}, p.precision());
+    for (SizeType i = 0u; i < p.number_of_terms(); ++i) {
+        result._coefficients[i] = p[i];
+    }
+    return result;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::compose(const Vector<MultivariateBernsteinPolynomial<X>>& inner) const
+    -> MultivariateBernsteinPolynomial<X> {
+    ARIADNE_PRECONDITION(inner.size() == argument_size());
+    const auto prototype = inner.zero_element();
+    const SizeType dim = prototype.argument_size();
+    auto pr = min(this->precision(), prototype.precision());
+    MultiIndex target(dim);
+    for (SizeType i = 0u; i < inner.size(); ++i) {
+        ARIADNE_PRECONDITION(inner[i].argument_size() == dim);
+        pr = min(pr, inner[i].precision());
+        const SizeType n = _degrees[i];
+        if (n == 0u) {
+            continue;
+        }
+        for (SizeType k = 0u; k < dim; ++k) {
+            const SizeType previous = target[k];
+            const SizeType m = inner[i].degree(k);
+            ARIADNE_PRECONDITION(m <= (std::numeric_limits<DegreeType>::max() - previous) / n);
+            target[k] = static_cast<DegreeType>(previous + n*m);
+        }
+    }
+    // Every intermediate representation is bounded componentwise by target.
+    static_cast<void>(_checked_cardinality(target));
+    const MultiIndex zero_degrees(dim);
+    std::vector<MultivariateBernsteinPolynomial<X>> work;
+    work.reserve(number_of_terms());
+    for (const X& coefficient : _coefficients) {
+        work.emplace_back(constant(zero_degrees, X(coefficient, pr)));
+    }
+    SizeType count = work.size();
+    for (SizeType i = 0u; i < argument_size(); ++i) {
+        const SizeType extent = static_cast<SizeType>(_degrees[i]) + 1u;
+        if (extent == 1u) {
+            continue;
+        }
+        const auto point = inner[i] * X(1u, pr);
+        const auto complement = X(1u, pr) - point;
+        const SizeType fibres = count / extent;
+        for (SizeType f = 0u; f < fibres; ++f) {
+            const SizeType start = f * extent;
+            BernsteinPolynomialDetail::evaluate_fibre(work.data() + start, extent, point, complement);
+            if (f != start) {
+                work[f] = std::move(work[start]);
+            }
+        }
+        count = fibres;
+    }
+    return std::move(work.front());
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::compose(const Vector<UnivariateBernsteinPolynomial<X>>& inner) const
+    -> UnivariateBernsteinPolynomial<X> {
+    ARIADNE_PRECONDITION(inner.size() == argument_size());
+    const auto pr = inner.zero_element().precision();
+    Vector<MultivariateBernsteinPolynomial<X>> lifted(inner.size(), MultivariateBernsteinPolynomial<X>(1u, pr));
+    for (SizeType i = 0u; i < inner.size(); ++i) {
+        lifted.set(i, _lift(inner[i]));
+    }
+    const auto tensor = this->compose(lifted);
+    UnivariateBernsteinPolynomial<X> result(tensor.degree(0u), tensor.precision());
+    for (SizeType i = 0u; i < result.number_of_terms(); ++i) {
+        result.set_coefficient(i, tensor._coefficients[i]);
+    }
+    return result;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::affine_restrict(const Vector<X>& offset, const Vector<X>& scale) const
+    -> MultivariateBernsteinPolynomial<X> {
+    ARIADNE_PRECONDITION(offset.size() == argument_size());
+    ARIADNE_PRECONDITION(scale.size() == argument_size());
+    const auto pr = min(this->precision(), min(offset.zero_element().precision(), scale.zero_element().precision()));
+    auto result = *this * X(1u, pr);
+    for (SizeType i = 0u; i < argument_size(); ++i) {
+        const SizeType n = _degrees[i];
+        if (n == 0u) {
+            continue;
+        }
+        const SizeType stride = _axis_stride(i);
+        const SizeType fibres = number_of_terms() / (n + 1u);
+        const X shift(offset[i], pr);
+        const X slope(scale[i], pr);
+        for (SizeType f = 0u; f < fibres; ++f) {
+            const auto transformed = result._read_fibre(i, stride, f).affine_restrict(shift, slope);
+            result._write_fibre(stride, f, transformed);
+        }
+    }
+    return result;
+}
+
+template<class X>
 auto MultivariateBernsteinPolynomial<X>::sup_norm() const -> MagType<X> {
     auto result = mag(this->zero_coefficient());
     for (const X& coefficient : _coefficients) {

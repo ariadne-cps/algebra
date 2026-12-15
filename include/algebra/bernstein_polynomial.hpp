@@ -68,6 +68,10 @@ class UnivariateBernsteinPolynomial {
 
     /** @brief Construct a zero polynomial of the specified representation degree. */
     UnivariateBernsteinPolynomial(SizeType degree, PrecisionType precision);
+    /** @brief Construct a degree-zero polynomial for the coefficient characteristics. */
+    explicit UnivariateBernsteinPolynomial(PrecisionType precision) : UnivariateBernsteinPolynomial(0u, precision) {}
+    /** @brief Characteristics for a compatible zero; representation degree may vary. */
+    PrecisionType characteristics() const { return this->precision(); }
     /** @brief Construct a constant at the specified representation degree. */
     static UnivariateBernsteinPolynomial<X> constant(SizeType degree, const X& coefficient);
     /** @brief Construct the identity coordinate in degree one. */
@@ -310,6 +314,13 @@ class MultivariateBernsteinPolynomial {
 
     /** @brief Construct a zero polynomial at the given per-axis degrees. */
     MultivariateBernsteinPolynomial(const MultiIndex& degrees, PrecisionType precision);
+    /** @brief Construct a zero with all representation degrees zero. */
+    MultivariateBernsteinPolynomial(SizeType argument_size, PrecisionType precision)
+        : MultivariateBernsteinPolynomial(MultiIndex::zero(argument_size), precision) {}
+    /** @brief Characteristics for a compatible zero; representation degrees may vary. */
+    Tuple<SizeType, PrecisionType> characteristics() const {
+        return Tuple<SizeType, PrecisionType>(this->argument_size(), this->precision());
+    }
     /** @brief Construct a constant at the given representation degrees. */
     static MultivariateBernsteinPolynomial<X> constant(const MultiIndex& degrees, const X& coefficient);
     /** @brief Construct coordinate u_i at degree one on axis i and zero elsewhere. */
@@ -452,6 +463,37 @@ class MultivariateBernsteinPolynomial {
         return p.antidifferentiate(coordinate);
     }
 
+    /** @brief Substitute a vector of tensor polynomials in the normalized coordinates.
+     *  Result degree along axis k is the sum of outer degrees times inner axis degrees.
+     */
+    MultivariateBernsteinPolynomial<X> compose(const Vector<MultivariateBernsteinPolynomial<X>>& inner) const;
+    /** @brief Substitute univariate polynomials, returning a univariate polynomial. */
+    UnivariateBernsteinPolynomial<X> compose(const Vector<UnivariateBernsteinPolynomial<X>>& inner) const;
+    /** @brief Native tensor substitution. */
+    friend MultivariateBernsteinPolynomial<X> compose(const MultivariateBernsteinPolynomial<X>& p,
+                                                       const Vector<MultivariateBernsteinPolynomial<X>>& inner) {
+        return p.compose(inner);
+    }
+    /** @brief Native substitution into a univariate result. */
+    friend UnivariateBernsteinPolynomial<X> compose(const MultivariateBernsteinPolynomial<X>& p,
+                                                    const Vector<UnivariateBernsteinPolynomial<X>>& inner) {
+        return p.compose(inner);
+    }
+    /** @brief Compose a univariate outer polynomial with a tensor inner polynomial. */
+    friend MultivariateBernsteinPolynomial<X> compose(const UnivariateBernsteinPolynomial<X>& p,
+                                                       const MultivariateBernsteinPolynomial<X>& q) {
+        return _lift(p).compose(Vector<MultivariateBernsteinPolynomial<X>>{q});
+    }
+    /** @brief Pull back by u_i=offset_i+scale_i*s_i, retaining the multidegree.
+     *  Negative and zero scales and extrapolation are permitted for polynomials.
+     */
+    MultivariateBernsteinPolynomial<X> affine_restrict(const Vector<X>& offset, const Vector<X>& scale) const;
+    /** @brief Separable affine pullback. */
+    friend MultivariateBernsteinPolynomial<X> affine_restrict(const MultivariateBernsteinPolynomial<X>& p,
+                                                              const Vector<X>& offset, const Vector<X>& scale) {
+        return p.affine_restrict(offset, scale);
+    }
+
     /** @brief Maximum coefficient magnitude, a certified bound on the unit box for Bounds. */
     MagType<X> sup_norm() const;
     /** @brief Return the coefficient-based norm bound or estimate. */
@@ -527,6 +569,9 @@ class MultivariateBernsteinPolynomial {
     /** @brief Apply a scalar operation at minimum working precision. */
     template<class Operation>
     MultivariateBernsteinPolynomial<X> _apply_scalar(const X& scalar, Operation operation) const;
+
+    /** @brief Lift a univariate polynomial to a one-axis tensor without basis conversion. */
+    static MultivariateBernsteinPolynomial<X> _lift(const UnivariateBernsteinPolynomial<X>& p);
 
     /** @brief Apply native calculus to independent strided fibres. */
     MultivariateBernsteinPolynomial<X> _calculus(SizeType coordinate, Bool integrate) const;
