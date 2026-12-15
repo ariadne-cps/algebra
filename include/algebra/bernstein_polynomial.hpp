@@ -346,6 +346,18 @@ class MultivariateBernsteinPolynomial {
         return p(argument);
     }
 
+    /** @brief Elevate the selected axis without changing the other degrees. */
+    MultivariateBernsteinPolynomial<X> elevate_degree(SizeType coordinate, SizeType target_degree) const;
+    /** @brief Elevate all axes to the requested componentwise larger multidegree. */
+    MultivariateBernsteinPolynomial<X> elevate_degree(const MultiIndex& target_degrees) const;
+    /** @brief Split one axis at t in [0,1], keeping all representation degrees.
+     *  The children are pullbacks in that coordinate by t*s and t+(1-t)*s.
+     *  For Bounds, an interval split must be contained in [0,1].
+     *  Both children use minimum coefficient and split precision.
+     */
+    std::pair<MultivariateBernsteinPolynomial<X>, MultivariateBernsteinPolynomial<X>>
+    subdivide(SizeType coordinate, const X& split) const;
+
     /** @brief Maximum coefficient magnitude, a certified bound on the unit box for Bounds. */
     MagType<X> sup_norm() const;
     /** @brief Return the coefficient-based norm bound or estimate. */
@@ -360,6 +372,14 @@ class MultivariateBernsteinPolynomial {
   private:
     /** @brief Map a checked tensor index to its dense storage offset. */
     SizeType _offset(const MultiIndex& index) const;
+    /** @brief Check total degree and dense cardinality before allocation. */
+    SizeType _checked_cardinality(const MultiIndex& degrees) const;
+    /** @brief Number of adjacent slots between coefficients along the chosen axis. */
+    SizeType _axis_stride(SizeType coordinate) const;
+    /** @brief Read one strided fibre at its original precision. */
+    UnivariateBernsteinPolynomial<X> _read_fibre(SizeType coordinate, SizeType stride, SizeType fibre) const;
+    /** @brief Copy a transformed fibre into this tensor's matching slots. */
+    void _write_fibre(SizeType stride, SizeType fibre, const UnivariateBernsteinPolynomial<X>& values);
 
     MultiIndex _degrees;
     std::vector<X> _coefficients;

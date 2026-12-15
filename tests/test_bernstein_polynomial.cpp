@@ -915,6 +915,120 @@ void test_tensor_precision(Testing::Context& ctx) {
     ctx.check([&] { return scalar_value.precision() == low && same(scalar_value, X(1u, low)); }, "empty argument prototype precision");
 }
 
+/** @brief Exercise strided tensor elevation and subdivision on distinct axes. */
+template<class X>
+void test_tensor_elevation_subdivision(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const X three_quarters(0.75_x, precision);
+    const MultiIndex degrees{2u, 1u, 0u};
+    B p(degrees, precision);
+    // p(u,v,w)=u^2+2*v. Distinct strided fibres on the two active axes.
+    for (DegreeType i = 0u; i <= 2u; ++i) {
+        for (DegreeType j = 0u; j <= 1u; ++j) {
+            p.set_coefficient(MultiIndex{i, j, 0u}, X(static_cast<Nat>((i == 2u ? 1u : 0u) + 2u*j), precision));
+        }
+    }
+    const auto elevated = p.elevate_degree(1u, 2u);
+    ctx.check([&] { return elevated.degrees() == MultiIndex{2u, 2u, 0u} && elevated.number_of_terms() == 9u; }, "strided axis elevation shape");
+    ctx.check([&] { return same(elevated[MultiIndex{0u, 1u, 0u}], one) && same(elevated[MultiIndex{2u, 1u, 0u}], X(2u, precision)); }, "strided elevation coefficients");
+    const auto full = p.elevate_degree(MultiIndex{2u, 2u, 1u});
+    ctx.check([&] { return full.number_of_terms() == 18u && full.degrees() == MultiIndex{2u, 2u, 1u}
+                          && same(full[MultiIndex{2u, 1u, 1u}], X(2u, precision)); }, "multidegree elevation including inactive axis");
+    for (const X& u : {zero_value, quarter, half, one}) {
+        const Vector<X> point{u, three_quarters, half};
+        ctx.check([&] { return same(elevated(point), p(point)) && same(full(point), p(point)); }, "elevation preserves analytic value");
+    }
+    const auto split_u = p.subdivide(0u, half);
+    const auto split_v = p.subdivide(1u, quarter);
+    ctx.check([&] { return split_u.first.degrees() == degrees && split_v.second.degrees() == degrees; }, "split preserves anisotropic degree");
+    ctx.check([&] { return same(split_u.first[MultiIndex{2u, 0u, 0u}], quarter)
+                          && same(split_u.second[MultiIndex{1u, 1u, 0u}], X(2.5_x, precision)); }, "contiguous split coefficients");
+    ctx.check([&] { return same(split_v.first[MultiIndex{2u, 1u, 0u}], X(1.5_x, precision))
+                          && same(split_v.second[MultiIndex{0u, 0u, 0u}], half); }, "strided split coefficients");
+    for (const X& u : {zero_value, half, one}) {
+        const Vector<X> point{u, half, one};
+        ctx.check([&] { return same(split_u.first(point), p(Vector<X>{half*u, half, one}))
+                              && same(split_u.second(point), p(Vector<X>{half+half*u, half, one})); }, "first-axis pullback");
+        ctx.check([&] { return same(split_v.first(point), p(Vector<X>{u, X(0.125_x, precision), one}))
+                              && same(split_v.second(point), p(Vector<X>{u, X(0.625_x, precision), one})); }, "second-axis pullback");
+    }
+    const Vector<X> point{half, quarter, one};
+    const auto inactive = p.subdivide(2u, quarter);
+    ctx.check([&] { return same(inactive.first(point), p(point)) && same(inactive.second(point), p(point)); }, "inactive axis split");
+    const auto at_zero = p.subdivide(0u, zero_value);
+    const auto at_one = p.subdivide(0u, one);
+    ctx.check([&] { return same(at_zero.first(point), p(Vector<X>{zero_value, quarter, one}))
+                          && same(at_zero.second(point), p(point)) && same(at_one.first(point), p(point))
+                          && same(at_one.second(point), p(Vector<X>{one, quarter, one})); }, "boundary splits");
+    auto copied = p.elevate_degree(degrees);
+    copied.set_coefficient(MultiIndex{2u, 1u, 0u}, zero_value);
+    ctx.check([&] { return same(p[MultiIndex{2u, 1u, 0u}], X(3u, precision))
+                          && same(copied[MultiIndex{2u, 1u, 0u}], zero_value); }, "unchanged degree independent copy");
+    const B scalar = B::constant(MultiIndex::zero(0u), one);
+    ctx.check([&] { return same(scalar.elevate_degree(MultiIndex::zero(0u))(Vector<X>(0u, zero_value)), one); }, "zero-dimensional elevation");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.elevate_degree(3u, 2u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.elevate_degree(0u, 1u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.elevate_degree(MultiIndex::zero(2u)));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.elevate_degree(MultiIndex::zero(3u)));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.elevate_degree(0u, std::numeric_limits<DegreeType>::max()));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.subdivide(3u, half));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.subdivide(1u, -half));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, scalar.subdivide(0u, half));
+}
+
+/** @brief Check certified fibre transforms on uncertain coefficients and split parameters. */
+template<class X>
+void test_tensor_validated_elevation_subdivision(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    B p(MultiIndex{1u, 1u}, precision);
+    p.set_coefficient(MultiIndex{0u, 0u}, X(1.0_x, 2.0_x, precision));
+    p.set_coefficient(MultiIndex{1u, 0u}, X(3.0_x, 4.0_x, precision));
+    p.set_coefficient(MultiIndex{0u, 1u}, X(5.0_x, 6.0_x, precision));
+    p.set_coefficient(MultiIndex{1u, 1u}, X(7.0_x, 8.0_x, precision));
+    const auto elevated = p.elevate_degree(1u, 2u);
+    ctx.check([&] { return same(elevated[MultiIndex{0u, 1u}], X(3.0_x, 4.0_x, precision))
+                          && same(elevated[MultiIndex{1u, 1u}], X(5.0_x, 6.0_x, precision)); }, "uncertain strided elevation");
+    const auto non_dyadic = p.elevate_degree(1u, 3u);
+    const X lo(Rational(7, 3), precision);
+    const X hi(Rational(10, 3), precision);
+    ctx.check([&] { return refines(X(lo.lower_raw(), hi.upper_raw()), non_dyadic[MultiIndex{0u, 1u}]); }, "outward non-dyadic elevation");
+    const auto split = p.subdivide(1u, X(0.25_x, 0.5_x, precision));
+    const X expected(2.0_x, 4.0_x, precision);
+    ctx.check([&] { return refines(expected, split.first[MultiIndex{0u, 1u}])
+                          && same(split.first[MultiIndex{0u, 1u}], split.second[MultiIndex{0u, 0u}]); }, "uncertain split common face");
+    const auto exact_split = p.subdivide(1u, half);
+    ctx.check([&] { return same(exact_split.first[MultiIndex{1u, 1u}], X(5.0_x, 6.0_x, precision))
+                          && same(exact_split.second[MultiIndex{0u, 0u}], X(3.0_x, 4.0_x, precision)); }, "analytic uncertain split coefficients");
+    for (const X& split_point : {quarter, half}) {
+        const Vector<X> argument{half, half};
+        ctx.check([&] { return refines(p(Vector<X>{half, split_point*half}), split.first(argument)); }, "all admissible splits enclosed");
+    }
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.subdivide(1u, X(-0.25_x, 0.5_x, precision)));
+}
+
+/** @brief Check tensor subdivision minimum precision, including inactive axes. */
+template<class X>
+void test_tensor_subdivision_precision(Testing::Context& ctx) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const MultiplePrecision low(64u);
+    const MultiplePrecision high(128u);
+    const B p = B::basis(MultiIndex{2u, 0u}, MultiIndex{2u, 0u}, high);
+    const X half(0.5_x, low);
+    const auto active = p.subdivide(0u, half);
+    const auto inactive = p.subdivide(1u, half);
+    const Vector<X> argument{half, half};
+    ctx.check([&] { return active.first.precision() == low && active.second.precision() == low
+                          && same(active.first(argument), X(0.0625_x, low)); }, "active mixed precision split");
+    ctx.check([&] { return inactive.first.precision() == low && inactive.second.precision() == low
+                          && same(inactive.first(argument), X(0.25_x, low)) && p.precision() == high; }, "inactive mixed precision split");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1085,6 +1199,22 @@ int main(int argc, char** argv) {
         test_tensor_native<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_validated<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_precision<FloatMPBounds>(ctx);
+    });
+    suite.add("tensor elevation and subdivision approximate DP", [](Testing::Context& ctx) {
+        test_tensor_elevation_subdivision<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("tensor elevation and subdivision approximate MP128", [](Testing::Context& ctx) {
+        test_tensor_elevation_subdivision<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_tensor_subdivision_precision<FloatMPApproximation>(ctx);
+    });
+    suite.add("tensor elevation and subdivision validated DP", [](Testing::Context& ctx) {
+        test_tensor_elevation_subdivision<FloatDPBounds>(ctx, dp);
+        test_tensor_validated_elevation_subdivision<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("tensor elevation and subdivision validated MP128", [](Testing::Context& ctx) {
+        test_tensor_elevation_subdivision<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_validated_elevation_subdivision<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_subdivision_precision<FloatMPBounds>(ctx);
     });
     return Testing::run_suite(suite, argc, argv);
 }

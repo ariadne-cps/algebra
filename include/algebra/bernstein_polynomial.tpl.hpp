@@ -519,10 +519,15 @@ X UnivariateBernsteinPolynomial<X>::range() const requires Same<X, FloatBounds<P
 template<class X>
 MultivariateBernsteinPolynomial<X>::MultivariateBernsteinPolynomial(const MultiIndex& degrees, PrecisionType precision)
     : _degrees(degrees) {
+    _coefficients.assign(_checked_cardinality(degrees), X(0u, precision));
+}
+
+template<class X>
+SizeType MultivariateBernsteinPolynomial<X>::_checked_cardinality(const MultiIndex& degrees) const {
     SizeType count = 1u;
     SizeType total = 0u;
-    for (SizeType i = 0u; i < _degrees.size(); ++i) {
-        const SizeType n = _degrees[i];
+    for (SizeType i = 0u; i < degrees.size(); ++i) {
+        const SizeType n = degrees[i];
         ARIADNE_PRECONDITION(n <= std::numeric_limits<DegreeType>::max() - total);
         total += n;
         ARIADNE_PRECONDITION(n < std::numeric_limits<SizeType>::max());
@@ -530,7 +535,7 @@ MultivariateBernsteinPolynomial<X>::MultivariateBernsteinPolynomial(const MultiI
         ARIADNE_PRECONDITION(count <= _coefficients.max_size() / extent);
         count *= extent;
     }
-    _coefficients.assign(count, X(0u, precision));
+    return count;
 }
 
 template<class X>
@@ -652,6 +657,96 @@ X MultivariateBernsteinPolynomial<X>::operator()(const Vector<X>& argument) cons
         count = fibres;
     }
     return work.front();
+}
+
+template<class X>
+SizeType MultivariateBernsteinPolynomial<X>::_axis_stride(SizeType coordinate) const {
+    ARIADNE_PRECONDITION(coordinate < argument_size());
+    SizeType stride = 1u;
+    for (SizeType i = 0u; i < coordinate; ++i) {
+        stride *= static_cast<SizeType>(_degrees[i]) + 1u;
+    }
+    return stride;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::_read_fibre(SizeType coordinate, SizeType stride, SizeType fibre) const
+    -> UnivariateBernsteinPolynomial<X> {
+    const SizeType n = _degrees[coordinate];
+    const SizeType start = (fibre / stride) * (stride * (n + 1u)) + fibre % stride;
+    UnivariateBernsteinPolynomial<X> result(n, this->precision());
+    for (SizeType i = 0u; i <= n; ++i) {
+        result.set_coefficient(i, _coefficients[start + i * stride]);
+    }
+    return result;
+}
+
+template<class X>
+void MultivariateBernsteinPolynomial<X>::_write_fibre(SizeType stride, SizeType fibre,
+                                                       const UnivariateBernsteinPolynomial<X>& values) {
+    const SizeType extent = values.number_of_terms();
+    const SizeType start = (fibre / stride) * (stride * extent) + fibre % stride;
+    for (SizeType i = 0u; i < extent; ++i) {
+        _coefficients[start + i * stride] = values[i];
+    }
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::elevate_degree(SizeType coordinate, SizeType target_degree) const
+    -> MultivariateBernsteinPolynomial<X> {
+    const SizeType stride = _axis_stride(coordinate);
+    const SizeType n = _degrees[coordinate];
+    ARIADNE_PRECONDITION(target_degree >= n);
+    ARIADNE_PRECONDITION(target_degree <= std::numeric_limits<DegreeType>::max());
+    if (target_degree == n) {
+        return *this;
+    }
+    MultiIndex target(_degrees);
+    target[coordinate] = static_cast<DegreeType>(target_degree);
+    MultivariateBernsteinPolynomial<X> result(target, this->precision());
+    const SizeType fibres = number_of_terms() / (n + 1u);
+    for (SizeType f = 0u; f < fibres; ++f) {
+        result._write_fibre(stride, f, _read_fibre(coordinate, stride, f).elevate_degree(target_degree));
+    }
+    return result;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::elevate_degree(const MultiIndex& target_degrees) const
+    -> MultivariateBernsteinPolynomial<X> {
+    ARIADNE_PRECONDITION(target_degrees.size() == argument_size());
+    for (SizeType i = 0u; i < argument_size(); ++i) {
+        ARIADNE_PRECONDITION(target_degrees[i] >= _degrees[i]);
+    }
+    static_cast<void>(_checked_cardinality(target_degrees));
+    auto result = *this;
+    for (SizeType i = 0u; i < argument_size(); ++i) {
+        if (target_degrees[i] != result.degree(i)) {
+            result = result.elevate_degree(i, target_degrees[i]);
+        }
+    }
+    return result;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::subdivide(SizeType coordinate, const X& split) const
+    -> std::pair<MultivariateBernsteinPolynomial<X>, MultivariateBernsteinPolynomial<X>> {
+    const SizeType stride = _axis_stride(coordinate);
+    if constexpr (Same<X, FloatBounds<PrecisionType>>) {
+        ARIADNE_PRECONDITION(split.lower_raw() >= 0 && split.upper_raw() <= 1);
+    } else {
+        ARIADNE_PRECONDITION(split.raw() >= 0 && split.raw() <= 1);
+    }
+    const auto pr = min(this->precision(), split.precision());
+    MultivariateBernsteinPolynomial<X> left(_degrees, pr);
+    MultivariateBernsteinPolynomial<X> right(_degrees, pr);
+    const SizeType fibres = number_of_terms() / (static_cast<SizeType>(_degrees[coordinate]) + 1u);
+    for (SizeType f = 0u; f < fibres; ++f) {
+        const auto children = _read_fibre(coordinate, stride, f).subdivide(split);
+        left._write_fibre(stride, f, children.first);
+        right._write_fibre(stride, f, children.second);
+    }
+    return {std::move(left), std::move(right)};
 }
 
 template<class X>

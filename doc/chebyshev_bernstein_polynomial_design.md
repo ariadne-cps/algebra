@@ -1071,3 +1071,36 @@ constants, zero-dimensional box, copies, hull, uncertain coefficients,
 interval arguments, working MP precision, invalid indices/dimension and
 cardinality/total-degree overflow. No previous test, workflow, binding or
 gitlink changes. No local build or apply-format; CI pending.
+
+## 2026-12-15 — Native tensor Bernstein degree elevation and subdivision
+
+Reference f738526948dc22d95c6a0013f6d1e0302ae93d5f passed Ubuntu
+(49578936257), macOS (49578936117), Windows (49578936058), Coverage
+(49578936022) and Sanitizers (49578936241); Format failed (49578935977,
+maintainer-managed). All four initial tensor C++ registrations verified.
+
+Add elevate_degree(axis,target) and elevate_degree(target_multidegree)
+with componentwise nondecreasing degrees, and subdivide(axis,split)
+returning two independent tensor pullbacks of unchanged multidegree.
+The selected axis is represented by strided fibres; gather each at source
+precision, apply the existing univariate transform and scatter to the
+matching output fibre. This preserves the other axes, including degree-zero
+axes. Reuse checked cardinality for the full target shape before any
+intermediate elevation; axis bounds, degree limits and split containment
+are checked before allocating the output. Elevation preserves precision;
+subdivision uses minimum source/split precision, including inactive axes.
+The zero-dimensional tensor permits only the unchanged multidegree and
+has no subdivision axis. Bounds enclose transformed coefficients, including
+uncertain splits entirely contained in [0,1]; no correlation preservation
+or tightness guarantee. No centralisation or conversion to monomials.
+The two children are polynomial pullbacks, not function models with
+independently reduced remainders. Fibre copies and dense output allocation
+are a correctness-first baseline; optimize only after measurement.
+
+Four additional DP/MP approximate/validated public-header registrations
+check strided and contiguous fibres, analytic coefficients and pullbacks,
+multidegree elevation, inactive axes, zero-dimensional tensors, boundaries,
+copy independence, invalid targets/axes/splits, overflowing total degree,
+uncertain coefficients/splits, non-dyadic outward elevation and MP working
+precision. No prior tests, bindings, workflows or gitlinks changed. No local
+full build or apply-format; CI pending. Next: generic mixed tensor evaluation.
