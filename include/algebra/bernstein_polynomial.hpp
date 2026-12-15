@@ -366,6 +366,52 @@ class MultivariateBernsteinPolynomial {
     std::pair<MultivariateBernsteinPolynomial<X>, MultivariateBernsteinPolynomial<X>>
     subdivide(SizeType coordinate, const X& split) const;
 
+    /** @brief Sum at the componentwise maximum multidegree and minimum precision. */
+    MultivariateBernsteinPolynomial<X> operator+(const MultivariateBernsteinPolynomial<X>& other) const;
+    /** @brief Difference at the componentwise maximum multidegree and minimum precision. */
+    MultivariateBernsteinPolynomial<X> operator-(const MultivariateBernsteinPolynomial<X>& other) const;
+    /** @brief Return a positive copy. */
+    MultivariateBernsteinPolynomial<X> operator+() const { return *this; }
+    /** @brief Negate every control coefficient. */
+    MultivariateBernsteinPolynomial<X> operator-() const;
+    /** @brief Add a scalar to every control coefficient, preserving multidegree. */
+    MultivariateBernsteinPolynomial<X> operator+(const X& scalar) const;
+    /** @brief Subtract a scalar from every control coefficient, preserving multidegree. */
+    MultivariateBernsteinPolynomial<X> operator-(const X& scalar) const;
+    /** @brief Scale every control coefficient, preserving multidegree. */
+    MultivariateBernsteinPolynomial<X> operator*(const X& scalar) const;
+    /** @brief Divide by a nonzero scalar (a Bounds divisor must exclude zero at working precision). */
+    MultivariateBernsteinPolynomial<X> operator/(const X& scalar) const;
+
+    /** @brief Add a scalar to the tensor. */
+    friend MultivariateBernsteinPolynomial<X> operator+(const X& scalar, const MultivariateBernsteinPolynomial<X>& p) { return p + scalar; }
+    /** @brief Subtract the tensor from a scalar. */
+    friend MultivariateBernsteinPolynomial<X> operator-(const X& scalar, const MultivariateBernsteinPolynomial<X>& p) { return (-p) + scalar; }
+    /** @brief Scale the tensor by a scalar. */
+    friend MultivariateBernsteinPolynomial<X> operator*(const X& scalar, const MultivariateBernsteinPolynomial<X>& p) { return p * scalar; }
+
+    /** @brief Replace by the tensor sum, allowing degree and precision to change. */
+    MultivariateBernsteinPolynomial<X>& operator+=(const MultivariateBernsteinPolynomial<X>& other) { return *this = *this + other; }
+    /** @brief Replace by the tensor difference, allowing degree and precision to change. */
+    MultivariateBernsteinPolynomial<X>& operator-=(const MultivariateBernsteinPolynomial<X>& other) { return *this = *this - other; }
+    /** @brief Add a scalar in place. */
+    MultivariateBernsteinPolynomial<X>& operator+=(const X& scalar) { return *this = *this + scalar; }
+    /** @brief Subtract a scalar in place. */
+    MultivariateBernsteinPolynomial<X>& operator-=(const X& scalar) { return *this = *this - scalar; }
+    /** @brief Scale in place. */
+    MultivariateBernsteinPolynomial<X>& operator*=(const X& scalar) { return *this = *this * scalar; }
+    /** @brief Divide by a nonzero scalar in place. */
+    MultivariateBernsteinPolynomial<X>& operator/=(const X& scalar) { return *this = *this / scalar; }
+
+    /** @brief Dense zero of the same multidegree and precision. */
+    friend MultivariateBernsteinPolynomial<X> nul(const MultivariateBernsteinPolynomial<X>& p) { return MultivariateBernsteinPolynomial<X>(p.degrees(), p.precision()); }
+    /** @brief Positive copy. */
+    friend MultivariateBernsteinPolynomial<X> pos(const MultivariateBernsteinPolynomial<X>& p) { return +p; }
+    /** @brief Negate the tensor. */
+    friend MultivariateBernsteinPolynomial<X> neg(const MultivariateBernsteinPolynomial<X>& p) { return -p; }
+    /** @brief Halve the tensor. */
+    friend MultivariateBernsteinPolynomial<X> hlf(const MultivariateBernsteinPolynomial<X>& p) { return p / X(2u, p.precision()); }
+
     /** @brief Maximum coefficient magnitude, a certified bound on the unit box for Bounds. */
     MagType<X> sup_norm() const;
     /** @brief Return the coefficient-based norm bound or estimate. */
@@ -434,6 +480,13 @@ class MultivariateBernsteinPolynomial {
     UnivariateBernsteinPolynomial<X> _read_fibre(SizeType coordinate, SizeType stride, SizeType fibre) const;
     /** @brief Copy a transformed fibre into this tensor's matching slots. */
     void _write_fibre(SizeType stride, SizeType fibre, const UnivariateBernsteinPolynomial<X>& values);
+
+    /** @brief Apply a binary operation at common multidegree and precision. */
+    template<class Operation>
+    MultivariateBernsteinPolynomial<X> _combine(const MultivariateBernsteinPolynomial<X>& other, Operation operation) const;
+    /** @brief Apply a scalar operation at minimum working precision. */
+    template<class Operation>
+    MultivariateBernsteinPolynomial<X> _apply_scalar(const X& scalar, Operation operation) const;
 
     MultiIndex _degrees;
     std::vector<X> _coefficients;

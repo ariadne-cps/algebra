@@ -1133,3 +1133,33 @@ opposite-paradigm result types, non-dyadic enclosure and mixed MP precision
 in both directions, including outward conversion of a high-precision raw
 point. No existing test, binding, workflow or gitlink changes. No local
 build or apply-format; CI pending. Next: native tensor arithmetic.
+
+## 2026-12-15 — Native tensor Bernstein additive and scalar arithmetic
+
+Reference 09a6dc21103e21812c6614edeaccd771adfea1ad passed Ubuntu
+(49608747090), macOS (49608746832), Coverage (49608746791) and Sanitizers
+(49608746909) and Windows (49608747088); Format failed
+(49608747085, maintainer-managed). All twelve tensor C++ registrations verified.
+
+Add tensor sum and difference at the componentwise maximum multidegree.
+Check dimension and target cardinality before elevation; elevate each
+operand at its source precision, then combine at minimum working precision.
+Scalar shifts use partition of unity and therefore modify every dense
+coefficient; scaling and division also preserve the complete multidegree.
+Validate the divisor after conversion to working precision (Bounds must
+exclude zero). Add unary operations, reverse scalar operations and in-place
+operators through independent results, including self-aliasing. Preserve
+dense degree after cancellation, and support zero-dimensional tensors.
+No polynomial multiplication or power in this increment. Bounds arithmetic
+encloses the coefficient operations, potentially losing dependencies;
+Approximation remains approximate. No centralisation or conversion to
+monomials. The existing per-axis elevation is reused; temporary dense
+copies are a baseline rather than a performance claim.
+
+Four additional DP/MP approximate/validated public-header registrations
+check anisotropic common degree, analytic coefficients and values,
+cancellation, all scalar and unary operations, aliasing, source independence,
+zero-dimensional arithmetic, invalid dimensions and zero divisors,
+uncertain coefficients/scalars, outward division and MP working precision.
+No previous assertions, bindings, workflows or gitlinks changed. No local
+build or apply-format; CI pending. Next: native tensor products and powers.

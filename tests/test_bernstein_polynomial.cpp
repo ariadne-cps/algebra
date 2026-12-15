@@ -1107,6 +1107,112 @@ void test_tensor_mixed_precision(Testing::Context& ctx) {
     }
 }
 
+/** @brief Native tensor addition and scalar arithmetic with independent axis degrees. */
+template<class X>
+void test_tensor_additive_arithmetic(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const B p = B::basis(MultiIndex{2u, 0u, 0u}, MultiIndex{2u, 0u, 0u}, precision);
+    const B q = B::coordinate(3u, 1u, precision) * two_value;
+    const Vector<X> point{half, quarter, one};
+    const B sum = p + q;
+    const B difference = p - q;
+    ctx.check([&] { return sum.degrees() == MultiIndex{2u, 1u, 0u} && sum.number_of_terms() == 6u
+                          && difference.degrees() == sum.degrees(); }, "componentwise maximum degree");
+    ctx.check([&] { return same(sum[MultiIndex{0u, 0u, 0u}], zero_value)
+                          && same(sum[MultiIndex{1u, 1u, 0u}], two_value)
+                          && same(sum[MultiIndex{2u, 1u, 0u}], X(3u, precision)); }, "analytic sum control coefficients");
+    ctx.check([&] { return same(difference[MultiIndex{0u, 1u, 0u}], -two_value)
+                          && same(difference[MultiIndex{2u, 1u, 0u}], -one); }, "analytic difference control coefficients");
+    ctx.check([&] { return same(sum(point), X(0.75_x, precision)) && same(difference(point), -quarter)
+                          && same((q+p)(point), sum(point)); }, "analytic additive values");
+    ctx.check([&] { return same((p-p)(point), zero_value) && (p-p).degrees() == p.degrees(); }, "cancellation preserves dense degrees");
+    ctx.check([&] { return same((p+one)(point), X(1.25_x, precision)) && same((one+p)(point), X(1.25_x, precision))
+                          && same((p-one)(point), X(-0.75_x, precision)) && same((one-p)(point), X(0.75_x, precision)); }, "scalar shifts in both orders");
+    ctx.check([&] { return same((p*two_value)(point), half) && same((two_value*p)(point), half)
+                          && same((p/two_value)(point), X(0.125_x, precision))
+                          && same((p/(-two_value))(point), X(-0.125_x, precision)); }, "scalar scaling and nonzero division");
+    ctx.check([&] { return (sum+one).degrees() == sum.degrees() && (sum*zero_value).number_of_terms() == sum.number_of_terms()
+                          && same((sum*zero_value)(point), zero_value); }, "scalar operations preserve shape");
+    ctx.check([&] { return same((+p)(point), quarter) && same((-p)(point), -quarter)
+                          && same(pos(p)(point), quarter) && same(neg(p)(point), -quarter)
+                          && same(hlf(p)(point), X(0.125_x, precision)) && same(nul(p)(point), zero_value)
+                          && nul(p).degrees() == p.degrees(); }, "unary operations");
+    B changed = p;
+    ctx.check([&] { return &(changed += q) == &changed && changed.degrees() == sum.degrees()
+                          && same(changed(point), X(0.75_x, precision)); }, "in-place tensor sum");
+    ctx.check([&] { return &(changed -= q) == &changed && changed.degrees() == sum.degrees()
+                          && same(changed(point), quarter); }, "in-place tensor difference");
+    changed += one;
+    changed -= half;
+    changed *= two_value;
+    changed /= two_value;
+    ctx.check([&] { return same(changed(point), X(0.75_x, precision)) && same(p(point), quarter); }, "in-place scalars and independent source");
+    changed += changed;
+    ctx.check([&] { return same(changed(point), X(1.5_x, precision)); }, "self-alias addition");
+    const B scalar = B::constant(MultiIndex::zero(0u), two_value);
+    const Vector<X> empty(0u, zero_value);
+    ctx.check([&] { return same((scalar+scalar)(empty), X(4u, precision)) && same((one-scalar)(empty), -one)
+                          && (scalar+scalar).number_of_terms() == 1u; }, "zero-dimensional arithmetic");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p+scalar);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p-scalar);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, changed /= zero_value);
+    ctx.check([&] { return same(changed(point), X(1.5_x, precision)); }, "rejected scalar division preserves source");
+}
+
+/** @brief Verify interval arithmetic against independent coefficient enclosures. */
+template<class X>
+void test_tensor_validated_additive_arithmetic(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    B p(MultiIndex{1u, 0u}, precision);
+    p.set_coefficient(MultiIndex{0u, 0u}, X(-1.0_x, 1.0_x, precision));
+    p.set_coefficient(MultiIndex{1u, 0u}, X(2.0_x, 3.0_x, precision));
+    B q(MultiIndex{0u, 1u}, precision);
+    q.set_coefficient(MultiIndex{0u, 0u}, X(1.0_x, 2.0_x, precision));
+    q.set_coefficient(MultiIndex{0u, 1u}, X(4.0_x, 5.0_x, precision));
+    const B sum = p+q;
+    const B difference = p-q;
+    ctx.check([&] { return same(sum[MultiIndex{0u, 0u}], X(0.0_x, 3.0_x, precision))
+                          && same(sum[MultiIndex{1u, 1u}], X(6.0_x, 8.0_x, precision))
+                          && same(difference[MultiIndex{0u, 1u}], X(-6.0_x, -3.0_x, precision)); }, "uncertain common-degree coefficients");
+    const X half(0.5_x, precision);
+    const Vector<X> point{half, half};
+    ctx.check([&] { return same(sum(point), X(3.0_x, 5.5_x, precision)); }, "uncertain tensor sum value");
+    const B shifted = p + X(-1.0_x, 2.0_x, precision);
+    ctx.check([&] { return same(shifted[MultiIndex{0u, 0u}], X(-2.0_x, 3.0_x, precision)); }, "uncertain scalar shift");
+    const B scaled = p * X(-2.0_x, -1.0_x, precision);
+    ctx.check([&] { return same(scaled[MultiIndex{1u, 0u}], X(-6.0_x, -2.0_x, precision)); }, "negative interval scalar");
+    const B divided = B::constant(MultiIndex{1u, 0u}, X(1u, precision)) / X(3u, precision);
+    ctx.check([&] { return refines(X(Rational(1, 3), precision), divided[MultiIndex{1u, 0u}]); }, "outward non-dyadic division");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p / X(-1.0_x, 1.0_x, precision));
+}
+
+/** @brief Check minimum MP precision and unchanged operand characteristics. */
+template<class X>
+void test_tensor_additive_precision(Testing::Context& ctx) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const MultiplePrecision low(64u);
+    const MultiplePrecision high(128u);
+    const B p = B::coordinate(2u, 0u, high);
+    const B q = B::coordinate(2u, 1u, low);
+    const X half(0.5_x, low);
+    const Vector<X> point{half, half};
+    const B left = p+q;
+    const B right = q+p;
+    ctx.check([&] { return left.precision() == low && right.precision() == low
+                          && same(left(point), X(1u, low)) && same(right(point), left(point)); }, "minimum tensor addition precision");
+    const B scaled = p*X(2u, low);
+    ctx.check([&] { return scaled.precision() == low && same(scaled(point), X(1u, low)); }, "minimum scalar precision");
+    B changed = p;
+    changed += q;
+    ctx.check([&] { return changed.precision() == low && changed.degrees() == MultiIndex{1u, 1u}
+                          && p.precision() == high && q.precision() == low; }, "in-place characteristics change");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1309,6 +1415,22 @@ int main(int argc, char** argv) {
         test_tensor_mixed_evaluation<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_mixed_paradigm(ctx, MultiplePrecision(128u));
         test_tensor_mixed_precision<FloatMPBounds>(ctx);
+    });
+    suite.add("tensor additive arithmetic approximate DP", [](Testing::Context& ctx) {
+        test_tensor_additive_arithmetic<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("tensor additive arithmetic approximate MP128", [](Testing::Context& ctx) {
+        test_tensor_additive_arithmetic<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_tensor_additive_precision<FloatMPApproximation>(ctx);
+    });
+    suite.add("tensor additive arithmetic validated DP", [](Testing::Context& ctx) {
+        test_tensor_additive_arithmetic<FloatDPBounds>(ctx, dp);
+        test_tensor_validated_additive_arithmetic<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("tensor additive arithmetic validated MP128", [](Testing::Context& ctx) {
+        test_tensor_additive_arithmetic<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_validated_additive_arithmetic<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_additive_precision<FloatMPBounds>(ctx);
     });
     return Testing::run_suite(suite, argc, argv);
 }

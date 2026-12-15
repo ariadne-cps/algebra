@@ -723,6 +723,87 @@ auto MultivariateBernsteinPolynomial<X>::subdivide(SizeType coordinate, const X&
 }
 
 template<class X>
+template<class Operation>
+auto MultivariateBernsteinPolynomial<X>::_combine(const MultivariateBernsteinPolynomial<X>& other, Operation operation) const
+    -> MultivariateBernsteinPolynomial<X> {
+    ARIADNE_PRECONDITION(argument_size() == other.argument_size());
+    MultiIndex target(_degrees);
+    for (SizeType i = 0u; i < argument_size(); ++i) {
+        target[i] = std::max(_degrees[i], other._degrees[i]);
+    }
+    static_cast<void>(_checked_cardinality(target));
+    const auto pr = min(this->precision(), other.precision());
+    const auto left = this->elevate_degree(target);
+    const auto right = other.elevate_degree(target);
+    MultivariateBernsteinPolynomial<X> result(target, pr);
+    for (SizeType i = 0u; i < result.number_of_terms(); ++i) {
+        result._coefficients[i] = operation(X(left._coefficients[i], pr), X(right._coefficients[i], pr));
+    }
+    return result;
+}
+
+template<class X>
+template<class Operation>
+auto MultivariateBernsteinPolynomial<X>::_apply_scalar(const X& scalar, Operation operation) const
+    -> MultivariateBernsteinPolynomial<X> {
+    const auto pr = min(this->precision(), scalar.precision());
+    const X value(scalar, pr);
+    MultivariateBernsteinPolynomial<X> result(_degrees, pr);
+    for (SizeType i = 0u; i < result.number_of_terms(); ++i) {
+        result._coefficients[i] = operation(X(_coefficients[i], pr), value);
+    }
+    return result;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::operator+(const MultivariateBernsteinPolynomial<X>& other) const
+    -> MultivariateBernsteinPolynomial<X> {
+    return _combine(other, [](const X& a, const X& b) -> X { return a + b; });
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::operator-(const MultivariateBernsteinPolynomial<X>& other) const
+    -> MultivariateBernsteinPolynomial<X> {
+    return _combine(other, [](const X& a, const X& b) -> X { return a - b; });
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::operator-() const -> MultivariateBernsteinPolynomial<X> {
+    MultivariateBernsteinPolynomial<X> result(_degrees, this->precision());
+    for (SizeType i = 0u; i < number_of_terms(); ++i) {
+        result._coefficients[i] = -_coefficients[i];
+    }
+    return result;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::operator+(const X& scalar) const -> MultivariateBernsteinPolynomial<X> {
+    return _apply_scalar(scalar, [](const X& a, const X& b) -> X { return a + b; });
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::operator-(const X& scalar) const -> MultivariateBernsteinPolynomial<X> {
+    return _apply_scalar(scalar, [](const X& a, const X& b) -> X { return a - b; });
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::operator*(const X& scalar) const -> MultivariateBernsteinPolynomial<X> {
+    return _apply_scalar(scalar, [](const X& a, const X& b) -> X { return a * b; });
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::operator/(const X& scalar) const -> MultivariateBernsteinPolynomial<X> {
+    const auto pr = min(this->precision(), scalar.precision());
+    const X divisor(scalar, pr);
+    if constexpr (Same<X, FloatBounds<PrecisionType>>) {
+        ARIADNE_PRECONDITION(divisor.lower_raw() > 0 || divisor.upper_raw() < 0);
+    } else {
+        ARIADNE_PRECONDITION(divisor.raw() > 0 || divisor.raw() < 0);
+    }
+    return _apply_scalar(divisor, [](const X& a, const X& b) -> X { return a / b; });
+}
+
+template<class X>
 auto MultivariateBernsteinPolynomial<X>::sup_norm() const -> MagType<X> {
     auto result = mag(this->zero_coefficient());
     for (const X& coefficient : _coefficients) {
