@@ -1660,6 +1660,104 @@ void test_tensor_composition_precision(Testing::Context& ctx) {
     ctx.check([&] { return pulled.precision() == low && same(pulled(point), X(0.25_x, low)); }, "minimum affine precision");
 }
 
+/** @brief Check tensor reduction candidates, shape, and the final residual bound. */
+template<class X>
+void test_tensor_degree_reduction(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const MultiIndex original{2u, 0u, 2u};
+    const MultiIndex linear{1u, 0u, 1u};
+    const B x = B::coordinate(3u, 0u, precision);
+    const B y = B::coordinate(3u, 2u, precision);
+    const B p = x*y;
+    const B elevated = p.elevate_degree(original);
+    const Vector<X> point{half, one, quarter};
+    const auto identity = elevated.reduce_degree(original);
+    ctx.check([&] { return identity.first.degrees() == original
+                          && same(identity.first[MultiIndex{1u, 0u, 1u}], quarter)
+                          && same(identity.second, mag(zero_value)); }, "unchanged tensor degree");
+    const auto axis = elevated.reduce_degree(2u, 1u);
+    ctx.check([&] { return axis.first.degrees() == MultiIndex{2u, 0u, 1u}
+                          && same(axis.first[MultiIndex{1u, 0u, 1u}], half)
+                          && same(axis.first(point), p(point))
+                          && same(axis.second, mag(zero_value)); }, "exact strided inverse elevation");
+    const auto reduced = elevated.reduce_degree(linear);
+    ctx.check([&] { return reduced.first.degrees() == linear && reduced.first.number_of_terms() == 4u
+                          && same(reduced.first[linear], one) && same(reduced.first(point), p(point))
+                          && same(reduced.second, mag(zero_value)); }, "two-axis exact reduction");
+    const auto scalar = p.reduce_degree(MultiIndex::zero(3u));
+    ctx.check([&] { return scalar.first.degrees() == MultiIndex::zero(3u)
+                          && same(scalar.first(point), quarter)
+                          && same(scalar.second, mag(X(0.75_x, precision))); }, "final residual rather than sum of axis bounds");
+    const B bump = B::basis(original, MultiIndex{1u, 0u, 1u}, precision);
+    const auto lower = bump.reduce_degree(0u, 1u);
+    ctx.check([&] { return lower.first.degrees() == MultiIndex{1u, 0u, 2u}
+                          && same(lower.first(point), zero_value)
+                          && same(lower.second, mag(one)); }, "nonzero tensor residual");
+    const auto zero = B(original, precision).reduce_degree(linear);
+    ctx.check([&] { return zero.first.degrees() == linear
+                          && same(zero.first(point), zero_value) && same(zero.second, mag(zero_value)); }, "dense zero reduction");
+    const auto constant = B::constant(original, one).reduce_degree(MultiIndex::zero(3u));
+    ctx.check([&] { return same(constant.first(point), one) && same(constant.second, mag(zero_value)); }, "constant tensor reduction");
+    const auto inactive = elevated.reduce_degree(1u, 0u);
+    ctx.check([&] { return inactive.first.degrees() == original && same(inactive.second, mag(zero_value)); }, "unchanged inactive axis");
+    const B dimension_zero = B::constant(MultiIndex::zero(0u), one);
+    const auto unchanged = dimension_zero.reduce_degree(MultiIndex::zero(0u));
+    ctx.check([&] { return unchanged.first.argument_size() == 0u
+                          && same(unchanged.first[MultiIndex::zero(0u)], one)
+                          && same(unchanged.second, mag(zero_value)); }, "zero-dimensional reduction");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, dimension_zero.reduce_degree(0u, 0u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, elevated.reduce_degree(3u, 0u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, elevated.reduce_degree(0u, 3u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, elevated.reduce_degree(MultiIndex{1u, 0u}));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, elevated.reduce_degree(MultiIndex{1u, 1u, 1u}));
+    ctx.check([&] { return elevated.degrees() == original && elevated.precision() == precision
+                          && reduced.first.precision() == precision
+                          && same(elevated[MultiIndex{1u, 0u, 1u}], quarter); }, "source and precision preserved");
+}
+
+/** @brief Check outward tensor residual certificates for uncertain and non-dyadic coefficients. */
+template<class X>
+void test_tensor_validated_degree_reduction(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const MultiIndex degrees{0u, 2u};
+    B uncertain(degrees, precision);
+    uncertain.set_coefficient(MultiIndex{0u, 0u}, X(1.0_x, 2.0_x, precision));
+    uncertain.set_coefficient(MultiIndex{0u, 1u}, X(-1.0_x, 1.0_x, precision));
+    uncertain.set_coefficient(MultiIndex{0u, 2u}, X(3.0_x, 4.0_x, precision));
+    const auto unchanged = uncertain.reduce_degree(degrees);
+    ctx.check([&] { return same(unchanged.first[MultiIndex{0u, 1u}], uncertain[MultiIndex{0u, 1u}])
+                          && same(unchanged.second, mag(zero_value)); }, "identity is not independent interval subtraction");
+    const auto reduced = uncertain.reduce_degree(1u, 1u);
+    ctx.check([&] { return same(reduced.first[MultiIndex{0u, 0u}], uncertain[MultiIndex{0u, 0u}])
+                          && same(reduced.first[MultiIndex{0u, 1u}], uncertain[MultiIndex{0u, 2u}])
+                          && same(reduced.second, mag(X(4u, precision))); }, "analytic uncertain residual certificate");
+    const X remainder(-reduced.second.raw(), reduced.second.raw());
+    const B residual = uncertain - reduced.first.elevate_degree(degrees);
+    ctx.check([&] { return refines(range(residual), remainder); }, "whole-box residual hull included in certificate");
+    for (const X& v : {zero_value, half, one}) {
+        const Vector<X> point{half, v};
+        ctx.check([&] { return refines(uncertain(point), reduced.first(point) + remainder); }, "uncertain reduction point inclusion");
+    }
+    const B x = B::coordinate(2u, 0u, precision);
+    const B non_dyadic = B::basis(MultiIndex{0u, 3u}, MultiIndex{0u, 1u}, precision)
+                        * x * X(Rational(1, 3), precision);
+    const auto candidate = non_dyadic.reduce_degree(1u, 2u);
+    const X reference_error(Rational(1, 6), precision);
+    ctx.check([&] { return candidate.first.degrees() == MultiIndex{1u, 2u}
+                          && refines(X(Rational(1, 4), precision), candidate.first[MultiIndex{1u, 1u}])
+                          && candidate.second.raw() >= reference_error.upper_raw(); }, "outward non-dyadic tensor residual");
+    const auto both = non_dyadic.reduce_degree(MultiIndex{0u, 2u});
+    const X both_remainder(-both.second.raw(), both.second.raw());
+    ctx.check([&] { return refines(range(non_dyadic - both.first), both_remainder); }, "final multi-axis residual certificate");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1938,6 +2036,20 @@ int main(int argc, char** argv) {
         test_tensor_composition<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_validated_composition<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_composition_precision<FloatMPBounds>(ctx);
+    });
+    suite.add("tensor degree reduction approximate DP", [](Testing::Context& ctx) {
+        test_tensor_degree_reduction<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("tensor degree reduction approximate MP128", [](Testing::Context& ctx) {
+        test_tensor_degree_reduction<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("tensor degree reduction validated DP", [](Testing::Context& ctx) {
+        test_tensor_degree_reduction<FloatDPBounds>(ctx, dp);
+        test_tensor_validated_degree_reduction<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("tensor degree reduction validated MP128", [](Testing::Context& ctx) {
+        test_tensor_degree_reduction<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_validated_degree_reduction<FloatMPBounds>(ctx, MultiplePrecision(128u));
     });
     return Testing::run_suite(suite, argc, argv);
 }

@@ -820,6 +820,60 @@ auto MultivariateBernsteinPolynomial<X>::elevate_degree(const MultiIndex& target
 }
 
 template<class X>
+auto MultivariateBernsteinPolynomial<X>::_reduce_axis(SizeType coordinate, SizeType target_degree) const
+    -> MultivariateBernsteinPolynomial<X> {
+    const SizeType stride = _axis_stride(coordinate);
+    const SizeType n = _degrees[coordinate];
+    ARIADNE_PRECONDITION(target_degree <= n);
+    if (target_degree == n) {
+        return *this;
+    }
+    MultiIndex target(_degrees);
+    target[coordinate] = static_cast<DegreeType>(target_degree);
+    MultivariateBernsteinPolynomial<X> result(target, this->precision());
+    const SizeType fibres = number_of_terms() / (n + 1u);
+    for (SizeType f = 0u; f < fibres; ++f) {
+        const auto reduced = _read_fibre(coordinate, stride, f).reduce_degree(target_degree);
+        // The per-fibre certificate is deliberately not accumulated: certify
+        // the final tensor residual against the original representation.
+        result._write_fibre(stride, f, reduced.first);
+    }
+    return result;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::reduce_degree(SizeType coordinate, SizeType target_degree) const
+    -> std::pair<MultivariateBernsteinPolynomial<X>, MagType<X>> {
+    ARIADNE_PRECONDITION(coordinate < argument_size());
+    ARIADNE_PRECONDITION(target_degree <= _degrees[coordinate]);
+    MultiIndex target(_degrees);
+    target[coordinate] = static_cast<DegreeType>(target_degree);
+    return reduce_degree(target);
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::reduce_degree(const MultiIndex& target_degrees) const
+    -> std::pair<MultivariateBernsteinPolynomial<X>, MagType<X>> {
+    ARIADNE_PRECONDITION(target_degrees.size() == argument_size());
+    for (SizeType k = 0u; k < argument_size(); ++k) {
+        ARIADNE_PRECONDITION(target_degrees[k] <= _degrees[k]);
+    }
+    if (target_degrees == _degrees) {
+        return {*this, mag(zero_coefficient())};
+    }
+    auto candidate = *this;
+    for (SizeType k = 0u; k < argument_size(); ++k) {
+        if (target_degrees[k] != candidate.degree(k)) {
+            candidate = candidate._reduce_axis(k, target_degrees[k]);
+        }
+    }
+    // Subtraction elevates to the original multidegree. Tensor Bernstein
+    // basis functions are nonnegative and sum to one on the unit box.
+    const auto error = (*this - candidate).sup_norm();
+    return {std::move(candidate), error};
+}
+
+template<class X>
 auto MultivariateBernsteinPolynomial<X>::subdivide(SizeType coordinate, const X& split) const
     -> std::pair<MultivariateBernsteinPolynomial<X>, MultivariateBernsteinPolynomial<X>> {
     const SizeType stride = _axis_stride(coordinate);

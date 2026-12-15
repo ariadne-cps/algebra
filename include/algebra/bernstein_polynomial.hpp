@@ -379,6 +379,20 @@ class MultivariateBernsteinPolynomial {
     MultivariateBernsteinPolynomial<X> elevate_degree(SizeType coordinate, SizeType target_degree) const;
     /** @brief Elevate all axes to the requested componentwise larger multidegree. */
     MultivariateBernsteinPolynomial<X> elevate_degree(const MultiIndex& target_degrees) const;
+    /** @brief Reduce one representation degree and bound the residual on the unit box.
+     *  Other degrees remain unchanged. For Bounds the error is certified;
+     *  for Approximation it is an estimate.
+     */
+    std::pair<MultivariateBernsteinPolynomial<X>, MagType<X>>
+    reduce_degree(SizeType coordinate, SizeType target_degree) const;
+    /** @brief Reduce to componentwise no larger degrees.
+     *  Construct candidates in increasing axis order and certify the final
+     *  residual at the original multidegree, not a sum of per-axis errors.
+     *  An unchanged multidegree returns a copy and zero error.
+     *  No optimality or derivative-error guarantee is made.
+     */
+    std::pair<MultivariateBernsteinPolynomial<X>, MagType<X>>
+    reduce_degree(const MultiIndex& target_degrees) const;
     /** @brief Split one axis at t in [0,1], keeping all representation degrees.
      *  The children are pullbacks in that coordinate by t*s and t+(1-t)*s.
      *  For Bounds, an interval split must be contained in [0,1].
@@ -572,6 +586,9 @@ class MultivariateBernsteinPolynomial {
 
     /** @brief Lift a univariate polynomial to a one-axis tensor without basis conversion. */
     static MultivariateBernsteinPolynomial<X> _lift(const UnivariateBernsteinPolynomial<X>& p);
+
+    /** @brief Construct a lower-degree candidate along one axis using native fibre reduction. */
+    MultivariateBernsteinPolynomial<X> _reduce_axis(SizeType coordinate, SizeType target_degree) const;
 
     /** @brief Apply native calculus to independent strided fibres. */
     MultivariateBernsteinPolynomial<X> _calculus(SizeType coordinate, Bool integrate) const;

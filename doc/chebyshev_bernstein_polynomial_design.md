@@ -1319,3 +1319,36 @@ reversal, collapse, extrapolation, invalid shapes, degree overflow,
 uncertain inner coefficients, non-dyadic weights and MP working precision.
 No previous assertions, bindings, workflows or gitlinks changed. No local
 build or apply-format; CI pending. Next: certified reduction and sweeping.
+
+## 2026-12-15 — Certified Bernstein tensor degree reduction
+
+Reference 8e2ebfb9137bbb5172e03705ae716cc6376ef22d passed Ubuntu
+(49631040263), macOS (49631040244), Windows (49631040250), Coverage
+(49631040187) and Sanitizers (49631040237); Format failed (49631040536,
+maintainer-managed). All thirty-two tensor C++ registrations verified.
+
+Add reduction of one axis or a componentwise no larger multidegree.
+Prevalidate the full requested shape; preserve precision and source.
+Construct candidates by native two-sided inverse elevation of strided
+univariate fibres, reducing axes in increasing index order. Reuse the
+univariate reduction interface, including its local residual calculation,
+but discard those local bounds rather than summing them. Certify the
+final tensor candidate separately by subtracting it from the original
+at the original multidegree and taking the maximum magnitude of the
+residual coefficients. Nonnegative tensor Bernstein basis functions form
+a partition of unity on the unit box, so for Bounds this is an outward
+uniform error certificate; for Approximation it is an estimate only.
+An unchanged multidegree returns an independent copy and zero error,
+including uncertain coefficients and zero-dimensional tensors. No optimality,
+axis-order independence, derivative-error or extrapolation certificate is
+claimed. No conversion to monomials or centralisation. Reused univariate
+local certificate computation is redundant work; optimization is deferred.
+
+Four additional DP/MP approximate/validated public-header registrations
+check exact inverse elevation on multiple axes, strided fibres, nonzero
+residuals, final rather than summed axis errors, identity, zero and constant
+shape, invalid axes/degrees, zero-dimensional tensors, precision and source
+independence, interval coefficients, whole-box residual inclusion and
+outward non-dyadic weights. No prior assertions, bindings, workflows or
+gitlinks changed. No local build or apply-format; CI pending. Next: native
+tensor sweeping.
