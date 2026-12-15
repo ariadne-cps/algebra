@@ -537,7 +537,7 @@ void test_composition_restriction(Testing::Context& ctx, PrecisionType<X> precis
     ctx.check([&] { return dense_zero.degree() == 4u && same(dense_zero(half), zero_value); }, "dense zero composition degree");
     ctx.check([&] { return restricted.precision() == precision && same(outer[0u], one) && same(square[2u], one); }, "precision and source independence");
     // Exercise overflow without allocating polynomials of maximum possible degree.
-    if constexpr (std::numeric_limits<DegreeType>::max() <= 65535u) {
+    if constexpr (std::numeric_limits<DegreeType>::digits <= 16) {
         const SizeType limit = std::numeric_limits<DegreeType>::max();
         const B high(limit, precision);
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, high.compose(square));

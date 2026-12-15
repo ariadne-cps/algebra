@@ -860,3 +860,25 @@ dense zeros, overflow where the degree type permits a small test,
 source independence, minimum precision, uncertain inputs and non-dyadic
 weights. No previous assertions, gitlinks, workflows or bindings changed.
 No local build or apply-format; CI pending. Next: certified degree reduction.
+
+## 2026-12-15 — GCC portability of Bernstein composition overflow test
+
+Reference b380b102516821a1126b21ab764782f7acea5305 passed macOS
+(49505290469), Windows (49505290514) and Sanitizers (49505290478).
+Ubuntu (49505290439) failed in GCC 13 Debug builds on x86 and arm;
+all six other Ubuntu jobs passed. Coverage (49505290473) failed in
+its GCC 13 Ubuntu job, with macOS coverage passing. Format failed
+(49505290510, maintainer-managed). The connector cannot retrieve the
+full compiler logs; exact remote diagnostics remain unconfirmed.
+
+The pinned Utility typedef declares DegreeType as std::uint16_t. GCC
+14.2 locally reproduces -Werror=type-limits for the newly added condition
+numeric_limits<DegreeType>::max() <= 65535u with this type; GCC diagnoses
+the comparison as always true. Comparing numeric_limits<DegreeType>::digits
+with 16 instead preserves exactly the intended unsigned degree-width gate
+and passes the same isolated compiler check. Replace only this condition.
+The high-degree polynomial, square inner polynomial and overflow exception
+assertion are unchanged. This is a targeted compiler-portability correction,
+not a confirmed diagnosis of every remote failure. No production code,
+previous assertions, bindings, workflows or gitlinks changed. No full local
+build or apply-format. CI pending; defer degree reduction until verification.
