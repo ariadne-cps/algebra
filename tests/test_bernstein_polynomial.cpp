@@ -659,6 +659,72 @@ void test_validated_degree_reduction(Testing::Context& ctx, PrecisionType<X> pre
     ctx.check([&] { return refines(X(Rational(1, 4), precision), quadratic.first[1u]) && quadratic.second.raw() >= reference_error.upper_raw(); }, "non-dyadic candidate and outward residual certificate");
 }
 
+/** @brief Check dense coefficient sweeping and the maximum discarded magnitude. */
+template<class X>
+void test_sweeping(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const X eighth(0.125_x, precision);
+    B p(4u, precision);
+    p.set_coefficient(0u, eighth);
+    p.set_coefficient(1u, -quarter);
+    p.set_coefficient(2u, one);
+    p.set_coefficient(3u, -eighth);
+    const B original = p;
+    const auto discarded = p.sweep(mag(quarter));
+    ctx.check([&] { return same(discarded, mag(quarter)); }, "maximum discarded magnitude, not sum");
+    ctx.check([&] { return p.degree() == 4u && p.number_of_terms() == 5u && p.precision() == precision; }, "dense degree and precision preserved");
+    ctx.check([&] { return same(p[0u], zero_value) && same(p[1u], zero_value) && same(p[2u], one)
+                          && same(p[3u], zero_value) && same(p[4u], zero_value); }, "inclusive threshold and retained coefficient");
+    ctx.check([&] { return same(p(half), X(0.375_x, precision)); }, "swept polynomial evaluation");
+    ctx.check([&] { return same(original[0u], eighth) && same(original[1u], -quarter) && same(original[3u], -eighth); }, "independent original copy");
+    ctx.check([&] { return same(p.sweep(mag(quarter)), mag(zero_value)); }, "repeated sweep discards nothing");
+    ctx.check([&] { return same(p.sweep(mag(zero_value)), mag(zero_value)) && same(p[2u], one); }, "zero cutoff preserves nonzero terms");
+    ctx.check([&] { return same(p.sweep(mag(one)), mag(one)) && p.degree() == 4u && same(p(half), zero_value); }, "all coefficients swept, degree retained");
+    B constant = B::constant(0u, -eighth);
+    ctx.check([&] { return same(constant.sweep(mag(quarter)), mag(eighth)) && constant.degree() == 0u && same(constant[0u], zero_value); }, "degree-zero constant sweep");
+    B elevated = B::constant(3u, quarter);
+    ctx.check([&] { return same(elevated.sweep(mag(quarter)), mag(quarter)) && elevated.degree() == 3u && same(elevated(half), zero_value); }, "elevated constant sweep");
+    B zero_polynomial(2u, precision);
+    ctx.check([&] { return same(zero_polynomial.sweep(mag(zero_value)), mag(zero_value)) && zero_polynomial.number_of_terms() == 3u; }, "dense zero sweep");
+}
+
+/** @brief Verify interval sweeping uses whole coefficient magnitudes and a uniform certificate. */
+template<class X>
+void test_validated_sweeping(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    B p(3u, precision);
+    p.set_coefficient(0u, X(-0.25_x, 0.125_x, precision));
+    p.set_coefficient(1u, X(-2.0_x, 2.0_x, precision));
+    p.set_coefficient(2u, X(0.125_x, 0.25_x, precision));
+    p.set_coefficient(3u, X(-0.125_x, 0.0_x, precision));
+    const B original = p;
+    const auto error = p.sweep(mag(quarter));
+    ctx.check([&] { return same(error, mag(quarter)) && same(p[1u], original[1u]); }, "whole magnitude retains wide zero-centered interval");
+    ctx.check([&] { return same(p[0u], zero_value) && same(p[2u], zero_value) && same(p[3u], zero_value); }, "discard entire small intervals");
+    const X remainder(-error.raw(), error.raw());
+    // The independently known residual control coefficients are small, zero, small, small.
+    B residual(3u, precision);
+    residual.set_coefficient(0u, original[0u]);
+    residual.set_coefficient(2u, original[2u]);
+    residual.set_coefficient(3u, original[3u]);
+    ctx.check([&] { return refines(range(residual), remainder); }, "convex-hull certificate for discarded intervals");
+    for (const X& point : {zero_value, quarter, half, one}) {
+        ctx.check([&] { return refines(original(point), p(point) + remainder); }, "point inclusion with discarded remainder");
+    }
+    const X third(Rational(1, 3), precision);
+    B non_dyadic = B::constant(1u, third);
+    const auto non_dyadic_error = non_dyadic.sweep(mag(third));
+    ctx.check([&] { return non_dyadic_error.raw() >= third.upper_raw() && same(non_dyadic[0u], zero_value) && same(non_dyadic[1u], zero_value); }, "outward non-dyadic discarded magnitude");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -780,6 +846,20 @@ int main(int argc, char** argv) {
     suite.add("degree reduction validated MP128", [](Testing::Context& ctx) {
         test_degree_reduction<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_validated_degree_reduction<FloatMPBounds>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("sweeping approximate DP", [](Testing::Context& ctx) {
+        test_sweeping<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("sweeping approximate MP128", [](Testing::Context& ctx) {
+        test_sweeping<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("sweeping validated DP", [](Testing::Context& ctx) {
+        test_sweeping<FloatDPBounds>(ctx, dp);
+        test_validated_sweeping<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("sweeping validated MP128", [](Testing::Context& ctx) {
+        test_sweeping<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_validated_sweeping<FloatMPBounds>(ctx, MultiplePrecision(128u));
     });
     return Testing::run_suite(suite, argc, argv);
 }

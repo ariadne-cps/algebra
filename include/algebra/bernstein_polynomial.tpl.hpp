@@ -490,6 +490,23 @@ auto UnivariateBernsteinPolynomial<X>::antidifferentiate(SizeType coordinate) ->
 }
 
 template<class X>
+auto UnivariateBernsteinPolynomial<X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
+    ARIADNE_PRECONDITION(cutoff.raw() >= 0);
+    const X zero = this->zero_coefficient();
+    auto discarded = mag(zero);
+    for (X& coefficient : this->_coefficients) {
+        const auto magnitude = mag(coefficient);
+        if (magnitude.raw() <= cutoff.raw()) {
+            if (magnitude.raw() > discarded.raw()) {
+                discarded = magnitude;
+            }
+            coefficient = zero;
+        }
+    }
+    return discarded;
+}
+
+template<class X>
 auto UnivariateBernsteinPolynomial<X>::sup_norm() const -> MagType<X> {
     auto result = mag(this->zero_coefficient());
     for (const X& coefficient : this->_coefficients) {

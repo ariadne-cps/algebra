@@ -921,3 +921,35 @@ Point checks supplement, rather than establish, the mathematical certificate.
 No previous assertions, workflows, bindings or gitlinks changed. No local
 build or apply-format; CI pending. Next: native coefficient sweeping and
 mixed evaluation, then Python parity.
+
+## 2026-12-15 — Native univariate Bernstein coefficient sweeping
+
+Reference 2cfb85ff34d96fe1270d356937cb6bdb49530fbe passed Ubuntu
+(49540953470), macOS (49540953471), Windows (49540953357), Coverage
+(49540953538) and Sanitizers (49540953380); Format failed (49540953524,
+maintainer-managed). All 32 Bernstein registrations verified by functional CI.
+
+Add in-place sweep(cutoff), using the stored nonnegative cutoff and whole
+coefficient magnitudes. Set eligible coefficients to zero, including endpoints
+and degree-zero constants, without dropping any dense coefficient slots or
+changing representation degree or precision. Return the maximum discarded
+magnitude (zero if none). The residual has exactly the discarded control
+coefficients and zero elsewhere; nonnegative basis functions and partition
+of unity give the uniform error bound on [0,1]. Unlike Chebyshev sweeping,
+no sum of discarded magnitudes is necessary. For Bounds the magnitudes
+are outward upper bounds; for Approximation the result is an estimate.
+Unchanged coefficients need not be subtracted as independent intervals;
+this avoids artificial residuals caused by dependency loss. No implicit
+degree reduction, centralisation, derivative-error guarantee or outside-box
+certificate. A future model must accumulate the certified magnitude into
+its remainder with outward arithmetic. Dense sweeping is linear in degree
+and does not reduce allocation size or the cost of the current de Casteljau
+kernel; a separate degree-reduction policy is needed for that goal.
+
+Four additional DP/MP approximate/validated public-header registrations
+check inclusive cutoff, maximum rather than sum, signs, endpoints, repeated
+and zero cutoff, all coefficients discarded, dense degree and precision,
+source independence, constants, whole uncertain magnitudes, analytic
+residual hull and pointwise inclusion, and non-dyadic outward magnitude.
+No previous assertions, bindings, workflows or gitlinks changed. No local
+build or apply-format; CI pending. Next: mixed evaluation and Python parity.

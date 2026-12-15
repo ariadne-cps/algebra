@@ -203,6 +203,13 @@ class UnivariateBernsteinPolynomial {
     /** @brief Raise the polynomial to a nonnegative integer power. */
     friend UnivariateBernsteinPolynomial<X> pow(const UnivariateBernsteinPolynomial<X>& p, Nat exponent) { return p.power(exponent); }
 
+    /** @brief Set coefficients with magnitude at most the stored cutoff to zero in place.
+     *  Preserve the dense representation degree and precision.
+     *  Return the largest discarded magnitude, a uniform error bound on [0,1]
+     *  for Bounds coefficients and a numerical estimate for Approximation.
+     */
+    MagType<X> sweep(const MagType<X>& cutoff);
+
     /** @brief Maximum control coefficient magnitude on [0,1].
      *  Certified supremum norm upper bound for Bounds, numerical estimate for Approximation.
      */
