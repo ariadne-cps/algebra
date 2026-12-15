@@ -92,6 +92,17 @@ class UnivariateBernsteinPolynomial {
     friend X evaluate(const UnivariateBernsteinPolynomial<X>& p, const X& argument) {
         return p(argument);
     }
+    /** @brief Evaluate with a compatible argument type in the promoted arithmetic type.
+     *  As for Chebyshev, ArithmeticType<X,Y> determines the result paradigm.
+     *  Bounds with a raw Float retain validated arithmetic. An approximate
+     *  argument or coefficient type can produce an approximate result.
+     *  For floating operands of the same precision family, use the minimum
+     *  working precision; other compatible types follow their own arithmetic.
+     */
+    template<class Y>
+    friend auto evaluate(const UnivariateBernsteinPolynomial<X>& p, const Y& argument) -> ArithmeticType<X, Y> {
+        return p._evaluate(argument);
+    }
 
     /** @brief Elevate to a representation degree at least the current degree.
      *  Bounds coefficients enclose the exact elevated coefficients; rounding can widen the hull.
@@ -225,6 +236,39 @@ class UnivariateBernsteinPolynomial {
     }
 
   private:
+    /** @brief Shared native evaluation kernel for homogeneous and mixed arguments. */
+    template<class Y>
+    auto _evaluate(const Y& argument) const -> ArithmeticType<X, Y> {
+        using R = ArithmeticType<X, Y>;
+        const auto recurrence = [&](const R& point, const R& complement, const auto& convert) -> R {
+            std::vector<R> work;
+            work.reserve(this->_coefficients.size());
+            for (const X& coefficient : this->_coefficients) {
+                work.emplace_back(convert(coefficient));
+            }
+            for (SizeType active = work.size(); active > 1u; --active) {
+                for (SizeType i = 0u; i + 1u < active; ++i) {
+                    work[i] = complement * work[i] + point * work[i + 1u];
+                }
+            }
+            return work.front();
+        };
+        if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>)
+                      && requires { { argument.precision() } -> Same<PrecisionType>; }) {
+            const auto pr = min(this->precision(), argument.precision());
+            // Promote before reducing precision, in particular for raw Float -> Bounds.
+            const R point(R(argument), pr);
+            const R complement = R(1u, pr) - point;
+            return recurrence(point, complement, [&](const X& coefficient) { return R(R(coefficient), pr); });
+        } else {
+            const R point(argument);
+            const R zero = point * 0;
+            const R complement = (zero + 1) - point;
+            // Lift constant coefficients into the argument's arithmetic space.
+            return recurrence(point, complement, [&](const X& coefficient) -> R { return zero + coefficient; });
+        }
+    }
+
     /** @brief Apply a binary operation to elevated coefficients at minimum precision. */
     template<class Operation>
     UnivariateBernsteinPolynomial<X> _combine(const UnivariateBernsteinPolynomial<X>& other, Operation operation) const;

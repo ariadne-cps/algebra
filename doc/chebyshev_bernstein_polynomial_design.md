@@ -953,3 +953,38 @@ source independence, constants, whole uncertain magnitudes, analytic
 residual hull and pointwise inclusion, and non-dyadic outward magnitude.
 No previous assertions, bindings, workflows or gitlinks changed. No local
 build or apply-format; CI pending. Next: mixed evaluation and Python parity.
+
+## 2026-12-15 — Native univariate Bernstein mixed arithmetic evaluation
+
+Reference bcb83975c5f347da9ade8f2215699f4870740261 passed Ubuntu
+(49543642676), macOS (49543642619), Windows (49543642707), Coverage
+(49543642649) and Sanitizers (49543642566); Format failed (49543642780,
+maintainer-managed). All 36 Bernstein registrations verified by functional CI.
+
+Align the free evaluate(p,y) interface with the existing Chebyshev template:
+ArithmeticType<X,Y> determines the result type. Reuse a single native de
+Casteljau recurrence for homogeneous and heterogeneous evaluations. For
+floating operands of the same precision family with Bounds or Approximation
+result, convert to the result type before converting to the minimum working
+precision. In particular a raw Float becomes an exact Bounds singleton at
+its original precision, then is rounded outward at working precision.
+Mixed approximate and validated operands follow the arithmetic promotion
+rules: an approximate result is not a certificate. Other compatible types
+use their own arithmetic and lift constants into the promoted space; no
+claim of exhaustive arbitrary-type or cross-DP/MP support. No new public
+concept, basis conversion or centralisation. The native operator() retains
+its signature and same-type numerical path. Polynomial evaluation outside
+[0,1] does not certify a function-model remainder there. Interval dependency
+loss remains possible. Taylor's existing model evaluation adds a remainder
+in its validated path; polynomial evaluation alone does not.
+
+Four additional DP/MP approximate/validated public-header registrations
+check raw and native argument parity, analytic values, endpoints, extension,
+zeros, constants, uncertain coefficients, outward non-dyadic evaluation,
+minimum MP precision in both operand directions, outward conversion of a
+high-precision raw argument, and approximate/validated mixed result types
+and values. No existing assertions, bindings, workflows or gitlinks changed.
+The earlier raw-only draft 6c19546916d28e624abf329c096b5d2f958dd258 was not
+published on main; replace its proposal before publication rather than add
+a corrective commit. No local full build or apply-format; CI pending.
+Next: Python parity and A2 closure audit.

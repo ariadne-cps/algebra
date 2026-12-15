@@ -725,6 +725,92 @@ void test_validated_sweeping(Testing::Context& ctx, PrecisionType<X> precision) 
     ctx.check([&] { return non_dyadic_error.raw() >= third.upper_raw() && same(non_dyadic[0u], zero_value) && same(non_dyadic[1u], zero_value); }, "outward non-dyadic discarded magnitude");
 }
 
+/** @brief Check raw Float evaluation for both coefficient paradigms. */
+template<class X>
+void test_mixed_evaluation(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    using F = Float<PrecisionType<X>>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const F raw_point(0.5_x, precision);
+    const B square = B::basis(2u, 2u, precision);
+    static_assert(Same<decltype(evaluate(square, raw_point)), X>);
+    ctx.check([&] { return same(evaluate(square, raw_point), X(0.25_x, precision)); }, "raw quadratic evaluation");
+    ctx.check([&] { return same(evaluate(square, F(2u, precision)), X(4u, precision)); }, "raw extrapolation");
+    ctx.check([&] { return same(evaluate(square, F(0u, precision)), zero_value) && same(evaluate(square, F(1u, precision)), one); }, "raw endpoints");
+    ctx.check([&] { return same(evaluate(square, raw_point), evaluate(square, half)) && evaluate(square, raw_point).precision() == precision; }, "native argument parity");
+    ctx.check([&] { return same(evaluate(B(3u, precision), raw_point), zero_value); }, "dense zero");
+    ctx.check([&] { return same(evaluate(B::constant(0u, one), raw_point), one); }, "degree-zero constant");
+}
+
+/** @brief Ensure mixed arguments preserve interval coefficients and outward rounding. */
+template<class X>
+void test_validated_mixed_evaluation(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    using F = Float<PrecisionType<X>>;
+    B p(2u, precision);
+    p.set_coefficient(0u, X(2.0_x, 3.0_x, precision));
+    p.set_coefficient(1u, X(-1.0_x, 1.0_x, precision));
+    p.set_coefficient(2u, X(4.0_x, 5.0_x, precision));
+    const F raw_point(0.5_x, precision);
+    ctx.check([&] { return same(evaluate(p, raw_point), X(1.0_x, 2.5_x, precision)); }, "analytic uncertain coefficient enclosure");
+    ctx.check([&] { return same(evaluate(p, F(0u, precision)), p[0u]) && same(evaluate(p, F(1u, precision)), p[2u]); }, "uncertain endpoints");
+    const X uncertain(-2.0_x, 3.0_x, precision);
+    ctx.check([&] { return same(evaluate(B::constant(0u, uncertain), raw_point), uncertain); }, "uncertain degree-zero constant");
+    const B non_dyadic = B::constant(0u, X(Rational(1, 3), precision)) * B::coordinate(precision);
+    ctx.check([&] { return refines(X(Rational(1, 6), precision), evaluate(non_dyadic, raw_point)); }, "non-dyadic outward result");
+}
+
+/** @brief Verify minimum working precision for MP raw arguments in both directions. */
+template<class X>
+void test_mixed_evaluation_precision(Testing::Context& ctx) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const MultiplePrecision low(64u);
+    const MultiplePrecision high(128u);
+    const B high_polynomial = B::basis(2u, 2u, high);
+    const B low_polynomial = B::basis(2u, 2u, low);
+    const FloatMP low_point(0.5_x, low);
+    const FloatMP high_point(0.5_x, high);
+    const X left = evaluate(high_polynomial, low_point);
+    const X right = evaluate(low_polynomial, high_point);
+    ctx.check([&] { return left.precision() == low && right.precision() == low && same(left, X(0.25_x, low)) && same(right, left); }, "minimum raw operand precision");
+    ctx.check([&] { return high_polynomial.precision() == high && low_polynomial.precision() == low; }, "source precision unchanged");
+}
+
+/** @brief Verify the promoted arithmetic type for mixed validated and approximate operands. */
+template<class PR>
+void test_mixed_paradigm_evaluation(Testing::Context& ctx, PR precision) {
+    using A = FloatApproximation<PR>;
+    using V = FloatBounds<PR>;
+    using BA = UnivariateBernsteinPolynomial<A>;
+    using BV = UnivariateBernsteinPolynomial<V>;
+    const A approximate_point(0.5_x, precision);
+    const V validated_point(0.5_x, precision);
+    const BV validated_polynomial = BV::basis(2u, 2u, precision);
+    const BA approximate_polynomial = BA::basis(2u, 2u, precision);
+    static_assert(Same<decltype(evaluate(validated_polynomial, approximate_point)), ArithmeticType<V, A>>);
+    static_assert(Same<decltype(evaluate(approximate_polynomial, validated_point)), ArithmeticType<A, V>>);
+    static_assert(Same<ArithmeticType<V, A>, A>);
+    static_assert(Same<ArithmeticType<A, V>, A>);
+    ctx.check([&] { return same(evaluate(validated_polynomial, approximate_point), A(0.25_x, precision)); }, "validated coefficients with approximate argument");
+    ctx.check([&] { return same(evaluate(approximate_polynomial, validated_point), A(0.25_x, precision)); }, "approximate coefficients with validated argument");
+    const BV uncertain = BV::constant(0u, V(1.0_x, 3.0_x, precision));
+    ctx.check([&] { return same(evaluate(uncertain, approximate_point), A(2u, precision)); }, "approximate result uses approximate coefficient conversion");
+}
+
+/** @brief A high precision raw argument must not be rounded to a singleton at lower precision. */
+void test_validated_raw_argument_rounding(Testing::Context& ctx) {
+    const MultiplePrecision low(64u);
+    const MultiplePrecision high(128u);
+    const FloatMP point(Rational(1, 3), near, high);
+    const auto identity = UnivariateBernsteinPolynomial<FloatMPBounds>::coordinate(low);
+    const FloatMPBounds expected(FloatMPBounds(point), low);
+    const auto actual = evaluate(identity, point);
+    ctx.check([&] { return actual.precision() == low && refines(expected, actual); }, "outward conversion of raw MP argument");
+    ctx.check([&] { return expected.lower_raw() < expected.upper_raw(); }, "raw argument requires rounding at working precision");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -860,6 +946,25 @@ int main(int argc, char** argv) {
     suite.add("sweeping validated MP128", [](Testing::Context& ctx) {
         test_sweeping<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_validated_sweeping<FloatMPBounds>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("mixed evaluation approximate DP", [](Testing::Context& ctx) {
+        test_mixed_evaluation<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("mixed evaluation approximate MP128", [](Testing::Context& ctx) {
+        test_mixed_evaluation<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_mixed_evaluation_precision<FloatMPApproximation>(ctx);
+    });
+    suite.add("mixed evaluation validated DP", [](Testing::Context& ctx) {
+        test_mixed_evaluation<FloatDPBounds>(ctx, dp);
+        test_validated_mixed_evaluation<FloatDPBounds>(ctx, dp);
+        test_mixed_paradigm_evaluation(ctx, dp);
+    });
+    suite.add("mixed evaluation validated MP128", [](Testing::Context& ctx) {
+        test_mixed_evaluation<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_validated_mixed_evaluation<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_mixed_evaluation_precision<FloatMPBounds>(ctx);
+        test_validated_raw_argument_rounding(ctx);
+        test_mixed_paradigm_evaluation(ctx, MultiplePrecision(128u));
     });
     return Testing::run_suite(suite, argc, argv);
 }

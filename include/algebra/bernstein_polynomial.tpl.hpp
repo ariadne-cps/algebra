@@ -100,20 +100,7 @@ Void UnivariateBernsteinPolynomial<X>::set_coefficient(SizeType index, const X& 
 
 template<class X>
 X UnivariateBernsteinPolynomial<X>::operator()(const X& argument) const {
-    const auto pr = min(this->precision(), argument.precision());
-    const X point(argument, pr);
-    const X complement = X(1u, pr) - point;
-    std::vector<X> work;
-    work.reserve(this->_coefficients.size());
-    for (const X& coefficient : this->_coefficients) {
-        work.emplace_back(coefficient, pr);
-    }
-    for (SizeType active = work.size(); active > 1u; --active) {
-        for (SizeType i = 0u; i + 1u < active; ++i) {
-            work[i] = complement * work[i] + point * work[i + 1u];
-        }
-    }
-    return work.front();
+    return this->_evaluate(argument);
 }
 
 template<class X>
