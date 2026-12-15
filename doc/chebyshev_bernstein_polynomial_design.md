@@ -827,3 +827,36 @@ of invalid degree and cardinality, exact binomial weights beyond 64 bits,
 non-dyadic weights, uncertain coefficients and interval round-trip inclusion.
 No previous assertions, gitlinks, workflows or bindings changed. No local
 build or apply-format; CI pending. Next: native composition and affine pullback.
+
+## 2026-12-15 — Native univariate Bernstein composition and affine pullback
+
+Reference 1470784306ade8edda268b87b3cfc13a28dfe008 passed Ubuntu
+(49501698497), macOS (49501698463), Coverage (49501698553) and Sanitizers
+(49501698476). Windows (49501698457) passed;
+Format failed (49501698531, maintainer-managed). All 24 Bernstein cases
+are verified on the completed functional workflows.
+
+Add member and free compose(p,q) using the de Casteljau recurrence in the
+native polynomial algebra. Start from degree-zero outer control coefficients;
+combine adjacent entries as (1-q)*left + q*right. Each level grows the
+representation degree by deg(q); the final degree is deg(p)*deg(q),
+including dense zeros and elevated constants. Check degree and cardinality
+before constructing intermediates. Degree-zero inputs use the scalar paths.
+Convert all inputs at minimum operand precision. The affine pullback
+uses the degree-one argument with control coefficients offset and
+ offset+scale. Preserve the outer degree even when scale is zero. Negative
+scale, degenerate maps and polynomial extension outside [0,1] are allowed;
+only images contained in [0,1] are subinterval restrictions. Model remainder
+validity requires a separate containment proof. Bounds enclose the exact
+coefficient operations but dependencies in the recurrence may be lost.
+No monomial conversion or centralisation. This is a correctness-first
+algorithm with potentially expensive repeated native products and storage;
+benchmark before optimization. No claim of optimal complexity or tightness.
+
+Four additional public-header DP/MP approximate/validated registrations
+check nonlinear composition, analytic affine coefficients, subdivision
+agreement, identity/reversal/collapse/extension, degree-zero inputs,
+dense zeros, overflow where the degree type permits a small test,
+source independence, minimum precision, uncertain inputs and non-dyadic
+weights. No previous assertions, gitlinks, workflows or bindings changed.
+No local build or apply-format; CI pending. Next: certified degree reduction.

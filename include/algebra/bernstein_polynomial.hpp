@@ -104,6 +104,24 @@ class UnivariateBernsteinPolynomial {
      */
     std::pair<UnivariateBernsteinPolynomial<X>, UnivariateBernsteinPolynomial<X>> subdivide(const X& split) const;
 
+    /** @brief Compose with another Bernstein polynomial by polynomial de Casteljau.
+     *  Output representation degree is the product of the input degrees.
+     *  Working precision is the minimum operand precision. No domain containment is required.
+     */
+    UnivariateBernsteinPolynomial<X> compose(const UnivariateBernsteinPolynomial<X>& inner) const;
+    /** @brief Native polynomial composition p(q(u)). */
+    friend UnivariateBernsteinPolynomial<X> compose(const UnivariateBernsteinPolynomial<X>& p, const UnivariateBernsteinPolynomial<X>& q) {
+        return p.compose(q);
+    }
+    /** @brief Pull back by u=offset+scale*t, preserving representation degree.
+     *  A subinterval restriction only if the image lies in [0,1].
+     */
+    UnivariateBernsteinPolynomial<X> affine_restrict(const X& offset, const X& scale) const;
+    /** @brief Return the affine polynomial pullback. */
+    friend UnivariateBernsteinPolynomial<X> affine_restrict(const UnivariateBernsteinPolynomial<X>& p, const X& offset, const X& scale) {
+        return p.affine_restrict(offset, scale);
+    }
+
     /** @brief Add polynomials after elevation to the maximum representation degree.
      *  Elevation uses each source precision, then arithmetic uses the minimum operand precision.
      */

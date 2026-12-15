@@ -496,6 +496,101 @@ void test_validated_basis_conversion(Testing::Context& ctx, PrecisionType<X> pre
     }
 }
 
+/** @brief Check polynomial composition and affine pullbacks in the native basis. */
+template<class X>
+void test_composition_restriction(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const B x = B::coordinate(precision);
+    const B square = x * x;
+    const B fourth = compose(square, square);
+    ctx.check([&] { return fourth.degree() == 4u && same(fourth[4u], one) && same(fourth(half), X(0.0625_x, precision)); }, "quadratic outer and inner");
+    for (SizeType i = 0u; i < 4u; ++i) {
+        ctx.check([&] { return same(fourth[i], zero_value); }, "fourth power support");
+    }
+    const B outer = B::constant(2u, one) + square;
+    const B restricted = affine_restrict(outer, quarter, half);
+    ctx.check([&] { return restricted.degree() == 2u && same(restricted[0u], X(1.0625_x, precision)) && same(restricted[1u], X(1.1875_x, precision)) && same(restricted[2u], X(1.5625_x, precision)); }, "analytic affine coefficients");
+    for (const X& point : {zero_value, quarter, half, one}) {
+        ctx.check([&] { return same(restricted(point), outer(quarter + half * point)); }, "affine evaluation");
+        ctx.check([&] { return same(outer.affine_restrict(one, -one)(point), outer(one - point)); }, "reversed interval");
+        ctx.check([&] { return same(outer.affine_restrict(zero_value, one)(point), outer(point)); }, "identity pullback");
+        ctx.check([&] { return same(outer.affine_restrict(quarter, zero_value)(point), outer(quarter)); }, "collapsed interval");
+        ctx.check([&] { return same(outer.affine_restrict(one, one)(point), outer(one + point)); }, "polynomial extension outside unit interval");
+    }
+    ctx.check([&] { return outer.affine_restrict(quarter, zero_value).degree() == 2u; }, "collapsed pullback retains representation degree");
+    const auto children = square.subdivide(half);
+    const B left = square.affine_restrict(zero_value, half);
+    const B right = square.affine_restrict(half, half);
+    for (SizeType i = 0u; i <= 2u; ++i) {
+        ctx.check([&] { return same(left[i], children.first[i]) && same(right[i], children.second[i]); }, "subdivision coefficient equivalence");
+    }
+    const B scalar_inner = B::constant(0u, half);
+    const B scalar_result = outer.compose(scalar_inner);
+    ctx.check([&] { return scalar_result.degree() == 0u && same(scalar_result[0u], X(1.25_x, precision)); }, "degree-zero inner");
+    const B scalar_outer = B::constant(0u, quarter);
+    ctx.check([&] { return scalar_outer.compose(square).degree() == 0u && same(scalar_outer.compose(square)[0u], quarter); }, "degree-zero outer");
+    const B dense_zero = B(2u, precision).compose(square);
+    ctx.check([&] { return dense_zero.degree() == 4u && same(dense_zero(half), zero_value); }, "dense zero composition degree");
+    ctx.check([&] { return restricted.precision() == precision && same(outer[0u], one) && same(square[2u], one); }, "precision and source independence");
+    // Exercise overflow without allocating polynomials of maximum possible degree.
+    if constexpr (std::numeric_limits<DegreeType>::max() <= 65535u) {
+        const SizeType limit = std::numeric_limits<DegreeType>::max();
+        const B high(limit, precision);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, high.compose(square));
+    }
+}
+
+/** @brief Check uncertain composition and affine maps against analytic enclosures. */
+template<class X>
+void test_validated_composition_restriction(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    B outer(1u, precision);
+    outer.set_coefficient(0u, X(1.0_x, 2.0_x, precision));
+    outer.set_coefficient(1u, X(3.0_x, 4.0_x, precision));
+    const B restricted = outer.affine_restrict(quarter, quarter);
+    ctx.check([&] { return same(restricted[0u], X(1.5_x, 2.5_x, precision)) && same(restricted[1u], X(2.0_x, 3.0_x, precision)); }, "uncertain outer affine coefficients");
+    B inner(1u, precision);
+    inner.set_coefficient(0u, X(0.25_x, 0.5_x, precision));
+    inner.set_coefficient(1u, X(0.5_x, 0.75_x, precision));
+    const B identity = B::coordinate(precision);
+    const B preserved = identity.compose(inner);
+    ctx.check([&] { return same(preserved[0u], inner[0u]) && same(preserved[1u], inner[1u]); }, "uncertain inner identity");
+    const B composed = outer.compose(inner);
+    ctx.check([&] { return refines(X(1.5_x, 3.0_x, precision), composed[0u]) && refines(X(2.0_x, 3.5_x, precision), composed[1u]); }, "independent analytic uncertain endpoint enclosures");
+    const B uncertain_map = identity.affine_restrict(X(0.0_x, 0.25_x, precision), half);
+    ctx.check([&] { return same(uncertain_map[0u], X(0.0_x, 0.25_x, precision)) && same(uncertain_map[1u], X(0.5_x, 0.75_x, precision)); }, "uncertain affine map coefficients");
+    const B nonlinear = (one - identity) * identity;
+    const B quadratic = identity * identity;
+    const B nonlinear_composed = nonlinear.compose(quadratic);
+    ctx.check([&] { return nonlinear_composed.degree() == 4u && refines(X(Rational(1, 6), precision), nonlinear_composed[2u]) && same(nonlinear_composed[3u], X(0.5_x, precision)); }, "non-dyadic native composition weights");
+    for (const X& point : {zero_value, quarter, half, one}) {
+        ctx.check([&] { return refines(nonlinear(quadratic(point)), nonlinear_composed(point)); }, "point evaluation inclusion for dyadic arguments");
+    }
+}
+
+/** @brief Verify working precision in both composition paths. */
+template<class X>
+void test_mixed_precision_composition_restriction(Testing::Context& ctx) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const MultiplePrecision low(64u);
+    const MultiplePrecision high(128u);
+    const B outer = B::coordinate(high) * B::coordinate(high);
+    const B inner = B::coordinate(low);
+    const X half(0.5_x, low);
+    const B result = outer.compose(inner);
+    ctx.check([&] { return result.precision() == low && same(result(half), X(0.25_x, low)); }, "mixed precision composition");
+    const B restricted = outer.affine_restrict(X(0u, high), half);
+    ctx.check([&] { return restricted.precision() == low && same(restricted(half), X(0.0625_x, low)) && outer.precision() == high; }, "mixed precision affine pullback");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -587,6 +682,22 @@ int main(int argc, char** argv) {
     suite.add("basis conversion validated MP128", [](Testing::Context& ctx) {
         test_basis_conversion<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_validated_basis_conversion<FloatMPBounds>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("composition and affine restriction approximate DP", [](Testing::Context& ctx) {
+        test_composition_restriction<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("composition and affine restriction approximate MP128", [](Testing::Context& ctx) {
+        test_composition_restriction<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_mixed_precision_composition_restriction<FloatMPApproximation>(ctx);
+    });
+    suite.add("composition and affine restriction validated DP", [](Testing::Context& ctx) {
+        test_composition_restriction<FloatDPBounds>(ctx, dp);
+        test_validated_composition_restriction<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("composition and affine restriction validated MP128", [](Testing::Context& ctx) {
+        test_composition_restriction<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_validated_composition_restriction<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_mixed_precision_composition_restriction<FloatMPBounds>(ctx);
     });
     return Testing::run_suite(suite, argc, argv);
 }

@@ -371,6 +371,51 @@ auto UnivariateBernsteinPolynomial<X>::power(Nat exponent) const -> UnivariateBe
 }
 
 template<class X>
+auto UnivariateBernsteinPolynomial<X>::compose(const UnivariateBernsteinPolynomial<X>& inner) const -> UnivariateBernsteinPolynomial<X> {
+    const SizeType n = this->degree();
+    const SizeType m = inner.degree();
+    ARIADNE_PRECONDITION(m == 0u || n <= std::numeric_limits<DegreeType>::max() / m);
+    ARIADNE_PRECONDITION(m == 0u || n <= (std::numeric_limits<SizeType>::max() - 1u) / m);
+    const auto pr = min(this->precision(), inner.precision());
+    if (n == 0u) {
+        return constant(0u, X(this->_coefficients.front(), pr));
+    }
+    if (m == 0u) {
+        return constant(0u, (*this)(X(inner._coefficients.front(), pr)));
+    }
+    // Reject an unrepresentable result cardinality before constructing intermediates.
+    ARIADNE_PRECONDITION(n * m < this->_coefficients.max_size());
+    UnivariateBernsteinPolynomial<X> argument(m, pr);
+    for (SizeType i = 0u; i <= m; ++i) {
+        argument._coefficients[i] = X(inner._coefficients[i], pr);
+    }
+    const auto complement = X(1u, pr) - argument;
+    std::vector<UnivariateBernsteinPolynomial<X>> work;
+    work.reserve(this->number_of_terms());
+    for (const X& coefficient : this->_coefficients) {
+        work.push_back(constant(0u, X(coefficient, pr)));
+    }
+    // Each level increases the representation degree by m. Both summands
+    // have identical degrees, so no additional elevation is required.
+    for (SizeType active = work.size(); active > 1u; --active) {
+        for (SizeType i = 0u; i + 1u < active; ++i) {
+            work[i] = complement * work[i] + argument * work[i + 1u];
+        }
+    }
+    return std::move(work.front());
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::affine_restrict(const X& offset, const X& scale) const -> UnivariateBernsteinPolynomial<X> {
+    const auto pr = min(this->precision(), min(offset.precision(), scale.precision()));
+    const X left(offset, pr);
+    UnivariateBernsteinPolynomial<X> argument(1u, pr);
+    argument._coefficients[0u] = left;
+    argument._coefficients[1u] = left + X(scale, pr);
+    return this->compose(argument);
+}
+
+template<class X>
 auto UnivariateBernsteinPolynomial<X>::differentiate(SizeType coordinate) -> UnivariateBernsteinPolynomial<X>& {
     ARIADNE_PRECONDITION(coordinate == 0u);
     const SizeType n = this->degree();
