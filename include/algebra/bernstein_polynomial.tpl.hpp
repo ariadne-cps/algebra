@@ -138,6 +138,48 @@ auto UnivariateBernsteinPolynomial<X>::elevate_degree(SizeType target_degree) co
 }
 
 template<class X>
+auto UnivariateBernsteinPolynomial<X>::reduce_degree(SizeType target_degree) const
+    -> std::pair<UnivariateBernsteinPolynomial<X>, MagType<X>> {
+    ARIADNE_PRECONDITION(target_degree <= this->degree());
+    if (target_degree == this->degree()) {
+        return {*this, mag(this->zero_coefficient())};
+    }
+    const auto pr = this->precision();
+    auto candidate = *this;
+    // Invert one elevation from both endpoints, stopping each recurrence at the middle.
+    // These are candidate coefficients, not a certificate of exact degree reduction.
+    while (candidate.degree() > target_degree) {
+        const SizeType n = candidate.degree();
+        UnivariateBernsteinPolynomial<X> lower(n - 1u, pr);
+        if (n == 1u) {
+            lower._coefficients[0u] = hlf(candidate._coefficients[0u]) + hlf(candidate._coefficients[1u]);
+        } else {
+            lower._coefficients.front() = candidate._coefficients.front();
+            lower._coefficients.back() = candidate._coefficients.back();
+            const X factor(static_cast<Nat>(n), pr);
+            for (SizeType i = 1u; i <= (n - 1u) / 2u; ++i) {
+                const SizeType j = n - 1u - i;
+                const X weight(static_cast<Nat>(i), pr);
+                const X denominator(static_cast<Nat>(n - i), pr);
+                const X left = (factor * candidate._coefficients[i] - weight * lower._coefficients[i - 1u]) / denominator;
+                const X right = (factor * candidate._coefficients[j + 1u] - weight * lower._coefficients[j + 1u]) / denominator;
+                if (i == j) {
+                    lower._coefficients[i] = hlf(left) + hlf(right);
+                } else {
+                    lower._coefficients[i] = left;
+                    lower._coefficients[j] = right;
+                }
+            }
+        }
+        candidate = std::move(lower);
+    }
+    // Subtraction elevates the candidate to the original degree using native arithmetic.
+    // Partition of unity bounds every residual value by the largest coefficient magnitude.
+    const auto error = (*this - candidate).sup_norm();
+    return {std::move(candidate), error};
+}
+
+template<class X>
 auto UnivariateBernsteinPolynomial<X>::subdivide(const X& split) const
     -> std::pair<UnivariateBernsteinPolynomial<X>, UnivariateBernsteinPolynomial<X>> {
     if constexpr (Same<X, FloatBounds<PrecisionType>>) {
@@ -445,6 +487,18 @@ auto UnivariateBernsteinPolynomial<X>::antidifferentiate(SizeType coordinate) ->
     }
     *this = std::move(result);
     return *this;
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::sup_norm() const -> MagType<X> {
+    auto result = mag(this->zero_coefficient());
+    for (const X& coefficient : this->_coefficients) {
+        const auto magnitude = mag(coefficient);
+        if (magnitude.raw() > result.raw()) {
+            result = magnitude;
+        }
+    }
+    return result;
 }
 
 template<class X>

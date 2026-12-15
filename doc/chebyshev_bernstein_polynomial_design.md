@@ -882,3 +882,42 @@ assertion are unchanged. This is a targeted compiler-portability correction,
 not a confirmed diagnosis of every remote failure. No production code,
 previous assertions, bindings, workflows or gitlinks changed. No full local
 build or apply-format. CI pending; defer degree reduction until verification.
+
+## 2026-12-15 — Native univariate Bernstein degree reduction and residual bound
+
+Reference 95e961210dfd5a81e65d05faaf63ff5456b60b4c passed Ubuntu
+(49506325605), macOS (49506325119), Windows (49506325023), Coverage
+(49506325019) and Sanitizers (49506325367); Format failed (49506325117,
+maintainer-managed). All 28 Bernstein registrations verified by functional CI.
+
+Add nonmutating reduce_degree(target_degree), returning a lower-degree
+candidate and the magnitude bound of its residual. Reject target degrees
+above the source; an unchanged degree returns an independent copy and zero
+perturbation, retaining the same coefficient family. Invert elevation one
+step at a time from both endpoints, stopping each recurrence at the middle;
+average the two candidates at a shared middle index, and average endpoints
+for degree one to zero. This is a candidate construction, not a guarantee of
+optimal approximation, exact reduction, or numerical stability at large
+magnitudes or degrees. It uses no conversion to monomials or expansion
+centre. Certify the result separately by elevating the final candidate to
+the original degree and subtracting from the original in Bounds arithmetic.
+The largest residual coefficient magnitude bounds the uniform absolute error
+on [0,1] by partition of unity. The new sup_norm member and free function
+compute the maximum coefficient magnitude, not their sum. For genuine degree
+reduction, interval subtraction gives an enclosure even without retaining
+coefficient correlations; it can overestimate the necessary remainder.
+Approximation returns a numerical estimate only. No derivative-error or
+outside-domain certificate; a future model must add the certified residual
+outwardly to its previous remainder. No implicit error budget or acceptance
+policy is imposed. Repeated inverse/elevation steps cost quadratic time in
+the source degree in the worst case; benchmark quality and cost separately.
+
+Four additional DP/MP approximate/validated public-header cases exercise
+exact inverse elevation, unchanged degree, nonzero residuals, degree-zero
+and dense constants/zeros, multiple steps, the two middle recurrences,
+invalid degree, precision, independent copies, native norm semantics,
+uncertain coefficients, analytic residual bounds and non-dyadic rounding.
+Point checks supplement, rather than establish, the mathematical certificate.
+No previous assertions, workflows, bindings or gitlinks changed. No local
+build or apply-format; CI pending. Next: native coefficient sweeping and
+mixed evaluation, then Python parity.

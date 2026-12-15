@@ -591,6 +591,74 @@ void test_mixed_precision_composition_restriction(Testing::Context& ctx) {
     ctx.check([&] { return restricted.precision() == low && same(restricted(half), X(0.0625_x, low)) && outer.precision() == high; }, "mixed precision affine pullback");
 }
 
+/** @brief Check degree reduction candidates and analytic residual magnitudes. */
+template<class X>
+void test_degree_reduction(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X two_value(2u, precision);
+    const B x = B::coordinate(precision);
+    const B elevated = x.elevate_degree(2u);
+    const auto identity = elevated.reduce_degree(2u);
+    ctx.check([&] { return identity.first.degree() == 2u && same(identity.first[1u], half) && same(identity.second, mag(zero_value)); }, "same degree unchanged");
+    const auto linear = elevated.reduce_degree(1u);
+    ctx.check([&] { return linear.first.degree() == 1u && same(linear.first[0u], zero_value) && same(linear.first[1u], one) && same(linear.second, mag(zero_value)); }, "exact inverse elevation");
+    const auto scalar = x.reduce_degree(0u);
+    ctx.check([&] { return scalar.first.degree() == 0u && same(scalar.first[0u], half) && same(scalar.second, mag(half)); }, "linear to constant residual");
+    const B bump = B::basis(2u, 1u, precision);
+    const auto reduced_bump = bump.reduce_degree(1u);
+    ctx.check([&] { return same(reduced_bump.first[0u], zero_value) && same(reduced_bump.first[1u], zero_value) && same(reduced_bump.second, mag(one)); }, "convex-hull bound on nonzero residual");
+    ctx.check([&] { return same(bump.sup_norm(), mag(one)) && same(sup_norm(-bump * two_value), mag(two_value)); }, "maximum magnitude not coefficient sum");
+    B elevated_quadratic(4u, precision);
+    elevated_quadratic.set_coefficient(2u, one);
+    elevated_quadratic.set_coefficient(3u, X(3u, precision));
+    elevated_quadratic.set_coefficient(4u, X(6u, precision));
+    const auto quadratic = elevated_quadratic.reduce_degree(2u);
+    ctx.check([&] { return quadratic.first.degree() == 2u && same(quadratic.first[0u], zero_value) && same(quadratic.first[1u], zero_value) && same(quadratic.first[2u], X(6u, precision)); }, "two inverse elevation steps");
+    ctx.check([&] { return same(quadratic.first(half), X(1.5_x, precision)) && quadratic.first.precision() == precision && elevated_quadratic.degree() == 4u && same(elevated_quadratic[3u], X(3u, precision)); }, "precision and source independence");
+    B odd(5u, precision);
+    for (SizeType i = 0u; i < odd.number_of_terms(); ++i) {
+        odd.set_coefficient(i, X(static_cast<Nat>(i), precision));
+    }
+    const auto odd_reduced = odd.reduce_degree(4u);
+    ctx.check([&] { return same(odd_reduced.first[1u], X(1.25_x, precision)) && same(odd_reduced.first[2u], X(2.5_x, precision)) && same(odd_reduced.first[3u], X(3.75_x, precision)); }, "two recurrences meet at middle coefficient");
+    const auto zero_reduced = B(4u, precision).reduce_degree(0u);
+    ctx.check([&] { return zero_reduced.first.degree() == 0u && same(zero_reduced.first[0u], zero_value) && same(zero_reduced.second, mag(zero_value)); }, "dense zero reduction");
+    const auto constant_reduced = B::constant(2u, two_value).reduce_degree(0u);
+    ctx.check([&] { return same(constant_reduced.first[0u], two_value) && same(constant_reduced.second, mag(zero_value)); }, "constant reduction");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, elevated.reduce_degree(3u));
+}
+
+/** @brief Verify the residual certificate for uncertain and non-dyadic coefficients. */
+template<class X>
+void test_validated_degree_reduction(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    B uncertain(2u, precision);
+    uncertain.set_coefficient(0u, X(1.0_x, 2.0_x, precision));
+    uncertain.set_coefficient(1u, X(-1.0_x, 1.0_x, precision));
+    uncertain.set_coefficient(2u, X(3.0_x, 4.0_x, precision));
+    const auto unchanged = uncertain.reduce_degree(2u);
+    ctx.check([&] { return same(unchanged.first[1u], uncertain[1u]) && same(unchanged.second, mag(zero_value)); }, "unchanged uncertain representation");
+    const auto reduced = uncertain.reduce_degree(1u);
+    ctx.check([&] { return same(reduced.first[0u], uncertain[0u]) && same(reduced.first[1u], uncertain[2u]) && same(reduced.second, mag(X(4u, precision))); }, "independent interval residual coefficient bound");
+    ctx.check([&] { return same(sup_norm(uncertain), mag(X(4u, precision))); }, "whole interval coefficient magnitude");
+    const X remainder(-reduced.second.raw(), reduced.second.raw());
+    for (const X& point : {zero_value, X(0.25_x, precision), half, one}) {
+        ctx.check([&] { return refines(uncertain(point), reduced.first(point) + remainder); }, "uncertain residual point inclusion");
+    }
+    B non_dyadic(3u, precision);
+    non_dyadic.set_coefficient(1u, X(Rational(1, 3), precision));
+    const auto quadratic = non_dyadic.reduce_degree(2u);
+    // Exact candidate coefficients are 0, 1/4, 0; the residual is 0, 1/6, -1/6, 0.
+    const X reference_error(Rational(1, 6), precision);
+    ctx.check([&] { return refines(X(Rational(1, 4), precision), quadratic.first[1u]) && quadratic.second.raw() >= reference_error.upper_raw(); }, "non-dyadic candidate and outward residual certificate");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -698,6 +766,20 @@ int main(int argc, char** argv) {
         test_composition_restriction<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_validated_composition_restriction<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_mixed_precision_composition_restriction<FloatMPBounds>(ctx);
+    });
+    suite.add("degree reduction approximate DP", [](Testing::Context& ctx) {
+        test_degree_reduction<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("degree reduction approximate MP128", [](Testing::Context& ctx) {
+        test_degree_reduction<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("degree reduction validated DP", [](Testing::Context& ctx) {
+        test_degree_reduction<FloatDPBounds>(ctx, dp);
+        test_validated_degree_reduction<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("degree reduction validated MP128", [](Testing::Context& ctx) {
+        test_degree_reduction<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_validated_degree_reduction<FloatMPBounds>(ctx, MultiplePrecision(128u));
     });
     return Testing::run_suite(suite, argc, argv);
 }

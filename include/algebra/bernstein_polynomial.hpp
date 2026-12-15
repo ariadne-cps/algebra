@@ -97,6 +97,14 @@ class UnivariateBernsteinPolynomial {
      *  Bounds coefficients enclose the exact elevated coefficients; rounding can widen the hull.
      */
     UnivariateBernsteinPolynomial<X> elevate_degree(SizeType target_degree) const;
+    /** @brief Reduce to a representation degree no larger than the current degree.
+     *  Return a native candidate and the magnitude of its residual on [0,1],
+     *  bounded by the maximum magnitude of the original-degree residual coefficients.
+     *  For Bounds this is an outward-rounded certificate; for Approximation it is an estimate.
+     *  At the same degree return an unchanged copy and zero error (no perturbation).
+     *  No optimality or derivative-error guarantee is made.
+     */
+    std::pair<UnivariateBernsteinPolynomial<X>, MagType<X>> reduce_degree(SizeType target_degree) const;
     /** @brief Split at t in [0,1], returning pullbacks p(t*s) and p(t+(1-t)*s).
      *  Both children retain the representation degree. For Bounds, an interval t
      *  contained in [0,1] encloses the coefficients for every admissible split.
@@ -194,6 +202,13 @@ class UnivariateBernsteinPolynomial {
     friend UnivariateBernsteinPolynomial<X> sqr(const UnivariateBernsteinPolynomial<X>& p) { return p * p; }
     /** @brief Raise the polynomial to a nonnegative integer power. */
     friend UnivariateBernsteinPolynomial<X> pow(const UnivariateBernsteinPolynomial<X>& p, Nat exponent) { return p.power(exponent); }
+
+    /** @brief Maximum control coefficient magnitude on [0,1].
+     *  Certified supremum norm upper bound for Bounds, numerical estimate for Approximation.
+     */
+    MagType<X> sup_norm() const;
+    /** @brief Return the coefficient-based supremum norm bound or estimate. */
+    friend MagType<X> sup_norm(const UnivariateBernsteinPolynomial<X>& p) { return p.sup_norm(); }
 
     /** @brief Certified convex-hull range enclosure on [0,1], for Bounds only. */
     X range() const requires Same<X, FloatBounds<PrecisionType>>;
