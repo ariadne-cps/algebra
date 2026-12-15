@@ -38,18 +38,25 @@
 namespace Ariadne {
 
 template<class X>
-UnivariateBernsteinPolynomial<X>::UnivariateBernsteinPolynomial(SizeType degree, PrecisionType precision) {
+MultiIndex UnivariateBernsteinPolynomial<X>::_checked_degrees(SizeType degree) {
     ARIADNE_PRECONDITION(degree <= std::numeric_limits<DegreeType>::max());
     ARIADNE_PRECONDITION(degree < std::numeric_limits<SizeType>::max());
-    ARIADNE_PRECONDITION(degree < this->_coefficients.max_size());
-    this->_coefficients.assign(degree + 1u, X(0u, precision));
+    return MultiIndex{static_cast<DegreeType>(degree)};
+}
+
+template<class X>
+UnivariateBernsteinPolynomial<X>::UnivariateBernsteinPolynomial(SizeType degree, PrecisionType precision)
+    : _polynomial(_checked_degrees(degree), precision) {}
+
+template<class X>
+UnivariateBernsteinPolynomial<X>::UnivariateBernsteinPolynomial(MultivariateBernsteinPolynomial<X> polynomial)
+    : _polynomial(std::move(polynomial)) {
+    ARIADNE_PRECONDITION(_polynomial.argument_size() == 1u);
 }
 
 template<class X>
 auto UnivariateBernsteinPolynomial<X>::constant(SizeType degree, const X& coefficient) -> UnivariateBernsteinPolynomial<X> {
-    UnivariateBernsteinPolynomial<X> result(degree, coefficient.precision());
-    std::fill(result._coefficients.begin(), result._coefficients.end(), coefficient);
-    return result;
+    return UnivariateBernsteinPolynomial<X>(MultivariateBernsteinPolynomial<X>::constant(_checked_degrees(degree), coefficient));
 }
 
 template<class X>
@@ -60,42 +67,42 @@ auto UnivariateBernsteinPolynomial<X>::coordinate(PrecisionType precision) -> Un
 template<class X>
 auto UnivariateBernsteinPolynomial<X>::basis(SizeType degree, SizeType index, PrecisionType precision) -> UnivariateBernsteinPolynomial<X> {
     ARIADNE_PRECONDITION(index <= degree);
-    UnivariateBernsteinPolynomial<X> result(degree, precision);
-    result._coefficients[index] = X(1u, precision);
-    return result;
+    const MultiIndex degrees = _checked_degrees(degree);
+    return UnivariateBernsteinPolynomial<X>(MultivariateBernsteinPolynomial<X>::basis(
+        degrees, MultiIndex{static_cast<DegreeType>(index)}, precision));
 }
 
 template<class X>
 DegreeType UnivariateBernsteinPolynomial<X>::degree() const {
-    return static_cast<DegreeType>(this->_coefficients.size() - 1u);
+    return _polynomial.degree(0u);
 }
 
 template<class X>
 SizeType UnivariateBernsteinPolynomial<X>::number_of_terms() const {
-    return this->_coefficients.size();
+    return _polynomial.number_of_terms();
 }
 
 template<class X>
 auto UnivariateBernsteinPolynomial<X>::precision() const -> PrecisionType {
-    return this->_coefficients.front().precision();
+    return _polynomial.precision();
 }
 
 template<class X>
 X UnivariateBernsteinPolynomial<X>::zero_coefficient() const {
-    return X(0u, this->precision());
+    return _polynomial.zero_coefficient();
 }
 
 template<class X>
 const X& UnivariateBernsteinPolynomial<X>::operator[](SizeType index) const {
-    ARIADNE_PRECONDITION(index < this->_coefficients.size());
-    return this->_coefficients[index];
+    ARIADNE_PRECONDITION(index < this->_polynomial._coefficients.size());
+    return this->_polynomial._coefficients[index];
 }
 
 template<class X>
 Void UnivariateBernsteinPolynomial<X>::set_coefficient(SizeType index, const X& coefficient) {
-    ARIADNE_PRECONDITION(index < this->_coefficients.size());
+    ARIADNE_PRECONDITION(index < this->_polynomial._coefficients.size());
     const X converted(coefficient, this->precision());
-    this->_coefficients[index] = converted;
+    this->_polynomial._coefficients[index] = converted;
 }
 
 template<class X>
@@ -103,14 +110,12 @@ X UnivariateBernsteinPolynomial<X>::operator()(const X& argument) const {
     return this->_evaluate(argument);
 }
 
-namespace BernsteinPolynomialDetail {
-
 /** @brief Elevate a control fibre into distinct, preallocated strided storage.
  *  Both buffers contain the required number of coefficients at the same
  *  precision; the caller checks degrees, shape and allocation.
  */
 template<class X>
-void elevate_fibre(const X* source, SizeType source_stride, SizeType source_degree,
+void MultivariateBernsteinPolynomial<X>::_elevate_fibre(const X* source, SizeType source_stride, SizeType source_degree,
                    X* target, SizeType target_stride, SizeType target_degree) {
     ARIADNE_PRECONDITION(target_degree >= source_degree);
     const auto pr = source[0u].precision();
@@ -130,26 +135,17 @@ void elevate_fibre(const X* source, SizeType source_stride, SizeType source_degr
     }
 }
 
-} // namespace BernsteinPolynomialDetail
-
 template<class X>
 auto UnivariateBernsteinPolynomial<X>::elevate_degree(SizeType target_degree) const -> UnivariateBernsteinPolynomial<X> {
-    const SizeType source_degree = this->degree();
-    ARIADNE_PRECONDITION(target_degree >= source_degree);
-    UnivariateBernsteinPolynomial<X> result(target_degree, this->precision());
-    BernsteinPolynomialDetail::elevate_fibre(this->_coefficients.data(), 1u, source_degree,
-                                             result._coefficients.data(), 1u, target_degree);
-    return result;
+    return UnivariateBernsteinPolynomial<X>(_polynomial.elevate_degree(0u, target_degree));
 }
-
-namespace BernsteinPolynomialDetail {
 
 /** @brief Construct lower-degree control coefficients by two-sided inverse elevation.
  *  This is a candidate construction only; certify the residual in the caller's
  *  original polynomial representation.
  */
 template<class X>
-std::vector<X> reduce_fibre(std::vector<X> candidate, SizeType target_degree) {
+std::vector<X> MultivariateBernsteinPolynomial<X>::_reduce_fibre(std::vector<X> candidate, SizeType target_degree) {
     ARIADNE_PRECONDITION(not candidate.empty());
     ARIADNE_PRECONDITION(target_degree < candidate.size());
     const auto pr = candidate.front().precision();
@@ -182,21 +178,11 @@ std::vector<X> reduce_fibre(std::vector<X> candidate, SizeType target_degree) {
     return candidate;
 }
 
-} // namespace BernsteinPolynomialDetail
-
 template<class X>
 auto UnivariateBernsteinPolynomial<X>::reduce_degree(SizeType target_degree) const
     -> std::pair<UnivariateBernsteinPolynomial<X>, MagType<X>> {
-    ARIADNE_PRECONDITION(target_degree <= this->degree());
-    if (target_degree == this->degree()) {
-        return {*this, mag(this->zero_coefficient())};
-    }
-    UnivariateBernsteinPolynomial<X> candidate(target_degree, this->precision());
-    candidate._coefficients = BernsteinPolynomialDetail::reduce_fibre(this->_coefficients, target_degree);
-    // Subtraction elevates the candidate to the original degree using native arithmetic.
-    // Partition of unity bounds every residual value by the largest coefficient magnitude.
-    const auto error = (*this - candidate).sup_norm();
-    return {std::move(candidate), error};
+    auto reduced = _polynomial.reduce_degree(0u, target_degree);
+    return {UnivariateBernsteinPolynomial<X>(std::move(reduced.first)), reduced.second};
 }
 
 template<class X>
@@ -214,19 +200,19 @@ auto UnivariateBernsteinPolynomial<X>::subdivide(const X& split) const
     UnivariateBernsteinPolynomial<X> left(n, pr);
     UnivariateBernsteinPolynomial<X> right(n, pr);
     std::vector<X> work;
-    work.reserve(this->_coefficients.size());
-    for (const X& coefficient : this->_coefficients) {
+    work.reserve(this->_polynomial._coefficients.size());
+    for (const X& coefficient : this->_polynomial._coefficients) {
         work.emplace_back(coefficient, pr);
     }
-    left._coefficients[0u] = work.front();
-    right._coefficients[n] = work.back();
+    left._polynomial._coefficients[0u] = work.front();
+    right._polynomial._coefficients[n] = work.back();
     for (SizeType level = 1u; level <= n; ++level) {
         const SizeType last = n - level;
         for (SizeType i = 0u; i <= last; ++i) {
             work[i] = complement * work[i] + point * work[i + 1u];
         }
-        left._coefficients[level] = work.front();
-        right._coefficients[last] = work[last];
+        left._polynomial._coefficients[level] = work.front();
+        right._polynomial._coefficients[last] = work[last];
     }
     return {std::move(left), std::move(right)};
 }
@@ -234,27 +220,13 @@ auto UnivariateBernsteinPolynomial<X>::subdivide(const X& split) const
 template<class X>
 template<class Operation>
 auto UnivariateBernsteinPolynomial<X>::_combine(const UnivariateBernsteinPolynomial<X>& other, Operation operation) const -> UnivariateBernsteinPolynomial<X> {
-    const SizeType n = std::max(this->degree(), other.degree());
-    const auto pr = min(this->precision(), other.precision());
-    const auto left = this->elevate_degree(n);
-    const auto right = other.elevate_degree(n);
-    UnivariateBernsteinPolynomial<X> result(n, pr);
-    for (SizeType i = 0u; i < result.number_of_terms(); ++i) {
-        result._coefficients[i] = operation(X(left[i], pr), X(right[i], pr));
-    }
-    return result;
+    return UnivariateBernsteinPolynomial<X>(_polynomial._combine(other._polynomial, operation));
 }
 
 template<class X>
 template<class Operation>
 auto UnivariateBernsteinPolynomial<X>::_apply_scalar(const X& scalar, Operation operation) const -> UnivariateBernsteinPolynomial<X> {
-    const auto pr = min(this->precision(), scalar.precision());
-    const X value(scalar, pr);
-    UnivariateBernsteinPolynomial<X> result(this->degree(), pr);
-    for (SizeType i = 0u; i < result.number_of_terms(); ++i) {
-        result._coefficients[i] = operation(X(this->_coefficients[i], pr), value);
-    }
-    return result;
+    return UnivariateBernsteinPolynomial<X>(_polynomial._apply_scalar(scalar, operation));
 }
 
 template<class X>
@@ -269,11 +241,7 @@ auto UnivariateBernsteinPolynomial<X>::operator-(const UnivariateBernsteinPolyno
 
 template<class X>
 auto UnivariateBernsteinPolynomial<X>::operator-() const -> UnivariateBernsteinPolynomial<X> {
-    UnivariateBernsteinPolynomial<X> result(this->degree(), this->precision());
-    for (SizeType i = 0u; i < result.number_of_terms(); ++i) {
-        result._coefficients[i] = -this->_coefficients[i];
-    }
-    return result;
+    return UnivariateBernsteinPolynomial<X>(-_polynomial);
 }
 
 template<class X>
@@ -341,7 +309,7 @@ auto UnivariateBernsteinPolynomial<X>::from_monomial(const UnivariatePolynomial<
             const SizeType k = static_cast<DegreeType>(term.index());
             if (k <= i && not same(term.coefficient(), zero)) {
                 const Rational weight(numerator[k], denominator[k]);
-                result._coefficients[i] += X(weight, pr) * term.coefficient();
+                result._polynomial._coefficients[i] += X(weight, pr) * term.coefficient();
             }
         }
     }
@@ -362,9 +330,9 @@ auto UnivariateBernsteinPolynomial<X>::to_monomial() const -> UnivariatePolynomi
         const auto inner_binomial = bernstein_binomial_row(k);
         X coefficient = zero;
         for (SizeType i = 0u; i <= k; ++i) {
-            if (not same(this->_coefficients[i], zero)) {
+            if (not same(this->_polynomial._coefficients[i], zero)) {
                 const Rational weight(outer_binomial[k] * inner_binomial[i], Integer(1));
-                const X contribution = X(weight, pr) * this->_coefficients[i];
+                const X contribution = X(weight, pr) * this->_polynomial._coefficients[i];
                 if ((k - i) % 2u == 0u) {
                     coefficient += contribution;
                 } else {
@@ -386,10 +354,10 @@ auto UnivariateBernsteinPolynomial<X>::operator*(const UnivariateBernsteinPolyno
     ARIADNE_PRECONDITION(n <= std::numeric_limits<DegreeType>::max() - m);
     ARIADNE_PRECONDITION(n < std::numeric_limits<SizeType>::max() - m);
     if (m == 0u) {
-        return other * this->_coefficients.front();
+        return other * this->_polynomial._coefficients.front();
     }
     if (n == 0u) {
-        return *this * other._coefficients.front();
+        return *this * other._polynomial._coefficients.front();
     }
     const auto pr = min(this->precision(), other.precision());
     UnivariateBernsteinPolynomial<X> result(m + n, pr);
@@ -397,11 +365,11 @@ auto UnivariateBernsteinPolynomial<X>::operator*(const UnivariateBernsteinPolyno
     const auto right_binomial = bernstein_binomial_row(n);
     const auto product_binomial = bernstein_binomial_row(m + n);
     for (SizeType i = 0u; i <= m; ++i) {
-        const X a(this->_coefficients[i], pr);
+        const X a(this->_polynomial._coefficients[i], pr);
         for (SizeType j = 0u; j <= n; ++j) {
-            const X b(other._coefficients[j], pr);
+            const X b(other._polynomial._coefficients[j], pr);
             const Rational weight(left_binomial[i] * right_binomial[j], product_binomial[i + j]);
-            result._coefficients[i + j] += X(weight, pr) * (a * b);
+            result._polynomial._coefficients[i + j] += X(weight, pr) * (a * b);
         }
     }
     return result;
@@ -440,21 +408,21 @@ auto UnivariateBernsteinPolynomial<X>::compose(const UnivariateBernsteinPolynomi
     ARIADNE_PRECONDITION(m == 0u || n <= (std::numeric_limits<SizeType>::max() - 1u) / m);
     const auto pr = min(this->precision(), inner.precision());
     if (n == 0u) {
-        return constant(0u, X(this->_coefficients.front(), pr));
+        return constant(0u, X(this->_polynomial._coefficients.front(), pr));
     }
     if (m == 0u) {
-        return constant(0u, (*this)(X(inner._coefficients.front(), pr)));
+        return constant(0u, (*this)(X(inner._polynomial._coefficients.front(), pr)));
     }
     // Reject an unrepresentable result cardinality before constructing intermediates.
-    ARIADNE_PRECONDITION(n * m < this->_coefficients.max_size());
+    ARIADNE_PRECONDITION(n * m < this->_polynomial._coefficients.max_size());
     UnivariateBernsteinPolynomial<X> argument(m, pr);
     for (SizeType i = 0u; i <= m; ++i) {
-        argument._coefficients[i] = X(inner._coefficients[i], pr);
+        argument._polynomial._coefficients[i] = X(inner._polynomial._coefficients[i], pr);
     }
     const auto complement = X(1u, pr) - argument;
     std::vector<UnivariateBernsteinPolynomial<X>> work;
     work.reserve(this->number_of_terms());
-    for (const X& coefficient : this->_coefficients) {
+    for (const X& coefficient : this->_polynomial._coefficients) {
         work.push_back(constant(0u, X(coefficient, pr)));
     }
     // Each level increases the representation degree by m. Both summands
@@ -472,8 +440,8 @@ auto UnivariateBernsteinPolynomial<X>::affine_restrict(const X& offset, const X&
     const auto pr = min(this->precision(), min(offset.precision(), scale.precision()));
     const X left(offset, pr);
     UnivariateBernsteinPolynomial<X> argument(1u, pr);
-    argument._coefficients[0u] = left;
-    argument._coefficients[1u] = left + X(scale, pr);
+    argument._polynomial._coefficients[0u] = left;
+    argument._polynomial._coefficients[1u] = left + X(scale, pr);
     return this->compose(argument);
 }
 
@@ -486,7 +454,7 @@ auto UnivariateBernsteinPolynomial<X>::differentiate(SizeType coordinate) -> Uni
     if (n != 0u) {
         const X factor(static_cast<Nat>(n), pr);
         for (SizeType i = 0u; i < n; ++i) {
-            result._coefficients[i] = factor * (this->_coefficients[i + 1u] - this->_coefficients[i]);
+            result._polynomial._coefficients[i] = factor * (this->_polynomial._coefficients[i + 1u] - this->_polynomial._coefficients[i]);
         }
     }
     *this = std::move(result);
@@ -503,22 +471,23 @@ auto UnivariateBernsteinPolynomial<X>::antidifferentiate(SizeType coordinate) ->
     UnivariateBernsteinPolynomial<X> result(n + 1u, pr);
     const X denominator(static_cast<Nat>(n + 1u), pr);
     for (SizeType i = 0u; i <= n; ++i) {
-        result._coefficients[i + 1u] = result._coefficients[i] + this->_coefficients[i] / denominator;
+        result._polynomial._coefficients[i + 1u] = result._polynomial._coefficients[i] + this->_polynomial._coefficients[i] / denominator;
     }
     *this = std::move(result);
     return *this;
 }
 
-namespace BernsteinPolynomialDetail {
-
-/** @brief Sweep a dense control net and return the maximum discarded magnitude.
- *  Both scalar and tensor Bernstein bases form a partition of unity.
- */
 template<class X>
-auto sweep_coefficients(std::vector<X>& coefficients, const X& zero, const MagType<X>& cutoff) -> MagType<X> {
+auto UnivariateBernsteinPolynomial<X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
+    return _polynomial.sweep(cutoff);
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
     ARIADNE_PRECONDITION(cutoff.raw() >= 0);
+    const X zero = this->zero_coefficient();
     auto discarded = mag(zero);
-    for (X& coefficient : coefficients) {
+    for (X& coefficient : _coefficients) {
         const auto magnitude = mag(coefficient);
         if (magnitude.raw() <= cutoff.raw()) {
             if (magnitude.raw() > discarded.raw()) {
@@ -530,39 +499,14 @@ auto sweep_coefficients(std::vector<X>& coefficients, const X& zero, const MagTy
     return discarded;
 }
 
-} // namespace BernsteinPolynomialDetail
-
-template<class X>
-auto UnivariateBernsteinPolynomial<X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
-    return BernsteinPolynomialDetail::sweep_coefficients(this->_coefficients, this->zero_coefficient(), cutoff);
-}
-
-template<class X>
-auto MultivariateBernsteinPolynomial<X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
-    return BernsteinPolynomialDetail::sweep_coefficients(this->_coefficients, this->zero_coefficient(), cutoff);
-}
-
 template<class X>
 auto UnivariateBernsteinPolynomial<X>::sup_norm() const -> MagType<X> {
-    auto result = mag(this->zero_coefficient());
-    for (const X& coefficient : this->_coefficients) {
-        const auto magnitude = mag(coefficient);
-        if (magnitude.raw() > result.raw()) {
-            result = magnitude;
-        }
-    }
-    return result;
+    return _polynomial.sup_norm();
 }
 
 template<class X>
 X UnivariateBernsteinPolynomial<X>::range() const requires Same<X, FloatBounds<PrecisionType>> {
-    auto lower = this->_coefficients.front().lower_raw();
-    auto upper = this->_coefficients.front().upper_raw();
-    for (const X& coefficient : this->_coefficients) {
-        lower = min(lower, coefficient.lower_raw());
-        upper = max(upper, coefficient.upper_raw());
-    }
-    return X(lower, upper);
+    return _polynomial.range();
 }
 
 template<class X>
@@ -848,7 +792,7 @@ auto MultivariateBernsteinPolynomial<X>::elevate_degree(SizeType coordinate, Siz
     for (SizeType f = 0u; f < fibres; ++f) {
         const SizeType source_start = (f / stride) * (stride * (n + 1u)) + f % stride;
         const SizeType target_start = (f / stride) * (stride * (target_degree + 1u)) + f % stride;
-        BernsteinPolynomialDetail::elevate_fibre(_coefficients.data() + source_start, stride, n,
+        _elevate_fibre(_coefficients.data() + source_start, stride, n,
                                                  result._coefficients.data() + target_start, stride, target_degree);
     }
     return result;
@@ -893,7 +837,7 @@ auto MultivariateBernsteinPolynomial<X>::_reduce_axis(SizeType coordinate, SizeT
         for (SizeType i = 0u; i <= n; ++i) {
             values.emplace_back(_coefficients[source_start + i * stride], this->precision());
         }
-        const auto reduced = BernsteinPolynomialDetail::reduce_fibre(std::move(values), target_degree);
+        const auto reduced = _reduce_fibre(std::move(values), target_degree);
         const SizeType extent = reduced.size();
         const SizeType target_start = (f / stride) * (stride * extent) + f % stride;
         for (SizeType i = 0u; i < extent; ++i) {
@@ -1176,11 +1120,7 @@ auto MultivariateBernsteinPolynomial<X>::antidifferentiate(SizeType coordinate) 
 template<class X>
 auto MultivariateBernsteinPolynomial<X>::_lift(const UnivariateBernsteinPolynomial<X>& p)
     -> MultivariateBernsteinPolynomial<X> {
-    MultivariateBernsteinPolynomial<X> result(MultiIndex{p.degree()}, p.precision());
-    for (SizeType i = 0u; i < p.number_of_terms(); ++i) {
-        result._coefficients[i] = p[i];
-    }
-    return result;
+    return p._polynomial;
 }
 
 template<class X>
@@ -1224,7 +1164,7 @@ auto MultivariateBernsteinPolynomial<X>::compose(const Vector<MultivariateBernst
         const SizeType fibres = count / extent;
         for (SizeType f = 0u; f < fibres; ++f) {
             const SizeType start = f * extent;
-            BernsteinPolynomialDetail::evaluate_fibre(work.data() + start, extent, point, complement);
+            _evaluate_fibre(work.data() + start, extent, point, complement);
             if (f != start) {
                 work[f] = std::move(work[start]);
             }

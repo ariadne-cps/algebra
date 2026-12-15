@@ -37,23 +37,10 @@
 
 namespace Ariadne {
 
-namespace BernsteinPolynomialDetail {
+template<class X>
+class MultivariateBernsteinPolynomial;
 
-/** @brief Reduce a nonempty contiguous coefficient fibre by de Casteljau.
- *  The first entry contains the result; the remaining entries are scratch.
- */
-template<class R>
-void evaluate_fibre(R* work, SizeType count, const R& point, const R& complement) {
-    for (SizeType active = count; active > 1u; --active) {
-        for (SizeType i = 0u; i + 1u < active; ++i) {
-            work[i] = complement * work[i] + point * work[i + 1u];
-        }
-    }
-}
-
-} // namespace BernsteinPolynomialDetail
-
-/** @brief Polynomial represented by n+1 Bernstein coefficients of degree n on [0,1].
+/** @brief Scalar-argument facade for a one-axis Bernstein control tensor.
  *
  *  The representation degree is not the mathematical degree after cancellation.
  *  In particular a zero or constant polynomial can have any representation degree.
@@ -257,17 +244,24 @@ class UnivariateBernsteinPolynomial {
     }
 
   private:
+    friend class MultivariateBernsteinPolynomial<X>;
+
+    /** @brief Check the scalar degree before narrowing to the canonical tensor index. */
+    static MultiIndex _checked_degrees(SizeType degree);
+    /** @brief Wrap an already constructed one-axis control tensor. */
+    explicit UnivariateBernsteinPolynomial(MultivariateBernsteinPolynomial<X> polynomial);
+
     /** @brief Shared native evaluation kernel for homogeneous and mixed arguments. */
     template<class Y>
     auto _evaluate(const Y& argument) const -> ArithmeticType<X, Y> {
         using R = ArithmeticType<X, Y>;
         const auto recurrence = [&](const R& point, const R& complement, const auto& convert) -> R {
             std::vector<R> work;
-            work.reserve(this->_coefficients.size());
-            for (const X& coefficient : this->_coefficients) {
+            work.reserve(this->_polynomial._coefficients.size());
+            for (const X& coefficient : this->_polynomial._coefficients) {
                 work.emplace_back(convert(coefficient));
             }
-            BernsteinPolynomialDetail::evaluate_fibre(work.data(), work.size(), point, complement);
+            MultivariateBernsteinPolynomial<X>::_evaluate_fibre(work.data(), work.size(), point, complement);
             return work.front();
         };
         if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>)
@@ -293,7 +287,7 @@ class UnivariateBernsteinPolynomial {
     template<class Operation>
     UnivariateBernsteinPolynomial<X> _apply_scalar(const X& scalar, Operation operation) const;
 
-    std::vector<X> _coefficients;
+    MultivariateBernsteinPolynomial<X> _polynomial;
 };
 
 /** @brief Dense tensor-product Bernstein polynomial on [0,1]^n.
@@ -526,6 +520,26 @@ class MultivariateBernsteinPolynomial {
     }
 
   private:
+    friend class UnivariateBernsteinPolynomial<X>;
+
+    /** @brief Reduce a nonempty contiguous coefficient fibre by de Casteljau.
+     *  The first entry contains the result; the remaining entries are scratch.
+     */
+    template<class R>
+    static void _evaluate_fibre(R* work, SizeType count, const R& point, const R& complement) {
+        for (SizeType active = count; active > 1u; --active) {
+            for (SizeType i = 0u; i + 1u < active; ++i) {
+                work[i] = complement * work[i] + point * work[i + 1u];
+            }
+        }
+    }
+
+    /** @brief Elevate a fibre into distinct, preallocated strided storage. */
+    static void _elevate_fibre(const X* source, SizeType source_stride, SizeType source_degree,
+                               X* target, SizeType target_stride, SizeType target_degree);
+    /** @brief Construct lower-degree control coefficients without certifying the residual. */
+    static std::vector<X> _reduce_fibre(std::vector<X> candidate, SizeType target_degree);
+
     /** @brief Shared tensor kernel for homogeneous and promoted arguments. */
     template<class Y>
     auto _evaluate(const Vector<Y>& argument) const -> ArithmeticType<X, Y> {
@@ -548,7 +562,7 @@ class MultivariateBernsteinPolynomial {
                 const SizeType fibres = count / extent;
                 for (SizeType j = 0u; j < fibres; ++j) {
                     const SizeType start = j * extent;
-                    BernsteinPolynomialDetail::evaluate_fibre(work.data() + start, extent, point, complement);
+                    _evaluate_fibre(work.data() + start, extent, point, complement);
                     if (j != start) {
                         work[j] = work[start];
                     }

@@ -1487,3 +1487,38 @@ non-dyadic coefficients and independent analytic outward enclosure.
 All earlier assertions remain, including invalid degree and axis,
 zero-dimensional and inactive-axis cases. No public API, binding,
 gitlink or workflow changes. No local build or apply-format.
+
+## 2026-12-15 — Canonical Bernstein tensor and scalar facade
+
+Following the maintainer's explicit direction, discontinue the Detail
+namespace approach. Use the existing multivariate polynomial class template
+as the canonical owner of the control net, degree shape and private numerical
+kernels. Keep the existing public univariate type as a scalar-argument facade
+owning a one-axis canonical tensor by value, not a second dense representation.
+Its degree, cardinality, precision, constants, basis, elevation, reduction,
+addition/subtraction and scalar operations, norm, range and sweeping now
+delegate to that implementation. The scalar indexing and evaluation interfaces
+are retained; the latter still uses the original promoted scalar arithmetic
+so that degree-zero and mixed-precision evaluation semantics do not change.
+The native de Casteljau recurrence, elevation and inverse elevation
+are private static members of the canonical class, accessible to the facade
+via friendship. No new operations class or Detail namespace is introduced.
+
+This is a structural migration of Bernstein storage, not merely a namespace
+rename. Remaining scalar product, basis transforms, composition, subdivision
+and calculus still have specific implementations; in particular tensor
+subdivision/calculus still call scalar fibre operations. Consolidate these
+without circular delegation, preserving rounding and range certificates.
+Then apply the same private-member principle to Chebyshev after auditing its
+different sparse representations. Public source names and signatures are
+retained; the univariate object layout changes, so no binary compatibility
+is claimed. The additional one-axis index metadata has a possible cost;
+measure in A4 rather than assuming a speedup for scalar clients.
+No change to the monomial Polynomial or TaylorModel classes.
+
+Four existing tensor registrations also exercise scalar facade copies,
+shape changes, arithmetic, subdivision, calculus, sweeping and oversized
+degree rejection. All previous assertions and registrations remain intact.
+No binding, gitlink or workflow changes; no local build or apply-format.
+
+Baseline 8fad2e1 CI at publication: Windows success (49643981343); Ubuntu success (49643981256); macOS success (49643981254); Sanitizers success (49643981189); Coverage success (49643981461). Format not returned.
