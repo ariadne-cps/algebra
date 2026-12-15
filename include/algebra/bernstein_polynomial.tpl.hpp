@@ -257,6 +257,67 @@ inline std::vector<Integer> bernstein_binomial_row(SizeType degree) {
 } // namespace
 
 template<class X>
+auto UnivariateBernsteinPolynomial<X>::from_monomial(const UnivariatePolynomial<X>& p) -> UnivariateBernsteinPolynomial<X> {
+    return from_monomial(p, p.expansion().empty() ? 0u : static_cast<SizeType>(p.degree()));
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::from_monomial(const UnivariatePolynomial<X>& p, SizeType target_degree) -> UnivariateBernsteinPolynomial<X> {
+    const SizeType source_degree = p.expansion().empty() ? 0u : static_cast<SizeType>(p.degree());
+    ARIADNE_PRECONDITION(target_degree >= source_degree);
+    const X zero = p.expansion().zero_coefficient();
+    const auto pr = zero.precision();
+    UnivariateBernsteinPolynomial<X> result(target_degree, pr);
+    if (p.expansion().empty()) {
+        return result;
+    }
+    const auto denominator = bernstein_binomial_row(target_degree);
+    // u^k = sum_{i=k}^n C(i,k)/C(n,k) B_{i,n}(u).
+    for (SizeType i = 0u; i <= target_degree; ++i) {
+        const auto numerator = bernstein_binomial_row(i);
+        for (auto term : p.expansion()) {
+            const SizeType k = static_cast<DegreeType>(term.index());
+            if (k <= i && not same(term.coefficient(), zero)) {
+                const Rational weight(numerator[k], denominator[k]);
+                result._coefficients[i] += X(weight, pr) * term.coefficient();
+            }
+        }
+    }
+    return result;
+}
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::to_monomial() const -> UnivariatePolynomial<X> {
+    const X zero = this->zero_coefficient();
+    const auto pr = this->precision();
+    const SizeType n = this->degree();
+    UnivariatePolynomial<X> result(SizeOne(), zero);
+    const auto outer_binomial = bernstein_binomial_row(n);
+    // a_k = C(n,k) sum_{i=0}^k (-1)^(k-i) C(k,i) b_i.
+    // Append in descending order for monomial Horner evaluation.
+    for (SizeType count = n + 1u; count != 0u; --count) {
+        const SizeType k = count - 1u;
+        const auto inner_binomial = bernstein_binomial_row(k);
+        X coefficient = zero;
+        for (SizeType i = 0u; i <= k; ++i) {
+            if (not same(this->_coefficients[i], zero)) {
+                const Rational weight(outer_binomial[k] * inner_binomial[i], Integer(1));
+                const X contribution = X(weight, pr) * this->_coefficients[i];
+                if ((k - i) % 2u == 0u) {
+                    coefficient += contribution;
+                } else {
+                    coefficient -= contribution;
+                }
+            }
+        }
+        if (not same(coefficient, zero)) {
+            result.expansion().append(UniIndex(static_cast<DegreeType>(k)), coefficient);
+        }
+    }
+    return result;
+}
+
+template<class X>
 auto UnivariateBernsteinPolynomial<X>::operator*(const UnivariateBernsteinPolynomial<X>& other) const -> UnivariateBernsteinPolynomial<X> {
     const SizeType m = this->degree();
     const SizeType n = other.degree();

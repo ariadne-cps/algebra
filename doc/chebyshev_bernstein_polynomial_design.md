@@ -794,3 +794,36 @@ elevated constants, zero, in-place aliasing, independent sources, invalid
 coordinates, uncertain coefficients and non-dyadic outward integration.
 No previous assertions, gitlinks, workflows or bindings changed. No local
 build or apply-format; CI pending. Next: native basis conversions.
+
+## 2026-12-15 — Native univariate Bernstein/monomial basis conversion
+
+Reference 5b8f2f38bc0cb499841e508e95530fc9705fe1a3 passed Ubuntu
+(49421844869), macOS (49421844939), Windows (49421844861), Coverage
+(49421844846) and Sanitizers (49421844951); Format failed (49421844935,
+maintainer-managed). All twenty Bernstein registrations verified by
+functional CI.
+
+Add from_monomial(p), from_monomial(p, target_degree), and to_monomial().
+The coordinate remains u, with no affine rescaling or centralisation.
+The default Bernstein representation degree is the source stored degree
+(or zero for an empty expansion); an explicit degree must be at least that
+large. Convert with b[i] = sum_{k<=i} a[k]*C(i,k)/C(n,k) and
+ a[k] = C(n,k)*sum_{i<=k} (-1)^(k-i)*C(k,i)*b[i], using exact Integer
+binomial rows and Rational weights before conversion to coefficient type.
+Reuse the native product binomial helper. Skip exact zero inputs, preserve
+precision, and append nonzero monomials in descending index order for Horner
+evaluation. Dense Bernstein zero converts to an empty monomial expansion;
+exact cancellation may reduce monomial degree. Bounds conversion encloses
+the transformed coefficients but may lose correlations and widen strongly,
+especially in the inverse transform; approximate conversion is not certified.
+The direct triangular transform is a correctness-first baseline, quadratic
+in coefficient count for dense input (excluding big-integer bit complexity).
+No claim of numerical conditioning or optimal runtime at high degrees.
+
+Four additional public-header DP/MP approximate/validated cases check
+analytic coefficients in both directions, evaluation in the same coordinate,
+explicit degree elevation, zero and constants, source independence, rejection
+of invalid degree and cardinality, exact binomial weights beyond 64 bits,
+non-dyadic weights, uncertain coefficients and interval round-trip inclusion.
+No previous assertions, gitlinks, workflows or bindings changed. No local
+build or apply-format; CI pending. Next: native composition and affine pullback.

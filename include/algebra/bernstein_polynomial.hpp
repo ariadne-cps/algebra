@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "algebra/multi_index.hpp"
+#include "algebra/polynomial.hpp"
 #include "numeric/numeric.hpp"
 
 namespace Ariadne {
@@ -56,6 +57,17 @@ class UnivariateBernsteinPolynomial {
     static UnivariateBernsteinPolynomial<X> coordinate(PrecisionType precision);
     /** @brief Construct B_{index,degree}, rejecting an out-of-range index. */
     static UnivariateBernsteinPolynomial<X> basis(SizeType degree, SizeType index, PrecisionType precision);
+
+    /** @brief Convert a monomial polynomial in the same coordinate u to Bernstein form.
+     *  Use its stored degree, or degree zero for an empty expansion.
+     */
+    static UnivariateBernsteinPolynomial<X> from_monomial(const UnivariatePolynomial<X>& p);
+    /** @brief Convert at a specified representation degree at least the source degree. */
+    static UnivariateBernsteinPolynomial<X> from_monomial(const UnivariatePolynomial<X>& p, SizeType target_degree);
+    /** @brief Convert to monomials in u without rescaling the domain.
+     *  Bounds enclose the transformed coefficients; cancellation can widen intervals.
+     */
+    UnivariatePolynomial<X> to_monomial() const;
 
     /** @brief Return the representation degree, including leading zero coefficients. */
     DegreeType degree() const;

@@ -416,6 +416,86 @@ void test_validated_calculus(Testing::Context& ctx, PrecisionType<X> precision) 
     ctx.check([&] { return refines(X(Rational(1, 24), precision), primitive(X(0.5_x, precision))); }, "outward one-twenty-fourth value");
 }
 
+/** @brief Check both native conversions from public headers and analytic references. */
+template<class X>
+void test_basis_conversion(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    using P = UnivariatePolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X two_value(2u, precision);
+    Expansion<UniIndex, X> terms(SizeOne(), precision);
+    terms.set(UniIndex(0u), one);
+    terms.set(UniIndex(1u), -two_value);
+    terms.set(UniIndex(2u), two_value);
+    const P p(terms);
+    const B b = B::from_monomial(p);
+    ctx.check([&] { return b.degree() == 2u && b.number_of_terms() == 3u && b.precision() == precision; }, "conversion degree and precision");
+    ctx.check([&] { return same(b[0u], one) && same(b[1u], zero_value) && same(b[2u], one); }, "analytic Bernstein coefficients");
+    ctx.check([&] { return same(b(half), half) && same(b(half), P::_evaluate(p, half)); }, "same coordinate evaluation");
+    const P recovered = b.to_monomial();
+    ctx.check([&] { return same(recovered[UniIndex(0u)], one) && same(recovered[UniIndex(1u)], -two_value) && same(recovered[UniIndex(2u)], two_value); }, "round-trip monomial coefficients");
+    ctx.check([&] { return same(P::_evaluate(recovered, half), half); }, "descending monomial evaluation");
+    const P native = B::basis(3u, 1u, precision).to_monomial();
+    ctx.check([&] { return same(native[UniIndex(0u)], zero_value) && same(native[UniIndex(1u)], X(3u, precision)) && same(native[UniIndex(2u)], X(-6, precision)) && same(native[UniIndex(3u)], X(3u, precision)); }, "independent native basis expansion");
+    ctx.check([&] { return same(P::_evaluate(native, half), X(0.375_x, precision)); }, "native basis evaluation");
+    const P empty(SizeOne(), zero_value);
+    const B empty_converted = B::from_monomial(empty);
+    ctx.check([&] { return empty_converted.degree() == 0u && same(empty_converted[0u], zero_value); }, "empty expansion becomes dense zero");
+    ctx.check([&] { return B::from_monomial(empty, 4u).degree() == 4u && same(B::from_monomial(empty, 4u)[4u], zero_value); }, "explicit degree for empty source");
+    ctx.check([&] { return B(4u, precision).to_monomial().number_of_terms() == 0u; }, "dense zero becomes empty expansion");
+    const P constant = B::constant(4u, two_value).to_monomial();
+    ctx.check([&] { return constant.number_of_terms() == 1u && same(constant[UniIndex(0u)], two_value); }, "exact cancellation of elevated constant");
+    const P linear = B::coordinate(precision).to_monomial();
+    const B raised = B::from_monomial(linear, 4u);
+    ctx.check([&] { return raised.degree() == 4u && same(raised[1u], X(0.25_x, precision)) && same(raised[3u], X(0.75_x, precision)); }, "explicit target degree");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::from_monomial(p, 1u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::from_monomial(empty, std::numeric_limits<SizeType>::max()));
+    ctx.check([&] { return same(p[UniIndex(2u)], two_value) && same(b[2u], one); }, "conversion preserves sources");
+    // C(80,40) exceeds 64-bit integer capacity. Use an independent exact reference.
+    const Integer binomial("107507208733336176461620");
+    const P high_power = B::basis(40u, 40u, precision).to_monomial();
+    const B high = B::from_monomial(high_power, 80u);
+    ctx.check([&] { return high.degree() == 80u && same(high[39u], zero_value) && same(high[40u], X(Rational(Integer(1), binomial), precision)) && same(high[80u], one); }, "arbitrary precision conversion denominator");
+    const P high_native = B::basis(80u, 40u, precision).to_monomial();
+    ctx.check([&] { return same(high_native[UniIndex(40u)], X(Rational(binomial, Integer(1)), precision)); }, "arbitrary precision conversion numerator");
+}
+
+/** @brief Check non-dyadic and uncertain conversions against independent interval coefficients. */
+template<class X>
+void test_validated_basis_conversion(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    using P = UnivariatePolynomial<X>;
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X zero_value(0u, precision);
+    const P linear = B::coordinate(precision).to_monomial();
+    const B raised = B::from_monomial(linear, 3u);
+    ctx.check([&] { return refines(X(Rational(1, 3), precision), raised[1u]) && refines(X(Rational(2, 3), precision), raised[2u]); }, "outward rational weights");
+    Expansion<UniIndex, X> terms(SizeOne(), precision);
+    terms.set(UniIndex(0u), X(1.0_x, 2.0_x, precision));
+    terms.set(UniIndex(1u), X(-2.0_x, -1.0_x, precision));
+    terms.set(UniIndex(2u), X(2.0_x, 3.0_x, precision));
+    const P p(terms);
+    const B converted = B::from_monomial(p);
+    ctx.check([&] { return same(converted[0u], X(1.0_x, 2.0_x, precision)) && same(converted[1u], X(0.0_x, 1.5_x, precision)) && same(converted[2u], X(1.0_x, 4.0_x, precision)); }, "uncertain Bernstein coefficients");
+    const P reconstructed = converted.to_monomial();
+    for (SizeType k = 0u; k <= 2u; ++k) {
+        const UniIndex index(static_cast<DegreeType>(k));
+        ctx.check([&] { return refines(p[index], reconstructed[index]); }, "round trip encloses original coefficient");
+    }
+    B native(2u, precision);
+    native.set_coefficient(0u, X(1.0_x, 2.0_x, precision));
+    native.set_coefficient(1u, X(3.0_x, 4.0_x, precision));
+    native.set_coefficient(2u, X(-1.0_x, 0.0_x, precision));
+    const P monomial = native.to_monomial();
+    ctx.check([&] { return same(monomial[UniIndex(0u)], X(1.0_x, 2.0_x, precision)) && same(monomial[UniIndex(1u)], X(2.0_x, 6.0_x, precision)) && same(monomial[UniIndex(2u)], X(-8.0_x, -4.0_x, precision)); }, "uncertain monomial coefficients");
+    for (const X& point : {zero_value, half, one}) {
+        ctx.check([&] { return refines(native(point), P::_evaluate(monomial, point)); }, "native point enclosure in converted polynomial");
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -493,6 +573,20 @@ int main(int argc, char** argv) {
     suite.add("calculus validated MP128", [](Testing::Context& ctx) {
         test_calculus<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_validated_calculus<FloatMPBounds>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("basis conversion approximate DP", [](Testing::Context& ctx) {
+        test_basis_conversion<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("basis conversion approximate MP128", [](Testing::Context& ctx) {
+        test_basis_conversion<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("basis conversion validated DP", [](Testing::Context& ctx) {
+        test_basis_conversion<FloatDPBounds>(ctx, dp);
+        test_validated_basis_conversion<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("basis conversion validated MP128", [](Testing::Context& ctx) {
+        test_basis_conversion<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_validated_basis_conversion<FloatMPBounds>(ctx, MultiplePrecision(128u));
     });
     return Testing::run_suite(suite, argc, argv);
 }
