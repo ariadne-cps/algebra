@@ -988,3 +988,34 @@ The earlier raw-only draft 6c19546916d28e624abf329c096b5d2f958dd258 was not
 published on main; replace its proposal before publication rather than add
 a corrective commit. No local full build or apply-format; CI pending.
 Next: Python parity and A2 closure audit.
+
+## 2026-12-15 — Native univariate Bernstein Python bindings
+
+Reference f88026470e9f15e4a0873d727816902aa7ccb864 passed Ubuntu
+(49548604407), macOS (49548604604), Windows (49548604609), Coverage
+(49548604455) and Sanitizers (49548604597); Format failed (49548604886,
+maintainer-managed). All 40 Bernstein C++ registrations verified by functional CI.
+
+Expose the four DP/MP approximate/validated univariate Bernstein classes,
+concrete names and template lookup, dense construction, copy and coefficient
+access, native basis conversions, degree elevation and reduction, subdivision,
+composition, affine pullback, calculus, sweeping, norm and Bounds-only range.
+Reduction returns (candidate, error); subdivision returns two independent
+polynomials. Explicitly bind the existing arithmetic and true in-place
+operators, including reverse scalar operators and nonnegative powers. No
+polynomial division, equality, streaming, or new representation protocol is
+invented to use an unrelated generic binding helper. The free evaluate
+function exposes native, raw and opposite-paradigm arguments in the same
+precision family, with result types delegated to C++ promotion. No arbitrary
+cross-DP/MP or universal dynamic type promotion is asserted. Coefficient
+reads return copies; out-of-range nonnegative Python indices raise IndexError.
+No mutable storage view. No new numerical algorithm or C++ production changes.
+
+Four parameterized native Python cases cover all four specialisations,
+analytic evaluation, promotion, dense degree, arithmetic, aliasing, calculus,
+conversion, subdivision, composition, simplification, source independence,
+range availability and rejected operations. Two validated cases check
+uncertain raw evaluation, interval hull and inclusion after reduction and
+sweeping. All previous tests retained. No gitlink, workflow or format changes;
+no local build or apply-format. CI pending. Final A2 closure audit follows
+successful Python verification.

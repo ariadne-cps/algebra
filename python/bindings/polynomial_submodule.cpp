@@ -21,6 +21,9 @@
  *  along with Ariadne Algebra. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <type_traits>
+
+#include "algebra/bernstein_polynomial.hpp"
 #include "algebra/chebyshev_polynomial.hpp"
 #include "algebra/expansion.hpp"
 #include "algebra/multi_index.hpp"
@@ -73,6 +76,16 @@ struct PythonTemplateName<MultivariateChebyshevPolynomial> {
 template<class X>
 struct PythonClassName<MultivariateChebyshevPolynomial<X>> {
     static std::string get() { return python_template_class_name<X>("MultivariateChebyshevPolynomial"); }
+};
+
+template<>
+struct PythonTemplateName<UnivariateBernsteinPolynomial> {
+    static std::string get() { return "UnivariateBernsteinPolynomial"; }
+};
+
+template<class X>
+struct PythonClassName<UnivariateBernsteinPolynomial<X>> {
+    static std::string get() { return python_template_class_name<X>("UnivariateBernsteinPolynomial"); }
 };
 
 } // namespace Ariadne
@@ -339,6 +352,105 @@ void export_chebyshev_composition(pybind11::module& module) {
     }
 }
 
+/** @brief Export the native dense univariate Bernstein representation. */
+template<class X>
+void export_univariate_bernstein_polynomial(pybind11::module& module) {
+    using B = UnivariateBernsteinPolynomial<X>;
+    using P = UnivariatePolynomial<X>;
+    using PR = typename X::PrecisionType;
+    using F = Float<PR>;
+    using Y = std::conditional_t<Same<X, FloatBounds<PR>>, FloatApproximation<PR>, FloatBounds<PR>>;
+
+    pybind11::class_<B> cls(module, python_class_name<B>().c_str());
+    cls.def(pybind11::init<const B&>());
+    cls.def(pybind11::init<SizeType, PR>(), pybind11::arg("degree"), pybind11::arg("precision"));
+    cls.def_static("constant", &B::constant);
+    cls.def_static("coordinate", &B::coordinate);
+    cls.def_static("basis", &B::basis);
+    cls.def_static("from_monomial", [](const P& p) { return B::from_monomial(p); });
+    cls.def_static("from_monomial", [](const P& p, SizeType degree) { return B::from_monomial(p, degree); },
+                   pybind11::arg("p"), pybind11::arg("target_degree"));
+    cls.def("to_monomial", &B::to_monomial);
+    cls.def("degree", &B::degree);
+    cls.def("number_of_terms", &B::number_of_terms);
+    cls.def("precision", &B::precision);
+    cls.def("zero_coefficient", &B::zero_coefficient);
+    cls.def("__getitem__", [](const B& p, SizeType i) -> X {
+        if (i >= p.number_of_terms()) { throw pybind11::index_error(); }
+        return p[i];
+    });
+    cls.def("__setitem__", [](B& p, SizeType i, const X& coefficient) {
+        if (i >= p.number_of_terms()) { throw pybind11::index_error(); }
+        p.set_coefficient(i, coefficient);
+    });
+    cls.def("set_coefficient", &B::set_coefficient);
+    cls.def("__call__", [](const B& p, const X& x) { return p(x); });
+    module.def("evaluate", [](const B& p, const X& x) { return evaluate(p, x); });
+    module.def("evaluate", [](const B& p, const F& x) { return evaluate(p, x); },
+               pybind11::arg("p"), pybind11::arg("x").noconvert());
+    module.def("evaluate", [](const B& p, const Y& x) { return evaluate(p, x); },
+               pybind11::arg("p"), pybind11::arg("x").noconvert());
+
+    cls.def("elevate_degree", &B::elevate_degree, pybind11::arg("target_degree"));
+    cls.def("reduce_degree", [](const B& p, SizeType degree) {
+        auto result = p.reduce_degree(degree);
+        return pybind11::make_tuple(std::move(result.first), result.second);
+    }, pybind11::arg("target_degree"));
+    cls.def("subdivide", [](const B& p, const X& split) {
+        auto children = p.subdivide(split);
+        return pybind11::make_tuple(std::move(children.first), std::move(children.second));
+    }, pybind11::arg("split"));
+    cls.def("compose", &B::compose);
+    cls.def("affine_restrict", &B::affine_restrict);
+    cls.def("differentiate", &B::differentiate, pybind11::arg("coordinate") = 0u,
+            pybind11::return_value_policy::reference_internal);
+    cls.def("antidifferentiate", &B::antidifferentiate, pybind11::arg("coordinate") = 0u,
+            pybind11::return_value_policy::reference_internal);
+    cls.def("sweep", &B::sweep, pybind11::arg("cutoff"));
+    cls.def("sup_norm", &B::sup_norm);
+    module.def("compose", [](const B& p, const B& q) { return compose(p, q); });
+    module.def("affine_restrict", [](const B& p, const X& a, const X& b) { return affine_restrict(p, a, b); });
+    module.def("derivative", [](const B& p, SizeType i) { return derivative(p, i); },
+               pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
+    module.def("antiderivative", [](const B& p, SizeType i) { return antiderivative(p, i); },
+               pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
+    module.def("sup_norm", [](const B& p) { return sup_norm(p); });
+    if constexpr (Same<X, FloatBounds<PR>>) {
+        cls.def("range", &B::range);
+        module.def("range", [](const B& p) { return range(p); });
+    }
+
+    // Register the actual Bernstein arithmetic surface, without requiring
+    // polynomial division, equality, streaming or a dispatch hierarchy.
+    cls.def("__pos__", [](const B& p) { return +p; }, pybind11::is_operator());
+    cls.def("__neg__", [](const B& p) { return -p; }, pybind11::is_operator());
+    cls.def("__add__", [](const B& p, const B& q) { return p + q; }, pybind11::is_operator());
+    cls.def("__sub__", [](const B& p, const B& q) { return p - q; }, pybind11::is_operator());
+    cls.def("__mul__", [](const B& p, const B& q) { return p * q; }, pybind11::is_operator());
+    cls.def("__add__", [](const B& p, const X& c) { return p + c; }, pybind11::is_operator());
+    cls.def("__sub__", [](const B& p, const X& c) { return p - c; }, pybind11::is_operator());
+    cls.def("__mul__", [](const B& p, const X& c) { return p * c; }, pybind11::is_operator());
+    cls.def("__truediv__", [](const B& p, const X& c) { return p / c; }, pybind11::is_operator());
+    cls.def("__radd__", [](const B& p, const X& c) { return c + p; }, pybind11::is_operator());
+    cls.def("__rsub__", [](const B& p, const X& c) { return c - p; }, pybind11::is_operator());
+    cls.def("__rmul__", [](const B& p, const X& c) { return c * p; }, pybind11::is_operator());
+    cls.def("__iadd__", [](B& p, const B& q) -> B& { return p += q; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__isub__", [](B& p, const B& q) -> B& { return p -= q; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__imul__", [](B& p, const B& q) -> B& { return p *= q; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__iadd__", [](B& p, const X& c) -> B& { return p += c; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__isub__", [](B& p, const X& c) -> B& { return p -= c; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__imul__", [](B& p, const X& c) -> B& { return p *= c; }, pybind11::return_value_policy::reference_internal);
+    cls.def("__itruediv__", [](B& p, const X& c) -> B& { return p /= c; }, pybind11::return_value_policy::reference_internal);
+    cls.def("power", &B::power);
+    cls.def("__pow__", [](const B& p, Nat n) { return pow(p, n); }, pybind11::is_operator());
+    module.def("nul", [](const B& p) { return nul(p); });
+    module.def("pos", [](const B& p) { return pos(p); });
+    module.def("neg", [](const B& p) { return neg(p); });
+    module.def("hlf", [](const B& p) { return hlf(p); });
+    module.def("sqr", [](const B& p) { return sqr(p); });
+    module.def("pow", [](const B& p, Nat n) { return pow(p, n); });
+}
+
 } // namespace
 
 void polynomial_submodule(pybind11::module& module) {
@@ -393,4 +505,14 @@ void polynomial_submodule(pybind11::module& module) {
     multivariate_chebyshev_template.instantiate<FloatMPApproximation>();
     multivariate_chebyshev_template.instantiate<FloatDPBounds>();
     multivariate_chebyshev_template.instantiate<FloatMPBounds>();
+
+    export_univariate_bernstein_polynomial<FloatDPApproximation>(module);
+    export_univariate_bernstein_polynomial<FloatMPApproximation>(module);
+    export_univariate_bernstein_polynomial<FloatDPBounds>(module);
+    export_univariate_bernstein_polynomial<FloatMPBounds>(module);
+    template_<UnivariateBernsteinPolynomial> bernstein_template(module, "UnivariateBernsteinPolynomial");
+    bernstein_template.instantiate<FloatDPApproximation>();
+    bernstein_template.instantiate<FloatMPApproximation>();
+    bernstein_template.instantiate<FloatDPBounds>();
+    bernstein_template.instantiate<FloatMPBounds>();
 }

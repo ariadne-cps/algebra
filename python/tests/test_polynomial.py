@@ -386,3 +386,156 @@ def test_chebyshev_arithmetic_api(precision, scalar, vector, validated):
         def fail(k):
             raise RuntimeError("generator failure")
         U(2, fail)
+
+BERNSTEIN_CONFIGURATIONS = (
+    (DoublePrecision(), FloatDPApproximation, FloatDP, FloatDPBounds, False),
+    (MultiplePrecision(128), FloatMPApproximation, FloatMP, FloatMPBounds, False),
+    (DoublePrecision(), FloatDPBounds, FloatDP, FloatDPApproximation, True),
+    (MultiplePrecision(128), FloatMPBounds, FloatMP, FloatMPApproximation, True),
+)
+
+
+@pytest.mark.parametrize("precision,scalar,raw,other,validated", BERNSTEIN_CONFIGURATIONS)
+def test_bernstein_native_python(precision, scalar, raw, other, validated):
+    B = UnivariateBernsteinPolynomial[scalar]
+    P = UnivariatePolynomial[scalar]
+    assert B == getattr(ar, scalar.__name__ + "UnivariateBernsteinPolynomial")
+    zero_value = scalar(0, precision)
+    one = scalar(1, precision)
+    two_value = scalar(2, precision)
+    half = scalar(exact(0.5), precision)
+    quarter = scalar(exact(0.25), precision)
+
+    def check(value, reference):
+        check_chebyshev_scalar(value, reference, validated)
+
+    x = B.coordinate(precision)
+    p = B.basis(2, 2, precision)
+    assert p.degree() == 2 and p.number_of_terms() == 3
+    assert type(p.precision()) is type(precision)
+    if isinstance(precision, MultiplePrecision):
+        assert p.precision().bits() == precision.bits()
+    check(p.zero_coefficient(), zero_value)
+    check(p(half), quarter)
+    check(evaluate(p, raw(exact(0.5), precision)), quarter)
+    mixed = evaluate(p, other(exact(0.5), precision))
+    approximate = other if validated else scalar
+    assert isinstance(mixed, approximate)
+    assert mixed.get_d() == 0.25
+    check((x*x)(half), quarter)
+    check((x+x)(half), one)
+    check((two_value-x)(half), scalar(exact(1.5), precision))
+    check((x-one)(half), -half)
+    check((one+x)(half), scalar(exact(1.5), precision))
+    check((two_value*x)(half), one)
+    check((x*two_value)(half), one)
+    check((x/two_value)(half), quarter)
+    check((+x)(half), half)
+    check((-x)(half), -half)
+    check(pos(x)(half), half)
+    check(neg(x)(half), -half)
+    check(nul(p)(half), zero_value)
+    assert nul(p).degree() == 2
+    check(hlf(x)(half), quarter)
+    check(sqr(x)(half), quarter)
+    for result in (x**3, pow(x, 3), x.power(3)):
+        check(result(half), scalar(exact(0.125), precision))
+    check((x**0)(half), one)
+    changed = B(x)
+    alias = changed
+    changed += x
+    changed -= x
+    changed *= x
+    changed += one
+    changed -= half
+    changed *= two_value
+    changed /= two_value
+    assert changed is alias
+    check(alias(half), scalar(exact(0.75), precision))
+    check(x(half), half)
+    check(derivative(p)(half), one)
+    check(antiderivative(x)(half), scalar(exact(0.125), precision))
+    changed = B(p)
+    assert changed.differentiate() is changed
+    assert changed.antidifferentiate() is changed
+    check(changed(half), quarter)
+    check(compose(p, p)(half), scalar(exact(0.0625), precision))
+    check(p.compose(p)(half), scalar(exact(0.0625), precision))
+    check(affine_restrict(x, quarter, half)(half), half)
+    check(p.affine_restrict(zero_value, half)(half), scalar(exact(0.0625), precision))
+    left, right = p.subdivide(half)
+    check(left(half), scalar(exact(0.0625), precision))
+    check(right(half), scalar(exact(0.5625), precision))
+    left[0] = one
+    check(p[0], zero_value)
+    check(right[0], quarter)
+    elevated = x.elevate_degree(2)
+    reduced, error = elevated.reduce_degree(1)
+    assert reduced.degree() == 1
+    check(reduced(half), half)
+    assert error.raw() == B(0, precision).sup_norm().raw()
+    constant, error = x.reduce_degree(0)
+    check(constant[0], half)
+    assert error.raw() == B.constant(0, half).sup_norm().raw()
+    sweep = B(3, precision)
+    sweep[0] = -quarter
+    sweep.set_coefficient(2, quarter)
+    sweep[3] = one
+    cutoff = B.constant(0, quarter).sup_norm()
+    assert sweep.sweep(cutoff).raw() == cutoff.raw()
+    assert sweep.degree() == 3 and sweep.number_of_terms() == 4
+    check(sweep[0], zero_value)
+    check(sweep[2], zero_value)
+    check(sweep[3], one)
+    assert sup_norm(sweep).raw() == B.constant(0, one).sup_norm().raw()
+    monomial = p.to_monomial()
+    assert isinstance(monomial, P)
+    check(monomial[2], one)
+    check(B.from_monomial(monomial)(half), quarter)
+    assert B.from_monomial(monomial, 3).degree() == 3
+    check(B.from_monomial(P(precision))(half), zero_value)
+    check(B.constant(3, one)(half), one)
+    if validated:
+        check(p.range(), scalar(exact(0.0), exact(1.0), precision))
+        check(range(p), p.range())
+    else:
+        assert not hasattr(p, "range")
+    with pytest.raises(IndexError):
+        _ = p[3]
+    with pytest.raises(IndexError):
+        p[3] = one
+    with pytest.raises(Exception):
+        p.reduce_degree(3)
+    with pytest.raises(Exception):
+        p.subdivide(two_value)
+
+
+@pytest.mark.parametrize("precision,scalar,raw", (
+    (DoublePrecision(), FloatDPBounds, FloatDP),
+    (MultiplePrecision(128), FloatMPBounds, FloatMP),
+))
+def test_bernstein_validated_python(precision, scalar, raw):
+    B = UnivariateBernsteinPolynomial[scalar]
+    p = B(2, precision)
+    p[0] = scalar(exact(2.0), exact(3.0), precision)
+    p[1] = scalar(exact(-1.0), exact(1.0), precision)
+    p[2] = scalar(exact(4.0), exact(5.0), precision)
+    expected = scalar(exact(1.0), exact(2.5), precision)
+    result = evaluate(p, raw(exact(0.5), precision))
+    assert isinstance(result, scalar)
+    check_chebyshev_scalar(result, expected, True)
+    check_chebyshev_scalar(p.range(), scalar(exact(-1.0), exact(5.0), precision), True)
+    reduced, error = p.reduce_degree(1)
+    remainder = scalar(-error.raw(), error.raw())
+    for x in (0.0, 0.25, 0.5, 0.75, 1.0):
+        point = scalar(exact(x), precision)
+        assert refines(p(point), reduced(point) + remainder)
+    original = B(p)
+    cutoff = B.constant(0, scalar(1, precision)).sup_norm()
+    error = p.sweep(cutoff)
+    assert error.raw() == cutoff.raw()
+    check_chebyshev_scalar(p[1], scalar(0, precision), True)
+    remainder = scalar(-error.raw(), error.raw())
+    for x in (0.0, 0.25, 0.5, 0.75, 1.0):
+        point = scalar(exact(x), precision)
+        assert refines(original(point), p(point) + remainder)
