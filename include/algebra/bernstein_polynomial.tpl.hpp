@@ -804,6 +804,100 @@ auto MultivariateBernsteinPolynomial<X>::operator/(const X& scalar) const -> Mul
 }
 
 template<class X>
+auto MultivariateBernsteinPolynomial<X>::operator*(const MultivariateBernsteinPolynomial<X>& other) const
+    -> MultivariateBernsteinPolynomial<X> {
+    ARIADNE_PRECONDITION(argument_size() == other.argument_size());
+    const SizeType dim = argument_size();
+    MultiIndex target(dim);
+    for (SizeType k = 0u; k < dim; ++k) {
+        const SizeType m = _degrees[k];
+        const SizeType n = other._degrees[k];
+        ARIADNE_PRECONDITION(n <= std::numeric_limits<DegreeType>::max() - m);
+        target[k] = static_cast<DegreeType>(m + n);
+    }
+    static_cast<void>(_checked_cardinality(target));
+    if (degree() == 0u) {
+        return other * _coefficients.front();
+    }
+    if (other.degree() == 0u) {
+        return *this * other._coefficients.front();
+    }
+    const auto pr = min(this->precision(), other.precision());
+    MultivariateBernsteinPolynomial<X> result(target, pr);
+    std::vector<std::vector<Integer>> left_binomial, right_binomial, product_binomial;
+    std::vector<SizeType> left_extents, right_extents, product_strides;
+    SizeType stride = 1u;
+    for (SizeType k = 0u; k < dim; ++k) {
+        left_binomial.push_back(bernstein_binomial_row(_degrees[k]));
+        right_binomial.push_back(bernstein_binomial_row(other._degrees[k]));
+        product_binomial.push_back(bernstein_binomial_row(target[k]));
+        left_extents.push_back(static_cast<SizeType>(_degrees[k]) + 1u);
+        right_extents.push_back(static_cast<SizeType>(other._degrees[k]) + 1u);
+        product_strides.push_back(stride);
+        stride *= static_cast<SizeType>(target[k]) + 1u;
+    }
+    std::vector<SizeType> alpha(dim);
+    // Decode dense indices in mixed radix, and form the exact product of
+    // all axis weights before a single conversion to working precision.
+    for (SizeType i = 0u; i < number_of_terms(); ++i) {
+        SizeType remaining = i;
+        for (SizeType k = 0u; k < dim; ++k) {
+            alpha[k] = remaining % left_extents[k];
+            remaining /= left_extents[k];
+        }
+        const X a(_coefficients[i], pr);
+        for (SizeType j = 0u; j < other.number_of_terms(); ++j) {
+            SizeType rest = j;
+            SizeType offset = 0u;
+            Integer numerator(1);
+            Integer denominator(1);
+            for (SizeType k = 0u; k < dim; ++k) {
+                const SizeType beta = rest % right_extents[k];
+                rest /= right_extents[k];
+                const SizeType gamma = alpha[k] + beta;
+                offset += gamma * product_strides[k];
+                numerator = numerator * left_binomial[k][alpha[k]] * right_binomial[k][beta];
+                denominator = denominator * product_binomial[k][gamma];
+            }
+            const Rational weight(numerator, denominator);
+            const X b(other._coefficients[j], pr);
+            result._coefficients[offset] += X(weight, pr) * (a * b);
+        }
+    }
+    return result;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::power(Nat exponent) const -> MultivariateBernsteinPolynomial<X> {
+    const SizeType total = degree();
+    ARIADNE_PRECONDITION(total == 0u || exponent <= std::numeric_limits<DegreeType>::max() / total);
+    MultiIndex target(argument_size());
+    for (SizeType k = 0u; k < argument_size(); ++k) {
+        target[k] = static_cast<DegreeType>(static_cast<SizeType>(_degrees[k]) * exponent);
+    }
+    // All intermediate multidegrees are componentwise bounded by the final one.
+    static_cast<void>(_checked_cardinality(target));
+    if (exponent == 0u) {
+        return constant(target, X(1u, this->precision()));
+    }
+    if (exponent == 1u) {
+        return *this;
+    }
+    auto base = *this;
+    auto result = constant(MultiIndex::zero(argument_size()), X(1u, this->precision()));
+    while (exponent != 0u) {
+        if (exponent % 2u != 0u) {
+            result *= base;
+        }
+        exponent /= 2u;
+        if (exponent != 0u) {
+            base *= base;
+        }
+    }
+    return result;
+}
+
+template<class X>
 auto MultivariateBernsteinPolynomial<X>::sup_norm() const -> MagType<X> {
     auto result = mag(this->zero_coefficient());
     for (const X& coefficient : _coefficients) {

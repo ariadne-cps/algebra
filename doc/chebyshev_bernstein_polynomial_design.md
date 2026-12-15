@@ -1163,3 +1163,36 @@ zero-dimensional arithmetic, invalid dimensions and zero divisors,
 uncertain coefficients/scalars, outward division and MP working precision.
 No previous assertions, bindings, workflows or gitlinks changed. No local
 build or apply-format; CI pending. Next: native tensor products and powers.
+
+## 2026-12-15 — Native tensor Bernstein products and powers
+
+Reference 672703468bcbcef1b34b201ba7f611f984c769d6: Windows (49611436260) success; Format (49611436364) failure; macOS (49611436282) success; Coverage (49611436324) success; Sanitizers (49611436388) success; Ubuntu (49611436419) success.
+All sixteen tensor C++ registrations verified. Format is maintainer-managed.
+
+Add native product with componentwise sum of representation degrees.
+Validate dimension, per-axis degree, total degree and result cardinality
+before allocating coefficients. For a pair of source indices alpha, beta,
+accumulate into alpha+beta with exact rational weight equal to the product
+of C(m_k,alpha_k)*C(n_k,beta_k)/C(m_k+n_k,alpha_k+beta_k) over all axes.
+Use existing arbitrary-precision binomial rows and form the full numerator
+and denominator as Integers before converting the Rational once to the
+coefficient type at minimum operand precision. Mixed-radix indexing uses
+coordinate zero fastest. Degree-zero tensors use scalar scaling, including
+dimension zero; dense zero products retain the sum shape. Bounds enclose
+the product coefficients, without assuming correlation or exact cancellation.
+Add in-place multiplication, sqr, pow and exponentiation by squaring;
+preflight final multidegree/cardinality before intermediates, return unity
+at all-zero degrees for exponent zero, and an independent copy for one.
+No monomial conversion or centralisation. Direct pair convolution costs
+O(dimension * N_left * N_right) index/weight operations, excluding growing
+integer arithmetic costs, and allocates dense output plus binomial rows.
+This is a correctness-first baseline, not a performance claim.
+
+Four additional DP/MP approximate/validated public-header registrations
+check disjoint and overlapping axes, analytic coefficients and values,
+multiple nontrivial axis weights, exact binomials beyond machine integers,
+dense cancellation/zero shape, degree-zero products, powers, self-aliasing,
+invalid dimension, degree and cardinality overflow, uncertain coefficients,
+outward non-dyadic weights and mixed MP precision. No existing assertions,
+bindings, workflows or gitlinks changed. No local build or apply-format;
+CI pending. Next: native tensor monomial conversions.

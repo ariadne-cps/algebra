@@ -1213,6 +1213,126 @@ void test_tensor_additive_precision(Testing::Context& ctx) {
                           && p.precision() == high && q.precision() == low; }, "in-place characteristics change");
 }
 
+/** @brief Check tensor products, exact binomial weights and power characteristics. */
+template<class X>
+void test_tensor_products(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const B x = B::coordinate(3u, 0u, precision);
+    const B y = B::coordinate(3u, 2u, precision);
+    const Vector<X> point{half, one, quarter};
+    const B xy = x*y;
+    ctx.check([&] { return xy.degrees() == MultiIndex{1u, 0u, 1u} && xy.number_of_terms() == 4u
+                          && same(xy[MultiIndex{1u, 0u, 1u}], one) && same(xy(point), X(0.125_x, precision)); }, "disjoint axes product");
+    const B p = B::basis(MultiIndex{1u, 0u, 1u}, MultiIndex{1u, 0u, 0u}, precision);
+    const B q = B::basis(MultiIndex{1u, 0u, 1u}, MultiIndex{0u, 0u, 1u}, precision);
+    const B product = p*q;
+    ctx.check([&] { return product.degrees() == MultiIndex{2u, 0u, 2u} && product.number_of_terms() == 9u
+                          && same(product[MultiIndex{1u, 0u, 1u}], quarter)
+                          && same(product[MultiIndex{1u, 0u, 0u}], zero_value)
+                          && same(product[MultiIndex{2u, 0u, 1u}], zero_value); }, "two nontrivial axis weights");
+    ctx.check([&] { return same(product(point), X(0.046875_x, precision)) && same((q*p)(point), product(point)); }, "analytic tensor basis product value");
+    const B a = x + y;
+    const B b = one - x;
+    const B dense = a*b;
+    ctx.check([&] { return dense.degrees() == MultiIndex{2u, 0u, 1u}
+                          && same(dense[MultiIndex{0u, 0u, 1u}], one)
+                          && same(dense[MultiIndex{1u, 0u, 1u}], one)
+                          && same(dense[MultiIndex{1u, 0u, 0u}], half)
+                          && same(dense[MultiIndex{2u, 0u, 1u}], zero_value)
+                          && same(dense(point), X(0.375_x, precision)); }, "dense overlapping contributions");
+    const B c = B::constant(MultiIndex::zero(3u), X(2u, precision));
+    ctx.check([&] { return (c*xy).degrees() == xy.degrees() && same((c*xy)(point), quarter)
+                          && same((xy*c)(point), quarter); }, "degree-zero tensor scalar product");
+    const B zero = B(MultiIndex{1u, 0u, 2u}, precision) * xy;
+    ctx.check([&] { return zero.degrees() == MultiIndex{2u, 0u, 3u} && same(zero(point), zero_value); }, "zero product keeps degree sum");
+    const B unity = pow(zero, 0u);
+    ctx.check([&] { return unity.degrees() == MultiIndex::zero(3u) && unity.number_of_terms() == 1u && same(unity(point), one); }, "power zero identity");
+    ctx.check([&] { return same(pow(xy, 1u)(point), xy(point)) && pow(xy, 1u).degrees() == xy.degrees()
+                          && same(sqr(xy)(point), X(0.015625_x, precision)); }, "power one and square");
+    const B cube = pow(xy, 3u);
+    ctx.check([&] { return cube.degrees() == MultiIndex{3u, 0u, 3u}
+                          && same(cube(point), X(0.001953125_x, precision))
+                          && same(xy.power(4u)(point), X(0.000244140625_x, precision)); }, "odd and even tensor powers");
+    B changed = xy;
+    ctx.check([&] { return &(changed *= changed) == &changed && changed.degrees() == MultiIndex{2u, 0u, 2u}
+                          && same(changed(point), X(0.015625_x, precision)) && same(xy(point), X(0.125_x, precision)); }, "self-alias tensor product");
+    const B scalar = B::constant(MultiIndex::zero(0u), X(2u, precision));
+    const Vector<X> empty(0u, zero_value);
+    ctx.check([&] { return (scalar*scalar).number_of_terms() == 1u && same((scalar*scalar)(empty), X(4u, precision))
+                          && same(pow(scalar, 5u)(empty), X(32u, precision)); }, "zero-dimensional product and power");
+    // C(40,20)^2 / C(80,40) multiplied by the independent weight 1/2.
+    const B high = B::basis(MultiIndex{40u, 1u}, MultiIndex{20u, 1u}, precision);
+    const B high_other = B::basis(MultiIndex{40u, 1u}, MultiIndex{20u, 0u}, precision);
+    const B high_product = high*high_other;
+    const X expected(Rational(Integer("38319080236595730"), Integer("433601713048867373")), precision);
+    ctx.check([&] { return high_product.degrees() == MultiIndex{80u, 2u}
+                          && same(high_product[MultiIndex{40u, 1u}], expected)
+                          && same(high_product[MultiIndex{39u, 1u}], zero_value); }, "exact tensor rational weight beyond machine integers");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, xy*scalar);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, pow(xy, std::numeric_limits<Nat>::max()));
+    // For 64-bit SizeType, 16 axes of degree one fit in memory, but
+    // raising to power 16 has 17^16 slots, exceeding the vector limit.
+    // Use fewer than 16 axes on smaller platforms.
+    const SizeType dim = std::numeric_limits<SizeType>::digits / 4u;
+    MultiIndex ones(dim);
+    for (SizeType k = 0u; k < dim; ++k) { ones[k] = 1u; }
+    const B small(ones, precision);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, pow(small, 16u));
+    // Reject a total-degree overflow even when each axis degree fits.
+    if constexpr (std::numeric_limits<DegreeType>::digits <= 16) {
+        const auto limit = std::numeric_limits<DegreeType>::max();
+        const B long_axis(MultiIndex{limit, 0u}, precision);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, long_axis * B::coordinate(2u, 1u, precision));
+    }
+}
+
+/** @brief Check validated tensor products against independent analytic enclosures. */
+template<class X>
+void test_tensor_validated_products(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const B p = B::basis(MultiIndex{1u, 1u}, MultiIndex{1u, 0u}, precision);
+    const B q = B::basis(MultiIndex{1u, 2u}, MultiIndex{0u, 1u}, precision);
+    const B product = p*q;
+    ctx.check([&] { return product.degrees() == MultiIndex{2u, 3u}
+                          && refines(X(Rational(1, 3), precision), product[MultiIndex{1u, 1u}]); }, "outward combined non-dyadic weight");
+    ctx.check([&] { return refines(X(0.0625_x, precision), product(Vector<X>{half, half})); }, "outward analytic tensor product");
+    B uncertain(MultiIndex{1u, 0u}, precision);
+    uncertain.set_coefficient(MultiIndex{0u, 0u}, X(1.0_x, 2.0_x, precision));
+    uncertain.set_coefficient(MultiIndex{1u, 0u}, X(3.0_x, 4.0_x, precision));
+    const B factor = (one-B::coordinate(2u, 0u, precision))*B::coordinate(2u, 1u, precision);
+    const B result = uncertain*factor;
+    ctx.check([&] { return same(result[MultiIndex{0u, 1u}], X(1.0_x, 2.0_x, precision))
+                          && same(result[MultiIndex{1u, 1u}], X(1.5_x, 2.0_x, precision))
+                          && same(result[MultiIndex{2u, 1u}], X(0u, precision)); }, "uncertain tensor product coefficients");
+    ctx.check([&] { return same(result(Vector<X>{half, half}), X(0.5_x, 0.75_x, precision)); }, "uncertain tensor product value");
+}
+
+/** @brief Check tensor product minimum precision and independent operands. */
+template<class X>
+void test_tensor_product_precision(Testing::Context& ctx) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const MultiplePrecision low(64u);
+    const MultiplePrecision high(128u);
+    const B p = B::coordinate(2u, 0u, high);
+    const B q = B::coordinate(2u, 1u, low);
+    const X half(0.5_x, low);
+    const Vector<X> point{half, half};
+    const B left = p*q;
+    const B right = q*p;
+    ctx.check([&] { return left.precision() == low && right.precision() == low
+                          && same(left(point), X(0.25_x, low)) && same(left(point), right(point)); }, "minimum tensor product precision");
+    B changed = p;
+    changed *= q;
+    ctx.check([&] { return changed.precision() == low && changed.degrees() == MultiIndex{1u, 1u}
+                          && p.precision() == high && q.precision() == low; }, "in-place tensor product precision");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1431,6 +1551,22 @@ int main(int argc, char** argv) {
         test_tensor_additive_arithmetic<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_validated_additive_arithmetic<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_additive_precision<FloatMPBounds>(ctx);
+    });
+    suite.add("tensor products approximate DP", [](Testing::Context& ctx) {
+        test_tensor_products<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("tensor products approximate MP128", [](Testing::Context& ctx) {
+        test_tensor_products<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_tensor_product_precision<FloatMPApproximation>(ctx);
+    });
+    suite.add("tensor products validated DP", [](Testing::Context& ctx) {
+        test_tensor_products<FloatDPBounds>(ctx, dp);
+        test_tensor_validated_products<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("tensor products validated MP128", [](Testing::Context& ctx) {
+        test_tensor_products<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_validated_products<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_product_precision<FloatMPBounds>(ctx);
     });
     return Testing::run_suite(suite, argc, argv);
 }

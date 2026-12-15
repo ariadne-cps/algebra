@@ -370,6 +370,12 @@ class MultivariateBernsteinPolynomial {
     MultivariateBernsteinPolynomial<X> operator+(const MultivariateBernsteinPolynomial<X>& other) const;
     /** @brief Difference at the componentwise maximum multidegree and minimum precision. */
     MultivariateBernsteinPolynomial<X> operator-(const MultivariateBernsteinPolynomial<X>& other) const;
+    /** @brief Native product at the componentwise sum of degrees and minimum precision.
+     *  Tensor binomial weights are formed exactly before conversion to X.
+     */
+    MultivariateBernsteinPolynomial<X> operator*(const MultivariateBernsteinPolynomial<X>& other) const;
+    /** @brief Nonnegative power, with all degrees zero for exponent zero. */
+    MultivariateBernsteinPolynomial<X> power(Nat exponent) const;
     /** @brief Return a positive copy. */
     MultivariateBernsteinPolynomial<X> operator+() const { return *this; }
     /** @brief Negate every control coefficient. */
@@ -394,6 +400,8 @@ class MultivariateBernsteinPolynomial {
     MultivariateBernsteinPolynomial<X>& operator+=(const MultivariateBernsteinPolynomial<X>& other) { return *this = *this + other; }
     /** @brief Replace by the tensor difference, allowing degree and precision to change. */
     MultivariateBernsteinPolynomial<X>& operator-=(const MultivariateBernsteinPolynomial<X>& other) { return *this = *this - other; }
+    /** @brief Replace by the native tensor product, allowing degrees and precision to change. */
+    MultivariateBernsteinPolynomial<X>& operator*=(const MultivariateBernsteinPolynomial<X>& other) { return *this = *this * other; }
     /** @brief Add a scalar in place. */
     MultivariateBernsteinPolynomial<X>& operator+=(const X& scalar) { return *this = *this + scalar; }
     /** @brief Subtract a scalar in place. */
@@ -411,6 +419,11 @@ class MultivariateBernsteinPolynomial {
     friend MultivariateBernsteinPolynomial<X> neg(const MultivariateBernsteinPolynomial<X>& p) { return -p; }
     /** @brief Halve the tensor. */
     friend MultivariateBernsteinPolynomial<X> hlf(const MultivariateBernsteinPolynomial<X>& p) { return p / X(2u, p.precision()); }
+
+    /** @brief Square the tensor at twice its representation multidegree. */
+    friend MultivariateBernsteinPolynomial<X> sqr(const MultivariateBernsteinPolynomial<X>& p) { return p * p; }
+    /** @brief Raise the tensor to a nonnegative integer power. */
+    friend MultivariateBernsteinPolynomial<X> pow(const MultivariateBernsteinPolynomial<X>& p, Nat exponent) { return p.power(exponent); }
 
     /** @brief Maximum coefficient magnitude, a certified bound on the unit box for Bounds. */
     MagType<X> sup_norm() const;
