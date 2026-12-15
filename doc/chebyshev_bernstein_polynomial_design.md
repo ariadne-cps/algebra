@@ -1231,3 +1231,24 @@ zero-dimensional tensors, invalid dimensions/degrees and total overflow,
 uncertain coefficients, cancellation and outward non-dyadic weights.
 No previous assertions, bindings, workflows or gitlinks changed. No local
 build or apply-format; CI pending. Next: tensor calculus by strided fibres.
+
+## 2026-12-15 — Explicit power evaluation dependency in Bernstein tests
+
+Reference b0a94d41b7f1f852f34daa3cdb09ad48ee29dc92 failed compilation
+of test_bernstein_polynomial.cpp:1366 in all four tensor basis conversion
+specialisations because power_evaluate was not declared. The maintainer
+reported the Clang ARM64 coverage build diagnostic. Ubuntu (49622151205),
+macOS (49622151204), Coverage (49622151198) and Sanitizers (49622151252)
+reported failure; Windows (49622151145) was still in progress at inspection.
+Format (49622151122) failed and remains maintainer-managed.
+
+The definition is in algebra/evaluate.tpl.hpp, included indirectly in the
+Chebyshev tests through chebyshev_polynomial.tpl.hpp. Include it directly in
+the Bernstein test translation unit. Preserve both the independent explicit
+power evaluation and the library Horner evaluation against the analytic
+reference. Do not include bernstein_polynomial.tpl.hpp: the Bernstein
+public-header/library-linkage coverage remains intact. No assertions,
+production code, bindings, workflows or gitlinks changed. This fixes the
+reported name-visibility issue only; execution of the four conversion
+registrations remains to be verified by CI. No local build or apply-format.
+Defer tensor calculus until the functional baseline passes.

@@ -27,6 +27,7 @@
 #include <limits>
 
 #include "algebra/bernstein_polynomial.hpp"
+#include "algebra/evaluate.tpl.hpp"
 #include "algebra_testing_context.hpp"
 
 using namespace Ariadne;
