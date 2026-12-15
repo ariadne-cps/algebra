@@ -1252,3 +1252,34 @@ production code, bindings, workflows or gitlinks changed. This fixes the
 reported name-visibility issue only; execution of the four conversion
 registrations remains to be verified by CI. No local build or apply-format.
 Defer tensor calculus until the functional baseline passes.
+
+## 2026-12-15 — Native tensor Bernstein partial calculus
+
+Reference 3de4ea683ce929a44e9203fb1b9de9a86d4fa506: Windows (49623930110) success; Format (49623930093) failure; Ubuntu (49623930112) success; Coverage (49623930036) success; Sanitizers (49623930195) success; macOS (49623930033) success.
+All twenty-four tensor C++ registrations verified; the missing test include regression is resolved. Format is maintainer-managed.
+
+Add partial differentiation and zero-face-anchored partial integration
+in normalized unit-box coordinates, using the existing native univariate
+calculus on each strided fibre. Only the selected degree changes: derivative
+lowers it by one (saturates at zero), primitive raises it by one. For a
+degree-zero axis, the derivative is a dense zero of the original shape;
+the primitive represents multiplication by that coordinate. The integration
+constant vanishes on the entire selected zero face, not just at the origin.
+Physical-coordinate scaling is a separate concern for function patches.
+Preserve coefficient precision and all other representation degrees. Validate
+axis, total degree and allocation cardinality before output construction;
+zero-dimensional tensors have no calculus axis. Mutating operations replace
+the source only after a complete result; free derivative/antiderivative
+return independent values. Reuse fibre gather/scatter; no monomial conversion,
+centralisation or model remainder differentiation. Bounds enclose operations
+and may widen through dependencies; Approximation does not certify.
+
+Four additional DP/MP approximate/validated public-header registrations
+check analytic contiguous and strided coefficients and evaluations, mixed
+partials, inactive axes, zero-face anchoring, inverse identities for exact
+coefficients, in-place operations, independent source, precision, invalid
+axes, zero-dimensional rejection, degree overflow, uncertain coefficients,
+outward non-dyadic integration and inclusion after differentiation of an
+interval primitive. No prior assertions, bindings, workflows or gitlinks
+changed. No local build or apply-format; CI pending. Next: composition and
+affine restriction.

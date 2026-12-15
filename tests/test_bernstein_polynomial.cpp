@@ -1449,6 +1449,109 @@ void test_tensor_validated_basis_conversion(Testing::Context& ctx, PrecisionType
                           && refines(X(0.25_x, precision), non_dyadic(Vector<X>{half, half})); }, "outward separable non-dyadic transform");
 }
 
+/** @brief Check partial calculus, strided fibres and the selected zero face. */
+template<class X>
+void test_tensor_calculus(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const B x = B::coordinate(3u, 0u, precision);
+    const B y = B::coordinate(3u, 2u, precision);
+    const B p = sqr(x)*y + two_value*y + one;
+    const Vector<X> point{half, quarter, half};
+    // p(u,w,v)=1+(u^2+2)*v.
+    const B dx = derivative(p, 0u);
+    const B dy = derivative(p, 2u);
+    ctx.check([&] { return p.degrees() == MultiIndex{2u, 0u, 1u}
+                          && dx.degrees() == MultiIndex{1u, 0u, 1u}
+                          && dy.degrees() == MultiIndex{2u, 0u, 0u}; }, "partial derivative degree");
+    ctx.check([&] { return same(dx[MultiIndex{1u, 0u, 1u}], two_value)
+                          && same(dx[MultiIndex{0u, 0u, 1u}], zero_value)
+                          && same(dy[MultiIndex{0u, 0u, 0u}], two_value)
+                          && same(dy[MultiIndex{2u, 0u, 0u}], X(3u, precision)); }, "analytic partial derivative coefficients");
+    ctx.check([&] { return same(dx(point), half) && same(dy(point), X(2.25_x, precision))
+                          && same(derivative(dx, 2u)(point), one)
+                          && same(derivative(dy, 0u)(point), one); }, "analytic partials and commuting mixed derivatives");
+    const B inactive = derivative(p, 1u);
+    ctx.check([&] { return inactive.degrees() == p.degrees() && same(inactive(point), zero_value)
+                          && same(inactive[MultiIndex{2u, 0u, 1u}], zero_value); }, "inactive-axis derivative preserves other degrees");
+    const B primitive = antiderivative(p, 2u);
+    ctx.check([&] { return primitive.degrees() == MultiIndex{2u, 0u, 2u}
+                          && same(primitive[MultiIndex{0u, 0u, 0u}], zero_value)
+                          && same(primitive[MultiIndex{2u, 0u, 0u}], zero_value)
+                          && same(primitive[MultiIndex{2u, 0u, 1u}], half)
+                          && same(primitive[MultiIndex{2u, 0u, 2u}], X(2.5_x, precision)); }, "partial primitive control coefficients");
+    ctx.check([&] { return same(primitive(point), X(0.78125_x, precision))
+                          && same(primitive(Vector<X>{half, quarter, zero_value}), zero_value)
+                          && same(primitive(Vector<X>{one, one, zero_value}), zero_value); }, "analytic primitive and zero face");
+    const B recovered = derivative(primitive, 2u);
+    ctx.check([&] { return recovered.degrees() == p.degrees() && same(recovered(point), p(point))
+                          && same(recovered[MultiIndex{2u, 0u, 1u}], p[MultiIndex{2u, 0u, 1u}]); }, "derivative of primitive");
+    const B anchored = antiderivative(dy, 2u);
+    ctx.check([&] { return same(anchored(point), p(point)-one); }, "primitive of derivative subtracts zero face");
+    const B inactive_primitive = antiderivative(p, 1u);
+    ctx.check([&] { return inactive_primitive.degrees() == MultiIndex{2u, 1u, 1u}
+                          && same(inactive_primitive(point), quarter*p(point))
+                          && same(derivative(inactive_primitive, 1u)(point), p(point)); }, "integrate inactive coordinate");
+    const B first_primitive = antiderivative(x, 0u);
+    ctx.check([&] { return first_primitive.degrees() == MultiIndex{2u, 0u, 0u}
+                          && same(first_primitive(point), X(0.125_x, precision)); }, "contiguous first-axis primitive");
+    B changed = p;
+    ctx.check([&] { return &(changed.antidifferentiate(2u)) == &changed
+                          && same(changed(point), primitive(point)); }, "in-place primitive");
+    ctx.check([&] { return &(changed.differentiate(2u)) == &changed
+                          && same(changed(point), p(point)) && changed.precision() == precision
+                          && same(p(point), X(2.125_x, precision)); }, "in-place derivative and source independence");
+    const B scalar = B::constant(MultiIndex::zero(0u), one);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, derivative(scalar, 0u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, antiderivative(scalar, 0u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, changed.differentiate(3u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, changed.antidifferentiate(3u));
+    if constexpr (std::numeric_limits<DegreeType>::digits <= 16) {
+        const B long_axis(MultiIndex{std::numeric_limits<DegreeType>::max(), 0u}, precision);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, antiderivative(long_axis, 0u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, antiderivative(long_axis, 1u));
+    }
+    ctx.check([&] { return changed.degrees() == p.degrees() && same(changed(point), p(point)); }, "invalid coordinate leaves source unchanged");
+}
+
+/** @brief Verify interval calculus and outward non-dyadic primitives. */
+template<class X>
+void test_tensor_validated_calculus(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X half(0.5_x, precision);
+    B p(MultiIndex{1u, 1u}, precision);
+    p.set_coefficient(MultiIndex{0u, 0u}, X(1.0_x, 2.0_x, precision));
+    p.set_coefficient(MultiIndex{0u, 1u}, X(3.0_x, 4.0_x, precision));
+    p.set_coefficient(MultiIndex{1u, 0u}, X(-2.0_x, -1.0_x, precision));
+    p.set_coefficient(MultiIndex{1u, 1u}, X(2.0_x, 3.0_x, precision));
+    const B dy = derivative(p, 1u);
+    ctx.check([&] { return same(dy[MultiIndex{0u, 0u}], X(1.0_x, 3.0_x, precision))
+                          && same(dy[MultiIndex{1u, 0u}], X(3.0_x, 5.0_x, precision)); }, "uncertain derivative coefficients");
+    const B primitive = antiderivative(p, 1u);
+    ctx.check([&] { return same(primitive[MultiIndex{0u, 0u}], zero_value)
+                          && same(primitive[MultiIndex{1u, 0u}], zero_value)
+                          && same(primitive[MultiIndex{0u, 1u}], X(0.5_x, 1.0_x, precision))
+                          && same(primitive[MultiIndex{0u, 2u}], X(2.0_x, 3.0_x, precision))
+                          && same(primitive[MultiIndex{1u, 2u}], X(0.0_x, 1.0_x, precision)); }, "uncertain primitive coefficients");
+    const B recovered = derivative(primitive, 1u);
+    for (DegreeType i = 0u; i <= 1u; ++i) {
+        for (DegreeType j = 0u; j <= 1u; ++j) {
+            const MultiIndex index{i,j};
+            ctx.check([&] { return refines(p[index], recovered[index]); }, "derivative of interval primitive encloses source");
+        }
+    }
+    const B constant = B::constant(MultiIndex{1u, 2u}, X(1u, precision));
+    const B non_dyadic = antiderivative(constant, 1u);
+    ctx.check([&] { return refines(X(Rational(1, 3), precision), non_dyadic[MultiIndex{0u, 1u}])
+                          && refines(X(Rational(2, 3), precision), non_dyadic[MultiIndex{1u, 2u}])
+                          && refines(half, non_dyadic(Vector<X>{half, half})); }, "outward non-dyadic strided primitive");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1697,6 +1800,20 @@ int main(int argc, char** argv) {
     suite.add("tensor basis conversion validated MP128", [](Testing::Context& ctx) {
         test_tensor_basis_conversion<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_validated_basis_conversion<FloatMPBounds>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("tensor calculus approximate DP", [](Testing::Context& ctx) {
+        test_tensor_calculus<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("tensor calculus approximate MP128", [](Testing::Context& ctx) {
+        test_tensor_calculus<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("tensor calculus validated DP", [](Testing::Context& ctx) {
+        test_tensor_calculus<FloatDPBounds>(ctx, dp);
+        test_tensor_validated_calculus<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("tensor calculus validated MP128", [](Testing::Context& ctx) {
+        test_tensor_calculus<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_validated_calculus<FloatMPBounds>(ctx, MultiplePrecision(128u));
     });
     return Testing::run_suite(suite, argc, argv);
 }

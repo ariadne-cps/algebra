@@ -435,6 +435,23 @@ class MultivariateBernsteinPolynomial {
     /** @brief Raise the tensor to a nonnegative integer power. */
     friend MultivariateBernsteinPolynomial<X> pow(const MultivariateBernsteinPolynomial<X>& p, Nat exponent) { return p.power(exponent); }
 
+    /** @brief Differentiate in place along a normalized coordinate.
+     *  Lower the selected representation degree by one, saturating at zero.
+     */
+    MultivariateBernsteinPolynomial<X>& differentiate(SizeType coordinate);
+    /** @brief Integrate in place along a normalized coordinate, anchored on its zero face.
+     *  Raise the selected representation degree by one.
+     */
+    MultivariateBernsteinPolynomial<X>& antidifferentiate(SizeType coordinate);
+    /** @brief Return the partial derivative, preserving the source tensor. */
+    friend MultivariateBernsteinPolynomial<X> derivative(MultivariateBernsteinPolynomial<X> p, SizeType coordinate) {
+        return p.differentiate(coordinate);
+    }
+    /** @brief Return the partial primitive with zero value on the selected zero face. */
+    friend MultivariateBernsteinPolynomial<X> antiderivative(MultivariateBernsteinPolynomial<X> p, SizeType coordinate) {
+        return p.antidifferentiate(coordinate);
+    }
+
     /** @brief Maximum coefficient magnitude, a certified bound on the unit box for Bounds. */
     MagType<X> sup_norm() const;
     /** @brief Return the coefficient-based norm bound or estimate. */
@@ -510,6 +527,9 @@ class MultivariateBernsteinPolynomial {
     /** @brief Apply a scalar operation at minimum working precision. */
     template<class Operation>
     MultivariateBernsteinPolynomial<X> _apply_scalar(const X& scalar, Operation operation) const;
+
+    /** @brief Apply native calculus to independent strided fibres. */
+    MultivariateBernsteinPolynomial<X> _calculus(SizeType coordinate, Bool integrate) const;
 
     /** @brief Compute componentwise stored degree maxima without relying on term order. */
     static MultiIndex _monomial_degrees(const MultivariatePolynomial<X>& p);

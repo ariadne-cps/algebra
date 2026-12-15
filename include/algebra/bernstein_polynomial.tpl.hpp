@@ -1016,6 +1016,48 @@ auto MultivariateBernsteinPolynomial<X>::power(Nat exponent) const -> Multivaria
 }
 
 template<class X>
+auto MultivariateBernsteinPolynomial<X>::_calculus(SizeType coordinate, Bool integrate) const
+    -> MultivariateBernsteinPolynomial<X> {
+    const SizeType stride = _axis_stride(coordinate);
+    const SizeType n = _degrees[coordinate];
+    MultiIndex target(_degrees);
+    if (integrate) {
+        ARIADNE_PRECONDITION(n < std::numeric_limits<DegreeType>::max());
+        target[coordinate] = static_cast<DegreeType>(n + 1u);
+    } else {
+        target[coordinate] = static_cast<DegreeType>(n == 0u ? 0u : n - 1u);
+    }
+    // Construction checks the total degree and cardinality before allocation.
+    MultivariateBernsteinPolynomial<X> result(target, this->precision());
+    if (not integrate && n == 0u) {
+        return result;
+    }
+    const SizeType fibres = number_of_terms() / (n + 1u);
+    for (SizeType f = 0u; f < fibres; ++f) {
+        auto values = _read_fibre(coordinate, stride, f);
+        if (integrate) {
+            values.antidifferentiate();
+        } else {
+            values.differentiate();
+        }
+        result._write_fibre(stride, f, values);
+    }
+    return result;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::differentiate(SizeType coordinate) -> MultivariateBernsteinPolynomial<X>& {
+    *this = _calculus(coordinate, false);
+    return *this;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::antidifferentiate(SizeType coordinate) -> MultivariateBernsteinPolynomial<X>& {
+    *this = _calculus(coordinate, true);
+    return *this;
+}
+
+template<class X>
 auto MultivariateBernsteinPolynomial<X>::sup_norm() const -> MagType<X> {
     auto result = mag(this->zero_coefficient());
     for (const X& coefficient : _coefficients) {
