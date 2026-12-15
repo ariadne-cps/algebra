@@ -1196,3 +1196,38 @@ invalid dimension, degree and cardinality overflow, uncertain coefficients,
 outward non-dyadic weights and mixed MP precision. No existing assertions,
 bindings, workflows or gitlinks changed. No local build or apply-format;
 CI pending. Next: native tensor monomial conversions.
+
+## 2026-12-15 — Native tensor Bernstein monomial basis conversion
+
+Reference 991d54185e60717f376262c01ddb9be36651b598: macOS (49619264441) success; Coverage (49619264423) success; Windows (49619264369) success; Format (49619264300) failure; Ubuntu (49619264261) success; Sanitizers (49619264262) success.
+All twenty tensor C++ registrations verified. Format is maintainer-managed.
+
+Add bidirectional conversion in the same normalized coordinates, without
+rescaling or centralisation. Infer source multidegree from componentwise
+maxima of stored monomial indices (including explicit zero terms), or accept
+a componentwise sufficient explicit target. Validate dimension, degree and
+cardinality before allocation. Accumulate unsorted and duplicate sparse
+terms into the dense coefficient buffer. Convert along each independent
+axis using triangular transforms: monomial to Bernstein uses C(i,j)/C(n,j);
+Bernstein to monomial uses (-1)^(i-j)*C(n,i)*C(i,j). Each axis weight is an
+exact Rational formed from arbitrary-precision Integer binomial rows and
+converted once at coefficient precision. The separable algorithm rounds
+between axes rather than forming a single full tensor weight; Bounds
+arithmetic encloses the intermediate and final coefficients, with possible
+dependency widening on cancellation. Inactive axes are identity transforms.
+Emit sparse monomial coefficients in descending dense-offset order, which
+is descending reverse lexicographic order for coordinate zero fastest.
+Omit only exact zeros. The reverse conversion need not retain redundant
+Bernstein degrees; the explicit target permits a shape-preserving round trip.
+Empty and zero-dimensional polynomials retain dimension and precision.
+The separable transform takes O(N * sum_k(d_k+1)) coefficient operations
+plus exact binomial generation, with a scratch tensor and row weights;
+no full dense tensor transform matrix. Approximation is not a certificate.
+
+Four additional DP/MP approximate/validated public-header registrations
+check analytic coefficients and evaluation, duplicate and unsorted terms,
+Horner ordering, anisotropic target and inactive axes, zero and constants,
+zero-dimensional tensors, invalid dimensions/degrees and total overflow,
+uncertain coefficients, cancellation and outward non-dyadic weights.
+No previous assertions, bindings, workflows or gitlinks changed. No local
+build or apply-format; CI pending. Next: tensor calculus by strided fibres.

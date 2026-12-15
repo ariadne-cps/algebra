@@ -567,6 +567,124 @@ auto MultivariateBernsteinPolynomial<X>::basis(const MultiIndex& degrees, const 
 }
 
 template<class X>
+MultiIndex MultivariateBernsteinPolynomial<X>::_monomial_degrees(const MultivariatePolynomial<X>& p) {
+    MultiIndex degrees(p.argument_size());
+    for (auto term : p.expansion()) {
+        const auto index = term.index();
+        ARIADNE_PRECONDITION(index.size() == degrees.size());
+        for (SizeType k = 0u; k < degrees.size(); ++k) {
+            degrees[k] = std::max(degrees[k], index[k]);
+        }
+    }
+    return degrees;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::from_monomial(const MultivariatePolynomial<X>& p)
+    -> MultivariateBernsteinPolynomial<X> {
+    return from_monomial(p, _monomial_degrees(p));
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::from_monomial(const MultivariatePolynomial<X>& p, const MultiIndex& target_degrees)
+    -> MultivariateBernsteinPolynomial<X> {
+    ARIADNE_PRECONDITION(target_degrees.size() == p.argument_size());
+    const MultiIndex source = _monomial_degrees(p);
+    for (SizeType k = 0u; k < source.size(); ++k) {
+        ARIADNE_PRECONDITION(source[k] <= target_degrees[k]);
+    }
+    const X zero = p.expansion().zero_coefficient();
+    MultivariateBernsteinPolynomial<X> result(target_degrees, zero.precision());
+    // The dense buffer first holds monomial coefficients, including zeros.
+    // Accumulate duplicates, irrespective of the source expansion order.
+    for (auto term : p.expansion()) {
+        if (not same(term.coefficient(), zero)) {
+            result._coefficients[result._offset(term.index())] += term.coefficient();
+        }
+    }
+    for (SizeType k = 0u; k < result.argument_size(); ++k) {
+        result._transform_basis_axis(k, true);
+    }
+    return result;
+}
+
+template<class X>
+MultiIndex MultivariateBernsteinPolynomial<X>::_index(SizeType offset) const {
+    ARIADNE_PRECONDITION(offset < number_of_terms());
+    MultiIndex index(argument_size());
+    for (SizeType k = 0u; k < argument_size(); ++k) {
+        const SizeType extent = static_cast<SizeType>(_degrees[k]) + 1u;
+        index[k] = static_cast<DegreeType>(offset % extent);
+        offset /= extent;
+    }
+    return index;
+}
+
+template<class X>
+void MultivariateBernsteinPolynomial<X>::_transform_basis_axis(SizeType coordinate, Bool to_bernstein) {
+    const SizeType stride = _axis_stride(coordinate);
+    const SizeType n = _degrees[coordinate];
+    if (n == 0u) {
+        return;
+    }
+    const SizeType extent = n + 1u;
+    const SizeType fibres = number_of_terms() / extent;
+    const X zero = zero_coefficient();
+    const auto pr = this->precision();
+    const auto outer_binomial = bernstein_binomial_row(n);
+    const auto source = _coefficients;
+    // The axis transform is triangular. Construct each row's exact rational
+    // weights once, and apply that row to every independent strided fibre.
+    for (SizeType i = 0u; i <= n; ++i) {
+        const auto inner_binomial = bernstein_binomial_row(i);
+        std::vector<X> weights;
+        weights.reserve(i + 1u);
+        for (SizeType j = 0u; j <= i; ++j) {
+            const Rational weight = to_bernstein
+                ? Rational(inner_binomial[j], outer_binomial[j])
+                : Rational(outer_binomial[i] * inner_binomial[j], Integer(1));
+            weights.emplace_back(weight, pr);
+        }
+        for (SizeType f = 0u; f < fibres; ++f) {
+            const SizeType start = (f / stride) * (stride * extent) + f % stride;
+            X value = zero;
+            for (SizeType j = 0u; j <= i; ++j) {
+                const X& coefficient = source[start + j * stride];
+                if (same(coefficient, zero)) {
+                    continue;
+                }
+                const X contribution = weights[j] * coefficient;
+                if (not to_bernstein && (i - j) % 2u != 0u) {
+                    value -= contribution;
+                } else {
+                    value += contribution;
+                }
+            }
+            _coefficients[start + i * stride] = value;
+        }
+    }
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::to_monomial() const -> MultivariatePolynomial<X> {
+    auto work = *this;
+    for (SizeType k = 0u; k < argument_size(); ++k) {
+        work._transform_basis_axis(k, false);
+    }
+    const X zero = zero_coefficient();
+    MultivariatePolynomial<X> result(argument_size(), zero);
+    // Descending dense offset is descending reverse lexicographic order:
+    // coordinate zero varies fastest. This is the monomial Horner ordering.
+    for (SizeType count = work.number_of_terms(); count != 0u; --count) {
+        const SizeType offset = count - 1u;
+        if (not same(work._coefficients[offset], zero)) {
+            result.expansion().append(work._index(offset), work._coefficients[offset]);
+        }
+    }
+    return result;
+}
+
+template<class X>
 SizeType MultivariateBernsteinPolynomial<X>::argument_size() const {
     return _degrees.size();
 }

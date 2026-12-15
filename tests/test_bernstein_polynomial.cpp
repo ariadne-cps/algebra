@@ -1333,6 +1333,121 @@ void test_tensor_product_precision(Testing::Context& ctx) {
                           && p.precision() == high && q.precision() == low; }, "in-place tensor product precision");
 }
 
+/** @brief Check separable tensor conversions, dense degree and sparse monomial order. */
+template<class X>
+void test_tensor_basis_conversion(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    using M = MultivariatePolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const MultiIndex origin{0u, 0u, 0u};
+    const MultiIndex mixed{2u, 1u, 0u};
+    const MultiIndex y_index{0u, 1u, 0u};
+    const Vector<X> point{half, quarter, one};
+    M sparse(3u, zero_value);
+    // Unsorted source with a repeated mixed index: 1 + 2*u^2*v - v.
+    sparse.expansion().append(origin, one);
+    sparse.expansion().append(mixed, one);
+    sparse.expansion().append(y_index, -one);
+    sparse.expansion().append(mixed, one);
+    const B p = B::from_monomial(sparse);
+    ctx.check([&] { return p.degrees() == mixed && p.number_of_terms() == 6u && p.precision() == precision
+                          && sparse.number_of_terms() == 4u; }, "componentwise stored degree and source independence");
+    ctx.check([&] { return same(p[origin], one) && same(p[y_index], zero_value)
+                          && same(p[MultiIndex{1u, 1u, 0u}], zero_value)
+                          && same(p[mixed], two_value) && same(p(point), X(0.875_x, precision)); }, "analytic tensor Bernstein coefficients");
+    const M restored = p.to_monomial();
+    ctx.check([&] { return restored.number_of_terms() == 3u && restored.argument_size() == 3u
+                          && same(restored[origin], one) && same(restored[mixed], two_value)
+                          && same(restored[y_index], -one); }, "duplicate accumulation and exact zero omission");
+    ctx.check([&] { return same(power_evaluate(restored.expansion(), point), X(0.875_x, precision))
+                          && same(M::_evaluate(restored, point), X(0.875_x, precision)); }, "power and Horner evaluation parity");
+    const auto explicit_degree = B::from_monomial(sparse, MultiIndex{2u, 2u, 1u});
+    ctx.check([&] { return explicit_degree.degrees() == MultiIndex{2u, 2u, 1u}
+                          && explicit_degree.number_of_terms() == 18u
+                          && same(explicit_degree(point), p(point)); }, "explicit anisotropic target with inactive source axis");
+    const B basis = B::basis(MultiIndex{2u, 0u, 1u}, MultiIndex{1u, 0u, 0u}, precision);
+    const M monomial = basis.to_monomial(); // 2*u - 2*u^2 - 2*u*w + 2*u^2*w
+    ctx.check([&] { return monomial.number_of_terms() == 4u
+                          && same(monomial[MultiIndex{1u, 0u, 0u}], two_value)
+                          && same(monomial[MultiIndex{2u, 0u, 0u}], -two_value)
+                          && same(monomial[MultiIndex{1u, 0u, 1u}], -two_value)
+                          && same(monomial[MultiIndex{2u, 0u, 1u}], two_value); }, "analytic reverse transform signs and strided axes");
+    MultiIndex previous(3u);
+    Bool first = true;
+    for (auto term : monomial.expansion()) {
+        const MultiIndex current = term.index();
+        if (not first) {
+            ctx.check([&] { return ReverseLexicographicLess()(previous, current); }, "descending reverse lexicographic output");
+        }
+        previous = current;
+        first = false;
+    }
+    const B recovered = B::from_monomial(monomial, basis.degrees());
+    ctx.check([&] { return same(recovered[MultiIndex{1u, 0u, 0u}], one)
+                          && same(recovered[MultiIndex{2u, 0u, 0u}], zero_value)
+                          && same(recovered(Vector<X>{half, one, quarter}), X(0.375_x, precision)); }, "exact basis round trip");
+    const M empty(3u, zero_value);
+    const B dense_zero = B::from_monomial(empty, MultiIndex{2u, 1u, 0u});
+    ctx.check([&] { return B::from_monomial(empty).number_of_terms() == 1u
+                          && dense_zero.number_of_terms() == 6u
+                          && dense_zero.to_monomial().expansion().empty()
+                          && dense_zero.to_monomial().argument_size() == 3u; }, "empty sparse and explicit dense zero");
+    const B constant = B::constant(MultiIndex{2u, 1u, 0u}, two_value);
+    const M compact = constant.to_monomial();
+    ctx.check([&] { return compact.number_of_terms() == 1u && same(compact[origin], two_value)
+                          && B::from_monomial(compact).degrees() == origin
+                          && B::from_monomial(compact, constant.degrees()).degrees() == constant.degrees(); }, "constant loses only optional representation degree");
+    const B scalar = B::constant(MultiIndex::zero(0u), -two_value);
+    const M scalar_monomial = scalar.to_monomial();
+    ctx.check([&] { return scalar_monomial.argument_size() == 0u && scalar_monomial.number_of_terms() == 1u
+                          && same(B::from_monomial(scalar_monomial)[MultiIndex::zero(0u)], -two_value); }, "zero-dimensional conversion");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::from_monomial(sparse, MultiIndex{1u, 1u, 0u}));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::from_monomial(sparse, MultiIndex{2u, 1u}));
+    M invalid(2u, zero_value);
+    invalid.expansion().append(MultiIndex{std::numeric_limits<DegreeType>::max(), 0u}, one);
+    invalid.expansion().append(MultiIndex{0u, 1u}, one);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::from_monomial(invalid));
+}
+
+/** @brief Check outward tensor conversions and interval coefficients. */
+template<class X>
+void test_tensor_validated_basis_conversion(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    using M = MultivariatePolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const MultiIndex origin{0u, 0u};
+    const MultiIndex mixed{1u, 1u};
+    M p(2u, zero_value);
+    p.expansion().append(mixed, X(2.0_x, 3.0_x, precision));
+    const B raised = B::from_monomial(p, MultiIndex{2u, 2u});
+    ctx.check([&] { return same(raised[mixed], X(0.5_x, 0.75_x, precision))
+                          && same(raised[MultiIndex{2u, 2u}], X(2.0_x, 3.0_x, precision))
+                          && same(raised[origin], zero_value); }, "uncertain forward coefficients");
+    ctx.check([&] { return same(raised(Vector<X>{half, half}), X(0.5_x, 0.75_x, precision)); }, "uncertain forward analytic value");
+    const M restored = raised.to_monomial();
+    ctx.check([&] { return refines(X(2.0_x, 3.0_x, precision), restored[mixed])
+                          && refines(zero_value, restored[MultiIndex{2u, 2u}]); }, "outward reverse cancellation");
+    const B uncertain = B::basis(MultiIndex{2u, 1u}, MultiIndex{1u, 0u}, precision) * X(2.0_x, 3.0_x, precision);
+    const M expanded = uncertain.to_monomial();
+    ctx.check([&] { return same(expanded[MultiIndex{1u, 0u}], X(4.0_x, 6.0_x, precision))
+                          && same(expanded[MultiIndex{2u, 1u}], X(4.0_x, 6.0_x, precision))
+                          && same(expanded[MultiIndex{1u, 1u}], X(-6.0_x, -4.0_x, precision)); }, "uncertain reverse analytic weights");
+    const B recovered = B::from_monomial(expanded, uncertain.degrees());
+    ctx.check([&] { return refines(uncertain[MultiIndex{1u, 0u}], recovered[MultiIndex{1u, 0u}]); }, "uncertain round-trip coefficient enclosure");
+    M uv(2u, zero_value);
+    uv.expansion().append(mixed, one);
+    const B non_dyadic = B::from_monomial(uv, MultiIndex{3u, 3u});
+    ctx.check([&] { return refines(X(Rational(1, 9), precision), non_dyadic[mixed])
+                          && refines(X(Rational(4, 9), precision), non_dyadic[MultiIndex{2u, 2u}])
+                          && refines(X(0.25_x, precision), non_dyadic(Vector<X>{half, half})); }, "outward separable non-dyadic transform");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1567,6 +1682,20 @@ int main(int argc, char** argv) {
         test_tensor_products<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_validated_products<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_product_precision<FloatMPBounds>(ctx);
+    });
+    suite.add("tensor basis conversion approximate DP", [](Testing::Context& ctx) {
+        test_tensor_basis_conversion<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("tensor basis conversion approximate MP128", [](Testing::Context& ctx) {
+        test_tensor_basis_conversion<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("tensor basis conversion validated DP", [](Testing::Context& ctx) {
+        test_tensor_basis_conversion<FloatDPBounds>(ctx, dp);
+        test_tensor_validated_basis_conversion<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("tensor basis conversion validated MP128", [](Testing::Context& ctx) {
+        test_tensor_basis_conversion<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_validated_basis_conversion<FloatMPBounds>(ctx, MultiplePrecision(128u));
     });
     return Testing::run_suite(suite, argc, argv);
 }

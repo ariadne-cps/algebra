@@ -317,6 +317,16 @@ class MultivariateBernsteinPolynomial {
     /** @brief Construct a tensor basis element, rejecting an out-of-range index. */
     static MultivariateBernsteinPolynomial<X> basis(const MultiIndex& degrees, const MultiIndex& index, PrecisionType precision);
 
+    /** @brief Convert monomials in the same coordinates, using their componentwise stored degree maxima. */
+    static MultivariateBernsteinPolynomial<X> from_monomial(const MultivariatePolynomial<X>& p);
+    /** @brief Convert at an explicit componentwise sufficient representation multidegree. */
+    static MultivariateBernsteinPolynomial<X> from_monomial(const MultivariatePolynomial<X>& p, const MultiIndex& target_degrees);
+    /** @brief Convert to sparse monomials in the same coordinates.
+     *  Exact zero coefficients are omitted; Bounds enclose the transformed coefficients.
+     *  The sparse representation need not retain the Bernstein multidegree.
+     */
+    MultivariatePolynomial<X> to_monomial() const;
+
     /** @brief Return the dimension of the argument box. */
     SizeType argument_size() const;
     /** @brief Return the complete representation multidegree. */
@@ -500,6 +510,13 @@ class MultivariateBernsteinPolynomial {
     /** @brief Apply a scalar operation at minimum working precision. */
     template<class Operation>
     MultivariateBernsteinPolynomial<X> _apply_scalar(const X& scalar, Operation operation) const;
+
+    /** @brief Compute componentwise stored degree maxima without relying on term order. */
+    static MultiIndex _monomial_degrees(const MultivariatePolynomial<X>& p);
+    /** @brief Apply one separable triangular basis transform to every fibre. */
+    void _transform_basis_axis(SizeType coordinate, Bool to_bernstein);
+    /** @brief Decode a checked dense storage offset as a multi-index. */
+    MultiIndex _index(SizeType offset) const;
 
     MultiIndex _degrees;
     std::vector<X> _coefficients;
