@@ -1758,6 +1758,63 @@ void test_tensor_validated_degree_reduction(Testing::Context& ctx, PrecisionType
     ctx.check([&] { return refines(range(non_dyadic - both.first), both_remainder); }, "final multi-axis residual certificate");
 }
 
+/** @brief Compare native one-axis reductions across public arities. */
+template<class X>
+void test_reduction_arity_parity(Testing::Context& ctx, PrecisionType<X> precision) {
+    using U = UnivariateBernsteinPolynomial<X>;
+    using B = MultivariateBernsteinPolynomial<X>;
+    for (SizeType n : {1u, 2u, 3u, 4u, 5u}) {
+        U scalar(n, precision);
+        B tensor(MultiIndex{0u, static_cast<DegreeType>(n)}, precision);
+        for (SizeType i = 0u; i <= n; ++i) {
+            const X value = X(static_cast<Nat>(i), precision) * X(0.25_x, precision)
+                            - X(0.5_x, precision);
+            scalar.set_coefficient(i, value);
+            tensor.set_coefficient(MultiIndex{0u, static_cast<DegreeType>(i)}, value);
+        }
+        for (SizeType target = 0u; target <= n; ++target) {
+            const auto a = scalar.reduce_degree(target);
+            const auto b = tensor.reduce_degree(1u, target);
+            ctx.check([&] { return b.first.degrees() == MultiIndex{0u, static_cast<DegreeType>(target)}
+                                  && a.first.degree() == target && same(a.second, b.second); },
+                      "scalar and inactive-axis tensor reduction certificates agree");
+            for (SizeType i = 0u; i <= target; ++i) {
+                ctx.check([&] { return same(a.first[i], b.first[MultiIndex{0u, static_cast<DegreeType>(i)}]); },
+                          "scalar and tensor candidate coefficient parity");
+            }
+        }
+    }
+}
+
+/** @brief Compare reduction of non-dyadic uncertain control coefficients. */
+template<class X>
+void test_validated_reduction_arity_parity(Testing::Context& ctx, PrecisionType<X> precision) {
+    using U = UnivariateBernsteinPolynomial<X>;
+    using B = MultivariateBernsteinPolynomial<X>;
+    U scalar(3u, precision);
+    B tensor(MultiIndex{0u, 3u}, precision);
+    scalar.set_coefficient(0u, X(-1.0_x, 0.0_x, precision));
+    scalar.set_coefficient(1u, X(Rational(1, 3), precision));
+    scalar.set_coefficient(2u, X(0.25_x, 0.5_x, precision));
+    scalar.set_coefficient(3u, X(1.0_x, 2.0_x, precision));
+    for (SizeType i = 0u; i <= 3u; ++i) {
+        tensor.set_coefficient(MultiIndex{0u, static_cast<DegreeType>(i)}, scalar[i]);
+    }
+    for (SizeType target = 0u; target <= 3u; ++target) {
+        const auto a = scalar.reduce_degree(target);
+        const auto b = tensor.reduce_degree(1u, target);
+        ctx.check([&] { return same(a.second, b.second); }, "uncertain reduction certificate parity");
+        for (SizeType i = 0u; i <= target; ++i) {
+            ctx.check([&] { return same(a.first[i], b.first[MultiIndex{0u, static_cast<DegreeType>(i)}]); },
+                      "uncertain candidate coefficient parity");
+        }
+        const X remainder(-b.second.raw(), b.second.raw());
+        const X half(0.5_x, precision);
+        ctx.check([&] { return refines(tensor(Vector<X>{half, half}), b.first(Vector<X>{half, half}) + remainder); },
+                  "certified tensor midpoint inclusion");
+    }
+}
+
 /** @brief Check native sweeping of an anisotropic tensor control net. */
 template<class X>
 void test_tensor_sweeping(Testing::Context& ctx, PrecisionType<X> precision) {
@@ -2127,16 +2184,22 @@ int main(int argc, char** argv) {
     });
     suite.add("tensor degree reduction approximate DP", [](Testing::Context& ctx) {
         test_tensor_degree_reduction<FloatDPApproximation>(ctx, dp);
+        test_reduction_arity_parity<FloatDPApproximation>(ctx, dp);
     });
     suite.add("tensor degree reduction approximate MP128", [](Testing::Context& ctx) {
         test_tensor_degree_reduction<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_reduction_arity_parity<FloatMPApproximation>(ctx, MultiplePrecision(128u));
     });
     suite.add("tensor degree reduction validated DP", [](Testing::Context& ctx) {
         test_tensor_degree_reduction<FloatDPBounds>(ctx, dp);
+        test_reduction_arity_parity<FloatDPBounds>(ctx, dp);
+        test_validated_reduction_arity_parity<FloatDPBounds>(ctx, dp);
         test_tensor_validated_degree_reduction<FloatDPBounds>(ctx, dp);
     });
     suite.add("tensor degree reduction validated MP128", [](Testing::Context& ctx) {
         test_tensor_degree_reduction<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_reduction_arity_parity<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_validated_reduction_arity_parity<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_validated_degree_reduction<FloatMPBounds>(ctx, MultiplePrecision(128u));
     });
     suite.add("tensor sweeping approximate DP", [](Testing::Context& ctx) {

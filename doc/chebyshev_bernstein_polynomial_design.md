@@ -1409,3 +1409,48 @@ increment is deliberately API-additive; do not infer approval for an
 incompatible migration or a general Taylor/PolynomialModel refactor. Decide
 the concrete architecture before extending tensor Python bindings and Function
 models; record any measurable performance tradeoff in A4.
+
+## 2026-12-15 — Arity audit against monomial usage and native reduction kernel
+
+Reference 8cf75dec5cab9a4305705bfa0ac261a6f87b1451 passed Ubuntu
+(49639125536), macOS (49639125654), Windows (49639125678), Coverage
+(49639125674) and Sanitizers (49639125550). All forty tensor registrations
+verified; Format not returned in the query.
+
+The relevant usage baseline is the established monomial Polynomial, not
+the newly introduced Chebyshev and Bernstein classes. Organization-wide
+indexed search returned 13 files containing UnivariatePolynomial and
+four containing Polynomial<UniIndex, all within Algebra. In contrast,
+MultivariatePolynomial returned fourteen Algebra and ten downstream
+files, and Polynomial<MultiIndex returned five Algebra and three
+downstream files. The only indexed UniIndex occurrence outside Algebra
+was a UnivariateMonomial alias declaration in Function's function.decl.hpp.
+These counts are overlapping indexed file results, not call counts or
+an exhaustive dependency audit. TaylorModel at Function fec891a uses
+Polynomial<MultiIndex,CoefficientType>, vector arguments and runtime
+dimension. ScaledFunctionPatch exports multivariate polynomial(s);
+Evolution hybrid_enclosure.cpp consumes this representation. This
+supports prioritizing a canonical runtime-dimensional kernel, with
+univariate conveniences as thin facades where useful; an IndexTraits
+implementation like Polynomial<I,X> remains a candidate. Preserve
+existing public names, numerical semantics and tests. No model-specific
+arity class or Taylor refactor is needed for this decision.
+
+Extract inverse-elevation candidate construction into an internal dense
+coefficient vector kernel independent of the public scalar and tensor
+polynomial classes. Preserve endpoint recurrences, midpoint averaging,
+precision and operation order. The univariate entry point still certifies
+its own residual at the original degree; the tensor reads and writes
+strided coefficient fibres directly, certifying only the final tensor
+residual as before. This removes redundant per-fibre elevation,
+subtraction and norm computations; actual speedup remains unmeasured.
+Existing tensor elevation still uses univariate fibre objects; this is
+an incremental decoupling, not a completed class unification.
+
+Extend the four existing tensor degree-reduction registrations with
+scalar/tensor candidate and certificate comparisons for degree one to
+five and every lower target (including identity), plus uncertain
+non-dyadic controls for Bounds DP/MP. Retain all independent analytic
+and containment checks; the parity checks supplement them. No public
+API, header declaration, binding, dependency or workflow changes.
+No local build or apply-format; CI pending.

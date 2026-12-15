@@ -124,6 +124,48 @@ auto UnivariateBernsteinPolynomial<X>::elevate_degree(SizeType target_degree) co
     return result;
 }
 
+namespace BernsteinPolynomialDetail {
+
+/** @brief Construct lower-degree control coefficients by two-sided inverse elevation.
+ *  This is a candidate construction only; certify the residual in the caller's
+ *  original polynomial representation.
+ */
+template<class X>
+std::vector<X> reduce_fibre(std::vector<X> candidate, SizeType target_degree) {
+    ARIADNE_PRECONDITION(not candidate.empty());
+    ARIADNE_PRECONDITION(target_degree < candidate.size());
+    const auto pr = candidate.front().precision();
+    // Invert one elevation from both endpoints, stopping each recurrence at the middle.
+    while (candidate.size() - 1u > target_degree) {
+        const SizeType n = candidate.size() - 1u;
+        std::vector<X> lower(n, X(0u, pr));
+        if (n == 1u) {
+            lower[0u] = hlf(candidate[0u]) + hlf(candidate[1u]);
+        } else {
+            lower.front() = candidate.front();
+            lower.back() = candidate.back();
+            const X factor(static_cast<Nat>(n), pr);
+            for (SizeType i = 1u; i <= (n - 1u) / 2u; ++i) {
+                const SizeType j = n - 1u - i;
+                const X weight(static_cast<Nat>(i), pr);
+                const X denominator(static_cast<Nat>(n - i), pr);
+                const X left = (factor * candidate[i] - weight * lower[i - 1u]) / denominator;
+                const X right = (factor * candidate[j + 1u] - weight * lower[j + 1u]) / denominator;
+                if (i == j) {
+                    lower[i] = hlf(left) + hlf(right);
+                } else {
+                    lower[i] = left;
+                    lower[j] = right;
+                }
+            }
+        }
+        candidate = std::move(lower);
+    }
+    return candidate;
+}
+
+} // namespace BernsteinPolynomialDetail
+
 template<class X>
 auto UnivariateBernsteinPolynomial<X>::reduce_degree(SizeType target_degree) const
     -> std::pair<UnivariateBernsteinPolynomial<X>, MagType<X>> {
@@ -131,35 +173,8 @@ auto UnivariateBernsteinPolynomial<X>::reduce_degree(SizeType target_degree) con
     if (target_degree == this->degree()) {
         return {*this, mag(this->zero_coefficient())};
     }
-    const auto pr = this->precision();
-    auto candidate = *this;
-    // Invert one elevation from both endpoints, stopping each recurrence at the middle.
-    // These are candidate coefficients, not a certificate of exact degree reduction.
-    while (candidate.degree() > target_degree) {
-        const SizeType n = candidate.degree();
-        UnivariateBernsteinPolynomial<X> lower(n - 1u, pr);
-        if (n == 1u) {
-            lower._coefficients[0u] = hlf(candidate._coefficients[0u]) + hlf(candidate._coefficients[1u]);
-        } else {
-            lower._coefficients.front() = candidate._coefficients.front();
-            lower._coefficients.back() = candidate._coefficients.back();
-            const X factor(static_cast<Nat>(n), pr);
-            for (SizeType i = 1u; i <= (n - 1u) / 2u; ++i) {
-                const SizeType j = n - 1u - i;
-                const X weight(static_cast<Nat>(i), pr);
-                const X denominator(static_cast<Nat>(n - i), pr);
-                const X left = (factor * candidate._coefficients[i] - weight * lower._coefficients[i - 1u]) / denominator;
-                const X right = (factor * candidate._coefficients[j + 1u] - weight * lower._coefficients[j + 1u]) / denominator;
-                if (i == j) {
-                    lower._coefficients[i] = hlf(left) + hlf(right);
-                } else {
-                    lower._coefficients[i] = left;
-                    lower._coefficients[j] = right;
-                }
-            }
-        }
-        candidate = std::move(lower);
-    }
+    UnivariateBernsteinPolynomial<X> candidate(target_degree, this->precision());
+    candidate._coefficients = BernsteinPolynomialDetail::reduce_fibre(this->_coefficients, target_degree);
     // Subtraction elevates the candidate to the original degree using native arithmetic.
     // Partition of unity bounds every residual value by the largest coefficient magnitude.
     const auto error = (*this - candidate).sup_norm();
@@ -849,10 +864,20 @@ auto MultivariateBernsteinPolynomial<X>::_reduce_axis(SizeType coordinate, SizeT
     MultivariateBernsteinPolynomial<X> result(target, this->precision());
     const SizeType fibres = number_of_terms() / (n + 1u);
     for (SizeType f = 0u; f < fibres; ++f) {
-        const auto reduced = _read_fibre(coordinate, stride, f).reduce_degree(target_degree);
-        // The per-fibre certificate is deliberately not accumulated: certify
-        // the final tensor residual against the original representation.
-        result._write_fibre(stride, f, reduced.first);
+        // Construct the candidate directly in coefficient space. Only the
+        // final tensor residual needs a certificate.
+        const SizeType source_start = (f / stride) * (stride * (n + 1u)) + f % stride;
+        std::vector<X> values;
+        values.reserve(n + 1u);
+        for (SizeType i = 0u; i <= n; ++i) {
+            values.emplace_back(_coefficients[source_start + i * stride], this->precision());
+        }
+        const auto reduced = BernsteinPolynomialDetail::reduce_fibre(std::move(values), target_degree);
+        const SizeType extent = reduced.size();
+        const SizeType target_start = (f / stride) * (stride * extent) + f % stride;
+        for (SizeType i = 0u; i < extent; ++i) {
+            result._coefficients[target_start + i * stride] = reduced[i];
+        }
     }
     return result;
 }
