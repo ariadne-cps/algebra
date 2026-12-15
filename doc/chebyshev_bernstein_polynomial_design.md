@@ -1352,3 +1352,60 @@ independence, interval coefficients, whole-box residual inclusion and
 outward non-dyadic weights. No prior assertions, bindings, workflows or
 gitlinks changed. No local build or apply-format; CI pending. Next: native
 tensor sweeping.
+
+## 2026-12-15 — Shared native Bernstein coefficient sweeping
+
+Reference 17f4169b9bef1b8bcb5c03b4248e335dfb960da9 passed Ubuntu
+(49634190067), macOS (49634190005), Windows (49634189711), Coverage
+(49634190879) and Sanitizers (49634189991). Format was not returned by the
+workflow query. All thirty-six tensor C++ registrations are functionally
+verified.
+
+Add tensor sweep(cutoff), retaining the anisotropic multidegree, dense
+cardinality and precision. Extract the existing univariate coefficient loop
+into a shared internal kernel. The inclusive cutoff compares whole coefficient
+magnitudes; zeroing selected coefficients returns their maximum magnitude,
+not their sum. The tensor partition of unity certifies the uniform perturbation
+on the unit box for Bounds; Approximation returns an estimate only. No
+derivative or extrapolation certificate is claimed. Complexity is linear in
+dense cardinality. No implicit degree reduction.
+
+Four additional DP/MP approximate/validated registrations cover anisotropic
+and inactive axes, inclusive cutoff, repeat and zero sweeps, all coefficients
+discarded, constant and zero-dimensional shapes, precision and independent
+copies, one-axis parity with univariate sweeping, whole uncertain magnitudes,
+residual hull and point inclusion, and outward non-dyadic weights. Existing
+assertions, bindings, workflows and gitlinks unchanged. No local build or
+apply-format; CI pending.
+
+### Arity architecture: audit and proposed direction
+
+Polynomial<I,X> provides a single implementation with UniIndex and MultiIndex
+aliases, IndexTraits and arity-specific construction helpers. Chebyshev currently
+has two independent public templates, using SortedExpansion<UniIndex,X,IndexLess>
+and Expansion<MultiIndex,X> respectively. Bernstein currently has two public
+templates with dense control coefficients; the tensor also owns MultiIndex
+degrees, and several tensor algorithms invoke the univariate class for fibres.
+Composition already lifts univariate Bernstein coefficients into a one-axis
+tensor. The mathematical distinction between scalar and vector arguments is
+useful; independent full implementations are not intrinsically required.
+
+Evaluate a common index-parametrized implementation per basis (rather than a
+common storage across different bases), retaining univariate/multivariate
+aliases or compatibility facades. For Chebyshev, assess a common sparse expansion
+and IndexTraits-based operations without silently changing ordering or overflow
+checks. For Bernstein, assess a canonical dense control-net kernel with scalar
+and tensor index policies, extracting fibre algorithms independent of either
+public class before considering an alias migration. Keep degree distinct from
+mathematical degree and retain zero-dimensional versus one-dimensional
+semantics. No conversion to monomials as a substitute for native kernels.
+Compare scalar and one-axis tensor contracts on DP/MP approximate and Bounds,
+including mixed evaluation, composition, calculus, restriction, certificates,
+zero cases, precision and linkage. Audit forward declarations, overload
+resolution, explicit instantiations, Python registrations and downstream
+callers before replacing public types; aliases alone do not guarantee ABI
+compatibility. Preserve all existing tests and Python names. The current
+increment is deliberately API-additive; do not infer approval for an
+incompatible migration or a general Taylor/PolynomialModel refactor. Decide
+the concrete architecture before extending tensor Python bindings and Function
+models; record any measurable performance tradeoff in A4.

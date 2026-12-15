@@ -508,6 +508,12 @@ class MultivariateBernsteinPolynomial {
         return p.affine_restrict(offset, scale);
     }
 
+    /** @brief Zero control coefficients whose whole magnitude is at most cutoff, retaining the multidegree.
+     *  Return the maximum discarded magnitude: a uniform error certificate on
+     *  the unit box for Bounds, and an estimate for Approximation.
+     */
+    MagType<X> sweep(const MagType<X>& cutoff);
+
     /** @brief Maximum coefficient magnitude, a certified bound on the unit box for Bounds. */
     MagType<X> sup_norm() const;
     /** @brief Return the coefficient-based norm bound or estimate. */

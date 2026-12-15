@@ -476,12 +476,16 @@ auto UnivariateBernsteinPolynomial<X>::antidifferentiate(SizeType coordinate) ->
     return *this;
 }
 
+namespace BernsteinPolynomialDetail {
+
+/** @brief Sweep a dense control net and return the maximum discarded magnitude.
+ *  Both scalar and tensor Bernstein bases form a partition of unity.
+ */
 template<class X>
-auto UnivariateBernsteinPolynomial<X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
+auto sweep_coefficients(std::vector<X>& coefficients, const X& zero, const MagType<X>& cutoff) -> MagType<X> {
     ARIADNE_PRECONDITION(cutoff.raw() >= 0);
-    const X zero = this->zero_coefficient();
     auto discarded = mag(zero);
-    for (X& coefficient : this->_coefficients) {
+    for (X& coefficient : coefficients) {
         const auto magnitude = mag(coefficient);
         if (magnitude.raw() <= cutoff.raw()) {
             if (magnitude.raw() > discarded.raw()) {
@@ -491,6 +495,18 @@ auto UnivariateBernsteinPolynomial<X>::sweep(const MagType<X>& cutoff) -> MagTyp
         }
     }
     return discarded;
+}
+
+} // namespace BernsteinPolynomialDetail
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
+    return BernsteinPolynomialDetail::sweep_coefficients(this->_coefficients, this->zero_coefficient(), cutoff);
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
+    return BernsteinPolynomialDetail::sweep_coefficients(this->_coefficients, this->zero_coefficient(), cutoff);
 }
 
 template<class X>
