@@ -22,7 +22,7 @@
  */
 
 /** @file algebra/bernstein_polynomial.hpp
- *  @brief Native univariate Bernstein polynomials on the unit interval.
+ *  @brief Native Bernstein polynomials on the unit interval and unit box.
  */
 #ifndef ARIADNE_BERNSTEIN_POLYNOMIAL_HPP
 #define ARIADNE_BERNSTEIN_POLYNOMIAL_HPP
@@ -32,9 +32,26 @@
 
 #include "algebra/multi_index.hpp"
 #include "algebra/polynomial.hpp"
+#include "algebra/vector.hpp"
 #include "numeric/numeric.hpp"
 
 namespace Ariadne {
+
+namespace BernsteinPolynomialDetail {
+
+/** @brief Reduce a nonempty contiguous coefficient fibre by de Casteljau.
+ *  The first entry contains the result; the remaining entries are scratch.
+ */
+template<class R>
+void evaluate_fibre(R* work, SizeType count, const R& point, const R& complement) {
+    for (SizeType active = count; active > 1u; --active) {
+        for (SizeType i = 0u; i + 1u < active; ++i) {
+            work[i] = complement * work[i] + point * work[i + 1u];
+        }
+    }
+}
+
+} // namespace BernsteinPolynomialDetail
 
 /** @brief Polynomial represented by n+1 Bernstein coefficients of degree n on [0,1].
  *
@@ -246,11 +263,7 @@ class UnivariateBernsteinPolynomial {
             for (const X& coefficient : this->_coefficients) {
                 work.emplace_back(convert(coefficient));
             }
-            for (SizeType active = work.size(); active > 1u; --active) {
-                for (SizeType i = 0u; i + 1u < active; ++i) {
-                    work[i] = complement * work[i] + point * work[i + 1u];
-                }
-            }
+            BernsteinPolynomialDetail::evaluate_fibre(work.data(), work.size(), point, complement);
             return work.front();
         };
         if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>)
@@ -276,6 +289,79 @@ class UnivariateBernsteinPolynomial {
     template<class Operation>
     UnivariateBernsteinPolynomial<X> _apply_scalar(const X& scalar, Operation operation) const;
 
+    std::vector<X> _coefficients;
+};
+
+/** @brief Dense tensor-product Bernstein polynomial on [0,1]^n.
+ *
+ *  Each coordinate has an explicit representation degree. Coefficients are
+ *  indexed by alpha <= degrees(), with coordinate zero varying fastest.
+ *  A zero-dimensional tensor has one constant coefficient. Zero coefficients
+ *  are retained; the reported degrees need not be mathematically minimal.
+ *  The total representation degree must fit DegreeType, and the product
+ *  of extents must fit the coefficient container's allocation limits.
+ */
+template<class X>
+class MultivariateBernsteinPolynomial {
+  public:
+    using NumericType = X;
+    using Paradigm = typename X::Paradigm;
+    using PrecisionType = typename X::PrecisionType;
+
+    /** @brief Construct a zero polynomial at the given per-axis degrees. */
+    MultivariateBernsteinPolynomial(const MultiIndex& degrees, PrecisionType precision);
+    /** @brief Construct a constant at the given representation degrees. */
+    static MultivariateBernsteinPolynomial<X> constant(const MultiIndex& degrees, const X& coefficient);
+    /** @brief Construct coordinate u_i at degree one on axis i and zero elsewhere. */
+    static MultivariateBernsteinPolynomial<X> coordinate(SizeType argument_size, SizeType i, PrecisionType precision);
+    /** @brief Construct a tensor basis element, rejecting an out-of-range index. */
+    static MultivariateBernsteinPolynomial<X> basis(const MultiIndex& degrees, const MultiIndex& index, PrecisionType precision);
+
+    /** @brief Return the dimension of the argument box. */
+    SizeType argument_size() const;
+    /** @brief Return the complete representation multidegree. */
+    const MultiIndex& degrees() const;
+    /** @brief Return the sum of representation degrees. */
+    DegreeType degree() const;
+    /** @brief Return the representation degree along one coordinate. */
+    DegreeType degree(SizeType coordinate) const;
+    /** @brief Return the dense coefficient cardinality, including zeros. */
+    SizeType number_of_terms() const;
+    /** @brief Return the coefficient precision. */
+    PrecisionType precision() const;
+    /** @brief Return a zero coefficient of the stored precision. */
+    X zero_coefficient() const;
+    /** @brief Read one control coefficient, checking dimension and per-axis bounds. */
+    const X& operator[](const MultiIndex& index) const;
+    /** @brief Replace one coefficient at the stored precision. */
+    Void set_coefficient(const MultiIndex& index, const X& coefficient);
+
+    /** @brief Evaluate by successive native de Casteljau fibre reductions.
+     *  Use minimum coefficient and argument precision. Polynomial evaluation
+     *  is also defined outside the unit box; interval dependency loss is possible.
+     */
+    X operator()(const Vector<X>& argument) const;
+    /** @brief Evaluate the tensor polynomial at the supplied point. */
+    friend X evaluate(const MultivariateBernsteinPolynomial<X>& p, const Vector<X>& argument) {
+        return p(argument);
+    }
+
+    /** @brief Maximum coefficient magnitude, a certified bound on the unit box for Bounds. */
+    MagType<X> sup_norm() const;
+    /** @brief Return the coefficient-based norm bound or estimate. */
+    friend MagType<X> sup_norm(const MultivariateBernsteinPolynomial<X>& p) { return p.sup_norm(); }
+    /** @brief Certified convex-hull enclosure on the unit box, for Bounds only. */
+    X range() const requires Same<X, FloatBounds<PrecisionType>>;
+    /** @brief Return the certified coefficient hull. */
+    friend X range(const MultivariateBernsteinPolynomial<X>& p) requires Same<X, FloatBounds<PrecisionType>> {
+        return p.range();
+    }
+
+  private:
+    /** @brief Map a checked tensor index to its dense storage offset. */
+    SizeType _offset(const MultiIndex& index) const;
+
+    MultiIndex _degrees;
     std::vector<X> _coefficients;
 };
 

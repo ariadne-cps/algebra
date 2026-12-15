@@ -22,7 +22,7 @@
  */
 
 /** @file algebra/bernstein_polynomial.tpl.hpp
- *  @brief Implementation of univariate Bernstein polynomial operations.
+ *  @brief Implementation of native Bernstein polynomial operations.
  */
 #ifndef ARIADNE_BERNSTEIN_POLYNOMIAL_TPL_HPP
 #define ARIADNE_BERNSTEIN_POLYNOMIAL_TPL_HPP
@@ -510,6 +510,167 @@ X UnivariateBernsteinPolynomial<X>::range() const requires Same<X, FloatBounds<P
     auto lower = this->_coefficients.front().lower_raw();
     auto upper = this->_coefficients.front().upper_raw();
     for (const X& coefficient : this->_coefficients) {
+        lower = min(lower, coefficient.lower_raw());
+        upper = max(upper, coefficient.upper_raw());
+    }
+    return X(lower, upper);
+}
+
+template<class X>
+MultivariateBernsteinPolynomial<X>::MultivariateBernsteinPolynomial(const MultiIndex& degrees, PrecisionType precision)
+    : _degrees(degrees) {
+    SizeType count = 1u;
+    SizeType total = 0u;
+    for (SizeType i = 0u; i < _degrees.size(); ++i) {
+        const SizeType n = _degrees[i];
+        ARIADNE_PRECONDITION(n <= std::numeric_limits<DegreeType>::max() - total);
+        total += n;
+        ARIADNE_PRECONDITION(n < std::numeric_limits<SizeType>::max());
+        const SizeType extent = n + 1u;
+        ARIADNE_PRECONDITION(count <= _coefficients.max_size() / extent);
+        count *= extent;
+    }
+    _coefficients.assign(count, X(0u, precision));
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::constant(const MultiIndex& degrees, const X& coefficient)
+    -> MultivariateBernsteinPolynomial<X> {
+    MultivariateBernsteinPolynomial<X> result(degrees, coefficient.precision());
+    std::fill(result._coefficients.begin(), result._coefficients.end(), coefficient);
+    return result;
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::coordinate(SizeType argument_size, SizeType i, PrecisionType precision)
+    -> MultivariateBernsteinPolynomial<X> {
+    ARIADNE_PRECONDITION(i < argument_size);
+    const MultiIndex index = MultiIndex::unit(argument_size, i);
+    return basis(index, index, precision);
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::basis(const MultiIndex& degrees, const MultiIndex& index, PrecisionType precision)
+    -> MultivariateBernsteinPolynomial<X> {
+    ARIADNE_PRECONDITION(index.size() == degrees.size());
+    for (SizeType i = 0u; i < degrees.size(); ++i) {
+        ARIADNE_PRECONDITION(index[i] <= degrees[i]);
+    }
+    MultivariateBernsteinPolynomial<X> result(degrees, precision);
+    result._coefficients[result._offset(index)] = X(1u, precision);
+    return result;
+}
+
+template<class X>
+SizeType MultivariateBernsteinPolynomial<X>::argument_size() const {
+    return _degrees.size();
+}
+
+template<class X>
+const MultiIndex& MultivariateBernsteinPolynomial<X>::degrees() const {
+    return _degrees;
+}
+
+template<class X>
+DegreeType MultivariateBernsteinPolynomial<X>::degree() const {
+    return _degrees.degree();
+}
+
+template<class X>
+DegreeType MultivariateBernsteinPolynomial<X>::degree(SizeType coordinate) const {
+    ARIADNE_PRECONDITION(coordinate < argument_size());
+    return _degrees[coordinate];
+}
+
+template<class X>
+SizeType MultivariateBernsteinPolynomial<X>::number_of_terms() const {
+    return _coefficients.size();
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::precision() const -> PrecisionType {
+    return _coefficients.front().precision();
+}
+
+template<class X>
+X MultivariateBernsteinPolynomial<X>::zero_coefficient() const {
+    return X(0u, this->precision());
+}
+
+template<class X>
+SizeType MultivariateBernsteinPolynomial<X>::_offset(const MultiIndex& index) const {
+    ARIADNE_PRECONDITION(index.size() == argument_size());
+    SizeType offset = 0u;
+    SizeType stride = 1u;
+    for (SizeType i = 0u; i < argument_size(); ++i) {
+        ARIADNE_PRECONDITION(index[i] <= _degrees[i]);
+        offset += stride * static_cast<SizeType>(index[i]);
+        stride *= static_cast<SizeType>(_degrees[i]) + 1u;
+    }
+    return offset;
+}
+
+template<class X>
+const X& MultivariateBernsteinPolynomial<X>::operator[](const MultiIndex& index) const {
+    return _coefficients[_offset(index)];
+}
+
+template<class X>
+Void MultivariateBernsteinPolynomial<X>::set_coefficient(const MultiIndex& index, const X& coefficient) {
+    const SizeType offset = this->_offset(index);
+    const X converted(coefficient, this->precision());
+    _coefficients[offset] = converted;
+}
+
+template<class X>
+X MultivariateBernsteinPolynomial<X>::operator()(const Vector<X>& argument) const {
+    ARIADNE_PRECONDITION(argument.size() == argument_size());
+    const auto pr = min(this->precision(), argument.zero_element().precision());
+    std::vector<X> work;
+    work.reserve(_coefficients.size());
+    for (const X& coefficient : _coefficients) {
+        work.emplace_back(coefficient, pr);
+    }
+    SizeType count = work.size();
+    // With coordinate zero fastest, the remaining fibres are contiguous
+    // after compacting each previously reduced coordinate.
+    for (SizeType i = 0u; i < argument_size(); ++i) {
+        const SizeType extent = static_cast<SizeType>(_degrees[i]) + 1u;
+        if (extent == 1u) {
+            continue;
+        }
+        const X point(argument[i], pr);
+        const X complement = X(1u, pr) - point;
+        const SizeType fibres = count / extent;
+        for (SizeType j = 0u; j < fibres; ++j) {
+            const SizeType start = j * extent;
+            BernsteinPolynomialDetail::evaluate_fibre(work.data() + start, extent, point, complement);
+            if (j != start) {
+                work[j] = work[start];
+            }
+        }
+        count = fibres;
+    }
+    return work.front();
+}
+
+template<class X>
+auto MultivariateBernsteinPolynomial<X>::sup_norm() const -> MagType<X> {
+    auto result = mag(this->zero_coefficient());
+    for (const X& coefficient : _coefficients) {
+        const auto magnitude = mag(coefficient);
+        if (magnitude.raw() > result.raw()) {
+            result = magnitude;
+        }
+    }
+    return result;
+}
+
+template<class X>
+X MultivariateBernsteinPolynomial<X>::range() const requires Same<X, FloatBounds<PrecisionType>> {
+    auto lower = _coefficients.front().lower_raw();
+    auto upper = _coefficients.front().upper_raw();
+    for (const X& coefficient : _coefficients) {
         lower = min(lower, coefficient.lower_raw());
         upper = max(upper, coefficient.upper_raw());
     }

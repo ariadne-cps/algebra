@@ -33,4 +33,9 @@ template class UnivariateBernsteinPolynomial<FloatMPApproximation>;
 template class UnivariateBernsteinPolynomial<FloatDPBounds>;
 template class UnivariateBernsteinPolynomial<FloatMPBounds>;
 
+template class MultivariateBernsteinPolynomial<FloatDPApproximation>;
+template class MultivariateBernsteinPolynomial<FloatMPApproximation>;
+template class MultivariateBernsteinPolynomial<FloatDPBounds>;
+template class MultivariateBernsteinPolynomial<FloatMPBounds>;
+
 } // namespace Ariadne

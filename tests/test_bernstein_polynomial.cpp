@@ -811,6 +811,110 @@ void test_validated_raw_argument_rounding(Testing::Context& ctx) {
     ctx.check([&] { return expected.lower_raw() < expected.upper_raw(); }, "raw argument requires rounding at working precision");
 }
 
+/** @brief Check dense anisotropic tensors, indexing and fibre evaluation. */
+template<class X>
+void test_tensor_native(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const MultiIndex degrees{2u, 1u, 0u};
+    const Vector<X> point{half, quarter, X(2u, precision)};
+    B p(degrees, precision);
+    ctx.check([&] { return p.argument_size() == 3u && p.degrees() == degrees && p.degree() == 3u
+                          && p.degree(0u) == 2u && p.degree(2u) == 0u && p.number_of_terms() == 6u
+                          && p.precision() == precision; }, "anisotropic dense shape");
+    ctx.check([&] { return same(p(point), zero_value) && same(p.zero_coefficient(), zero_value); }, "zero tensor");
+    // All six distinct control coefficients encode 2*u + 3*v.
+    for (DegreeType i = 0u; i <= 2u; ++i) {
+        for (DegreeType j = 0u; j <= 1u; ++j) {
+            p.set_coefficient(MultiIndex{i, j, 0u}, X(static_cast<Nat>(i + 3u*j), precision));
+        }
+    }
+    ctx.check([&] { return same(evaluate(p, point), X(1.75_x, precision)); }, "anisotropic analytic value");
+    for (DegreeType i = 0u; i <= 2u; ++i) {
+        for (DegreeType j = 0u; j <= 1u; ++j) {
+            ctx.check([&] { return same(p[MultiIndex{i, j, 0u}], X(static_cast<Nat>(i + 3u*j), precision)); }, "independent dense indices");
+        }
+    }
+    const Vector<X> corner{one, zero_value, half};
+    ctx.check([&] { return same(p(corner), p[MultiIndex{2u, 0u, 0u}]); }, "vertex interpolation");
+    const auto basis_value = B::basis(degrees, MultiIndex{1u, 1u, 0u}, precision);
+    ctx.check([&] { return same(basis_value(point), X(0.125_x, precision)); }, "tensor basis product");
+    X sum(0u, precision);
+    for (DegreeType i = 0u; i <= 2u; ++i) {
+        for (DegreeType j = 0u; j <= 1u; ++j) {
+            sum += B::basis(degrees, MultiIndex{i, j, 0u}, precision)(point);
+        }
+    }
+    ctx.check([&] { return same(sum, one); }, "tensor partition of unity");
+    const B coordinate = B::coordinate(3u, 1u, precision);
+    ctx.check([&] { return coordinate.degrees() == MultiIndex{0u, 1u, 0u}
+                          && same(coordinate(point), quarter); }, "coordinate on second axis");
+    const B middle = B::basis(MultiIndex{1u, 0u, 2u}, MultiIndex{1u, 0u, 2u}, precision);
+    ctx.check([&] { return same(middle(Vector<X>{half, one, half}), X(0.125_x, precision)); }, "zero degree between active axes");
+    const B constant = B::constant(degrees, X(2u, precision));
+    ctx.check([&] { return same(constant(point), X(2u, precision)); }, "dense constant with inactive axis");
+    const B scalar = B::constant(MultiIndex::zero(0u), X(3u, precision));
+    ctx.check([&] { return scalar.argument_size() == 0u && scalar.degree() == 0u && scalar.number_of_terms() == 1u
+                          && same(scalar(Vector<X>(0u, zero_value)), X(3u, precision)); }, "zero-dimensional tensor");
+    B copied = p;
+    copied.set_coefficient(MultiIndex{2u, 1u, 0u}, zero_value);
+    ctx.check([&] { return same(p[MultiIndex{2u, 1u, 0u}], X(5u, precision)) && same(copied[MultiIndex{2u, 1u, 0u}], zero_value); }, "copy independence");
+    ctx.check([&] { return same(sup_norm(p), mag(X(5u, precision))); }, "maximum coefficient magnitude");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p[MultiIndex::zero(2u)]);
+    const MultiIndex invalid{3u, 0u, 0u};
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.set_coefficient(invalid, one));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::basis(degrees, invalid, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.degree(3u));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::coordinate(0u, 0u, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p(Vector<X>(2u, zero_value)));
+    MultiIndex excessive_total{std::numeric_limits<DegreeType>::max(), 1u};
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B(excessive_total, precision));
+    MultiIndex excessive_cardinality(std::numeric_limits<SizeType>::digits + 1u);
+    for (SizeType i = 0u; i < excessive_cardinality.size(); ++i) {
+        excessive_cardinality[i] = 1u;
+    }
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B(excessive_cardinality, precision));
+}
+
+/** @brief Verify the tensor hull and independent analytic uncertain evaluations. */
+template<class X>
+void test_tensor_validated(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X half(0.5_x, precision);
+    const X zero_value(0u, precision);
+    B p(MultiIndex{1u, 1u}, precision);
+    p.set_coefficient(MultiIndex{0u, 0u}, X(-1.0_x, 1.0_x, precision));
+    p.set_coefficient(MultiIndex{1u, 0u}, X(2.0_x, 3.0_x, precision));
+    p.set_coefficient(MultiIndex{0u, 1u}, X(4.0_x, 5.0_x, precision));
+    p.set_coefficient(MultiIndex{1u, 1u}, X(6.0_x, 7.0_x, precision));
+    ctx.check([&] { return same(range(p), X(-1.0_x, 7.0_x, precision)) && same(p.sup_norm(), mag(X(7u, precision))); }, "validated tensor coefficient hull");
+    ctx.check([&] { return same(p(Vector<X>{half, half}), X(2.75_x, 4.0_x, precision)); }, "analytic uncertain tensor midpoint");
+    const X box(0.25_x, 0.75_x, precision);
+    const X enclosure = p(Vector<X>{box, box});
+    ctx.check([&] { return refines(p(Vector<X>{half, half}), enclosure); }, "interval argument inclusion");
+    const B scalar = B::constant(MultiIndex::zero(0u), X(-1.0_x, 2.0_x, precision));
+    ctx.check([&] { return same(scalar.range(), X(-1.0_x, 2.0_x, precision))
+                          && same(scalar(Vector<X>(0u, zero_value)), scalar.range()); }, "zero-dimensional uncertainty");
+}
+
+/** @brief Verify minimum working precision including dimension zero. */
+template<class X>
+void test_tensor_precision(Testing::Context& ctx) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const MultiplePrecision low(64u);
+    const MultiplePrecision high(128u);
+    const B p = B::basis(MultiIndex{2u, 1u}, MultiIndex{2u, 1u}, high);
+    const X half(0.5_x, low);
+    const X value = p(Vector<X>{half, half});
+    ctx.check([&] { return value.precision() == low && same(value, X(0.125_x, low)) && p.precision() == high; }, "mixed MP working precision");
+    const B scalar = B::constant(MultiIndex::zero(0u), X(1u, high));
+    const X scalar_value = scalar(Vector<X>(0u, half));
+    ctx.check([&] { return scalar_value.precision() == low && same(scalar_value, X(1u, low)); }, "empty argument prototype precision");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -965,6 +1069,22 @@ int main(int argc, char** argv) {
         test_mixed_evaluation_precision<FloatMPBounds>(ctx);
         test_validated_raw_argument_rounding(ctx);
         test_mixed_paradigm_evaluation(ctx, MultiplePrecision(128u));
+    });
+    suite.add("tensor native approximate DP", [](Testing::Context& ctx) {
+        test_tensor_native<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("tensor native approximate MP128", [](Testing::Context& ctx) {
+        test_tensor_native<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_tensor_precision<FloatMPApproximation>(ctx);
+    });
+    suite.add("tensor native validated DP", [](Testing::Context& ctx) {
+        test_tensor_native<FloatDPBounds>(ctx, dp);
+        test_tensor_validated<FloatDPBounds>(ctx, dp);
+    });
+    suite.add("tensor native validated MP128", [](Testing::Context& ctx) {
+        test_tensor_native<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_validated<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_precision<FloatMPBounds>(ctx);
     });
     return Testing::run_suite(suite, argc, argv);
 }

@@ -1019,3 +1019,55 @@ uncertain raw evaluation, interval hull and inclusion after reduction and
 sweeping. All previous tests retained. No gitlink, workflow or format changes;
 no local build or apply-format. CI pending. Final A2 closure audit follows
 successful Python verification.
+
+## 2026-12-15 — A2 closure and initial native Bernstein tensor representation
+
+Reference de31c38ed0a374e1c8ea838e045128368a8f5ae0 passed Ubuntu
+(49575837144), macOS (49575837230), Windows (49575837022), Coverage
+(49575837081) and Sanitizers (49575836941); Format failed (49575836970,
+maintainer-managed). A2 closes at this reference: forty Bernstein C++
+registrations and six new Python registrations verified by functional CI.
+The univariate API covers native construction, evaluation, norm/range,
+elevation, subdivision, arithmetic, calculus, monomial conversions,
+composition, restriction, reduction and sweeping; Python exposes this
+surface for all four coefficient specialisations. Chebyshev conversion
+can use the verified monomial paths in the same coordinate, with affine
+coordinate pullback when domains differ; no dedicated direct transform
+or arbitrary mixed-type guarantee is claimed. This is polynomial parity
+within A2 scope, not polynomial-model parity.
+
+Start A3 with MultivariateBernsteinPolynomial<X> on [0,1]^n. A MultiIndex
+stores explicit anisotropic representation degrees d; total degree is the
+sum of d, not a minimal mathematical degree. The product of (d_i+1) is
+checked against vector max_size before coefficient allocation; each extent
+and the total degree are checked before arithmetic overflow. The layout
+has coordinate zero varying fastest; checked indices map to a mixed-radix
+offset. Degree-zero axes contribute one slot and a zero-dimensional box
+contains one coefficient. Zero/constant construction never removes slots.
+Coordinate construction has degree one only on the chosen axis. Basis
+construction rejects invalid dimension/index before allocating coefficients.
+Expose degree vector, total and coordinate degrees, dense cardinality,
+precision and independent coefficient access/mutation.
+
+Evaluate by successive contiguous de Casteljau fibre reductions with
+compaction in the same scratch array. Extract the existing univariate
+recurrence as a shared internal helper, with no change to its arithmetic.
+The working precision is the minimum of the coefficient and homogeneous
+argument precisions, including an empty argument's prototype. Extrapolation
+is polynomial evaluation only. The coefficient hull and maximum magnitude
+bound the range and norm on the unit box by tensor partition of unity.
+Bounds are certified; approximate norms are estimates only. No model
+remainder or centralisation. The dense tensor is a correctness-first
+baseline: storage is exponential for growing dimension at fixed positive
+axis degrees. No artificial memory budget or fallback representation;
+ordinary allocation failure remains possible even for representable sizes.
+Mixed arguments, fibre elevation/subdivision, arithmetic, conversions,
+calculus, simplification and Python follow in separate increments.
+
+Four additional DP/MP approximate/validated public-header registrations
+check anisotropic degree, dense indexing, basis products and partition
+of unity, independent analytic values, corners, inactive axes, zero and
+constants, zero-dimensional box, copies, hull, uncertain coefficients,
+interval arguments, working MP precision, invalid indices/dimension and
+cardinality/total-degree overflow. No previous test, workflow, binding or
+gitlink changes. No local build or apply-format; CI pending.
