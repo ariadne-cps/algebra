@@ -1013,6 +1013,82 @@ void test_tensor_validated_elevation_subdivision(Testing::Context& ctx, Precisio
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.subdivide(1u, X(-0.25_x, 0.5_x, precision)));
 }
 
+/** @brief Compare elevation of distinct strided fibres with scalar elevation. */
+template<class X>
+void test_elevation_arity_parity(Testing::Context& ctx, PrecisionType<X> precision) {
+    using U = UnivariateBernsteinPolynomial<X>;
+    using B = MultivariateBernsteinPolynomial<X>;
+    // Both sides of the elevated axis have nontrivial extents.
+    for (DegreeType n = 0u; n <= 3u; ++n) {
+        B tensor(MultiIndex{1u, n, 2u}, precision);
+        for (DegreeType k = 0u; k <= 2u; ++k) {
+            for (DegreeType i = 0u; i <= 1u; ++i) {
+                for (DegreeType j = 0u; j <= n; ++j) {
+                    const X value = X(static_cast<Nat>(8u*k + 4u*i + j), precision)
+                                    * X(0.125_x, precision);
+                    tensor.set_coefficient(MultiIndex{i, j, k}, value);
+                }
+            }
+        }
+        const B original = tensor;
+        for (DegreeType target = n; target <= 5u; ++target) {
+            const B elevated = tensor.elevate_degree(1u, target);
+            ctx.check([&] { return elevated.degrees() == MultiIndex{1u, target, 2u}
+                                  && elevated.number_of_terms() == 6u*(static_cast<SizeType>(target) + 1u)
+                                  && elevated.precision() == precision; }, "strided elevation shape and precision");
+            for (DegreeType k = 0u; k <= 2u; ++k) {
+                for (DegreeType i = 0u; i <= 1u; ++i) {
+                    U scalar(n, precision);
+                    for (DegreeType j = 0u; j <= n; ++j) {
+                        scalar.set_coefficient(j, original[MultiIndex{i, j, k}]);
+                        ctx.check([&] { return same(tensor[MultiIndex{i, j, k}], original[MultiIndex{i, j, k}]); },
+                                  "source fibre unchanged");
+                    }
+                    const U reference = scalar.elevate_degree(target);
+                    for (DegreeType j = 0u; j <= target; ++j) {
+                        ctx.check([&] { return same(elevated[MultiIndex{i, j, k}], reference[j]); },
+                                  "all distinct strided fibre coefficients agree");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** @brief Check outward elevation of uncertain non-dyadic controls on multiple fibres. */
+template<class X>
+void test_validated_elevation_arity_parity(Testing::Context& ctx, PrecisionType<X> precision) {
+    using U = UnivariateBernsteinPolynomial<X>;
+    using B = MultivariateBernsteinPolynomial<X>;
+    B tensor(MultiIndex{1u, 1u, 1u}, precision);
+    const X third(Rational(1, 3), precision);
+    const X uncertain(-0.25_x, 0.5_x, precision);
+    for (DegreeType k = 0u; k <= 1u; ++k) {
+        for (DegreeType i = 0u; i <= 1u; ++i) {
+            const X shift(static_cast<Nat>(2u*k + i), precision);
+            tensor.set_coefficient(MultiIndex{i, 0u, k}, uncertain + shift);
+            tensor.set_coefficient(MultiIndex{i, 1u, k}, third + shift);
+        }
+    }
+    const B elevated = tensor.elevate_degree(1u, 3u);
+    for (DegreeType k = 0u; k <= 1u; ++k) {
+        for (DegreeType i = 0u; i <= 1u; ++i) {
+            U scalar(1u, precision);
+            scalar.set_coefficient(0u, tensor[MultiIndex{i, 0u, k}]);
+            scalar.set_coefficient(1u, tensor[MultiIndex{i, 1u, k}]);
+            const U reference = scalar.elevate_degree(3u);
+            for (DegreeType j = 0u; j <= 3u; ++j) {
+                ctx.check([&] { return same(elevated[MultiIndex{i, j, k}], reference[j]); },
+                          "uncertain strided coefficient parity");
+            }
+        }
+    }
+    const X low(Rational(-1, 18), precision);
+    const X high(Rational(4, 9), precision);
+    ctx.check([&] { return refines(X(low.lower_raw(), high.upper_raw()), elevated[MultiIndex{0u, 1u, 0u}]); },
+              "analytic outward uncertain elevation");
+}
+
 /** @brief Check tensor subdivision minimum precision, including inactive axes. */
 template<class X>
 void test_tensor_subdivision_precision(Testing::Context& ctx) {
@@ -2076,17 +2152,23 @@ int main(int argc, char** argv) {
     });
     suite.add("tensor elevation and subdivision approximate DP", [](Testing::Context& ctx) {
         test_tensor_elevation_subdivision<FloatDPApproximation>(ctx, dp);
+        test_elevation_arity_parity<FloatDPApproximation>(ctx, dp);
     });
     suite.add("tensor elevation and subdivision approximate MP128", [](Testing::Context& ctx) {
         test_tensor_elevation_subdivision<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_elevation_arity_parity<FloatMPApproximation>(ctx, MultiplePrecision(128u));
         test_tensor_subdivision_precision<FloatMPApproximation>(ctx);
     });
     suite.add("tensor elevation and subdivision validated DP", [](Testing::Context& ctx) {
         test_tensor_elevation_subdivision<FloatDPBounds>(ctx, dp);
+        test_elevation_arity_parity<FloatDPBounds>(ctx, dp);
+        test_validated_elevation_arity_parity<FloatDPBounds>(ctx, dp);
         test_tensor_validated_elevation_subdivision<FloatDPBounds>(ctx, dp);
     });
     suite.add("tensor elevation and subdivision validated MP128", [](Testing::Context& ctx) {
         test_tensor_elevation_subdivision<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_elevation_arity_parity<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_validated_elevation_arity_parity<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_validated_elevation_subdivision<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_subdivision_precision<FloatMPBounds>(ctx);
     });

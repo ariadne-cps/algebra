@@ -103,24 +103,42 @@ X UnivariateBernsteinPolynomial<X>::operator()(const X& argument) const {
     return this->_evaluate(argument);
 }
 
+namespace BernsteinPolynomialDetail {
+
+/** @brief Elevate a control fibre into distinct, preallocated strided storage.
+ *  Both buffers contain the required number of coefficients at the same
+ *  precision; the caller checks degrees, shape and allocation.
+ */
 template<class X>
-auto UnivariateBernsteinPolynomial<X>::elevate_degree(SizeType target_degree) const -> UnivariateBernsteinPolynomial<X> {
-    const SizeType source_degree = this->degree();
+void elevate_fibre(const X* source, SizeType source_stride, SizeType source_degree,
+                   X* target, SizeType target_stride, SizeType target_degree) {
     ARIADNE_PRECONDITION(target_degree >= source_degree);
-    const auto pr = this->precision();
-    UnivariateBernsteinPolynomial<X> result(target_degree, pr);
-    std::copy(this->_coefficients.begin(), this->_coefficients.end(), result._coefficients.begin());
+    const auto pr = source[0u].precision();
+    for (SizeType i = 0u; i <= source_degree; ++i) {
+        target[i * target_stride] = source[i * source_stride];
+    }
     // Descend through the coefficients so each step reads the previous degree.
     for (SizeType n = source_degree; n < target_degree; ++n) {
-        result._coefficients[n + 1u] = result._coefficients[n];
+        target[(n + 1u) * target_stride] = target[n * target_stride];
         const X denominator(static_cast<Nat>(n + 1u), pr);
         for (SizeType i = n; i > 0u; --i) {
             const X left_weight = X(static_cast<Nat>(i), pr) / denominator;
             const X right_weight = X(static_cast<Nat>(n + 1u - i), pr) / denominator;
-            result._coefficients[i] = left_weight * result._coefficients[i - 1u]
-                                    + right_weight * result._coefficients[i];
+            target[i * target_stride] = left_weight * target[(i - 1u) * target_stride]
+                                        + right_weight * target[i * target_stride];
         }
     }
+}
+
+} // namespace BernsteinPolynomialDetail
+
+template<class X>
+auto UnivariateBernsteinPolynomial<X>::elevate_degree(SizeType target_degree) const -> UnivariateBernsteinPolynomial<X> {
+    const SizeType source_degree = this->degree();
+    ARIADNE_PRECONDITION(target_degree >= source_degree);
+    UnivariateBernsteinPolynomial<X> result(target_degree, this->precision());
+    BernsteinPolynomialDetail::elevate_fibre(this->_coefficients.data(), 1u, source_degree,
+                                             result._coefficients.data(), 1u, target_degree);
     return result;
 }
 
@@ -828,7 +846,10 @@ auto MultivariateBernsteinPolynomial<X>::elevate_degree(SizeType coordinate, Siz
     MultivariateBernsteinPolynomial<X> result(target, this->precision());
     const SizeType fibres = number_of_terms() / (n + 1u);
     for (SizeType f = 0u; f < fibres; ++f) {
-        result._write_fibre(stride, f, _read_fibre(coordinate, stride, f).elevate_degree(target_degree));
+        const SizeType source_start = (f / stride) * (stride * (n + 1u)) + f % stride;
+        const SizeType target_start = (f / stride) * (stride * (target_degree + 1u)) + f % stride;
+        BernsteinPolynomialDetail::elevate_fibre(_coefficients.data() + source_start, stride, n,
+                                                 result._coefficients.data() + target_start, stride, target_degree);
     }
     return result;
 }

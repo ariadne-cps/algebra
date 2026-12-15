@@ -1454,3 +1454,36 @@ non-dyadic controls for Bounds DP/MP. Retain all independent analytic
 and containment checks; the parity checks supplement them. No public
 API, header declaration, binding, dependency or workflow changes.
 No local build or apply-format; CI pending.
+
+## 2026-12-15 — Shared strided Bernstein elevation kernel
+
+Reference a70b8c388cf45c9a6d7629653f13624c8a259e52 passed all five
+functional workflows: macOS (49641551302), Coverage (49641551346),
+Sanitizers (49641551264), Windows (49641551419) and Ubuntu
+(49641551319). All forty tensor registrations, including the expanded
+reduction parity checks, are verified. Format was not returned.
+
+Extract the existing native degree-elevation recurrence into an
+internal kernel taking a source fibre and a distinct preallocated
+destination fibre, with explicit strides. The scalar entry point
+uses stride one; tensor elevation writes directly to the result
+control net. Retain all degree/cardinality preconditions at the
+public entry points, the original precision, endpoint copies and
+descending recurrence with the same arithmetic order. No monomial
+conversion, numerical shortcut or changed enclosure contract.
+The tensor no longer allocates two temporary univariate polynomial
+objects per fibre for elevation. The destination itself is unchanged
+in size; actual performance effects remain to be benchmarked.
+Reduction residual certification and additive arithmetic also use
+the new elevation path. Subdivision and calculus still use public
+univariate fibre objects and are subsequent decoupling targets.
+
+Extend the four existing tensor elevation/subdivision registrations
+with coefficient parity on degrees zero through three elevated to
+every degree through five, six distinct fibres on the middle axis
+of a three-dimensional tensor, original coefficient preservation,
+shape and precision checks. Bounds DP/MP cases add uncertain
+non-dyadic coefficients and independent analytic outward enclosure.
+All earlier assertions remain, including invalid degree and axis,
+zero-dimensional and inactive-axis cases. No public API, binding,
+gitlink or workflow changes. No local build or apply-format.
