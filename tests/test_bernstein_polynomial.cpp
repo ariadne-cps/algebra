@@ -1029,6 +1029,84 @@ void test_tensor_subdivision_precision(Testing::Context& ctx) {
                           && same(inactive.first(argument), X(0.25_x, low)) && p.precision() == high; }, "inactive mixed precision split");
 }
 
+/** @brief Check tensor mixed raw evaluation, shape and precision-family promotion. */
+template<class X>
+void test_tensor_mixed_evaluation(Testing::Context& ctx, PrecisionType<X> precision) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    using F = Float<PrecisionType<X>>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X half(0.5_x, precision);
+    const X quarter(0.25_x, precision);
+    const F raw_half(0.5_x, precision);
+    const F raw_quarter(0.25_x, precision);
+    const B p = B::basis(MultiIndex{2u, 0u, 1u}, MultiIndex{2u, 0u, 1u}, precision);
+    const Vector<F> argument{raw_half, F(2u, precision), raw_quarter};
+    static_assert(Same<decltype(evaluate(p, argument)), X>);
+    ctx.check([&] { return same(evaluate(p, argument), X(0.0625_x, precision)); }, "raw anisotropic tensor value");
+    ctx.check([&] { return same(evaluate(p, argument), p(Vector<X>{half, X(2u, precision), quarter})); }, "homogeneous parity with inactive axis");
+    ctx.check([&] { return same(evaluate(p, Vector<F>{F(2u, precision), raw_half, raw_half}), X(2u, precision)); }, "raw tensor extrapolation");
+    ctx.check([&] { return same(evaluate(B(MultiIndex{2u, 0u, 1u}, precision), argument), zero_value); }, "raw tensor zero");
+    const B scalar = B::constant(MultiIndex::zero(0u), one);
+    const Vector<F> empty(0u, raw_half);
+    ctx.check([&] { return same(evaluate(scalar, empty), one) && evaluate(scalar, empty).precision() == precision; }, "raw zero-dimensional prototype");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, evaluate(p, empty));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, evaluate(scalar, argument));
+}
+
+/** @brief Check mixed validated/approximate tensor evaluation and interval enclosures. */
+template<class PR>
+void test_tensor_mixed_paradigm(Testing::Context& ctx, PR precision) {
+    using V = FloatBounds<PR>;
+    using A = FloatApproximation<PR>;
+    using F = Float<PR>;
+    using BV = MultivariateBernsteinPolynomial<V>;
+    using BA = MultivariateBernsteinPolynomial<A>;
+    const Vector<F> raw_point{F(0.5_x, precision), F(0.5_x, precision)};
+    const Vector<V> validated_point{V(0.5_x, precision), V(0.5_x, precision)};
+    const Vector<A> approximate_point{A(0.5_x, precision), A(0.5_x, precision)};
+    BV p(MultiIndex{1u, 1u}, precision);
+    p.set_coefficient(MultiIndex{0u, 0u}, V(-1.0_x, 1.0_x, precision));
+    p.set_coefficient(MultiIndex{1u, 0u}, V(2.0_x, 3.0_x, precision));
+    p.set_coefficient(MultiIndex{0u, 1u}, V(4.0_x, 5.0_x, precision));
+    p.set_coefficient(MultiIndex{1u, 1u}, V(6.0_x, 7.0_x, precision));
+    ctx.check([&] { return same(evaluate(p, raw_point), V(2.75_x, 4.0_x, precision)); }, "raw uncertain tensor enclosure");
+    static_assert(Same<decltype(evaluate(p, approximate_point)), A>);
+    ctx.check([&] { return same(evaluate(p, approximate_point), A(3.375_x, precision)); }, "approximate argument uses coefficient approximations");
+    const BA q = BA::basis(MultiIndex{1u, 1u}, MultiIndex{1u, 1u}, precision);
+    static_assert(Same<decltype(evaluate(q, validated_point)), A>);
+    ctx.check([&] { return same(evaluate(q, validated_point), A(0.25_x, precision)); }, "approximate tensor with validated argument");
+    const BV non_dyadic = BV::constant(MultiIndex{1u, 1u}, V(Rational(1, 3), precision));
+    ctx.check([&] { return refines(V(Rational(1, 3), precision), evaluate(non_dyadic, raw_point)); }, "outward non-dyadic tensor value");
+    const BV uncertain_scalar = BV::constant(MultiIndex::zero(0u), V(1.0_x, 3.0_x, precision));
+    ctx.check([&] { return same(evaluate(uncertain_scalar, Vector<A>(0u, A(0u, precision))), A(2u, precision)); }, "zero-dimensional mixed paradigm");
+}
+
+/** @brief Preserve minimum MP precision and enclose a raw argument before rounding. */
+template<class X>
+void test_tensor_mixed_precision(Testing::Context& ctx) {
+    using B = MultivariateBernsteinPolynomial<X>;
+    const MultiplePrecision low(64u);
+    const MultiplePrecision high(128u);
+    const B p = B::basis(MultiIndex{1u, 1u}, MultiIndex{1u, 1u}, high);
+    const B q = B::basis(MultiIndex{1u, 1u}, MultiIndex{1u, 1u}, low);
+    const Vector<FloatMP> lo{FloatMP(0.5_x, low), FloatMP(0.5_x, low)};
+    const Vector<FloatMP> hi{FloatMP(0.5_x, high), FloatMP(0.5_x, high)};
+    const X left = evaluate(p, lo);
+    const X right = evaluate(q, hi);
+    ctx.check([&] { return left.precision() == low && right.precision() == low && same(left, X(0.25_x, low)) && same(left, right); }, "minimum tensor precision in both operand directions");
+    const B scalar = B::constant(MultiIndex::zero(0u), X(1u, high));
+    const X value = evaluate(scalar, Vector<FloatMP>(0u, FloatMP(0u, low)));
+    ctx.check([&] { return value.precision() == low && same(value, X(1u, low)); }, "empty raw vector precision");
+    if constexpr (Same<X, FloatMPBounds>) {
+        const FloatMP third(Rational(1, 3), near, high);
+        const B identity = B::coordinate(2u, 1u, low);
+        const X expected(X(third), low);
+        const X actual = evaluate(identity, Vector<FloatMP>{FloatMP(0u, high), third});
+        ctx.check([&] { return actual.precision() == low && refines(expected, actual); }, "outward high-precision raw tensor point");
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1215,6 +1293,22 @@ int main(int argc, char** argv) {
         test_tensor_elevation_subdivision<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_validated_elevation_subdivision<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_subdivision_precision<FloatMPBounds>(ctx);
+    });
+    suite.add("tensor mixed evaluation approximate DP", [](Testing::Context& ctx) {
+        test_tensor_mixed_evaluation<FloatDPApproximation>(ctx, dp);
+    });
+    suite.add("tensor mixed evaluation approximate MP128", [](Testing::Context& ctx) {
+        test_tensor_mixed_evaluation<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_tensor_mixed_precision<FloatMPApproximation>(ctx);
+    });
+    suite.add("tensor mixed evaluation validated DP", [](Testing::Context& ctx) {
+        test_tensor_mixed_evaluation<FloatDPBounds>(ctx, dp);
+        test_tensor_mixed_paradigm(ctx, dp);
+    });
+    suite.add("tensor mixed evaluation validated MP128", [](Testing::Context& ctx) {
+        test_tensor_mixed_evaluation<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_tensor_mixed_paradigm(ctx, MultiplePrecision(128u));
+        test_tensor_mixed_precision<FloatMPBounds>(ctx);
     });
     return Testing::run_suite(suite, argc, argv);
 }

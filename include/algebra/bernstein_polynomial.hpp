@@ -345,6 +345,14 @@ class MultivariateBernsteinPolynomial {
     friend X evaluate(const MultivariateBernsteinPolynomial<X>& p, const Vector<X>& argument) {
         return p(argument);
     }
+    /** @brief Evaluate with compatible argument elements in the promoted arithmetic type.
+     *  Preserve validated arithmetic for raw Float arguments with Bounds coefficients.
+     *  Floating operands of the same precision family use minimum working precision.
+     */
+    template<class Y>
+    friend auto evaluate(const MultivariateBernsteinPolynomial<X>& p, const Vector<Y>& argument) -> ArithmeticType<X, Y> {
+        return p._evaluate(argument);
+    }
 
     /** @brief Elevate the selected axis without changing the other degrees. */
     MultivariateBernsteinPolynomial<X> elevate_degree(SizeType coordinate, SizeType target_degree) const;
@@ -370,6 +378,52 @@ class MultivariateBernsteinPolynomial {
     }
 
   private:
+    /** @brief Shared tensor kernel for homogeneous and promoted arguments. */
+    template<class Y>
+    auto _evaluate(const Vector<Y>& argument) const -> ArithmeticType<X, Y> {
+        ARIADNE_PRECONDITION(argument.size() == argument_size());
+        using R = ArithmeticType<X, Y>;
+        const auto recurrence = [&](const auto& convert_coefficient, const auto& convert_point, const R& one) -> R {
+            std::vector<R> work;
+            work.reserve(_coefficients.size());
+            for (const X& coefficient : _coefficients) {
+                work.emplace_back(convert_coefficient(coefficient));
+            }
+            SizeType count = work.size();
+            for (SizeType i = 0u; i < argument_size(); ++i) {
+                const SizeType extent = static_cast<SizeType>(_degrees[i]) + 1u;
+                if (extent == 1u) {
+                    continue;
+                }
+                const R point = convert_point(argument[i]);
+                const R complement = one - point;
+                const SizeType fibres = count / extent;
+                for (SizeType j = 0u; j < fibres; ++j) {
+                    const SizeType start = j * extent;
+                    BernsteinPolynomialDetail::evaluate_fibre(work.data() + start, extent, point, complement);
+                    if (j != start) {
+                        work[j] = work[start];
+                    }
+                }
+                count = fibres;
+            }
+            return work.front();
+        };
+        const Y prototype = argument.zero_element();
+        if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>)
+                      && requires { { prototype.precision() } -> Same<PrecisionType>; }) {
+            const auto pr = min(this->precision(), prototype.precision());
+            // Promote before reducing precision, especially raw Float -> Bounds.
+            return recurrence([&](const X& coefficient) { return R(R(coefficient), pr); },
+                              [&](const Y& point) { return R(R(point), pr); }, R(1u, pr));
+        } else {
+            const R zero = R(prototype) * 0;
+            const R one = zero + 1;
+            return recurrence([&](const X& coefficient) -> R { return zero + coefficient; },
+                              [&](const Y& point) { return R(point); }, one);
+        }
+    }
+
     /** @brief Map a checked tensor index to its dense storage offset. */
     SizeType _offset(const MultiIndex& index) const;
     /** @brief Check total degree and dense cardinality before allocation. */

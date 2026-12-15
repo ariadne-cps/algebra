@@ -629,34 +629,7 @@ Void MultivariateBernsteinPolynomial<X>::set_coefficient(const MultiIndex& index
 
 template<class X>
 X MultivariateBernsteinPolynomial<X>::operator()(const Vector<X>& argument) const {
-    ARIADNE_PRECONDITION(argument.size() == argument_size());
-    const auto pr = min(this->precision(), argument.zero_element().precision());
-    std::vector<X> work;
-    work.reserve(_coefficients.size());
-    for (const X& coefficient : _coefficients) {
-        work.emplace_back(coefficient, pr);
-    }
-    SizeType count = work.size();
-    // With coordinate zero fastest, the remaining fibres are contiguous
-    // after compacting each previously reduced coordinate.
-    for (SizeType i = 0u; i < argument_size(); ++i) {
-        const SizeType extent = static_cast<SizeType>(_degrees[i]) + 1u;
-        if (extent == 1u) {
-            continue;
-        }
-        const X point(argument[i], pr);
-        const X complement = X(1u, pr) - point;
-        const SizeType fibres = count / extent;
-        for (SizeType j = 0u; j < fibres; ++j) {
-            const SizeType start = j * extent;
-            BernsteinPolynomialDetail::evaluate_fibre(work.data() + start, extent, point, complement);
-            if (j != start) {
-                work[j] = work[start];
-            }
-        }
-        count = fibres;
-    }
-    return work.front();
+    return this->_evaluate(argument);
 }
 
 template<class X>

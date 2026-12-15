@@ -1104,3 +1104,32 @@ copy independence, invalid targets/axes/splits, overflowing total degree,
 uncertain coefficients/splits, non-dyadic outward elevation and MP working
 precision. No prior tests, bindings, workflows or gitlinks changed. No local
 full build or apply-format; CI pending. Next: generic mixed tensor evaluation.
+
+## 2026-12-15 — Native tensor Bernstein mixed arithmetic evaluation
+
+Reference 04e7e94e593658ef8c2fd2cda4ee7b823641c9b0 passed Ubuntu
+(49584053039), macOS (49584053069), Windows (49584053086), Coverage
+(49584053170) and Sanitizers (49584053016); Format failed (49584053282,
+maintainer-managed). All eight tensor C++ registrations verified.
+
+Add evaluate(p,Vector<Y>) returning ArithmeticType<X,Y>, consistent with
+univariate Bernstein and Chebyshev. Route the existing homogeneous operator
+and the new overload through one tensor reduction kernel using the shared
+native de Casteljau fibre helper. Keep dimension checks, inactive-axis
+skipping and in-place compaction. For same-family floating operands promote
+before conversion to minimum working precision; a raw Float becomes an
+exact Bounds singleton at its original precision and is rounded outward
+when lowering precision. Approximate/validated combinations follow the
+numeric arithmetic promotion rules and approximate results are not
+certificates. Use the vector's prototype even at dimension zero. The
+generic fallback lifts coefficients into the argument arithmetic space;
+no exhaustive arbitrary-type or cross-DP/MP support is asserted. No
+centralisation, monomial conversion or change to the homogeneous API.
+
+Four additional DP/MP approximate/validated public-header registrations
+check anisotropic raw values, inactive axes, extrapolation, zero tensors,
+empty vector prototypes, dimension rejection, uncertain coefficients,
+opposite-paradigm result types, non-dyadic enclosure and mixed MP precision
+in both directions, including outward conversion of a high-precision raw
+point. No existing test, binding, workflow or gitlink changes. No local
+build or apply-format; CI pending. Next: native tensor arithmetic.
