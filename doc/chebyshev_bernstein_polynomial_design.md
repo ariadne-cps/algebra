@@ -1592,3 +1592,30 @@ instantiations and existing Python names/signatures. Add compile-time
 alias and argument identity checks in the independent linkage test.
 No existing numerical assertions removed. No gitlink, workflow, Taylor
 or monomial Polynomial changes. No local build or apply-format; CI pending.
+
+## 2026-12-16 — Indexed Bernstein Python bindings
+
+Expose the MultiIndex Bernstein instantiation for all four coefficient
+types using the same index-parametrized exporter as the UniIndex
+instantiation. Preserve the existing scalar Python signatures and class
+names. Bind tensor construction and coefficient access, conversion, native
+arithmetic, mixed evaluation, per-axis and componentwise degree changes,
+subdivision, calculus, affine restriction, sweep, norm and validated range.
+Reuse the existing homogeneous composition-vector exporter for both bases;
+register all four composition combinations after registering the relevant
+polynomial types. Preserve empty-vector prototypes and reject incompatible
+dimension/precision in vector assignments. Tensor item access rejects
+invalid dimensions and indices with IndexError. No new C++ polynomial
+representation or numerical algorithm is introduced.
+
+Six additional Python parametrizations exercise DP/MP approximate and
+validated operations, zero-dimensional outer composition, cross-arity
+composition, mixed evaluation, shape/degree checks, coefficient mutation,
+reduction certificates, and outward interval containment. The existing
+scalar and Chebyshev tests are retained. No local build or apply-format.
+
+Use explicit component inspection of MultiIndex in Python tests, because
+its current binding does not implement value equality. Tensor composition
+is also exposed as a method after both homogeneous vector types are registered.
+
+Baseline ce5a8e0: all five functional workflows passed: Coverage (49763993733); Sanitizers (49763993729); Ubuntu (49763993829); macOS (49763993802); Windows (49763993801). Format not observed. Chebyshev indexed migration verified.

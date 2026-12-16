@@ -539,3 +539,134 @@ def test_bernstein_validated_python(precision, scalar, raw):
     for x in (0.0, 0.25, 0.5, 0.75, 1.0):
         point = scalar(exact(x), precision)
         assert refines(original(point), p(point) + remainder)
+
+@pytest.mark.parametrize("precision,scalar,raw,other,validated", BERNSTEIN_CONFIGURATIONS)
+def test_tensor_bernstein_python(precision, scalar, raw, other, validated):
+    B = MultivariateBernsteinPolynomial[scalar]
+    U = UnivariateBernsteinPolynomial[scalar]
+    P = MultivariatePolynomial[scalar]
+    V = getattr(ar, scalar.__name__ + "Vector")
+    RV = getattr(ar, raw.__name__ + "Vector")
+    OV = getattr(ar, other.__name__ + "Vector")
+    UV = getattr(ar, scalar.__name__ + "UnivariateBernsteinPolynomialVector")
+    BV = getattr(ar, scalar.__name__ + "MultivariateBernsteinPolynomialVector")
+    assert B == getattr(ar, scalar.__name__ + "MultivariateBernsteinPolynomial")
+    zero, one, two = (scalar(i, precision) for i in (0, 1, 2))
+    half = scalar(exact(0.5), precision)
+    quarter = scalar(exact(0.25), precision)
+
+    def check(value, reference):
+        check_chebyshev_scalar(value, reference, validated)
+
+    def degrees(poly):
+        index = poly.degrees()
+        return tuple(index[i] for i in range(len(index)))
+
+    point = V([exact(0.5), exact(0.25)], precision)
+    x, y = B.coordinate(2, 0, precision), B.coordinate(2, 1, precision)
+    p = x*y + x
+    assert p.argument_size() == 2 and p.degree() == 2
+    assert degrees(p) == (1, 1) and p.number_of_terms() == 4
+    assert p.degree(1) == 1
+    check(p[MultiIndex((1, 1))], two)
+    check(p(point), scalar(exact(0.625), precision))
+    check(evaluate(p, RV([exact(0.5), exact(0.25)], precision)), scalar(exact(0.625), precision))
+    mixed = evaluate(p, OV([exact(0.5), exact(0.25)], precision))
+    assert isinstance(mixed, other if validated else scalar)
+    assert mixed.get_d() == 0.625
+    check((p/two)(point), scalar(exact(0.3125), precision))
+    check((two-p)(point), scalar(exact(1.375), precision))
+    check((x**2)(point), quarter)
+    check(nul(p)(point), zero)
+    assert degrees(nul(p)) == degrees(p)
+    changed = B(p)
+    alias = changed
+    changed += x
+    changed -= x
+    changed *= two
+    changed /= two
+    assert changed is alias
+    check(changed(point), scalar(exact(0.625), precision))
+
+    elevated = p.elevate_degree(0, 2).elevate_degree(MultiIndex((2, 2)))
+    reduced, error = elevated.reduce_degree(MultiIndex((1, 1)))
+    assert degrees(reduced) == degrees(p)
+    assert error.raw() == B(2, precision).sup_norm().raw()
+    check(reduced(point), p(point))
+    reduced_axis, error = elevated.reduce_degree(0, 1)
+    assert degrees(reduced_axis) == (1, 2)
+    assert error.raw() == B(2, precision).sup_norm().raw()
+
+    left, right = p.subdivide(0, half)
+    check(left(point), scalar(exact(0.3125), precision))
+    check(right(point), scalar(exact(0.9375), precision))
+    check(derivative(p, 0)(point), scalar(exact(1.25), precision))
+    check(antiderivative(x, 0)(point), scalar(exact(0.125), precision))
+    changed = B(p)
+    assert changed.differentiate(0) is changed
+    assert changed.antidifferentiate(0) is changed
+    check(changed(point), p(point))
+    check(affine_restrict(p, V([exact(0.25), exact(0.0)], precision),
+                          V([exact(0.5), exact(1.0)], precision))(point), p(point))
+    monomial = p.to_monomial()
+    assert isinstance(monomial, P)
+    check(B.from_monomial(monomial)(point), p(point))
+    assert degrees(B.from_monomial(monomial, MultiIndex((2, 2)))) == (2, 2)
+
+    u = U.coordinate(precision)
+    inner = UV(2, U(0, precision))
+    inner[0], inner[1] = u, u*u
+    check(compose(p, inner)(half), scalar(exact(0.625), precision))
+    tensor = BV(2, B(2, precision))
+    tensor[0], tensor[1] = y, x
+    check(compose(p, tensor)(point), scalar(exact(0.375), precision))
+    check(p.compose(tensor)(point), scalar(exact(0.375), precision))
+    check(p.compose(inner)(half), scalar(exact(0.625), precision))
+    check(compose(u*u, x)(point), quarter)
+    empty = B.constant(MultiIndex(0), one)
+    assert empty.argument_size() == 0 and empty.number_of_terms() == 1
+    check(compose(empty, UV(0, U(0, precision)))[0], one)
+    lifted = compose(empty, BV(0, B(2, precision)))
+    assert lifted.argument_size() == 2
+    check(lifted(point), one)
+    with pytest.raises(ValueError):
+        tensor[0] = B(3, precision)
+    with pytest.raises(IndexError):
+        _ = p[MultiIndex((1,))]
+    with pytest.raises(IndexError):
+        p[MultiIndex((2, 0))] = one
+    with pytest.raises(Exception):
+        p.reduce_degree(0, 2)
+
+    swept = B(MultiIndex((2, 0)), precision)
+    swept[MultiIndex((0, 0))] = -quarter
+    swept.set_coefficient(MultiIndex((1, 0)), quarter)
+    swept[MultiIndex((2, 0))] = one
+    cutoff = U.constant(0, quarter).sup_norm()
+    assert swept.sweep(cutoff).raw() == cutoff.raw()
+    assert degrees(swept) == (2, 0)
+    check(swept[MultiIndex((1, 0))], zero)
+    assert sup_norm(swept).raw() == U.constant(0, one).sup_norm().raw()
+    if validated:
+        check(range(p), scalar(exact(0.0), exact(2.0), precision))
+    else:
+        assert not hasattr(p, "range")
+
+
+@pytest.mark.parametrize("precision,scalar", (
+    (DoublePrecision(), FloatDPBounds),
+    (MultiplePrecision(128), FloatMPBounds),
+))
+def test_tensor_bernstein_python_certificate(precision, scalar):
+    B = MultivariateBernsteinPolynomial[scalar]
+    V = getattr(ar, scalar.__name__ + "Vector")
+    p = B(MultiIndex((2, 1)), precision)
+    p[MultiIndex((0, 0))] = scalar(exact(-1.0), exact(0.0), precision)
+    p[MultiIndex((1, 0))] = scalar(exact(0.25), exact(0.5), precision)
+    p[MultiIndex((2, 1))] = scalar(exact(1.0), exact(2.0), precision)
+    reduced, error = p.reduce_degree(MultiIndex((1, 0)))
+    remainder = scalar(-error.raw(), error.raw())
+    for x in (0.0, 0.5, 1.0):
+        for y in (0.0, 0.5, 1.0):
+            point = V([exact(x), exact(y)], precision)
+            assert refines(p(point), reduced(point) + remainder)
