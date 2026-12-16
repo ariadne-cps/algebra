@@ -51,8 +51,8 @@
 #include <map>
 #include <type_traits>
 
-#include "algebra/declarations.hpp"
 #include "algebra/covector.hpp"
+#include "algebra/declarations.hpp"
 #include "algebra/expansion.hpp"
 #include "algebra/multi_index.hpp"
 #include "algebra/operations.hpp"
@@ -92,11 +92,14 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     /** @brief Construct a zero polynomial with the supplied dimension and precision. */
     ChebyshevPolynomial(ArgumentSizeType as, PR pr) : _terms(as, pr) {}
     /** @brief Construct a scalar zero polynomial. */
-    ChebyshevPolynomial(PR pr) requires Same<I, UniIndex> : _terms(SizeOne(), pr) {}
+    ChebyshevPolynomial(PR pr)
+        requires Same<I, UniIndex>
+        : _terms(SizeOne(), pr) {}
     /** @brief Construct from a sparse expansion, checking uniqueness and order. */
     explicit ChebyshevPolynomial(const Expansion<I, X>& terms);
     /** @brief Construct scalar modes from a coefficient generator. */
-    ChebyshevPolynomial(DegreeType d, const std::function<X(DegreeType)>& g) requires Same<I, UniIndex>
+    ChebyshevPolynomial(DegreeType d, const std::function<X(DegreeType)>& g)
+        requires Same<I, UniIndex>
         : _terms(SizeOne(), get_characteristics(g(0))) {
         for (SizeType i = 0; i <= static_cast<SizeType>(d); ++i) {
             const DegreeType index = static_cast<DegreeType>(i);
@@ -105,23 +108,32 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     }
 
     /** @brief Construct a scalar constant from a number and precision. */
-    static ChebyshevPolynomial constant(Number<P> y, PR pr) requires Same<I, UniIndex>;
+    static ChebyshevPolynomial constant(Number<P> y, PR pr)
+        requires Same<I, UniIndex>;
     /** @brief Construct a scalar constant. */
-    static ChebyshevPolynomial constant(const X& c) requires Same<I, UniIndex>;
+    static ChebyshevPolynomial constant(const X& c)
+        requires Same<I, UniIndex>;
     /** @brief Construct a tensor constant from a number and precision. */
-    static ChebyshevPolynomial constant(SizeType as, Number<P> y, PR pr) requires Same<I, MultiIndex>;
+    static ChebyshevPolynomial constant(SizeType as, Number<P> y, PR pr)
+        requires Same<I, MultiIndex>;
     /** @brief Construct a tensor constant. */
-    static ChebyshevPolynomial constant(SizeType as, const X& c) requires Same<I, MultiIndex>;
+    static ChebyshevPolynomial constant(SizeType as, const X& c)
+        requires Same<I, MultiIndex>;
     /** @brief Construct the scalar identity. */
-    static ChebyshevPolynomial coordinate(PR pr) requires Same<I, UniIndex>;
+    static ChebyshevPolynomial coordinate(PR pr)
+        requires Same<I, UniIndex>;
     /** @brief Construct a coordinate of the tensor box. */
-    static ChebyshevPolynomial coordinate(SizeType as, SizeType i, PR pr) requires Same<I, MultiIndex>;
+    static ChebyshevPolynomial coordinate(SizeType as, SizeType i, PR pr)
+        requires Same<I, MultiIndex>;
     /** @brief Construct a scalar Chebyshev basis element. */
-    static ChebyshevPolynomial basis(SizeType k, PR pr) requires Same<I, UniIndex>;
+    static ChebyshevPolynomial basis(SizeType k, PR pr)
+        requires Same<I, UniIndex>;
     /** @brief Construct a tensor basis element active along one axis. */
-    static ChebyshevPolynomial basis(SizeType as, SizeType i, SizeType k, PR pr) requires Same<I, MultiIndex>;
+    static ChebyshevPolynomial basis(SizeType as, SizeType i, SizeType k, PR pr)
+        requires Same<I, MultiIndex>;
     /** @brief Construct a tensor basis element. */
-    static ChebyshevPolynomial basis(const MultiIndex& index, PR pr) requires Same<I, MultiIndex>;
+    static ChebyshevPolynomial basis(const MultiIndex& index, PR pr)
+        requires Same<I, MultiIndex>;
     /** @brief Construct a constant compatible with this polynomial. */
     ChebyshevPolynomial create_constant(Number<P> y);
 
@@ -137,16 +149,20 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
 
     /** @brief Substitute a scalar inner polynomial into a scalar outer polynomial. */
     friend UnivariateChebyshevPolynomial<X> compose(const ChebyshevPolynomial& p, const UnivariateChebyshevPolynomial<X>& q)
-        requires Same<I, UniIndex> { return p._compose(q); }
+        requires Same<I, UniIndex>
+    { return p._compose(q); }
     /** @brief Substitute a tensor inner polynomial into a scalar outer polynomial. */
     friend MultivariateChebyshevPolynomial<X> compose(const ChebyshevPolynomial& p, const MultivariateChebyshevPolynomial<X>& q)
-        requires Same<I, UniIndex> { return p._compose(q); }
+        requires Same<I, UniIndex>
+    { return p._compose(q); }
     /** @brief Substitute scalar inner polynomials into a tensor outer polynomial. */
     friend UnivariateChebyshevPolynomial<X> compose(const ChebyshevPolynomial& p, const Vector<UnivariateChebyshevPolynomial<X>>& q)
-        requires Same<I, MultiIndex> { return p._compose(q); }
+        requires Same<I, MultiIndex>
+    { return p._compose(q); }
     /** @brief Substitute tensor inner polynomials into a tensor outer polynomial. */
     friend MultivariateChebyshevPolynomial<X> compose(const ChebyshevPolynomial& p, const Vector<MultivariateChebyshevPolynomial<X>>& q)
-        requires Same<I, MultiIndex> { return p._compose(q); }
+        requires Same<I, MultiIndex>
+    { return p._compose(q); }
 
     /** @brief Differentiate along the selected normalized coordinate. */
     ChebyshevPolynomial& differentiate(SizeType coordinate = 0u);
@@ -162,7 +178,9 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     }
 
     /** @brief Return the dimension for a tensor polynomial. */
-    SizeType argument_size() const requires Same<I, MultiIndex> { return _terms.argument_size(); }
+    SizeType argument_size() const
+        requires Same<I, MultiIndex>
+    { return _terms.argument_size(); }
     /** @brief Return the largest stored total degree, including structural zeros. */
     DegreeType degree() const {
         if constexpr (Same<I, UniIndex>) {
@@ -196,8 +214,11 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     /** @brief Return the native sparse expansion. */
     const Expansion<I, X>& expansion() const { return _terms; }
     /** @brief Return a validated range enclosure on the unit box. */
-    X range() const requires Same<X, FloatBounds<PR>>;
-    friend X range(const ChebyshevPolynomial& p) requires Same<X, FloatBounds<PR>> { return p.range(); }
+    X range() const
+        requires Same<X, FloatBounds<PR>>;
+    friend X range(const ChebyshevPolynomial& p)
+        requires Same<X, FloatBounds<PR>>
+    { return p.range(); }
     /** @brief Discard terms of total degree above the limit, returning their magnitude sum. */
     MagType<X> truncate(DegreeType max_degree);
     /** @brief Discard terms at or below the magnitude cutoff, returning their magnitude sum. */
@@ -207,49 +228,62 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     friend MagType<X> sup_norm(const ChebyshevPolynomial& p) { return p.sup_norm(); }
 
     /** @brief Test equality of the operands. */
-    friend decltype(auto) operator==(const ChebyshevPolynomial& cm1, const ChebyshevPolynomial& cm2) requires Same<I, UniIndex> {
+    friend decltype(auto) operator==(const ChebyshevPolynomial& cm1, const ChebyshevPolynomial& cm2)
+        requires Same<I, UniIndex>
+    {
         return cm1._terms == cm2._terms;
     }
 
     /** @brief Return the sum or unary positive value. */
     template<AssignableTo<X> Y>
-    friend ChebyshevPolynomial operator+(ChebyshevPolynomial p, const Y& c) requires Same<I, UniIndex> {
+    friend ChebyshevPolynomial operator+(ChebyshevPolynomial p, const Y& c)
+        requires Same<I, UniIndex>
+    {
         X xc = p.zero_coefficient();
         xc = c;
         return p + xc;
     }
     /** @brief Return the difference or additive inverse. */
     template<AssignableTo<X> Y>
-    friend ChebyshevPolynomial operator-(ChebyshevPolynomial p, const Y& c) requires Same<I, UniIndex> {
+    friend ChebyshevPolynomial operator-(ChebyshevPolynomial p, const Y& c)
+        requires Same<I, UniIndex>
+    {
         X xc = p.zero_coefficient();
         xc = c;
         return p - xc;
     }
     /** @brief Return the product. */
     template<AssignableTo<X> Y>
-    friend ChebyshevPolynomial operator*(const Y& c, ChebyshevPolynomial p) requires Same<I, UniIndex> {
+    friend ChebyshevPolynomial operator*(const Y& c, ChebyshevPolynomial p)
+        requires Same<I, UniIndex>
+    {
         X xc = p.zero_coefficient();
         xc = c;
         return xc * p;
     }
     /** @brief Return the product. */
     template<AssignableTo<X> Y>
-    friend ChebyshevPolynomial operator*(ChebyshevPolynomial p, const Y& c) requires Same<I, UniIndex> {
+    friend ChebyshevPolynomial operator*(ChebyshevPolynomial p, const Y& c)
+        requires Same<I, UniIndex>
+    {
         X xc = p.zero_coefficient();
         xc = c;
         return p * xc;
     }
     /** @brief Return the quotient. */
     template<AssignableTo<X> Y>
-    friend ChebyshevPolynomial operator/(ChebyshevPolynomial p, const Y& c) requires Same<I, UniIndex> {
+    friend ChebyshevPolynomial operator/(ChebyshevPolynomial p, const Y& c)
+        requires Same<I, UniIndex>
+    {
         X xc = p.zero_coefficient();
         xc = c;
         return p / xc;
     }
 
-
     /** @brief Scale a tensor polynomial by a number. */
-    friend ChebyshevPolynomial operator*(const Number<P>& s, ChebyshevPolynomial p) requires Same<I, MultiIndex> {
+    friend ChebyshevPolynomial operator*(const Number<P>& s, ChebyshevPolynomial p)
+        requires Same<I, MultiIndex>
+    {
         return X(s, p.precision()) * p;
     }
     /** @brief Write the polynomial to a stream. */
@@ -258,17 +292,22 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     X operator()(const Argument<X>& x) const;
     /** @brief Evaluate a scalar argument in the promoted arithmetic type. */
     template<class Y>
-    friend decltype(auto) evaluate(const ChebyshevPolynomial& p, const Y& x) requires Same<I, UniIndex> {
+    friend decltype(auto) evaluate(const ChebyshevPolynomial& p, const Y& x)
+        requires Same<I, UniIndex>
+    {
         return _evaluate(p, x);
     }
     /** @brief Evaluate a homogeneous tensor argument. */
-    friend X evaluate(const ChebyshevPolynomial& p, const Vector<X>& x) requires Same<I, MultiIndex> {
+    friend X evaluate(const ChebyshevPolynomial& p, const Vector<X>& x)
+        requires Same<I, MultiIndex>
+    {
         return p(x);
     }
     /** @brief Evaluate a tensor argument in the promoted arithmetic type. */
     template<class Y>
     friend auto evaluate(const ChebyshevPolynomial& p, const Vector<Y>& x) -> ArithmeticType<X, Y>
-        requires Same<I, MultiIndex> { return _evaluate(p, x); }
+        requires Same<I, MultiIndex>
+    { return _evaluate(p, x); }
 
     /** @brief Implement dispatched polynomial operations. */
     static ChebyshevPolynomial apply(Pos, ChebyshevPolynomial cm);
@@ -286,7 +325,8 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     /** @brief Retain the existing public scalar mixed-evaluation entry point. */
     template<class Y>
     static auto _evaluate(const ChebyshevPolynomial& f, const Y& x) -> ArithmeticType<X, Y>
-        requires Same<I, UniIndex> {
+        requires Same<I, UniIndex>
+    {
         typedef ArithmeticType<X, Y> R;
         R r = x * 0;
         if (f._terms.empty()) {
@@ -335,7 +375,7 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     template<class R>
     class _ChebyshevValues {
         mutable List<R> _lst;
-    
+
       public:
         /** @brief Construct a \c _ChebyshevValues from x. */
         _ChebyshevValues(const R& x) : _lst() {
@@ -351,25 +391,26 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
             return _lst[i];
         }
     };
-    
+
     /** @brief Evaluate a tensor polynomial using cached basis values. */
     template<class Y>
     static auto _evaluate(const ChebyshevPolynomial& f, const Vector<Y>& x) -> ArithmeticType<X, Y>
-        requires Same<I, MultiIndex> {
+        requires Same<I, MultiIndex>
+    {
         using R = ArithmeticType<X, Y>;
         ARIADNE_PRECONDITION(x.size() == f.argument_size());
-    
+
         R r(x.zero_element());
         if (f._terms.empty()) {
             return r;
         }
-    
+
         List<_ChebyshevValues<R>> values;
         values.reserve(x.size());
         for (SizeType i = 0u; i != x.size(); ++i) {
             values.append(_ChebyshevValues<R>(R(x[i])));
         }
-    
+
         for (auto entry: f._terms) {
             R term(entry.coefficient());
             for (SizeType i = 0u; i != x.size(); ++i) {
@@ -400,13 +441,17 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     static Expansion<MultiIndex, X> _convert_tensor_basis(const Expansion<MultiIndex, X>& source, ConvertBasis convert_basis);
 
     /** @brief Native scalar-to-scalar composition. */
-    UnivariateChebyshevPolynomial<X> _compose(const UnivariateChebyshevPolynomial<X>& q) const requires Same<I, UniIndex>;
+    UnivariateChebyshevPolynomial<X> _compose(const UnivariateChebyshevPolynomial<X>& q) const
+        requires Same<I, UniIndex>;
     /** @brief Native scalar-to-tensor composition. */
-    MultivariateChebyshevPolynomial<X> _compose(const MultivariateChebyshevPolynomial<X>& q) const requires Same<I, UniIndex>;
+    MultivariateChebyshevPolynomial<X> _compose(const MultivariateChebyshevPolynomial<X>& q) const
+        requires Same<I, UniIndex>;
     /** @brief Native tensor-to-scalar composition. */
-    UnivariateChebyshevPolynomial<X> _compose(const Vector<UnivariateChebyshevPolynomial<X>>& q) const requires Same<I, MultiIndex>;
+    UnivariateChebyshevPolynomial<X> _compose(const Vector<UnivariateChebyshevPolynomial<X>>& q) const
+        requires Same<I, MultiIndex>;
     /** @brief Native tensor-to-tensor composition. */
-    MultivariateChebyshevPolynomial<X> _compose(const Vector<MultivariateChebyshevPolynomial<X>>& q) const requires Same<I, MultiIndex>;
+    MultivariateChebyshevPolynomial<X> _compose(const Vector<MultivariateChebyshevPolynomial<X>>& q) const
+        requires Same<I, MultiIndex>;
 };
 
 /** @brief Operations supported by Chebyshev polynomial objects. */

@@ -62,14 +62,14 @@ Polynomial<I, X> make_input(SizeType dimension, Nat k, typename X::PrecisionType
             }
         }();
         if (unit_box) {
-            t = two_value*t-one;
+            t = two_value * t - one;
         }
-        const P factor = constant(one)-t*t;
+        const P factor = constant(one) - t * t;
         P power = constant(one);
         for (Nat e = 0u; e < k; ++e) {
-            power = power*factor;
+            power = power * factor;
         }
-        result = result+power;
+        result = result + power;
     }
     return result;
 }
@@ -89,8 +89,7 @@ template<class Operation>
 double measure(const Bench::Runner& runner, const std::string& name, Operation operation) {
     const auto samples = runner.run(name, 7u, [] {}, [&] {
         const auto result = operation();
-        Bench::keep_alive(result);
-    }, [] {}, 1.0);
+        Bench::keep_alive(result); }, [] {}, 1.0);
     return Bench::summarize(samples).median;
 }
 
@@ -101,29 +100,29 @@ void report_evaluation(const Bench::Runner& runner, const std::string& name,
     using PR = typename X::PrecisionType;
     const X value = evaluate(p, point);
     const SizeType coefficients = p.number_of_terms();
-    const double median_ns = measure(runner, name+"/evaluate", [&] { return evaluate(p, point); });
+    const double median_ns = measure(runner, name + "/evaluate", [&] { return evaluate(p, point); });
     // These are inline coefficient bytes, not a measured heap footprint:
     // index storage, allocator capacity and MP limbs are excluded.
-    const auto inline_bytes = coefficients*sizeof(X);
+    const auto inline_bytes = coefficients * sizeof(X);
     if constexpr (Same<X, FloatBounds<PR>>) {
         if (!refines(expected, value)) {
-            throw std::runtime_error("analytic point not enclosed: "+name);
+            throw std::runtime_error("analytic point not enclosed: " + name);
         }
         const double width = sub(up, value.upper_raw(), value.lower_raw()).get_d();
         LOGGING_PRINTLN(name << ": coefficients=" << coefficients
                              << ", inline_coefficient_bytes=" << inline_bytes
                              << ", evaluation_median_ns=" << median_ns
-                             << ", evaluation_ns_per_coefficient=" << median_ns/static_cast<double>(coefficients)
+                             << ", evaluation_ns_per_coefficient=" << median_ns / static_cast<double>(coefficients)
                              << ", point_width_approx=" << width)
     } else {
-        const double error = std::fabs((value-expected).get_d());
+        const double error = std::fabs((value - expected).get_d());
         if (!std::isfinite(error)) {
-            throw std::runtime_error("nonfinite approximate evaluation: "+name);
+            throw std::runtime_error("nonfinite approximate evaluation: " + name);
         }
         LOGGING_PRINTLN(name << ": coefficients=" << coefficients
                              << ", inline_coefficient_bytes=" << inline_bytes
                              << ", evaluation_median_ns=" << median_ns
-                             << ", evaluation_ns_per_coefficient=" << median_ns/static_cast<double>(coefficients)
+                             << ", evaluation_ns_per_coefficient=" << median_ns / static_cast<double>(coefficients)
                              << ", point_abs_error_approx=" << error)
     }
 }
@@ -134,10 +133,10 @@ void report_range(const Bench::Runner& runner, const std::string& name,
                   const X& zero, const X& maximum, Operation operation) {
     const X enclosure = operation();
     if (!refines(zero, enclosure) || !refines(maximum, enclosure)) {
-        throw std::runtime_error("analytic extrema not enclosed: "+name);
+        throw std::runtime_error("analytic extrema not enclosed: " + name);
     }
     const double width = sub(up, enclosure.upper_raw(), enclosure.lower_raw()).get_d();
-    const double median_ns = measure(runner, name+"/range", operation);
+    const double median_ns = measure(runner, name + "/range", operation);
     LOGGING_PRINTLN(name << ": range_median_ns=" << median_ns
                          << ", certified_range=" << enclosure
                          << ", range_width_approx=" << width)
@@ -155,11 +154,11 @@ X join_ranges(const X& left, const X& right) {
 template<class I, class X>
 auto centered_cell(SizeType dimension, SizeType cell, SizeType divisions,
                    typename X::PrecisionType pr, bool interval) -> ArgumentOf<I, X> {
-    const X radius = X(1u, pr)/X(static_cast<Nat>(divisions), pr);
+    const X radius = X(1u, pr) / X(static_cast<Nat>(divisions), pr);
     const auto coordinate = [&](SizeType index) -> X {
-        const X center = X(static_cast<Nat>(2u*index+1u), pr)*radius-X(1u, pr);
+        const X center = X(static_cast<Nat>(2u * index + 1u), pr) * radius - X(1u, pr);
         if (interval) {
-            return X((center-radius).lower_raw(), (center+radius).upper_raw());
+            return X((center - radius).lower_raw(), (center + radius).upper_raw());
         }
         return center;
     };
@@ -180,7 +179,7 @@ auto centered_cell(SizeType dimension, SizeType cell, SizeType divisions,
 template<class X, class CellBound>
 X uniform_range(SizeType dimension, SizeType levels, CellBound bound) {
     const SizeType divisions = SizeType(1u) << levels;
-    const SizeType cells = SizeType(1u) << (dimension*levels);
+    const SizeType cells = SizeType(1u) << (dimension * levels);
     X enclosure = bound(0u, divisions);
     for (SizeType cell = 1u; cell < cells; ++cell) {
         enclosure = join_ranges(enclosure, bound(cell, divisions));
@@ -202,9 +201,9 @@ X bernstein_partition_range(const BernsteinPolynomial<I, X>& p, SizeType dimensi
             return p.subdivide(axis, half);
         }
     }();
-    const SizeType next_axis = (axis+1u) % dimension;
-    const X left = bernstein_partition_range(children.first, dimension, remaining-1u, next_axis, half);
-    const X right = bernstein_partition_range(children.second, dimension, remaining-1u, next_axis, half);
+    const SizeType next_axis = (axis + 1u) % dimension;
+    const X left = bernstein_partition_range(children.first, dimension, remaining - 1u, next_axis, half);
+    const X right = bernstein_partition_range(children.second, dimension, remaining - 1u, next_axis, half);
     return join_ranges(left, right);
 }
 
@@ -220,13 +219,13 @@ void report_partitions(const Bench::Runner& runner, const std::string& name,
     for (SizeType level = 0u; level <= max_levels; ++level) {
         const auto enclosure = bound(level);
         if (!refines(zero, enclosure) || !refines(maximum, enclosure)) {
-            throw std::runtime_error("partition lost analytic extrema: "+name);
+            throw std::runtime_error("partition lost analytic extrema: " + name);
         }
         const double width = sub(up, enclosure.upper_raw(), enclosure.lower_raw()).get_d();
-        const double elapsed = measure(runner, name+"/partition/level="+std::to_string(level),
+        const double elapsed = measure(runner, name + "/partition/level=" + std::to_string(level),
                                        [&] { return bound(level); });
         LOGGING_PRINTLN(name << ": partition_level=" << level
-                             << ", cells=" << (SizeType(1u) << (dimension*level))
+                             << ", cells=" << (SizeType(1u) << (dimension * level))
                              << ", partition_median_ns=" << elapsed
                              << ", partition_range=" << enclosure
                              << ", partition_width_approx=" << width
@@ -242,7 +241,7 @@ void report_partitions(const Bench::Runner& runner, const std::string& name,
         return std::pair<SizeType, X>(level, enclosure);
     };
     const auto pilot = search();
-    const double elapsed = measure(runner, name+"/target_search", search);
+    const double elapsed = measure(runner, name + "/target_search", search);
     LOGGING_PRINTLN(name << ": target_search_median_ns=" << elapsed
                          << ", target_search_level=" << pilot.first
                          << ", target_search_met=" << (refines(pilot.second, target) ? "yes" : "no")
@@ -258,28 +257,30 @@ void compare_partitions(const Bench::Runner& runner, const std::string& name,
                         const BernsteinPolynomial<I, X>& bernstein,
                         const X& maximum) {
     const X zero(0u, pr);
-    const X slack = maximum/X(64u, pr);
-    const X target((-slack).lower_raw(), (maximum+slack).upper_raw());
+    const X slack = maximum / X(64u, pr);
+    const X target((-slack).lower_raw(), (maximum + slack).upper_raw());
     const X half(0.5_x, pr);
-    report_partitions(runner, name+"/monomial", dimension, zero, maximum, target,
-        [&](SizeType level) {
-            return uniform_range<X>(dimension, level, [&](SizeType cell, SizeType divisions) {
-                return evaluate(monomial, centered_cell<I, X>(dimension, cell, divisions, pr, true));
-            });
-        });
-    report_partitions(runner, name+"/chebyshev", dimension, zero, maximum, target,
-        [&](SizeType level) {
-            if (level == 0u) { return chebyshev.range(); }
-            return uniform_range<X>(dimension, level, [&](SizeType cell, SizeType divisions) {
-                const auto offset = centered_cell<I, X>(dimension, cell, divisions, pr, false);
-                const auto scale = argument<I>(dimension, X(1u, pr)/X(static_cast<Nat>(divisions), pr));
-                return chebyshev.affine_restrict(offset, scale).range();
-            });
-        });
-    report_partitions(runner, name+"/bernstein", dimension, zero, maximum, target,
-        [&](SizeType level) {
-            return bernstein_partition_range(bernstein, dimension, dimension*level, 0u, half);
-        });
+    report_partitions(runner, name + "/monomial", dimension, zero, maximum, target,
+                      [&](SizeType level) {
+                          return uniform_range<X>(dimension, level, [&](SizeType cell, SizeType divisions) {
+                              return evaluate(monomial, centered_cell<I, X>(dimension, cell, divisions, pr, true));
+                          });
+                      });
+    report_partitions(runner, name + "/chebyshev", dimension, zero, maximum, target,
+                      [&](SizeType level) {
+                          if (level == 0u) {
+                              return chebyshev.range();
+                          }
+                          return uniform_range<X>(dimension, level, [&](SizeType cell, SizeType divisions) {
+                              const auto offset = centered_cell<I, X>(dimension, cell, divisions, pr, false);
+                              const auto scale = argument<I>(dimension, X(1u, pr) / X(static_cast<Nat>(divisions), pr));
+                              return chebyshev.affine_restrict(offset, scale).range();
+                          });
+                      });
+    report_partitions(runner, name + "/bernstein", dimension, zero, maximum, target,
+                      [&](SizeType level) {
+                          return bernstein_partition_range(bernstein, dimension, dimension * level, 0u, half);
+                      });
 }
 
 //! \brief Exercise one arity and coefficient configuration across degrees.
@@ -293,35 +294,33 @@ void run_cases(const char* backend, SizeType dimension, typename X::PrecisionTyp
     const auto centered_point = argument<I>(dimension, X(0.5_x, pr));
     const auto unit_point = argument<I>(dimension, X(0.75_x, pr));
 
-    for (Nat k : {1u, 2u, 3u, 4u}) {
-        const std::string name = std::string(backend)
-            + (Same<I, UniIndex> ? "/uni" : "/multi")
-            + "/n="+std::to_string(dimension)+"/d="+std::to_string(2u*k);
+    for (Nat k: {1u, 2u, 3u, 4u}) {
+        const std::string name = std::string(backend) + (Same<I, UniIndex> ? "/uni" : "/multi") + "/n=" + std::to_string(dimension) + "/d=" + std::to_string(2u * k);
         const auto monomial = make_input<I, X>(dimension, k, pr, false);
         const auto unit_monomial = make_input<I, X>(dimension, k, pr, true);
         const auto chebyshev = C::from_monomial(monomial);
         const auto bernstein = B::from_monomial(unit_monomial);
         X expected = maximum;
         for (Nat i = 0u; i < k; ++i) {
-            expected = expected*X(0.75_x, pr);
+            expected = expected * X(0.75_x, pr);
         }
-        report_evaluation(runner, name+"/monomial", monomial, centered_point, expected);
-        report_evaluation(runner, name+"/chebyshev", chebyshev, centered_point, expected);
-        report_evaluation(runner, name+"/bernstein", bernstein, unit_point, expected);
+        report_evaluation(runner, name + "/monomial", monomial, centered_point, expected);
+        report_evaluation(runner, name + "/chebyshev", chebyshev, centered_point, expected);
+        report_evaluation(runner, name + "/bernstein", bernstein, unit_point, expected);
 
-        const double chebyshev_ns = measure(runner, name+"/chebyshev/from_monomial",
+        const double chebyshev_ns = measure(runner, name + "/chebyshev/from_monomial",
                                             [&] { return C::from_monomial(monomial); });
-        const double bernstein_ns = measure(runner, name+"/bernstein/from_unit_monomial",
-                                           [&] { return B::from_monomial(unit_monomial); });
+        const double bernstein_ns = measure(runner, name + "/bernstein/from_unit_monomial",
+                                            [&] { return B::from_monomial(unit_monomial); });
         LOGGING_PRINTLN(name << ": chebyshev_conversion_median_ns=" << chebyshev_ns
                              << ", bernstein_conversion_median_ns=" << bernstein_ns)
 
         if constexpr (Same<X, FloatBounds<PR>>) {
             const auto centered_box = argument<I>(dimension, X(-1.0_x, 1.0_x, pr));
-            report_range(runner, name+"/monomial", zero, maximum,
+            report_range(runner, name + "/monomial", zero, maximum,
                          [&] { return evaluate(monomial, centered_box); });
-            report_range(runner, name+"/chebyshev", zero, maximum, [&] { return chebyshev.range(); });
-            report_range(runner, name+"/bernstein", zero, maximum, [&] { return bernstein.range(); });
+            report_range(runner, name + "/chebyshev", zero, maximum, [&] { return chebyshev.range(); });
+            report_range(runner, name + "/bernstein", zero, maximum, [&] { return bernstein.range(); });
             compare_partitions(runner, name, dimension, pr, monomial, chebyshev, bernstein, maximum);
         }
     }
@@ -335,7 +334,7 @@ MultivariatePolynomial<X> physical_coordinate(SizeType dimension, SizeType axis,
     const X zero(0u, pr), one(1u, pr), two_value(2u, pr);
     P t = P::coordinate(dimension, axis, zero);
     if (unit_box) {
-        t = two_value*t-one;
+        t = two_value * t - one;
     }
     return t;
 }
@@ -345,33 +344,31 @@ MultivariatePolynomial<X> physical_coordinate(SizeType dimension, SizeType axis,
 //! f = (product_i g_i^(i+1))/2 + (g_0+g_1)/4. Extrema are 0 and 1.
 template<class X>
 MultivariatePolynomial<X> make_coupled_input(SizeType dimension, typename X::PrecisionType pr,
-                                            bool unit_box) {
+                                             bool unit_box) {
     using P = MultivariatePolynomial<X>;
     const X one(1u, pr), slope(0.75_x, pr), shift(0.25_x, pr);
     P result = P::constant(dimension, one);
     P additive = P::constant(dimension, X(0u, pr));
     for (SizeType i = 0u; i < dimension; ++i) {
         const P t = physical_coordinate<X>(dimension, i, pr, unit_box);
-        const P z = slope*t-(i%2u == 0u ? shift : -shift);
-        const P factor = P::constant(dimension, one)-z*z;
+        const P z = slope * t - (i % 2u == 0u ? shift : -shift);
+        const P factor = P::constant(dimension, one) - z * z;
         if (i < 2u) {
-            additive = additive+factor;
+            additive = additive + factor;
         }
         for (SizeType exponent = 0u; exponent <= i; ++exponent) {
-            result = result*factor;
+            result = result * factor;
         }
     }
-    return X(0.5_x, pr)*result+X(0.25_x, pr)*additive;
+    return X(0.5_x, pr) * result + X(0.25_x, pr) * additive;
 }
 
 //! \brief Construct a distinct coupled arithmetic operand on the same physical box.
 template<class X>
 MultivariatePolynomial<X> make_arithmetic_input(SizeType dimension, typename X::PrecisionType pr,
-                                               bool unit_box) {
+                                                bool unit_box) {
     using P = MultivariatePolynomial<X>;
-    return P::constant(dimension, X(1u, pr))
-        + physical_coordinate<X>(dimension, 0u, pr, unit_box)
-          * physical_coordinate<X>(dimension, 1u, pr, unit_box);
+    return P::constant(dimension, X(1u, pr)) + physical_coordinate<X>(dimension, 0u, pr, unit_box) * physical_coordinate<X>(dimension, 1u, pr, unit_box);
 }
 
 //! \brief Time one native operation, then check its value at an analytic point.
@@ -385,16 +382,16 @@ void report_arithmetic(const Bench::Runner& runner, const std::string& name, con
     const double elapsed = measure(runner, name, operation);
     if constexpr (Same<X, FloatBounds<PR>>) {
         if (!refines(expected, value)) {
-            throw std::runtime_error("arithmetic lost analytic point: "+name);
+            throw std::runtime_error("arithmetic lost analytic point: " + name);
         }
         const double width = sub(up, value.upper_raw(), value.lower_raw()).get_d();
         LOGGING_PRINTLN(name << ": arithmetic_median_ns=" << elapsed
                              << ", result_coefficients=" << polynomial.number_of_terms()
                              << ", arithmetic_point_width_approx=" << width)
     } else {
-        const double error = std::fabs((value-expected).get_d());
+        const double error = std::fabs((value - expected).get_d());
         if (!std::isfinite(error)) {
-            throw std::runtime_error("nonfinite approximate arithmetic: "+name);
+            throw std::runtime_error("nonfinite approximate arithmetic: " + name);
         }
         LOGGING_PRINTLN(name << ": arithmetic_median_ns=" << elapsed
                              << ", result_coefficients=" << polynomial.number_of_terms()
@@ -406,8 +403,8 @@ void report_arithmetic(const Bench::Runner& runner, const std::string& name, con
 template<class P, class X, class A>
 void compare_arithmetic(const Bench::Runner& runner, const std::string& name, const P& p,
                         const P& q, const A& point, const X& expected, const X& one) {
-    report_arithmetic(runner, name+"/add", point, X(expected+one), [&] { return p+q; });
-    report_arithmetic(runner, name+"/multiply", point, expected, [&] { return p*q; });
+    report_arithmetic(runner, name + "/add", point, X(expected + one), [&] { return p + q; });
+    report_arithmetic(runner, name + "/multiply", point, expected, [&] { return p * q; });
 }
 
 //! \brief Evaluate a second workload without extrema aligned to dyadic partitions.
@@ -417,9 +414,8 @@ void run_coupled_cases(const char* backend, typename X::PrecisionType pr, const 
     using B = MultivariateBernsteinPolynomial<X>;
     using PR = typename X::PrecisionType;
     const X zero(0u, pr), one(1u, pr);
-    for (SizeType dimension : {2u, 3u}) {
-        const std::string name = std::string(backend)+"/coupled/multi/n="+std::to_string(dimension)
-            +(dimension == 2u ? "/degrees=2-4" : "/degrees=2-4-6");
+    for (SizeType dimension: {2u, 3u}) {
+        const std::string name = std::string(backend) + "/coupled/multi/n=" + std::to_string(dimension) + (dimension == 2u ? "/degrees=2-4" : "/degrees=2-4-6");
         const auto monomial = make_coupled_input<X>(dimension, pr, false);
         const auto unit_monomial = make_coupled_input<X>(dimension, pr, true);
         const auto chebyshev = C::from_monomial(monomial);
@@ -428,32 +424,32 @@ void run_coupled_cases(const char* backend, typename X::PrecisionType pr, const 
         X expected = one;
         for (SizeType i = 0u; i < dimension; ++i) {
             for (SizeType exponent = 0u; exponent <= i; ++exponent) {
-                expected = expected*X(0.9375_x, pr);
+                expected = expected * X(0.9375_x, pr);
             }
         }
-        expected = X(0.5_x, pr)*(expected+X(0.9375_x, pr));
-        report_evaluation(runner, name+"/monomial", monomial, centered_point, expected);
-        report_evaluation(runner, name+"/chebyshev", chebyshev, centered_point, expected);
-        report_evaluation(runner, name+"/bernstein", bernstein, unit_point, expected);
-        const double chebyshev_ns = measure(runner, name+"/chebyshev/from_monomial",
+        expected = X(0.5_x, pr) * (expected + X(0.9375_x, pr));
+        report_evaluation(runner, name + "/monomial", monomial, centered_point, expected);
+        report_evaluation(runner, name + "/chebyshev", chebyshev, centered_point, expected);
+        report_evaluation(runner, name + "/bernstein", bernstein, unit_point, expected);
+        const double chebyshev_ns = measure(runner, name + "/chebyshev/from_monomial",
                                             [&] { return C::from_monomial(monomial); });
-        const double bernstein_ns = measure(runner, name+"/bernstein/from_unit_monomial",
-                                           [&] { return B::from_monomial(unit_monomial); });
+        const double bernstein_ns = measure(runner, name + "/bernstein/from_unit_monomial",
+                                            [&] { return B::from_monomial(unit_monomial); });
         LOGGING_PRINTLN(name << ": chebyshev_conversion_median_ns=" << chebyshev_ns
                              << ", bernstein_conversion_median_ns=" << bernstein_ns)
         const auto q = make_arithmetic_input<X>(dimension, pr, false);
         const auto unit_q = make_arithmetic_input<X>(dimension, pr, true);
         const auto cq = C::from_monomial(q);
         const auto bq = B::from_monomial(unit_q);
-        compare_arithmetic(runner, name+"/monomial", monomial, q, centered_point, expected, one);
-        compare_arithmetic(runner, name+"/chebyshev", chebyshev, cq, centered_point, expected, one);
-        compare_arithmetic(runner, name+"/bernstein", bernstein, bq, unit_point, expected, one);
+        compare_arithmetic(runner, name + "/monomial", monomial, q, centered_point, expected, one);
+        compare_arithmetic(runner, name + "/chebyshev", chebyshev, cq, centered_point, expected, one);
+        compare_arithmetic(runner, name + "/bernstein", bernstein, bq, unit_point, expected, one);
         if constexpr (Same<X, FloatBounds<PR>>) {
             const Vector<X> centered_box(dimension, X(-1.0_x, 1.0_x, pr));
-            report_range(runner, name+"/monomial", zero, one,
+            report_range(runner, name + "/monomial", zero, one,
                          [&] { return evaluate(monomial, centered_box); });
-            report_range(runner, name+"/chebyshev", zero, one, [&] { return chebyshev.range(); });
-            report_range(runner, name+"/bernstein", zero, one, [&] { return bernstein.range(); });
+            report_range(runner, name + "/chebyshev", zero, one, [&] { return chebyshev.range(); });
+            report_range(runner, name + "/bernstein", zero, one, [&] { return bernstein.range(); });
             compare_partitions(runner, name, dimension, pr, monomial, chebyshev, bernstein, one);
         }
     }
@@ -473,8 +469,8 @@ Vector<X> cell_box(const AdaptiveCell<X>& cell) {
     const auto pr = cell.center[0u].precision();
     Vector<X> box(cell.center.size(), X(0u, pr));
     for (SizeType i = 0u; i < cell.center.size(); ++i) {
-        const X low = cell.center[i]-cell.radius[i];
-        const X high = cell.center[i]+cell.radius[i];
+        const X low = cell.center[i] - cell.radius[i];
+        const X high = cell.center[i] + cell.radius[i];
         box[i] = X(low.lower_raw(), high.upper_raw());
     }
     return box;
@@ -485,11 +481,11 @@ template<class X>
 std::pair<AdaptiveCell<X>, AdaptiveCell<X>> bisect_cell(const AdaptiveCell<X>& cell, SizeType axis) {
     const auto pr = cell.center[axis].precision();
     AdaptiveCell<X> left = cell, right = cell;
-    const X radius = cell.radius[axis]*X(0.5_x, pr);
+    const X radius = cell.radius[axis] * X(0.5_x, pr);
     left.radius[axis] = radius;
     right.radius[axis] = radius;
-    left.center[axis] = cell.center[axis]-radius;
-    right.center[axis] = cell.center[axis]+radius;
+    left.center[axis] = cell.center[axis] - radius;
+    right.center[axis] = cell.center[axis] + radius;
     ++left.depth;
     ++right.depth;
     return {std::move(left), std::move(right)};
@@ -527,7 +523,7 @@ struct OriginalRepresentation {};
 //! No exact extremum is passed to the search.
 template<class X, class P, class Bound, class Split>
 AdaptiveResult<X> adaptive_search(const MultivariatePolynomial<X>& original, P root,
-                               Bound bound, Split split) {
+                                  Bound bound, Split split) {
     const auto pr = original.zero_coefficient().precision();
     constexpr SizeType max_leaves = 512u;
     constexpr SizeType max_depth = 24u;
@@ -539,7 +535,7 @@ AdaptiveResult<X> adaptive_search(const MultivariatePolynomial<X>& original, P r
         X enclosure;
     };
     AdaptiveCell<X> root_cell{Vector<X>(dimension, X(0u, pr)),
-                           Vector<X>(dimension, X(1u, pr)), 0u};
+                              Vector<X>(dimension, X(1u, pr)), 0u};
     const X midpoint = evaluate(original, root_cell.center);
     auto min_witness = midpoint.upper_raw();
     auto max_witness = midpoint.lower_raw();
@@ -583,8 +579,7 @@ AdaptiveResult<X> adaptive_search(const MultivariatePolynomial<X>& original, P r
         if (global_low > min_witness || global_high < max_witness) {
             throw std::runtime_error("certified bounds contradict point witnesses");
         }
-        const bool converged = sub(up, min_witness, global_low) <= epsilon.lower_raw()
-            && sub(up, global_high, max_witness) <= epsilon.lower_raw();
+        const bool converged = sub(up, min_witness, global_low) <= epsilon.lower_raw() && sub(up, global_high, max_witness) <= epsilon.lower_raw();
         if (converged || leaves.size() == max_leaves || selected == leaves.size()) {
             return {X(global_low, min_witness),
                     X(max_witness, global_high),
@@ -607,26 +602,15 @@ AdaptiveResult<X> adaptive_search(const MultivariatePolynomial<X>& original, P r
 //! \brief Adaptively evaluate the original interval polynomial.
 template<class X>
 AdaptiveResult<X> search_monomial(const MultivariatePolynomial<X>& original) {
-    return adaptive_search(original, OriginalRepresentation{},
-        [&](const AdaptiveCell<X>& cell, const OriginalRepresentation&) {
-            return evaluate(original, cell_box(cell));
-        },
-        [](const OriginalRepresentation&, SizeType) {
-            return std::pair<OriginalRepresentation, OriginalRepresentation>{};
-        });
+    return adaptive_search(original, OriginalRepresentation{}, [&](const AdaptiveCell<X>& cell, const OriginalRepresentation&) { return evaluate(original, cell_box(cell)); }, [](const OriginalRepresentation&, SizeType) { return std::pair<OriginalRepresentation, OriginalRepresentation>{}; });
 }
 
 //! \brief Adaptively bound affine restrictions of a centered Chebyshev polynomial.
 template<class X>
 AdaptiveResult<X> search_chebyshev(const MultivariatePolynomial<X>& original, const MultivariateChebyshevPolynomial<X>& p) {
-    return adaptive_search(original, OriginalRepresentation{},
-        [&](const AdaptiveCell<X>& cell, const OriginalRepresentation&) {
+    return adaptive_search(original, OriginalRepresentation{}, [&](const AdaptiveCell<X>& cell, const OriginalRepresentation&) {
             if (cell.depth == 0u) { return p.range(); }
-            return p.affine_restrict(cell.center, cell.radius).range();
-        },
-        [](const OriginalRepresentation&, SizeType) {
-            return std::pair<OriginalRepresentation, OriginalRepresentation>{};
-        });
+            return p.affine_restrict(cell.center, cell.radius).range(); }, [](const OriginalRepresentation&, SizeType) { return std::pair<OriginalRepresentation, OriginalRepresentation>{}; });
 }
 
 //! \brief Adaptively subdivide a native Bernstein control net.
@@ -634,9 +618,7 @@ template<class X>
 AdaptiveResult<X> search_bernstein(const MultivariatePolynomial<X>& original, const MultivariateBernsteinPolynomial<X>& p) {
     const auto pr = original.zero_coefficient().precision();
     const X half(0.5_x, pr);
-    return adaptive_search(original, p,
-        [](const AdaptiveCell<X>&, const MultivariateBernsteinPolynomial<X>& local) { return local.range(); },
-        [&](const MultivariateBernsteinPolynomial<X>& local, SizeType axis) { return local.subdivide(axis, half); });
+    return adaptive_search(original, p, [](const AdaptiveCell<X>&, const MultivariateBernsteinPolynomial<X>& local) { return local.range(); }, [&](const MultivariateBernsteinPolynomial<X>& local, SizeType axis) { return local.subdivide(axis, half); });
 }
 
 //! \brief Convert the actual centered input to unit coordinates and then to Bernstein.
@@ -661,20 +643,19 @@ void report_adaptive(const Bench::Runner& runner, const std::string& name,
     const AdaptiveResult<X> complete = end_to_end();
     const auto check = [&](const AdaptiveResult<X>& result) {
         if (!refines(known_minimum, result.minimum) || !refines(known_maximum, result.maximum)) {
-            throw std::runtime_error("adaptive bracket lost analytic extremum: "+name);
+            throw std::runtime_error("adaptive bracket lost analytic extremum: " + name);
         }
         const X epsilon(0.015625_x, pr);
-        const bool certified = sub(up, result.minimum.upper_raw(), result.minimum.lower_raw()) <= epsilon.lower_raw()
-            && sub(up, result.maximum.upper_raw(), result.maximum.lower_raw()) <= epsilon.lower_raw();
-        if (certified != result.converged || result.bound_calls != 2u*result.leaves-1u) {
-            throw std::runtime_error("inconsistent adaptive result: "+name);
+        const bool certified = sub(up, result.minimum.upper_raw(), result.minimum.lower_raw()) <= epsilon.lower_raw() && sub(up, result.maximum.upper_raw(), result.maximum.lower_raw()) <= epsilon.lower_raw();
+        if (certified != result.converged || result.bound_calls != 2u * result.leaves - 1u) {
+            throw std::runtime_error("inconsistent adaptive result: " + name);
         }
     };
     check(pilot);
     check(complete);
     // End-to-end includes all conversion, sampling, subdivision and selection work.
-    const double native_ns = measure(runner, name+"/adaptive/native", native);
-    const double complete_ns = measure(runner, name+"/adaptive/end_to_end", end_to_end);
+    const double native_ns = measure(runner, name + "/adaptive/native", native);
+    const double complete_ns = measure(runner, name + "/adaptive/end_to_end", end_to_end);
     LOGGING_PRINTLN(name << ": adaptive_native_ns=" << native_ns
                          << ", adaptive_end_to_end_ns=" << complete_ns
                          << ", adaptive_leaves=" << complete.leaves
@@ -696,25 +677,21 @@ void compare_adaptive(const Bench::Runner& runner, const std::string& name,
     const auto chebyshev = MultivariateChebyshevPolynomial<X>::from_monomial(original);
     const auto bernstein = convert_centered_bernstein(original);
     const auto monomial_search = [&] { return search_monomial(original); };
-    report_adaptive(runner, name+"/monomial", zero, maximum, monomial_search, monomial_search);
-    report_adaptive(runner, name+"/chebyshev", zero, maximum,
-        [&] { return search_chebyshev(original, chebyshev); },
-        [&] { return search_chebyshev(original, MultivariateChebyshevPolynomial<X>::from_monomial(original)); });
-    report_adaptive(runner, name+"/bernstein", zero, maximum,
-        [&] { return search_bernstein(original, bernstein); },
-        [&] { return search_bernstein(original, convert_centered_bernstein(original)); });
+    report_adaptive(runner, name + "/monomial", zero, maximum, monomial_search, monomial_search);
+    report_adaptive(runner, name + "/chebyshev", zero, maximum, [&] { return search_chebyshev(original, chebyshev); }, [&] { return search_chebyshev(original, MultivariateChebyshevPolynomial<X>::from_monomial(original)); });
+    report_adaptive(runner, name + "/bernstein", zero, maximum, [&] { return search_bernstein(original, bernstein); }, [&] { return search_bernstein(original, convert_centered_bernstein(original)); });
 }
 
 //! \brief Adaptive workload: aligned separable and shifted coupled extrema.
 template<class X>
 void run_adaptive_cases(const char* backend, typename X::PrecisionType pr, const Bench::Runner& runner) {
-    for (SizeType dimension : {2u, 3u}) {
-        const std::string name = std::string(backend)+"/adaptive/n="+std::to_string(dimension);
-        compare_adaptive(runner, name+"/separable/d=8",
-            make_input<MultiIndex, X>(dimension, 4u, pr, false),
-            X(static_cast<Nat>(dimension), pr));
-        compare_adaptive(runner, name+"/coupled",
-            make_coupled_input<X>(dimension, pr, false), X(1u, pr));
+    for (SizeType dimension: {2u, 3u}) {
+        const std::string name = std::string(backend) + "/adaptive/n=" + std::to_string(dimension);
+        compare_adaptive(runner, name + "/separable/d=8",
+                         make_input<MultiIndex, X>(dimension, 4u, pr, false),
+                         X(static_cast<Nat>(dimension), pr));
+        compare_adaptive(runner, name + "/coupled",
+                         make_coupled_input<X>(dimension, pr, false), X(1u, pr));
     }
 }
 
@@ -722,7 +699,7 @@ void run_adaptive_cases(const char* backend, typename X::PrecisionType pr, const
 template<class X>
 void run_backend(const char* name, typename X::PrecisionType precision, const Bench::Runner& runner) {
     run_cases<UniIndex, X>(name, 1u, precision, runner);
-    for (SizeType dimension : {1u, 2u, 3u}) {
+    for (SizeType dimension: {1u, 2u, 3u}) {
         run_cases<MultiIndex, X>(name, dimension, precision, runner);
     }
     run_coupled_cases<X>(name, precision, runner);
@@ -733,13 +710,13 @@ void run_backend(const char* name, typename X::PrecisionType precision, const Be
 int main(int argc, const char* argv[]) {
     try {
         Bench::Parameter<std::string> precision("precision",
-            "Coefficient precision: dp or mp128", {"dp", "mp128"},
-            [](const std::string& value) {
-                if (value != "dp" && value != "mp128") {
-                    throw std::invalid_argument("precision must be dp or mp128");
-                }
-                return value;
-            });
+                                                "Coefficient precision: dp or mp128", {"dp", "mp128"},
+                                                [](const std::string& value) {
+                                                    if (value != "dp" && value != "mp128") {
+                                                        throw std::invalid_argument("precision must be dp or mp128");
+                                                    }
+                                                    return value;
+                                                });
         Bench::Matrix parameters;
         parameters.add(precision);
         Bench::CommandLine command_line;

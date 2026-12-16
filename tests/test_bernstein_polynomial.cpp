@@ -93,7 +93,7 @@ void test_validated(Testing::Context& ctx, PrecisionType<X> precision) {
     const X enclosure(-1.0_x, 5.0_x, precision);
     ctx.check([&] { return same(p.range(), enclosure) && same(range(p), enclosure); }, "convex hull of interval coefficients");
     ctx.check([&] { return same(p(half), X(1.0_x, 2.5_x, precision)); }, "analytic uncertain coefficient evaluation");
-    for (const X& point : {X(0u, precision), X(0.25_x, precision), half, X(0.75_x, precision), one}) {
+    for (const X& point: {X(0u, precision), X(0.25_x, precision), half, X(0.75_x, precision), one}) {
         ctx.check([&] { return refines(p(point), enclosure); }, "point inclusion in certified range");
     }
     ctx.check([&] { return same(B::constant(4u, X(-2.0_x, 3.0_x, precision)).range(), X(-2.0_x, 3.0_x, precision)); }, "constant range at positive degree");
@@ -135,7 +135,7 @@ void test_elevation_subdivision(Testing::Context& ctx, PrecisionType<X> precisio
     ctx.check([&] { return left.degree() == 2u && right.degree() == 2u; }, "child representation degree");
     ctx.check([&] { return same(left[0u], one) && same(left[1u], zero_value) && same(left[2u], zero_value); }, "analytic left coefficients");
     ctx.check([&] { return same(right[0u], zero_value) && same(right[1u], zero_value) && same(right[2u], one); }, "analytic right coefficients");
-    for (const X& point : {zero_value, quarter, half, one}) {
+    for (const X& point: {zero_value, quarter, half, one}) {
         ctx.check([&] { return same(left(point), p(half * point)); }, "left pullback");
         ctx.check([&] { return same(right(point), p(half + half * point)); }, "right pullback");
     }
@@ -146,8 +146,7 @@ void test_elevation_subdivision(Testing::Context& ctx, PrecisionType<X> precisio
         ctx.check([&] { return same(left_one[i], p[i]) && same(right_one[i], one); }, "split at one");
     }
     const auto [constant_left, constant_right] = B::constant(0u, half).subdivide(quarter);
-    ctx.check([&] { return constant_left.degree() == 0u && constant_right.degree() == 0u
-                          && same(constant_left[0u], half) && same(constant_right[0u], half); }, "degree zero split");
+    ctx.check([&] { return constant_left.degree() == 0u && constant_right.degree() == 0u && same(constant_left[0u], half) && same(constant_right[0u], half); }, "degree zero split");
     ctx.check([&] { return same(p[1u], -one) && left.precision() == precision && right.precision() == precision; }, "source and precision");
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.subdivide(-quarter));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.subdivide(one + quarter));
@@ -164,7 +163,7 @@ void test_validated_elevation_subdivision(Testing::Context& ctx, PrecisionType<X
     const X third(Rational(1, 3), precision);
     const X two_thirds(Rational(2, 3), precision);
     ctx.check([&] { return refines(third, elevated[1u]) && refines(two_thirds, elevated[2u]); }, "non-dyadic elevation encloses exact coefficients");
-    for (const X& point : {zero_value, half, one}) {
+    for (const X& point: {zero_value, half, one}) {
         ctx.check([&] { return refines(point, elevated(point)); }, "non-dyadic elevated coordinate");
     }
     B p(2u, precision);
@@ -176,7 +175,7 @@ void test_validated_elevation_subdivision(Testing::Context& ctx, PrecisionType<X
     ctx.check([&] { return same(left.range(), child_range) && same(right.range(), child_range); }, "subdivision sharpens original hull");
     const X uncertain_split(0.25_x, 0.75_x, precision);
     const auto [uncertain_left, uncertain_right] = p.subdivide(uncertain_split);
-    for (const X& split_point : {X(0.25_x, precision), half, X(0.75_x, precision)}) {
+    for (const X& split_point: {X(0.25_x, precision), half, X(0.75_x, precision)}) {
         const auto [exact_left, exact_right] = p.subdivide(split_point);
         for (SizeType i = 0u; i <= 2u; ++i) {
             ctx.check([&] { return refines(exact_left[i], uncertain_left[i]) && refines(exact_right[i], uncertain_right[i]); }, "interval split coefficient inclusion");
@@ -327,9 +326,7 @@ void test_validated_products(Testing::Context& ctx, PrecisionType<X> precision) 
     uncertain.set_coefficient(0u, X(1.0_x, 2.0_x, precision));
     uncertain.set_coefficient(1u, X(3.0_x, 4.0_x, precision));
     const B product = uncertain * (one - x);
-    ctx.check([&] { return same(product[0u], X(1.0_x, 2.0_x, precision))
-                          && same(product[1u], X(1.5_x, 2.0_x, precision))
-                          && same(product[2u], X(0u, precision)); }, "uncertain product coefficients");
+    ctx.check([&] { return same(product[0u], X(1.0_x, 2.0_x, precision)) && same(product[1u], X(1.5_x, 2.0_x, precision)) && same(product[2u], X(0u, precision)); }, "uncertain product coefficients");
     ctx.check([&] { return same(product(half), X(1.0_x, 1.5_x, precision)); }, "uncertain product value");
 }
 
@@ -492,7 +489,7 @@ void test_validated_basis_conversion(Testing::Context& ctx, PrecisionType<X> pre
     native.set_coefficient(2u, X(-1.0_x, 0.0_x, precision));
     const P monomial = native.to_monomial();
     ctx.check([&] { return same(monomial[UniIndex(0u)], X(1.0_x, 2.0_x, precision)) && same(monomial[UniIndex(1u)], X(2.0_x, 6.0_x, precision)) && same(monomial[UniIndex(2u)], X(-8.0_x, -4.0_x, precision)); }, "uncertain monomial coefficients");
-    for (const X& point : {zero_value, half, one}) {
+    for (const X& point: {zero_value, half, one}) {
         ctx.check([&] { return refines(native(point), P::_evaluate(monomial, point)); }, "native point enclosure in converted polynomial");
     }
 }
@@ -515,7 +512,7 @@ void test_composition_restriction(Testing::Context& ctx, PrecisionType<X> precis
     const B outer = B::constant(2u, one) + square;
     const B restricted = affine_restrict(outer, quarter, half);
     ctx.check([&] { return restricted.degree() == 2u && same(restricted[0u], X(1.0625_x, precision)) && same(restricted[1u], X(1.1875_x, precision)) && same(restricted[2u], X(1.5625_x, precision)); }, "analytic affine coefficients");
-    for (const X& point : {zero_value, quarter, half, one}) {
+    for (const X& point: {zero_value, quarter, half, one}) {
         ctx.check([&] { return same(restricted(point), outer(quarter + half * point)); }, "affine evaluation");
         ctx.check([&] { return same(outer.affine_restrict(one, -one)(point), outer(one - point)); }, "reversed interval");
         ctx.check([&] { return same(outer.affine_restrict(zero_value, one)(point), outer(point)); }, "identity pullback");
@@ -572,7 +569,7 @@ void test_validated_composition_restriction(Testing::Context& ctx, PrecisionType
     const B quadratic = identity * identity;
     const B nonlinear_composed = nonlinear.compose(quadratic);
     ctx.check([&] { return nonlinear_composed.degree() == 4u && refines(X(Rational(1, 6), precision), nonlinear_composed[2u]) && same(nonlinear_composed[3u], X(0.5_x, precision)); }, "non-dyadic native composition weights");
-    for (const X& point : {zero_value, quarter, half, one}) {
+    for (const X& point: {zero_value, quarter, half, one}) {
         ctx.check([&] { return refines(nonlinear(quadratic(point)), nonlinear_composed(point)); }, "point evaluation inclusion for dyadic arguments");
     }
 }
@@ -649,7 +646,7 @@ void test_validated_degree_reduction(Testing::Context& ctx, PrecisionType<X> pre
     ctx.check([&] { return same(reduced.first[0u], uncertain[0u]) && same(reduced.first[1u], uncertain[2u]) && same(reduced.second, mag(X(4u, precision))); }, "independent interval residual coefficient bound");
     ctx.check([&] { return same(sup_norm(uncertain), mag(X(4u, precision))); }, "whole interval coefficient magnitude");
     const X remainder(-reduced.second.raw(), reduced.second.raw());
-    for (const X& point : {zero_value, X(0.25_x, precision), half, one}) {
+    for (const X& point: {zero_value, X(0.25_x, precision), half, one}) {
         ctx.check([&] { return refines(uncertain(point), reduced.first(point) + remainder); }, "uncertain residual point inclusion");
     }
     B non_dyadic(3u, precision);
@@ -678,8 +675,7 @@ void test_sweeping(Testing::Context& ctx, PrecisionType<X> precision) {
     const auto discarded = p.sweep(mag(quarter));
     ctx.check([&] { return same(discarded, mag(quarter)); }, "maximum discarded magnitude, not sum");
     ctx.check([&] { return p.degree() == 4u && p.number_of_terms() == 5u && p.precision() == precision; }, "dense degree and precision preserved");
-    ctx.check([&] { return same(p[0u], zero_value) && same(p[1u], zero_value) && same(p[2u], one)
-                          && same(p[3u], zero_value) && same(p[4u], zero_value); }, "inclusive threshold and retained coefficient");
+    ctx.check([&] { return same(p[0u], zero_value) && same(p[1u], zero_value) && same(p[2u], one) && same(p[3u], zero_value) && same(p[4u], zero_value); }, "inclusive threshold and retained coefficient");
     ctx.check([&] { return same(p(half), X(0.375_x, precision)); }, "swept polynomial evaluation");
     ctx.check([&] { return same(original[0u], eighth) && same(original[1u], -quarter) && same(original[3u], -eighth); }, "independent original copy");
     ctx.check([&] { return same(p.sweep(mag(quarter)), mag(zero_value)); }, "repeated sweep discards nothing");
@@ -717,7 +713,7 @@ void test_validated_sweeping(Testing::Context& ctx, PrecisionType<X> precision) 
     residual.set_coefficient(2u, original[2u]);
     residual.set_coefficient(3u, original[3u]);
     ctx.check([&] { return refines(range(residual), remainder); }, "convex-hull certificate for discarded intervals");
-    for (const X& point : {zero_value, quarter, half, one}) {
+    for (const X& point: {zero_value, quarter, half, one}) {
         ctx.check([&] { return refines(original(point), p(point) + remainder); }, "point inclusion with discarded remainder");
     }
     const X third(Rational(1, 3), precision);
@@ -823,20 +819,18 @@ void test_tensor_native(Testing::Context& ctx, PrecisionType<X> precision) {
     const MultiIndex degrees{2u, 1u, 0u};
     const Vector<X> point{half, quarter, X(2u, precision)};
     B p(degrees, precision);
-    ctx.check([&] { return p.argument_size() == 3u && p.degrees() == degrees && p.degree() == 3u
-                          && p.degree(0u) == 2u && p.degree(2u) == 0u && p.number_of_terms() == 6u
-                          && p.precision() == precision; }, "anisotropic dense shape");
+    ctx.check([&] { return p.argument_size() == 3u && p.degrees() == degrees && p.degree() == 3u && p.degree(0u) == 2u && p.degree(2u) == 0u && p.number_of_terms() == 6u && p.precision() == precision; }, "anisotropic dense shape");
     ctx.check([&] { return same(p(point), zero_value) && same(p.zero_coefficient(), zero_value); }, "zero tensor");
     // All six distinct control coefficients encode 2*u + 3*v.
     for (DegreeType i = 0u; i <= 2u; ++i) {
         for (DegreeType j = 0u; j <= 1u; ++j) {
-            p.set_coefficient(MultiIndex{i, j, 0u}, X(static_cast<Nat>(i + 3u*j), precision));
+            p.set_coefficient(MultiIndex{i, j, 0u}, X(static_cast<Nat>(i + 3u * j), precision));
         }
     }
     ctx.check([&] { return same(evaluate(p, point), X(1.75_x, precision)); }, "anisotropic analytic value");
     for (DegreeType i = 0u; i <= 2u; ++i) {
         for (DegreeType j = 0u; j <= 1u; ++j) {
-            ctx.check([&] { return same(p[MultiIndex{i, j, 0u}], X(static_cast<Nat>(i + 3u*j), precision)); }, "independent dense indices");
+            ctx.check([&] { return same(p[MultiIndex{i, j, 0u}], X(static_cast<Nat>(i + 3u * j), precision)); }, "independent dense indices");
         }
     }
     const Vector<X> corner{one, zero_value, half};
@@ -851,15 +845,13 @@ void test_tensor_native(Testing::Context& ctx, PrecisionType<X> precision) {
     }
     ctx.check([&] { return same(sum, one); }, "tensor partition of unity");
     const B coordinate = B::coordinate(3u, 1u, precision);
-    ctx.check([&] { return coordinate.degrees() == MultiIndex{0u, 1u, 0u}
-                          && same(coordinate(point), quarter); }, "coordinate on second axis");
+    ctx.check([&] { return coordinate.degrees() == MultiIndex{0u, 1u, 0u} && same(coordinate(point), quarter); }, "coordinate on second axis");
     const B middle = B::basis(MultiIndex{1u, 0u, 2u}, MultiIndex{1u, 0u, 2u}, precision);
     ctx.check([&] { return same(middle(Vector<X>{half, one, half}), X(0.125_x, precision)); }, "zero degree between active axes");
     const B constant = B::constant(degrees, X(2u, precision));
     ctx.check([&] { return same(constant(point), X(2u, precision)); }, "dense constant with inactive axis");
     const B scalar = B::constant(MultiIndex::zero(0u), X(3u, precision));
-    ctx.check([&] { return scalar.argument_size() == 0u && scalar.degree() == 0u && scalar.number_of_terms() == 1u
-                          && same(scalar(Vector<X>(0u, zero_value)), X(3u, precision)); }, "zero-dimensional tensor");
+    ctx.check([&] { return scalar.argument_size() == 0u && scalar.degree() == 0u && scalar.number_of_terms() == 1u && same(scalar(Vector<X>(0u, zero_value)), X(3u, precision)); }, "zero-dimensional tensor");
     B copied = p;
     copied.set_coefficient(MultiIndex{2u, 1u, 0u}, zero_value);
     ctx.check([&] { return same(p[MultiIndex{2u, 1u, 0u}], X(5u, precision)) && same(copied[MultiIndex{2u, 1u, 0u}], zero_value); }, "copy independence");
@@ -897,8 +889,7 @@ void test_tensor_validated(Testing::Context& ctx, PrecisionType<X> precision) {
     const X enclosure = p(Vector<X>{box, box});
     ctx.check([&] { return refines(p(Vector<X>{half, half}), enclosure); }, "interval argument inclusion");
     const B scalar = B::constant(MultiIndex::zero(0u), X(-1.0_x, 2.0_x, precision));
-    ctx.check([&] { return same(scalar.range(), X(-1.0_x, 2.0_x, precision))
-                          && same(scalar(Vector<X>(0u, zero_value)), scalar.range()); }, "zero-dimensional uncertainty");
+    ctx.check([&] { return same(scalar.range(), X(-1.0_x, 2.0_x, precision)) && same(scalar(Vector<X>(0u, zero_value)), scalar.range()); }, "zero-dimensional uncertainty");
 }
 
 /** @brief Verify minimum working precision including dimension zero. */
@@ -930,45 +921,37 @@ void test_tensor_elevation_subdivision(Testing::Context& ctx, PrecisionType<X> p
     // p(u,v,w)=u^2+2*v. Distinct strided fibres on the two active axes.
     for (DegreeType i = 0u; i <= 2u; ++i) {
         for (DegreeType j = 0u; j <= 1u; ++j) {
-            p.set_coefficient(MultiIndex{i, j, 0u}, X(static_cast<Nat>((i == 2u ? 1u : 0u) + 2u*j), precision));
+            p.set_coefficient(MultiIndex{i, j, 0u}, X(static_cast<Nat>((i == 2u ? 1u : 0u) + 2u * j), precision));
         }
     }
     const auto elevated = p.elevate_degree(1u, 2u);
     ctx.check([&] { return elevated.degrees() == MultiIndex{2u, 2u, 0u} && elevated.number_of_terms() == 9u; }, "strided axis elevation shape");
     ctx.check([&] { return same(elevated[MultiIndex{0u, 1u, 0u}], one) && same(elevated[MultiIndex{2u, 1u, 0u}], X(2u, precision)); }, "strided elevation coefficients");
     const auto full = p.elevate_degree(MultiIndex{2u, 2u, 1u});
-    ctx.check([&] { return full.number_of_terms() == 18u && full.degrees() == MultiIndex{2u, 2u, 1u}
-                          && same(full[MultiIndex{2u, 1u, 1u}], X(2u, precision)); }, "multidegree elevation including inactive axis");
-    for (const X& u : {zero_value, quarter, half, one}) {
+    ctx.check([&] { return full.number_of_terms() == 18u && full.degrees() == MultiIndex{2u, 2u, 1u} && same(full[MultiIndex{2u, 1u, 1u}], X(2u, precision)); }, "multidegree elevation including inactive axis");
+    for (const X& u: {zero_value, quarter, half, one}) {
         const Vector<X> point{u, three_quarters, half};
         ctx.check([&] { return same(elevated(point), p(point)) && same(full(point), p(point)); }, "elevation preserves analytic value");
     }
     const auto split_u = p.subdivide(0u, half);
     const auto split_v = p.subdivide(1u, quarter);
     ctx.check([&] { return split_u.first.degrees() == degrees && split_v.second.degrees() == degrees; }, "split preserves anisotropic degree");
-    ctx.check([&] { return same(split_u.first[MultiIndex{2u, 0u, 0u}], quarter)
-                          && same(split_u.second[MultiIndex{1u, 1u, 0u}], X(2.5_x, precision)); }, "contiguous split coefficients");
-    ctx.check([&] { return same(split_v.first[MultiIndex{2u, 1u, 0u}], X(1.5_x, precision))
-                          && same(split_v.second[MultiIndex{0u, 0u, 0u}], half); }, "strided split coefficients");
-    for (const X& u : {zero_value, half, one}) {
+    ctx.check([&] { return same(split_u.first[MultiIndex{2u, 0u, 0u}], quarter) && same(split_u.second[MultiIndex{1u, 1u, 0u}], X(2.5_x, precision)); }, "contiguous split coefficients");
+    ctx.check([&] { return same(split_v.first[MultiIndex{2u, 1u, 0u}], X(1.5_x, precision)) && same(split_v.second[MultiIndex{0u, 0u, 0u}], half); }, "strided split coefficients");
+    for (const X& u: {zero_value, half, one}) {
         const Vector<X> point{u, half, one};
-        ctx.check([&] { return same(split_u.first(point), p(Vector<X>{half*u, half, one}))
-                              && same(split_u.second(point), p(Vector<X>{half+half*u, half, one})); }, "first-axis pullback");
-        ctx.check([&] { return same(split_v.first(point), p(Vector<X>{u, X(0.125_x, precision), one}))
-                              && same(split_v.second(point), p(Vector<X>{u, X(0.625_x, precision), one})); }, "second-axis pullback");
+        ctx.check([&] { return same(split_u.first(point), p(Vector<X>{half * u, half, one})) && same(split_u.second(point), p(Vector<X>{half + half * u, half, one})); }, "first-axis pullback");
+        ctx.check([&] { return same(split_v.first(point), p(Vector<X>{u, X(0.125_x, precision), one})) && same(split_v.second(point), p(Vector<X>{u, X(0.625_x, precision), one})); }, "second-axis pullback");
     }
     const Vector<X> point{half, quarter, one};
     const auto inactive = p.subdivide(2u, quarter);
     ctx.check([&] { return same(inactive.first(point), p(point)) && same(inactive.second(point), p(point)); }, "inactive axis split");
     const auto at_zero = p.subdivide(0u, zero_value);
     const auto at_one = p.subdivide(0u, one);
-    ctx.check([&] { return same(at_zero.first(point), p(Vector<X>{zero_value, quarter, one}))
-                          && same(at_zero.second(point), p(point)) && same(at_one.first(point), p(point))
-                          && same(at_one.second(point), p(Vector<X>{one, quarter, one})); }, "boundary splits");
+    ctx.check([&] { return same(at_zero.first(point), p(Vector<X>{zero_value, quarter, one})) && same(at_zero.second(point), p(point)) && same(at_one.first(point), p(point)) && same(at_one.second(point), p(Vector<X>{one, quarter, one})); }, "boundary splits");
     auto copied = p.elevate_degree(degrees);
     copied.set_coefficient(MultiIndex{2u, 1u, 0u}, zero_value);
-    ctx.check([&] { return same(p[MultiIndex{2u, 1u, 0u}], X(3u, precision))
-                          && same(copied[MultiIndex{2u, 1u, 0u}], zero_value); }, "unchanged degree independent copy");
+    ctx.check([&] { return same(p[MultiIndex{2u, 1u, 0u}], X(3u, precision)) && same(copied[MultiIndex{2u, 1u, 0u}], zero_value); }, "unchanged degree independent copy");
     const B scalar = B::constant(MultiIndex::zero(0u), one);
     ctx.check([&] { return same(scalar.elevate_degree(MultiIndex::zero(0u))(Vector<X>(0u, zero_value)), one); }, "zero-dimensional elevation");
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.elevate_degree(3u, 2u));
@@ -993,22 +976,19 @@ void test_tensor_validated_elevation_subdivision(Testing::Context& ctx, Precisio
     p.set_coefficient(MultiIndex{0u, 1u}, X(5.0_x, 6.0_x, precision));
     p.set_coefficient(MultiIndex{1u, 1u}, X(7.0_x, 8.0_x, precision));
     const auto elevated = p.elevate_degree(1u, 2u);
-    ctx.check([&] { return same(elevated[MultiIndex{0u, 1u}], X(3.0_x, 4.0_x, precision))
-                          && same(elevated[MultiIndex{1u, 1u}], X(5.0_x, 6.0_x, precision)); }, "uncertain strided elevation");
+    ctx.check([&] { return same(elevated[MultiIndex{0u, 1u}], X(3.0_x, 4.0_x, precision)) && same(elevated[MultiIndex{1u, 1u}], X(5.0_x, 6.0_x, precision)); }, "uncertain strided elevation");
     const auto non_dyadic = p.elevate_degree(1u, 3u);
     const X lo(Rational(7, 3), precision);
     const X hi(Rational(10, 3), precision);
     ctx.check([&] { return refines(X(lo.lower_raw(), hi.upper_raw()), non_dyadic[MultiIndex{0u, 1u}]); }, "outward non-dyadic elevation");
     const auto split = p.subdivide(1u, X(0.25_x, 0.5_x, precision));
     const X expected(2.0_x, 4.0_x, precision);
-    ctx.check([&] { return refines(expected, split.first[MultiIndex{0u, 1u}])
-                          && same(split.first[MultiIndex{0u, 1u}], split.second[MultiIndex{0u, 0u}]); }, "uncertain split common face");
+    ctx.check([&] { return refines(expected, split.first[MultiIndex{0u, 1u}]) && same(split.first[MultiIndex{0u, 1u}], split.second[MultiIndex{0u, 0u}]); }, "uncertain split common face");
     const auto exact_split = p.subdivide(1u, half);
-    ctx.check([&] { return same(exact_split.first[MultiIndex{1u, 1u}], X(5.0_x, 6.0_x, precision))
-                          && same(exact_split.second[MultiIndex{0u, 0u}], X(3.0_x, 4.0_x, precision)); }, "analytic uncertain split coefficients");
-    for (const X& split_point : {quarter, half}) {
+    ctx.check([&] { return same(exact_split.first[MultiIndex{1u, 1u}], X(5.0_x, 6.0_x, precision)) && same(exact_split.second[MultiIndex{0u, 0u}], X(3.0_x, 4.0_x, precision)); }, "analytic uncertain split coefficients");
+    for (const X& split_point: {quarter, half}) {
         const Vector<X> argument{half, half};
-        ctx.check([&] { return refines(p(Vector<X>{half, split_point*half}), split.first(argument)); }, "all admissible splits enclosed");
+        ctx.check([&] { return refines(p(Vector<X>{half, split_point * half}), split.first(argument)); }, "all admissible splits enclosed");
     }
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.subdivide(1u, X(-0.25_x, 0.5_x, precision)));
 }
@@ -1024,8 +1004,7 @@ void test_elevation_arity_parity(Testing::Context& ctx, PrecisionType<X> precisi
         for (DegreeType k = 0u; k <= 2u; ++k) {
             for (DegreeType i = 0u; i <= 1u; ++i) {
                 for (DegreeType j = 0u; j <= n; ++j) {
-                    const X value = X(static_cast<Nat>(8u*k + 4u*i + j), precision)
-                                    * X(0.125_x, precision);
+                    const X value = X(static_cast<Nat>(8u * k + 4u * i + j), precision) * X(0.125_x, precision);
                     tensor.set_coefficient(MultiIndex{i, j, k}, value);
                 }
             }
@@ -1033,9 +1012,7 @@ void test_elevation_arity_parity(Testing::Context& ctx, PrecisionType<X> precisi
         const B original = tensor;
         for (DegreeType target = n; target <= 5u; ++target) {
             const B elevated = tensor.elevate_degree(1u, target);
-            ctx.check([&] { return elevated.degrees() == MultiIndex{1u, target, 2u}
-                                  && elevated.number_of_terms() == 6u*(static_cast<SizeType>(target) + 1u)
-                                  && elevated.precision() == precision; }, "strided elevation shape and precision");
+            ctx.check([&] { return elevated.degrees() == MultiIndex{1u, target, 2u} && elevated.number_of_terms() == 6u * (static_cast<SizeType>(target) + 1u) && elevated.precision() == precision; }, "strided elevation shape and precision");
             for (DegreeType k = 0u; k <= 2u; ++k) {
                 for (DegreeType i = 0u; i <= 1u; ++i) {
                     U scalar(n, precision);
@@ -1065,7 +1042,7 @@ void test_validated_elevation_arity_parity(Testing::Context& ctx, PrecisionType<
     const X uncertain(-0.25_x, 0.5_x, precision);
     for (DegreeType k = 0u; k <= 1u; ++k) {
         for (DegreeType i = 0u; i <= 1u; ++i) {
-            const X shift(static_cast<Nat>(2u*k + i), precision);
+            const X shift(static_cast<Nat>(2u * k + i), precision);
             tensor.set_coefficient(MultiIndex{i, 0u, k}, uncertain + shift);
             tensor.set_coefficient(MultiIndex{i, 1u, k}, third + shift);
         }
@@ -1100,10 +1077,8 @@ void test_tensor_subdivision_precision(Testing::Context& ctx) {
     const auto active = p.subdivide(0u, half);
     const auto inactive = p.subdivide(1u, half);
     const Vector<X> argument{half, half};
-    ctx.check([&] { return active.first.precision() == low && active.second.precision() == low
-                          && same(active.first(argument), X(0.0625_x, low)); }, "active mixed precision split");
-    ctx.check([&] { return inactive.first.precision() == low && inactive.second.precision() == low
-                          && same(inactive.first(argument), X(0.25_x, low)) && p.precision() == high; }, "inactive mixed precision split");
+    ctx.check([&] { return active.first.precision() == low && active.second.precision() == low && same(active.first(argument), X(0.0625_x, low)); }, "active mixed precision split");
+    ctx.check([&] { return inactive.first.precision() == low && inactive.second.precision() == low && same(inactive.first(argument), X(0.25_x, low)) && p.precision() == high; }, "inactive mixed precision split");
 }
 
 /** @brief Check tensor mixed raw evaluation, shape and precision-family promotion. */
@@ -1198,32 +1173,18 @@ void test_tensor_additive_arithmetic(Testing::Context& ctx, PrecisionType<X> pre
     const Vector<X> point{half, quarter, one};
     const B sum = p + q;
     const B difference = p - q;
-    ctx.check([&] { return sum.degrees() == MultiIndex{2u, 1u, 0u} && sum.number_of_terms() == 6u
-                          && difference.degrees() == sum.degrees(); }, "componentwise maximum degree");
-    ctx.check([&] { return same(sum[MultiIndex{0u, 0u, 0u}], zero_value)
-                          && same(sum[MultiIndex{1u, 1u, 0u}], two_value)
-                          && same(sum[MultiIndex{2u, 1u, 0u}], X(3u, precision)); }, "analytic sum control coefficients");
-    ctx.check([&] { return same(difference[MultiIndex{0u, 1u, 0u}], -two_value)
-                          && same(difference[MultiIndex{2u, 1u, 0u}], -one); }, "analytic difference control coefficients");
-    ctx.check([&] { return same(sum(point), X(0.75_x, precision)) && same(difference(point), -quarter)
-                          && same((q+p)(point), sum(point)); }, "analytic additive values");
-    ctx.check([&] { return same((p-p)(point), zero_value) && (p-p).degrees() == p.degrees(); }, "cancellation preserves dense degrees");
-    ctx.check([&] { return same((p+one)(point), X(1.25_x, precision)) && same((one+p)(point), X(1.25_x, precision))
-                          && same((p-one)(point), X(-0.75_x, precision)) && same((one-p)(point), X(0.75_x, precision)); }, "scalar shifts in both orders");
-    ctx.check([&] { return same((p*two_value)(point), half) && same((two_value*p)(point), half)
-                          && same((p/two_value)(point), X(0.125_x, precision))
-                          && same((p/(-two_value))(point), X(-0.125_x, precision)); }, "scalar scaling and nonzero division");
-    ctx.check([&] { return (sum+one).degrees() == sum.degrees() && (sum*zero_value).number_of_terms() == sum.number_of_terms()
-                          && same((sum*zero_value)(point), zero_value); }, "scalar operations preserve shape");
-    ctx.check([&] { return same((+p)(point), quarter) && same((-p)(point), -quarter)
-                          && same(pos(p)(point), quarter) && same(neg(p)(point), -quarter)
-                          && same(hlf(p)(point), X(0.125_x, precision)) && same(nul(p)(point), zero_value)
-                          && nul(p).degrees() == p.degrees(); }, "unary operations");
+    ctx.check([&] { return sum.degrees() == MultiIndex{2u, 1u, 0u} && sum.number_of_terms() == 6u && difference.degrees() == sum.degrees(); }, "componentwise maximum degree");
+    ctx.check([&] { return same(sum[MultiIndex{0u, 0u, 0u}], zero_value) && same(sum[MultiIndex{1u, 1u, 0u}], two_value) && same(sum[MultiIndex{2u, 1u, 0u}], X(3u, precision)); }, "analytic sum control coefficients");
+    ctx.check([&] { return same(difference[MultiIndex{0u, 1u, 0u}], -two_value) && same(difference[MultiIndex{2u, 1u, 0u}], -one); }, "analytic difference control coefficients");
+    ctx.check([&] { return same(sum(point), X(0.75_x, precision)) && same(difference(point), -quarter) && same((q + p)(point), sum(point)); }, "analytic additive values");
+    ctx.check([&] { return same((p - p)(point), zero_value) && (p - p).degrees() == p.degrees(); }, "cancellation preserves dense degrees");
+    ctx.check([&] { return same((p + one)(point), X(1.25_x, precision)) && same((one + p)(point), X(1.25_x, precision)) && same((p - one)(point), X(-0.75_x, precision)) && same((one - p)(point), X(0.75_x, precision)); }, "scalar shifts in both orders");
+    ctx.check([&] { return same((p * two_value)(point), half) && same((two_value * p)(point), half) && same((p / two_value)(point), X(0.125_x, precision)) && same((p / (-two_value))(point), X(-0.125_x, precision)); }, "scalar scaling and nonzero division");
+    ctx.check([&] { return (sum + one).degrees() == sum.degrees() && (sum * zero_value).number_of_terms() == sum.number_of_terms() && same((sum * zero_value)(point), zero_value); }, "scalar operations preserve shape");
+    ctx.check([&] { return same((+p)(point), quarter) && same((-p)(point), -quarter) && same(pos(p)(point), quarter) && same(neg(p)(point), -quarter) && same(hlf(p)(point), X(0.125_x, precision)) && same(nul(p)(point), zero_value) && nul(p).degrees() == p.degrees(); }, "unary operations");
     B changed = p;
-    ctx.check([&] { return &(changed += q) == &changed && changed.degrees() == sum.degrees()
-                          && same(changed(point), X(0.75_x, precision)); }, "in-place tensor sum");
-    ctx.check([&] { return &(changed -= q) == &changed && changed.degrees() == sum.degrees()
-                          && same(changed(point), quarter); }, "in-place tensor difference");
+    ctx.check([&] { return &(changed += q) == &changed && changed.degrees() == sum.degrees() && same(changed(point), X(0.75_x, precision)); }, "in-place tensor sum");
+    ctx.check([&] { return &(changed -= q) == &changed && changed.degrees() == sum.degrees() && same(changed(point), quarter); }, "in-place tensor difference");
     changed += one;
     changed -= half;
     changed *= two_value;
@@ -1233,10 +1194,9 @@ void test_tensor_additive_arithmetic(Testing::Context& ctx, PrecisionType<X> pre
     ctx.check([&] { return same(changed(point), X(1.5_x, precision)); }, "self-alias addition");
     const B scalar = B::constant(MultiIndex::zero(0u), two_value);
     const Vector<X> empty(0u, zero_value);
-    ctx.check([&] { return same((scalar+scalar)(empty), X(4u, precision)) && same((one-scalar)(empty), -one)
-                          && (scalar+scalar).number_of_terms() == 1u; }, "zero-dimensional arithmetic");
-    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p+scalar);
-    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p-scalar);
+    ctx.check([&] { return same((scalar + scalar)(empty), X(4u, precision)) && same((one - scalar)(empty), -one) && (scalar + scalar).number_of_terms() == 1u; }, "zero-dimensional arithmetic");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p + scalar);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p - scalar);
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, changed /= zero_value);
     ctx.check([&] { return same(changed(point), X(1.5_x, precision)); }, "rejected scalar division preserves source");
 }
@@ -1251,11 +1211,9 @@ void test_tensor_validated_additive_arithmetic(Testing::Context& ctx, PrecisionT
     B q(MultiIndex{0u, 1u}, precision);
     q.set_coefficient(MultiIndex{0u, 0u}, X(1.0_x, 2.0_x, precision));
     q.set_coefficient(MultiIndex{0u, 1u}, X(4.0_x, 5.0_x, precision));
-    const B sum = p+q;
-    const B difference = p-q;
-    ctx.check([&] { return same(sum[MultiIndex{0u, 0u}], X(0.0_x, 3.0_x, precision))
-                          && same(sum[MultiIndex{1u, 1u}], X(6.0_x, 8.0_x, precision))
-                          && same(difference[MultiIndex{0u, 1u}], X(-6.0_x, -3.0_x, precision)); }, "uncertain common-degree coefficients");
+    const B sum = p + q;
+    const B difference = p - q;
+    ctx.check([&] { return same(sum[MultiIndex{0u, 0u}], X(0.0_x, 3.0_x, precision)) && same(sum[MultiIndex{1u, 1u}], X(6.0_x, 8.0_x, precision)) && same(difference[MultiIndex{0u, 1u}], X(-6.0_x, -3.0_x, precision)); }, "uncertain common-degree coefficients");
     const X half(0.5_x, precision);
     const Vector<X> point{half, half};
     ctx.check([&] { return same(sum(point), X(3.0_x, 5.5_x, precision)); }, "uncertain tensor sum value");
@@ -1278,16 +1236,14 @@ void test_tensor_additive_precision(Testing::Context& ctx) {
     const B q = B::coordinate(2u, 1u, low);
     const X half(0.5_x, low);
     const Vector<X> point{half, half};
-    const B left = p+q;
-    const B right = q+p;
-    ctx.check([&] { return left.precision() == low && right.precision() == low
-                          && same(left(point), X(1u, low)) && same(right(point), left(point)); }, "minimum tensor addition precision");
-    const B scaled = p*X(2u, low);
+    const B left = p + q;
+    const B right = q + p;
+    ctx.check([&] { return left.precision() == low && right.precision() == low && same(left(point), X(1u, low)) && same(right(point), left(point)); }, "minimum tensor addition precision");
+    const B scaled = p * X(2u, low);
     ctx.check([&] { return scaled.precision() == low && same(scaled(point), X(1u, low)); }, "minimum scalar precision");
     B changed = p;
     changed += q;
-    ctx.check([&] { return changed.precision() == low && changed.degrees() == MultiIndex{1u, 1u}
-                          && p.precision() == high && q.precision() == low; }, "in-place characteristics change");
+    ctx.check([&] { return changed.precision() == low && changed.degrees() == MultiIndex{1u, 1u} && p.precision() == high && q.precision() == low; }, "in-place characteristics change");
 }
 
 /** @brief Check tensor products, exact binomial weights and power characteristics. */
@@ -1301,62 +1257,47 @@ void test_tensor_products(Testing::Context& ctx, PrecisionType<X> precision) {
     const B x = B::coordinate(3u, 0u, precision);
     const B y = B::coordinate(3u, 2u, precision);
     const Vector<X> point{half, one, quarter};
-    const B xy = x*y;
-    ctx.check([&] { return xy.degrees() == MultiIndex{1u, 0u, 1u} && xy.number_of_terms() == 4u
-                          && same(xy[MultiIndex{1u, 0u, 1u}], one) && same(xy(point), X(0.125_x, precision)); }, "disjoint axes product");
+    const B xy = x * y;
+    ctx.check([&] { return xy.degrees() == MultiIndex{1u, 0u, 1u} && xy.number_of_terms() == 4u && same(xy[MultiIndex{1u, 0u, 1u}], one) && same(xy(point), X(0.125_x, precision)); }, "disjoint axes product");
     const B p = B::basis(MultiIndex{1u, 0u, 1u}, MultiIndex{1u, 0u, 0u}, precision);
     const B q = B::basis(MultiIndex{1u, 0u, 1u}, MultiIndex{0u, 0u, 1u}, precision);
-    const B product = p*q;
-    ctx.check([&] { return product.degrees() == MultiIndex{2u, 0u, 2u} && product.number_of_terms() == 9u
-                          && same(product[MultiIndex{1u, 0u, 1u}], quarter)
-                          && same(product[MultiIndex{1u, 0u, 0u}], zero_value)
-                          && same(product[MultiIndex{2u, 0u, 1u}], zero_value); }, "two nontrivial axis weights");
-    ctx.check([&] { return same(product(point), X(0.046875_x, precision)) && same((q*p)(point), product(point)); }, "analytic tensor basis product value");
+    const B product = p * q;
+    ctx.check([&] { return product.degrees() == MultiIndex{2u, 0u, 2u} && product.number_of_terms() == 9u && same(product[MultiIndex{1u, 0u, 1u}], quarter) && same(product[MultiIndex{1u, 0u, 0u}], zero_value) && same(product[MultiIndex{2u, 0u, 1u}], zero_value); }, "two nontrivial axis weights");
+    ctx.check([&] { return same(product(point), X(0.046875_x, precision)) && same((q * p)(point), product(point)); }, "analytic tensor basis product value");
     const B a = x + y;
     const B b = one - x;
-    const B dense = a*b;
-    ctx.check([&] { return dense.degrees() == MultiIndex{2u, 0u, 1u}
-                          && same(dense[MultiIndex{0u, 0u, 1u}], one)
-                          && same(dense[MultiIndex{1u, 0u, 1u}], one)
-                          && same(dense[MultiIndex{1u, 0u, 0u}], half)
-                          && same(dense[MultiIndex{2u, 0u, 1u}], zero_value)
-                          && same(dense(point), X(0.375_x, precision)); }, "dense overlapping contributions");
+    const B dense = a * b;
+    ctx.check([&] { return dense.degrees() == MultiIndex{2u, 0u, 1u} && same(dense[MultiIndex{0u, 0u, 1u}], one) && same(dense[MultiIndex{1u, 0u, 1u}], one) && same(dense[MultiIndex{1u, 0u, 0u}], half) && same(dense[MultiIndex{2u, 0u, 1u}], zero_value) && same(dense(point), X(0.375_x, precision)); }, "dense overlapping contributions");
     const B c = B::constant(MultiIndex::zero(3u), X(2u, precision));
-    ctx.check([&] { return (c*xy).degrees() == xy.degrees() && same((c*xy)(point), quarter)
-                          && same((xy*c)(point), quarter); }, "degree-zero tensor scalar product");
+    ctx.check([&] { return (c * xy).degrees() == xy.degrees() && same((c * xy)(point), quarter) && same((xy * c)(point), quarter); }, "degree-zero tensor scalar product");
     const B zero = B(MultiIndex{1u, 0u, 2u}, precision) * xy;
     ctx.check([&] { return zero.degrees() == MultiIndex{2u, 0u, 3u} && same(zero(point), zero_value); }, "zero product keeps degree sum");
     const B unity = pow(zero, 0u);
     ctx.check([&] { return unity.degrees() == MultiIndex::zero(3u) && unity.number_of_terms() == 1u && same(unity(point), one); }, "power zero identity");
-    ctx.check([&] { return same(pow(xy, 1u)(point), xy(point)) && pow(xy, 1u).degrees() == xy.degrees()
-                          && same(sqr(xy)(point), X(0.015625_x, precision)); }, "power one and square");
+    ctx.check([&] { return same(pow(xy, 1u)(point), xy(point)) && pow(xy, 1u).degrees() == xy.degrees() && same(sqr(xy)(point), X(0.015625_x, precision)); }, "power one and square");
     const B cube = pow(xy, 3u);
-    ctx.check([&] { return cube.degrees() == MultiIndex{3u, 0u, 3u}
-                          && same(cube(point), X(0.001953125_x, precision))
-                          && same(xy.power(4u)(point), X(0.000244140625_x, precision)); }, "odd and even tensor powers");
+    ctx.check([&] { return cube.degrees() == MultiIndex{3u, 0u, 3u} && same(cube(point), X(0.001953125_x, precision)) && same(xy.power(4u)(point), X(0.000244140625_x, precision)); }, "odd and even tensor powers");
     B changed = xy;
-    ctx.check([&] { return &(changed *= changed) == &changed && changed.degrees() == MultiIndex{2u, 0u, 2u}
-                          && same(changed(point), X(0.015625_x, precision)) && same(xy(point), X(0.125_x, precision)); }, "self-alias tensor product");
+    ctx.check([&] { return &(changed *= changed) == &changed && changed.degrees() == MultiIndex{2u, 0u, 2u} && same(changed(point), X(0.015625_x, precision)) && same(xy(point), X(0.125_x, precision)); }, "self-alias tensor product");
     const B scalar = B::constant(MultiIndex::zero(0u), X(2u, precision));
     const Vector<X> empty(0u, zero_value);
-    ctx.check([&] { return (scalar*scalar).number_of_terms() == 1u && same((scalar*scalar)(empty), X(4u, precision))
-                          && same(pow(scalar, 5u)(empty), X(32u, precision)); }, "zero-dimensional product and power");
+    ctx.check([&] { return (scalar * scalar).number_of_terms() == 1u && same((scalar * scalar)(empty), X(4u, precision)) && same(pow(scalar, 5u)(empty), X(32u, precision)); }, "zero-dimensional product and power");
     // C(40,20)^2 / C(80,40) multiplied by the independent weight 1/2.
     const B high = B::basis(MultiIndex{40u, 1u}, MultiIndex{20u, 1u}, precision);
     const B high_other = B::basis(MultiIndex{40u, 1u}, MultiIndex{20u, 0u}, precision);
-    const B high_product = high*high_other;
+    const B high_product = high * high_other;
     const X expected(Rational(Integer("38319080236595730"), Integer("433601713048867373")), precision);
-    ctx.check([&] { return high_product.degrees() == MultiIndex{80u, 2u}
-                          && same(high_product[MultiIndex{40u, 1u}], expected)
-                          && same(high_product[MultiIndex{39u, 1u}], zero_value); }, "exact tensor rational weight beyond machine integers");
-    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, xy*scalar);
+    ctx.check([&] { return high_product.degrees() == MultiIndex{80u, 2u} && same(high_product[MultiIndex{40u, 1u}], expected) && same(high_product[MultiIndex{39u, 1u}], zero_value); }, "exact tensor rational weight beyond machine integers");
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, xy * scalar);
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, pow(xy, std::numeric_limits<Nat>::max()));
     // For 64-bit SizeType, 16 axes of degree one fit in memory, but
     // raising to power 16 has 17^16 slots, exceeding the vector limit.
     // Use fewer than 16 axes on smaller platforms.
     const SizeType dim = std::numeric_limits<SizeType>::digits / 4u;
     MultiIndex ones(dim);
-    for (SizeType k = 0u; k < dim; ++k) { ones[k] = 1u; }
+    for (SizeType k = 0u; k < dim; ++k) {
+        ones[k] = 1u;
+    }
     const B small(ones, precision);
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, pow(small, 16u));
     // Reject a total-degree overflow even when each axis degree fits.
@@ -1375,18 +1316,15 @@ void test_tensor_validated_products(Testing::Context& ctx, PrecisionType<X> prec
     const X half(0.5_x, precision);
     const B p = B::basis(MultiIndex{1u, 1u}, MultiIndex{1u, 0u}, precision);
     const B q = B::basis(MultiIndex{1u, 2u}, MultiIndex{0u, 1u}, precision);
-    const B product = p*q;
-    ctx.check([&] { return product.degrees() == MultiIndex{2u, 3u}
-                          && refines(X(Rational(1, 3), precision), product[MultiIndex{1u, 1u}]); }, "outward combined non-dyadic weight");
+    const B product = p * q;
+    ctx.check([&] { return product.degrees() == MultiIndex{2u, 3u} && refines(X(Rational(1, 3), precision), product[MultiIndex{1u, 1u}]); }, "outward combined non-dyadic weight");
     ctx.check([&] { return refines(X(0.0625_x, precision), product(Vector<X>{half, half})); }, "outward analytic tensor product");
     B uncertain(MultiIndex{1u, 0u}, precision);
     uncertain.set_coefficient(MultiIndex{0u, 0u}, X(1.0_x, 2.0_x, precision));
     uncertain.set_coefficient(MultiIndex{1u, 0u}, X(3.0_x, 4.0_x, precision));
-    const B factor = (one-B::coordinate(2u, 0u, precision))*B::coordinate(2u, 1u, precision);
-    const B result = uncertain*factor;
-    ctx.check([&] { return same(result[MultiIndex{0u, 1u}], X(1.0_x, 2.0_x, precision))
-                          && same(result[MultiIndex{1u, 1u}], X(1.5_x, 2.0_x, precision))
-                          && same(result[MultiIndex{2u, 1u}], X(0u, precision)); }, "uncertain tensor product coefficients");
+    const B factor = (one - B::coordinate(2u, 0u, precision)) * B::coordinate(2u, 1u, precision);
+    const B result = uncertain * factor;
+    ctx.check([&] { return same(result[MultiIndex{0u, 1u}], X(1.0_x, 2.0_x, precision)) && same(result[MultiIndex{1u, 1u}], X(1.5_x, 2.0_x, precision)) && same(result[MultiIndex{2u, 1u}], X(0u, precision)); }, "uncertain tensor product coefficients");
     ctx.check([&] { return same(result(Vector<X>{half, half}), X(0.5_x, 0.75_x, precision)); }, "uncertain tensor product value");
 }
 
@@ -1400,14 +1338,12 @@ void test_tensor_product_precision(Testing::Context& ctx) {
     const B q = B::coordinate(2u, 1u, low);
     const X half(0.5_x, low);
     const Vector<X> point{half, half};
-    const B left = p*q;
-    const B right = q*p;
-    ctx.check([&] { return left.precision() == low && right.precision() == low
-                          && same(left(point), X(0.25_x, low)) && same(left(point), right(point)); }, "minimum tensor product precision");
+    const B left = p * q;
+    const B right = q * p;
+    ctx.check([&] { return left.precision() == low && right.precision() == low && same(left(point), X(0.25_x, low)) && same(left(point), right(point)); }, "minimum tensor product precision");
     B changed = p;
     changed *= q;
-    ctx.check([&] { return changed.precision() == low && changed.degrees() == MultiIndex{1u, 1u}
-                          && p.precision() == high && q.precision() == low; }, "in-place tensor product precision");
+    ctx.check([&] { return changed.precision() == low && changed.degrees() == MultiIndex{1u, 1u} && p.precision() == high && q.precision() == low; }, "in-place tensor product precision");
 }
 
 /** @brief Check separable tensor conversions, dense degree and sparse monomial order. */
@@ -1431,31 +1367,19 @@ void test_tensor_basis_conversion(Testing::Context& ctx, PrecisionType<X> precis
     sparse.expansion().append(y_index, -one);
     sparse.expansion().append(mixed, one);
     const B p = B::from_monomial(sparse);
-    ctx.check([&] { return p.degrees() == mixed && p.number_of_terms() == 6u && p.precision() == precision
-                          && sparse.number_of_terms() == 4u; }, "componentwise stored degree and source independence");
-    ctx.check([&] { return same(p[origin], one) && same(p[y_index], zero_value)
-                          && same(p[MultiIndex{1u, 1u, 0u}], zero_value)
-                          && same(p[mixed], two_value) && same(p(point), X(0.875_x, precision)); }, "analytic tensor Bernstein coefficients");
+    ctx.check([&] { return p.degrees() == mixed && p.number_of_terms() == 6u && p.precision() == precision && sparse.number_of_terms() == 4u; }, "componentwise stored degree and source independence");
+    ctx.check([&] { return same(p[origin], one) && same(p[y_index], zero_value) && same(p[MultiIndex{1u, 1u, 0u}], zero_value) && same(p[mixed], two_value) && same(p(point), X(0.875_x, precision)); }, "analytic tensor Bernstein coefficients");
     const M restored = p.to_monomial();
-    ctx.check([&] { return restored.number_of_terms() == 3u && restored.argument_size() == 3u
-                          && same(restored[origin], one) && same(restored[mixed], two_value)
-                          && same(restored[y_index], -one); }, "duplicate accumulation and exact zero omission");
-    ctx.check([&] { return same(power_evaluate(restored.expansion(), point), X(0.875_x, precision))
-                          && same(M::_evaluate(restored, point), X(0.875_x, precision)); }, "power and Horner evaluation parity");
+    ctx.check([&] { return restored.number_of_terms() == 3u && restored.argument_size() == 3u && same(restored[origin], one) && same(restored[mixed], two_value) && same(restored[y_index], -one); }, "duplicate accumulation and exact zero omission");
+    ctx.check([&] { return same(power_evaluate(restored.expansion(), point), X(0.875_x, precision)) && same(M::_evaluate(restored, point), X(0.875_x, precision)); }, "power and Horner evaluation parity");
     const auto explicit_degree = B::from_monomial(sparse, MultiIndex{2u, 2u, 1u});
-    ctx.check([&] { return explicit_degree.degrees() == MultiIndex{2u, 2u, 1u}
-                          && explicit_degree.number_of_terms() == 18u
-                          && same(explicit_degree(point), p(point)); }, "explicit anisotropic target with inactive source axis");
+    ctx.check([&] { return explicit_degree.degrees() == MultiIndex{2u, 2u, 1u} && explicit_degree.number_of_terms() == 18u && same(explicit_degree(point), p(point)); }, "explicit anisotropic target with inactive source axis");
     const B basis = B::basis(MultiIndex{2u, 0u, 1u}, MultiIndex{1u, 0u, 0u}, precision);
     const M monomial = basis.to_monomial(); // 2*u - 2*u^2 - 2*u*w + 2*u^2*w
-    ctx.check([&] { return monomial.number_of_terms() == 4u
-                          && same(monomial[MultiIndex{1u, 0u, 0u}], two_value)
-                          && same(monomial[MultiIndex{2u, 0u, 0u}], -two_value)
-                          && same(monomial[MultiIndex{1u, 0u, 1u}], -two_value)
-                          && same(monomial[MultiIndex{2u, 0u, 1u}], two_value); }, "analytic reverse transform signs and strided axes");
+    ctx.check([&] { return monomial.number_of_terms() == 4u && same(monomial[MultiIndex{1u, 0u, 0u}], two_value) && same(monomial[MultiIndex{2u, 0u, 0u}], -two_value) && same(monomial[MultiIndex{1u, 0u, 1u}], -two_value) && same(monomial[MultiIndex{2u, 0u, 1u}], two_value); }, "analytic reverse transform signs and strided axes");
     MultiIndex previous(3u);
     Bool first = true;
-    for (auto term : monomial.expansion()) {
+    for (auto term: monomial.expansion()) {
         const MultiIndex current = term.index();
         if (not first) {
             ctx.check([&] { return ReverseLexicographicLess()(previous, current); }, "descending reverse lexicographic output");
@@ -1464,24 +1388,16 @@ void test_tensor_basis_conversion(Testing::Context& ctx, PrecisionType<X> precis
         first = false;
     }
     const B recovered = B::from_monomial(monomial, basis.degrees());
-    ctx.check([&] { return same(recovered[MultiIndex{1u, 0u, 0u}], one)
-                          && same(recovered[MultiIndex{2u, 0u, 0u}], zero_value)
-                          && same(recovered(Vector<X>{half, one, quarter}), X(0.375_x, precision)); }, "exact basis round trip");
+    ctx.check([&] { return same(recovered[MultiIndex{1u, 0u, 0u}], one) && same(recovered[MultiIndex{2u, 0u, 0u}], zero_value) && same(recovered(Vector<X>{half, one, quarter}), X(0.375_x, precision)); }, "exact basis round trip");
     const M empty(3u, zero_value);
     const B dense_zero = B::from_monomial(empty, MultiIndex{2u, 1u, 0u});
-    ctx.check([&] { return B::from_monomial(empty).number_of_terms() == 1u
-                          && dense_zero.number_of_terms() == 6u
-                          && dense_zero.to_monomial().expansion().empty()
-                          && dense_zero.to_monomial().argument_size() == 3u; }, "empty sparse and explicit dense zero");
+    ctx.check([&] { return B::from_monomial(empty).number_of_terms() == 1u && dense_zero.number_of_terms() == 6u && dense_zero.to_monomial().expansion().empty() && dense_zero.to_monomial().argument_size() == 3u; }, "empty sparse and explicit dense zero");
     const B constant = B::constant(MultiIndex{2u, 1u, 0u}, two_value);
     const M compact = constant.to_monomial();
-    ctx.check([&] { return compact.number_of_terms() == 1u && same(compact[origin], two_value)
-                          && B::from_monomial(compact).degrees() == origin
-                          && B::from_monomial(compact, constant.degrees()).degrees() == constant.degrees(); }, "constant loses only optional representation degree");
+    ctx.check([&] { return compact.number_of_terms() == 1u && same(compact[origin], two_value) && B::from_monomial(compact).degrees() == origin && B::from_monomial(compact, constant.degrees()).degrees() == constant.degrees(); }, "constant loses only optional representation degree");
     const B scalar = B::constant(MultiIndex::zero(0u), -two_value);
     const M scalar_monomial = scalar.to_monomial();
-    ctx.check([&] { return scalar_monomial.argument_size() == 0u && scalar_monomial.number_of_terms() == 1u
-                          && same(B::from_monomial(scalar_monomial)[MultiIndex::zero(0u)], -two_value); }, "zero-dimensional conversion");
+    ctx.check([&] { return scalar_monomial.argument_size() == 0u && scalar_monomial.number_of_terms() == 1u && same(B::from_monomial(scalar_monomial)[MultiIndex::zero(0u)], -two_value); }, "zero-dimensional conversion");
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::from_monomial(sparse, MultiIndex{1u, 1u, 0u}));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::from_monomial(sparse, MultiIndex{2u, 1u}));
     M invalid(2u, zero_value);
@@ -1503,26 +1419,19 @@ void test_tensor_validated_basis_conversion(Testing::Context& ctx, PrecisionType
     M p(2u, zero_value);
     p.expansion().append(mixed, X(2.0_x, 3.0_x, precision));
     const B raised = B::from_monomial(p, MultiIndex{2u, 2u});
-    ctx.check([&] { return same(raised[mixed], X(0.5_x, 0.75_x, precision))
-                          && same(raised[MultiIndex{2u, 2u}], X(2.0_x, 3.0_x, precision))
-                          && same(raised[origin], zero_value); }, "uncertain forward coefficients");
+    ctx.check([&] { return same(raised[mixed], X(0.5_x, 0.75_x, precision)) && same(raised[MultiIndex{2u, 2u}], X(2.0_x, 3.0_x, precision)) && same(raised[origin], zero_value); }, "uncertain forward coefficients");
     ctx.check([&] { return same(raised(Vector<X>{half, half}), X(0.5_x, 0.75_x, precision)); }, "uncertain forward analytic value");
     const M restored = raised.to_monomial();
-    ctx.check([&] { return refines(X(2.0_x, 3.0_x, precision), restored[mixed])
-                          && refines(zero_value, restored[MultiIndex{2u, 2u}]); }, "outward reverse cancellation");
+    ctx.check([&] { return refines(X(2.0_x, 3.0_x, precision), restored[mixed]) && refines(zero_value, restored[MultiIndex{2u, 2u}]); }, "outward reverse cancellation");
     const B uncertain = B::basis(MultiIndex{2u, 1u}, MultiIndex{1u, 0u}, precision) * X(2.0_x, 3.0_x, precision);
     const M expanded = uncertain.to_monomial();
-    ctx.check([&] { return same(expanded[MultiIndex{1u, 0u}], X(4.0_x, 6.0_x, precision))
-                          && same(expanded[MultiIndex{2u, 1u}], X(4.0_x, 6.0_x, precision))
-                          && same(expanded[MultiIndex{1u, 1u}], X(-6.0_x, -4.0_x, precision)); }, "uncertain reverse analytic weights");
+    ctx.check([&] { return same(expanded[MultiIndex{1u, 0u}], X(4.0_x, 6.0_x, precision)) && same(expanded[MultiIndex{2u, 1u}], X(4.0_x, 6.0_x, precision)) && same(expanded[MultiIndex{1u, 1u}], X(-6.0_x, -4.0_x, precision)); }, "uncertain reverse analytic weights");
     const B recovered = B::from_monomial(expanded, uncertain.degrees());
     ctx.check([&] { return refines(uncertain[MultiIndex{1u, 0u}], recovered[MultiIndex{1u, 0u}]); }, "uncertain round-trip coefficient enclosure");
     M uv(2u, zero_value);
     uv.expansion().append(mixed, one);
     const B non_dyadic = B::from_monomial(uv, MultiIndex{3u, 3u});
-    ctx.check([&] { return refines(X(Rational(1, 9), precision), non_dyadic[mixed])
-                          && refines(X(Rational(4, 9), precision), non_dyadic[MultiIndex{2u, 2u}])
-                          && refines(X(0.25_x, precision), non_dyadic(Vector<X>{half, half})); }, "outward separable non-dyadic transform");
+    ctx.check([&] { return refines(X(Rational(1, 9), precision), non_dyadic[mixed]) && refines(X(Rational(4, 9), precision), non_dyadic[MultiIndex{2u, 2u}]) && refines(X(0.25_x, precision), non_dyadic(Vector<X>{half, half})); }, "outward separable non-dyadic transform");
 }
 
 /** @brief Check partial calculus, strided fibres and the selected zero face. */
@@ -1536,51 +1445,30 @@ void test_tensor_calculus(Testing::Context& ctx, PrecisionType<X> precision) {
     const X quarter(0.25_x, precision);
     const B x = B::coordinate(3u, 0u, precision);
     const B y = B::coordinate(3u, 2u, precision);
-    const B p = sqr(x)*y + two_value*y + one;
+    const B p = sqr(x) * y + two_value * y + one;
     const Vector<X> point{half, quarter, half};
     // p(u,w,v)=1+(u^2+2)*v.
     const B dx = derivative(p, 0u);
     const B dy = derivative(p, 2u);
-    ctx.check([&] { return p.degrees() == MultiIndex{2u, 0u, 1u}
-                          && dx.degrees() == MultiIndex{1u, 0u, 1u}
-                          && dy.degrees() == MultiIndex{2u, 0u, 0u}; }, "partial derivative degree");
-    ctx.check([&] { return same(dx[MultiIndex{1u, 0u, 1u}], two_value)
-                          && same(dx[MultiIndex{0u, 0u, 1u}], zero_value)
-                          && same(dy[MultiIndex{0u, 0u, 0u}], two_value)
-                          && same(dy[MultiIndex{2u, 0u, 0u}], X(3u, precision)); }, "analytic partial derivative coefficients");
-    ctx.check([&] { return same(dx(point), half) && same(dy(point), X(2.25_x, precision))
-                          && same(derivative(dx, 2u)(point), one)
-                          && same(derivative(dy, 0u)(point), one); }, "analytic partials and commuting mixed derivatives");
+    ctx.check([&] { return p.degrees() == MultiIndex{2u, 0u, 1u} && dx.degrees() == MultiIndex{1u, 0u, 1u} && dy.degrees() == MultiIndex{2u, 0u, 0u}; }, "partial derivative degree");
+    ctx.check([&] { return same(dx[MultiIndex{1u, 0u, 1u}], two_value) && same(dx[MultiIndex{0u, 0u, 1u}], zero_value) && same(dy[MultiIndex{0u, 0u, 0u}], two_value) && same(dy[MultiIndex{2u, 0u, 0u}], X(3u, precision)); }, "analytic partial derivative coefficients");
+    ctx.check([&] { return same(dx(point), half) && same(dy(point), X(2.25_x, precision)) && same(derivative(dx, 2u)(point), one) && same(derivative(dy, 0u)(point), one); }, "analytic partials and commuting mixed derivatives");
     const B inactive = derivative(p, 1u);
-    ctx.check([&] { return inactive.degrees() == p.degrees() && same(inactive(point), zero_value)
-                          && same(inactive[MultiIndex{2u, 0u, 1u}], zero_value); }, "inactive-axis derivative preserves other degrees");
+    ctx.check([&] { return inactive.degrees() == p.degrees() && same(inactive(point), zero_value) && same(inactive[MultiIndex{2u, 0u, 1u}], zero_value); }, "inactive-axis derivative preserves other degrees");
     const B primitive = antiderivative(p, 2u);
-    ctx.check([&] { return primitive.degrees() == MultiIndex{2u, 0u, 2u}
-                          && same(primitive[MultiIndex{0u, 0u, 0u}], zero_value)
-                          && same(primitive[MultiIndex{2u, 0u, 0u}], zero_value)
-                          && same(primitive[MultiIndex{2u, 0u, 1u}], half)
-                          && same(primitive[MultiIndex{2u, 0u, 2u}], X(2.5_x, precision)); }, "partial primitive control coefficients");
-    ctx.check([&] { return same(primitive(point), X(0.78125_x, precision))
-                          && same(primitive(Vector<X>{half, quarter, zero_value}), zero_value)
-                          && same(primitive(Vector<X>{one, one, zero_value}), zero_value); }, "analytic primitive and zero face");
+    ctx.check([&] { return primitive.degrees() == MultiIndex{2u, 0u, 2u} && same(primitive[MultiIndex{0u, 0u, 0u}], zero_value) && same(primitive[MultiIndex{2u, 0u, 0u}], zero_value) && same(primitive[MultiIndex{2u, 0u, 1u}], half) && same(primitive[MultiIndex{2u, 0u, 2u}], X(2.5_x, precision)); }, "partial primitive control coefficients");
+    ctx.check([&] { return same(primitive(point), X(0.78125_x, precision)) && same(primitive(Vector<X>{half, quarter, zero_value}), zero_value) && same(primitive(Vector<X>{one, one, zero_value}), zero_value); }, "analytic primitive and zero face");
     const B recovered = derivative(primitive, 2u);
-    ctx.check([&] { return recovered.degrees() == p.degrees() && same(recovered(point), p(point))
-                          && same(recovered[MultiIndex{2u, 0u, 1u}], p[MultiIndex{2u, 0u, 1u}]); }, "derivative of primitive");
+    ctx.check([&] { return recovered.degrees() == p.degrees() && same(recovered(point), p(point)) && same(recovered[MultiIndex{2u, 0u, 1u}], p[MultiIndex{2u, 0u, 1u}]); }, "derivative of primitive");
     const B anchored = antiderivative(dy, 2u);
-    ctx.check([&] { return same(anchored(point), p(point)-one); }, "primitive of derivative subtracts zero face");
+    ctx.check([&] { return same(anchored(point), p(point) - one); }, "primitive of derivative subtracts zero face");
     const B inactive_primitive = antiderivative(p, 1u);
-    ctx.check([&] { return inactive_primitive.degrees() == MultiIndex{2u, 1u, 1u}
-                          && same(inactive_primitive(point), quarter*p(point))
-                          && same(derivative(inactive_primitive, 1u)(point), p(point)); }, "integrate inactive coordinate");
+    ctx.check([&] { return inactive_primitive.degrees() == MultiIndex{2u, 1u, 1u} && same(inactive_primitive(point), quarter * p(point)) && same(derivative(inactive_primitive, 1u)(point), p(point)); }, "integrate inactive coordinate");
     const B first_primitive = antiderivative(x, 0u);
-    ctx.check([&] { return first_primitive.degrees() == MultiIndex{2u, 0u, 0u}
-                          && same(first_primitive(point), X(0.125_x, precision)); }, "contiguous first-axis primitive");
+    ctx.check([&] { return first_primitive.degrees() == MultiIndex{2u, 0u, 0u} && same(first_primitive(point), X(0.125_x, precision)); }, "contiguous first-axis primitive");
     B changed = p;
-    ctx.check([&] { return &(changed.antidifferentiate(2u)) == &changed
-                          && same(changed(point), primitive(point)); }, "in-place primitive");
-    ctx.check([&] { return &(changed.differentiate(2u)) == &changed
-                          && same(changed(point), p(point)) && changed.precision() == precision
-                          && same(p(point), X(2.125_x, precision)); }, "in-place derivative and source independence");
+    ctx.check([&] { return &(changed.antidifferentiate(2u)) == &changed && same(changed(point), primitive(point)); }, "in-place primitive");
+    ctx.check([&] { return &(changed.differentiate(2u)) == &changed && same(changed(point), p(point)) && changed.precision() == precision && same(p(point), X(2.125_x, precision)); }, "in-place derivative and source independence");
     const B scalar = B::constant(MultiIndex::zero(0u), one);
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, derivative(scalar, 0u));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, antiderivative(scalar, 0u));
@@ -1606,26 +1494,19 @@ void test_tensor_validated_calculus(Testing::Context& ctx, PrecisionType<X> prec
     p.set_coefficient(MultiIndex{1u, 0u}, X(-2.0_x, -1.0_x, precision));
     p.set_coefficient(MultiIndex{1u, 1u}, X(2.0_x, 3.0_x, precision));
     const B dy = derivative(p, 1u);
-    ctx.check([&] { return same(dy[MultiIndex{0u, 0u}], X(1.0_x, 3.0_x, precision))
-                          && same(dy[MultiIndex{1u, 0u}], X(3.0_x, 5.0_x, precision)); }, "uncertain derivative coefficients");
+    ctx.check([&] { return same(dy[MultiIndex{0u, 0u}], X(1.0_x, 3.0_x, precision)) && same(dy[MultiIndex{1u, 0u}], X(3.0_x, 5.0_x, precision)); }, "uncertain derivative coefficients");
     const B primitive = antiderivative(p, 1u);
-    ctx.check([&] { return same(primitive[MultiIndex{0u, 0u}], zero_value)
-                          && same(primitive[MultiIndex{1u, 0u}], zero_value)
-                          && same(primitive[MultiIndex{0u, 1u}], X(0.5_x, 1.0_x, precision))
-                          && same(primitive[MultiIndex{0u, 2u}], X(2.0_x, 3.0_x, precision))
-                          && same(primitive[MultiIndex{1u, 2u}], X(0.0_x, 1.0_x, precision)); }, "uncertain primitive coefficients");
+    ctx.check([&] { return same(primitive[MultiIndex{0u, 0u}], zero_value) && same(primitive[MultiIndex{1u, 0u}], zero_value) && same(primitive[MultiIndex{0u, 1u}], X(0.5_x, 1.0_x, precision)) && same(primitive[MultiIndex{0u, 2u}], X(2.0_x, 3.0_x, precision)) && same(primitive[MultiIndex{1u, 2u}], X(0.0_x, 1.0_x, precision)); }, "uncertain primitive coefficients");
     const B recovered = derivative(primitive, 1u);
     for (DegreeType i = 0u; i <= 1u; ++i) {
         for (DegreeType j = 0u; j <= 1u; ++j) {
-            const MultiIndex index{i,j};
+            const MultiIndex index{i, j};
             ctx.check([&] { return refines(p[index], recovered[index]); }, "derivative of interval primitive encloses source");
         }
     }
     const B constant = B::constant(MultiIndex{1u, 2u}, X(1u, precision));
     const B non_dyadic = antiderivative(constant, 1u);
-    ctx.check([&] { return refines(X(Rational(1, 3), precision), non_dyadic[MultiIndex{0u, 1u}])
-                          && refines(X(Rational(2, 3), precision), non_dyadic[MultiIndex{1u, 2u}])
-                          && refines(half, non_dyadic(Vector<X>{half, half})); }, "outward non-dyadic strided primitive");
+    ctx.check([&] { return refines(X(Rational(1, 3), precision), non_dyadic[MultiIndex{0u, 1u}]) && refines(X(Rational(2, 3), precision), non_dyadic[MultiIndex{1u, 2u}]) && refines(half, non_dyadic(Vector<X>{half, half})); }, "outward non-dyadic strided primitive");
 }
 
 /** @brief Native tensor composition and separable affine pullback in the same coordinates. */
@@ -1640,50 +1521,40 @@ void test_tensor_composition(Testing::Context& ctx, PrecisionType<X> precision) 
     const X quarter(0.25_x, precision);
     const B x = B::coordinate(2u, 0u, precision);
     const B y = B::coordinate(2u, 1u, precision);
-    const B p = sqr(x) + two_value*y + one;
+    const B p = sqr(x) + two_value * y + one;
     const B s = B::coordinate(3u, 2u, precision);
     const B t = B::coordinate(3u, 0u, precision);
     const Vector<B> maps{s, sqr(t)};
     const B q = compose(p, maps);
     const Vector<X> point{half, one, quarter};
-    ctx.check([&] { return q.degrees() == MultiIndex{2u, 0u, 2u} && q.number_of_terms() == 9u
-                          && same(q[MultiIndex{2u, 0u, 2u}], X(4u, precision)); }, "anisotropic composition across dimensions");
-    ctx.check([&] { return same(q(point), X(1.5625_x, precision))
-                          && same(q(point), p(Vector<X>{quarter, quarter})); }, "analytic tensor composition");
-    const B mixed = compose(x*y, Vector<B>{x, one-x});
-    ctx.check([&] { return mixed.degrees() == MultiIndex{2u, 0u}
-                          && same(mixed[MultiIndex{1u, 0u}], half)
-                          && same(mixed(Vector<X>{half, quarter}), quarter); }, "overlapping inner axis");
+    ctx.check([&] { return q.degrees() == MultiIndex{2u, 0u, 2u} && q.number_of_terms() == 9u && same(q[MultiIndex{2u, 0u, 2u}], X(4u, precision)); }, "anisotropic composition across dimensions");
+    ctx.check([&] { return same(q(point), X(1.5625_x, precision)) && same(q(point), p(Vector<X>{quarter, quarter})); }, "analytic tensor composition");
+    const B mixed = compose(x * y, Vector<B>{x, one - x});
+    ctx.check([&] { return mixed.degrees() == MultiIndex{2u, 0u} && same(mixed[MultiIndex{1u, 0u}], half) && same(mixed(Vector<X>{half, quarter}), quarter); }, "overlapping inner axis");
     const U u = U::coordinate(precision);
-    const U univariate = compose(x*y, Vector<U>{u, one-u});
-    ctx.check([&] { return univariate.degree() == 2u && same(univariate[1u], half)
-                          && same(univariate(half), quarter); }, "tensor to univariate composition");
-    const B lifted = compose(sqr(u), x*y);
-    ctx.check([&] { return lifted.degrees() == MultiIndex{2u, 2u}
-                          && same(lifted(Vector<X>{half, half}), X(0.0625_x, precision)); }, "univariate to tensor composition");
+    const U univariate = compose(x * y, Vector<U>{u, one - u});
+    ctx.check([&] { return univariate.degree() == 2u && same(univariate[1u], half) && same(univariate(half), quarter); }, "tensor to univariate composition");
+    const B lifted = compose(sqr(u), x * y);
+    ctx.check([&] { return lifted.degrees() == MultiIndex{2u, 2u} && same(lifted(Vector<X>{half, half}), X(0.0625_x, precision)); }, "univariate to tensor composition");
     const B zero = compose(B(p.degrees(), precision), maps);
     ctx.check([&] { return zero.degrees() == q.degrees() && same(zero(point), zero_value); }, "zero composition retains target shape");
     const B scalar = B::constant(MultiIndex::zero(0u), two_value);
     const Vector<B> empty(0u, B(3u, precision));
     const B constant = compose(scalar, empty);
-    ctx.check([&] { return constant.degrees() == MultiIndex::zero(3u) && same(constant(point), two_value)
-                          && same(compose(scalar, Vector<U>(0u, U(precision)))(half), two_value); }, "empty outer dimension and prototypes");
+    ctx.check([&] { return constant.degrees() == MultiIndex::zero(3u) && same(constant(point), two_value) && same(compose(scalar, Vector<U>(0u, U(precision)))(half), two_value); }, "empty outer dimension and prototypes");
     const Vector<B> constants{B::constant(MultiIndex::zero(0u), half), B::constant(MultiIndex::zero(0u), quarter)};
     const B scalar_result = compose(p, constants);
-    ctx.check([&] { return scalar_result.argument_size() == 0u
-                          && same(scalar_result(Vector<X>(0u, zero_value)), X(1.75_x, precision)); }, "zero-dimensional inner box");
+    ctx.check([&] { return scalar_result.argument_size() == 0u && same(scalar_result(Vector<X>(0u, zero_value)), X(1.75_x, precision)); }, "zero-dimensional inner box");
     const Vector<X> arg{half, quarter};
     const Vector<X> offsets{quarter, one};
     const Vector<X> scales{half, -one};
     const B restricted = affine_restrict(p, offsets, scales);
-    ctx.check([&] { return restricted.degrees() == p.degrees() && same(restricted(arg), X(2.75_x, precision))
-                          && same(restricted(arg), p(Vector<X>{half, X(0.75_x, precision)})); }, "anisotropic affine restriction and reversed axis");
+    ctx.check([&] { return restricted.degrees() == p.degrees() && same(restricted(arg), X(2.75_x, precision)) && same(restricted(arg), p(Vector<X>{half, X(0.75_x, precision)})); }, "anisotropic affine restriction and reversed axis");
     const B collapsed = p.affine_restrict(Vector<X>{quarter, zero_value}, Vector<X>{zero_value, one});
     ctx.check([&] { return collapsed.degrees() == p.degrees() && same(collapsed(arg), X(1.5625_x, precision)); }, "collapsed axis retains representation degree");
     const B extended = p.affine_restrict(Vector<X>{one, zero_value}, Vector<X>{one, one});
     ctx.check([&] { return same(extended(arg), X(3.75_x, precision)); }, "affine polynomial extrapolation");
-    ctx.check([&] { return same(p.affine_restrict(Vector<X>{zero_value, zero_value}, Vector<X>{one, one})(arg), p(arg))
-                          && same(scalar.affine_restrict(Vector<X>(0u, zero_value), Vector<X>(0u, zero_value))(Vector<X>(0u, zero_value)), two_value); }, "identity and zero-dimensional affine pullback");
+    ctx.check([&] { return same(p.affine_restrict(Vector<X>{zero_value, zero_value}, Vector<X>{one, one})(arg), p(arg)) && same(scalar.affine_restrict(Vector<X>(0u, zero_value), Vector<X>(0u, zero_value))(Vector<X>(0u, zero_value)), two_value); }, "identity and zero-dimensional affine pullback");
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compose(p, empty));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compose(p, Vector<U>{u}));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.affine_restrict(Vector<X>{zero_value}, scales));
@@ -1703,15 +1574,12 @@ void test_tensor_validated_composition(Testing::Context& ctx, PrecisionType<X> p
     const X half(0.5_x, precision);
     const B x = B::coordinate(2u, 0u, precision);
     const B y = B::coordinate(2u, 1u, precision);
-    const B p = x*y;
-    const B q = compose(p, Vector<B>{x*X(1.0_x, 2.0_x, precision), y});
-    ctx.check([&] { return refines(X(1.0_x, 2.0_x, precision), q[MultiIndex{1u, 1u}])
-                          && refines(X(0.25_x, 0.5_x, precision), q(Vector<X>{half, half})); }, "uncertain inner tensor enclosure");
+    const B p = x * y;
+    const B q = compose(p, Vector<B>{x * X(1.0_x, 2.0_x, precision), y});
+    ctx.check([&] { return refines(X(1.0_x, 2.0_x, precision), q[MultiIndex{1u, 1u}]) && refines(X(0.25_x, 0.5_x, precision), q(Vector<X>{half, half})); }, "uncertain inner tensor enclosure");
     const B cubic = B::basis(MultiIndex{2u, 0u}, MultiIndex{0u, 0u}, precision);
     const B product = compose(p, Vector<B>{x, cubic});
-    ctx.check([&] { return product.degrees() == MultiIndex{3u, 0u}
-                          && refines(X(Rational(1, 3), precision), product[MultiIndex{1u, 0u}])
-                          && refines(X(0.125_x, precision), product(Vector<X>{half, half})); }, "non-dyadic composition weight");
+    ctx.check([&] { return product.degrees() == MultiIndex{3u, 0u} && refines(X(Rational(1, 3), precision), product[MultiIndex{1u, 0u}]) && refines(X(0.125_x, precision), product(Vector<X>{half, half})); }, "non-dyadic composition weight");
     const B pulled = p.affine_restrict(Vector<X>{X(0.0_x, 0.25_x, precision), zero_value}, Vector<X>{half, one});
     ctx.check([&] { return refines(X(0.125_x, 0.25_x, precision), pulled(Vector<X>{half, half})); }, "uncertain affine pullback enclosure");
 }
@@ -1748,51 +1616,35 @@ void test_tensor_degree_reduction(Testing::Context& ctx, PrecisionType<X> precis
     const MultiIndex linear{1u, 0u, 1u};
     const B x = B::coordinate(3u, 0u, precision);
     const B y = B::coordinate(3u, 2u, precision);
-    const B p = x*y;
+    const B p = x * y;
     const B elevated = p.elevate_degree(original);
     const Vector<X> point{half, one, quarter};
     const auto identity = elevated.reduce_degree(original);
-    ctx.check([&] { return identity.first.degrees() == original
-                          && same(identity.first[MultiIndex{1u, 0u, 1u}], quarter)
-                          && same(identity.second, mag(zero_value)); }, "unchanged tensor degree");
+    ctx.check([&] { return identity.first.degrees() == original && same(identity.first[MultiIndex{1u, 0u, 1u}], quarter) && same(identity.second, mag(zero_value)); }, "unchanged tensor degree");
     const auto axis = elevated.reduce_degree(2u, 1u);
-    ctx.check([&] { return axis.first.degrees() == MultiIndex{2u, 0u, 1u}
-                          && same(axis.first[MultiIndex{1u, 0u, 1u}], half)
-                          && same(axis.first(point), p(point))
-                          && same(axis.second, mag(zero_value)); }, "exact strided inverse elevation");
+    ctx.check([&] { return axis.first.degrees() == MultiIndex{2u, 0u, 1u} && same(axis.first[MultiIndex{1u, 0u, 1u}], half) && same(axis.first(point), p(point)) && same(axis.second, mag(zero_value)); }, "exact strided inverse elevation");
     const auto reduced = elevated.reduce_degree(linear);
-    ctx.check([&] { return reduced.first.degrees() == linear && reduced.first.number_of_terms() == 4u
-                          && same(reduced.first[linear], one) && same(reduced.first(point), p(point))
-                          && same(reduced.second, mag(zero_value)); }, "two-axis exact reduction");
+    ctx.check([&] { return reduced.first.degrees() == linear && reduced.first.number_of_terms() == 4u && same(reduced.first[linear], one) && same(reduced.first(point), p(point)) && same(reduced.second, mag(zero_value)); }, "two-axis exact reduction");
     const auto scalar = p.reduce_degree(MultiIndex::zero(3u));
-    ctx.check([&] { return scalar.first.degrees() == MultiIndex::zero(3u)
-                          && same(scalar.first(point), quarter)
-                          && same(scalar.second, mag(X(0.75_x, precision))); }, "final residual rather than sum of axis bounds");
+    ctx.check([&] { return scalar.first.degrees() == MultiIndex::zero(3u) && same(scalar.first(point), quarter) && same(scalar.second, mag(X(0.75_x, precision))); }, "final residual rather than sum of axis bounds");
     const B bump = B::basis(original, MultiIndex{1u, 0u, 1u}, precision);
     const auto lower = bump.reduce_degree(0u, 1u);
-    ctx.check([&] { return lower.first.degrees() == MultiIndex{1u, 0u, 2u}
-                          && same(lower.first(point), zero_value)
-                          && same(lower.second, mag(one)); }, "nonzero tensor residual");
+    ctx.check([&] { return lower.first.degrees() == MultiIndex{1u, 0u, 2u} && same(lower.first(point), zero_value) && same(lower.second, mag(one)); }, "nonzero tensor residual");
     const auto zero = B(original, precision).reduce_degree(linear);
-    ctx.check([&] { return zero.first.degrees() == linear
-                          && same(zero.first(point), zero_value) && same(zero.second, mag(zero_value)); }, "dense zero reduction");
+    ctx.check([&] { return zero.first.degrees() == linear && same(zero.first(point), zero_value) && same(zero.second, mag(zero_value)); }, "dense zero reduction");
     const auto constant = B::constant(original, one).reduce_degree(MultiIndex::zero(3u));
     ctx.check([&] { return same(constant.first(point), one) && same(constant.second, mag(zero_value)); }, "constant tensor reduction");
     const auto inactive = elevated.reduce_degree(1u, 0u);
     ctx.check([&] { return inactive.first.degrees() == original && same(inactive.second, mag(zero_value)); }, "unchanged inactive axis");
     const B dimension_zero = B::constant(MultiIndex::zero(0u), one);
     const auto unchanged = dimension_zero.reduce_degree(MultiIndex::zero(0u));
-    ctx.check([&] { return unchanged.first.argument_size() == 0u
-                          && same(unchanged.first[MultiIndex::zero(0u)], one)
-                          && same(unchanged.second, mag(zero_value)); }, "zero-dimensional reduction");
+    ctx.check([&] { return unchanged.first.argument_size() == 0u && same(unchanged.first[MultiIndex::zero(0u)], one) && same(unchanged.second, mag(zero_value)); }, "zero-dimensional reduction");
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, dimension_zero.reduce_degree(0u, 0u));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, elevated.reduce_degree(3u, 0u));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, elevated.reduce_degree(0u, 3u));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, elevated.reduce_degree(MultiIndex{1u, 0u}));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, elevated.reduce_degree(MultiIndex{1u, 1u, 1u}));
-    ctx.check([&] { return elevated.degrees() == original && elevated.precision() == precision
-                          && reduced.first.precision() == precision
-                          && same(elevated[MultiIndex{1u, 0u, 1u}], quarter); }, "source and precision preserved");
+    ctx.check([&] { return elevated.degrees() == original && elevated.precision() == precision && reduced.first.precision() == precision && same(elevated[MultiIndex{1u, 0u, 1u}], quarter); }, "source and precision preserved");
 }
 
 /** @brief Check outward tensor residual certificates for uncertain and non-dyadic coefficients. */
@@ -1808,27 +1660,21 @@ void test_tensor_validated_degree_reduction(Testing::Context& ctx, PrecisionType
     uncertain.set_coefficient(MultiIndex{0u, 1u}, X(-1.0_x, 1.0_x, precision));
     uncertain.set_coefficient(MultiIndex{0u, 2u}, X(3.0_x, 4.0_x, precision));
     const auto unchanged = uncertain.reduce_degree(degrees);
-    ctx.check([&] { return same(unchanged.first[MultiIndex{0u, 1u}], uncertain[MultiIndex{0u, 1u}])
-                          && same(unchanged.second, mag(zero_value)); }, "identity is not independent interval subtraction");
+    ctx.check([&] { return same(unchanged.first[MultiIndex{0u, 1u}], uncertain[MultiIndex{0u, 1u}]) && same(unchanged.second, mag(zero_value)); }, "identity is not independent interval subtraction");
     const auto reduced = uncertain.reduce_degree(1u, 1u);
-    ctx.check([&] { return same(reduced.first[MultiIndex{0u, 0u}], uncertain[MultiIndex{0u, 0u}])
-                          && same(reduced.first[MultiIndex{0u, 1u}], uncertain[MultiIndex{0u, 2u}])
-                          && same(reduced.second, mag(X(4u, precision))); }, "analytic uncertain residual certificate");
+    ctx.check([&] { return same(reduced.first[MultiIndex{0u, 0u}], uncertain[MultiIndex{0u, 0u}]) && same(reduced.first[MultiIndex{0u, 1u}], uncertain[MultiIndex{0u, 2u}]) && same(reduced.second, mag(X(4u, precision))); }, "analytic uncertain residual certificate");
     const X remainder(-reduced.second.raw(), reduced.second.raw());
     const B residual = uncertain - reduced.first.elevate_degree(degrees);
     ctx.check([&] { return refines(range(residual), remainder); }, "whole-box residual hull included in certificate");
-    for (const X& v : {zero_value, half, one}) {
+    for (const X& v: {zero_value, half, one}) {
         const Vector<X> point{half, v};
         ctx.check([&] { return refines(uncertain(point), reduced.first(point) + remainder); }, "uncertain reduction point inclusion");
     }
     const B x = B::coordinate(2u, 0u, precision);
-    const B non_dyadic = B::basis(MultiIndex{0u, 3u}, MultiIndex{0u, 1u}, precision)
-                        * x * X(Rational(1, 3), precision);
+    const B non_dyadic = B::basis(MultiIndex{0u, 3u}, MultiIndex{0u, 1u}, precision) * x * X(Rational(1, 3), precision);
     const auto candidate = non_dyadic.reduce_degree(1u, 2u);
     const X reference_error(Rational(1, 6), precision);
-    ctx.check([&] { return candidate.first.degrees() == MultiIndex{1u, 2u}
-                          && refines(X(Rational(1, 4), precision), candidate.first[MultiIndex{1u, 1u}])
-                          && candidate.second.raw() >= reference_error.upper_raw(); }, "outward non-dyadic tensor residual");
+    ctx.check([&] { return candidate.first.degrees() == MultiIndex{1u, 2u} && refines(X(Rational(1, 4), precision), candidate.first[MultiIndex{1u, 1u}]) && candidate.second.raw() >= reference_error.upper_raw(); }, "outward non-dyadic tensor residual");
     const auto both = non_dyadic.reduce_degree(MultiIndex{0u, 2u});
     const X both_remainder(-both.second.raw(), both.second.raw());
     ctx.check([&] { return refines(range(non_dyadic - both.first), both_remainder); }, "final multi-axis residual certificate");
@@ -1839,20 +1685,18 @@ template<class X>
 void test_reduction_arity_parity(Testing::Context& ctx, PrecisionType<X> precision) {
     using U = UnivariateBernsteinPolynomial<X>;
     using B = MultivariateBernsteinPolynomial<X>;
-    for (SizeType n : {1u, 2u, 3u, 4u, 5u}) {
+    for (SizeType n: {1u, 2u, 3u, 4u, 5u}) {
         U scalar(n, precision);
         B tensor(MultiIndex{0u, static_cast<DegreeType>(n)}, precision);
         for (SizeType i = 0u; i <= n; ++i) {
-            const X value = X(static_cast<Nat>(i), precision) * X(0.25_x, precision)
-                            - X(0.5_x, precision);
+            const X value = X(static_cast<Nat>(i), precision) * X(0.25_x, precision) - X(0.5_x, precision);
             scalar.set_coefficient(i, value);
             tensor.set_coefficient(MultiIndex{0u, static_cast<DegreeType>(i)}, value);
         }
         for (SizeType target = 0u; target <= n; ++target) {
             const auto a = scalar.reduce_degree(target);
             const auto b = tensor.reduce_degree(1u, target);
-            ctx.check([&] { return b.first.degrees() == MultiIndex{0u, static_cast<DegreeType>(target)}
-                                  && a.first.degree() == target && same(a.second, b.second); },
+            ctx.check([&] { return b.first.degrees() == MultiIndex{0u, static_cast<DegreeType>(target)} && a.first.degree() == target && same(a.second, b.second); },
                       "scalar and inactive-axis tensor reduction certificates agree");
             for (SizeType i = 0u; i <= target; ++i) {
                 ctx.check([&] { return same(a.first[i], b.first[MultiIndex{0u, static_cast<DegreeType>(i)}]); },
@@ -1914,21 +1758,18 @@ void test_indexed_arity(Testing::Context& ctx, PrecisionType<X> precision) {
     ctx.check([&] { return p.degree() == 2u && p.number_of_terms() == 3u && p.precision() == precision; },
               "indexed polynomial elevation preserves scalar API");
     const auto reduced = p.reduce_degree(1u);
-    ctx.check([&] { return reduced.first.degree() == 1u && reduced.first.number_of_terms() == 2u
-                          && same(reduced.first(quarter), quarter); }, "indexed polynomial reduction restores scalar shape");
+    ctx.check([&] { return reduced.first.degree() == 1u && reduced.first.number_of_terms() == 2u && same(reduced.first(quarter), quarter); }, "indexed polynomial reduction restores scalar shape");
     const auto children = reduced.first.subdivide(half);
     ctx.check([&] { return same(children.first(one), half) && same(children.second(one), one); },
               "indexed polynomial subdivision remains callable");
     U primitive = antiderivative(x);
-    ctx.check([&] { return primitive.degree() == 2u && same(primitive(one), half)
-                          && same(derivative(primitive)(quarter), quarter); }, "indexed polynomial calculus retains scalar dimension");
+    ctx.check([&] { return primitive.degree() == 2u && same(primitive(one), half) && same(derivative(primitive)(quarter), quarter); }, "indexed polynomial calculus retains scalar dimension");
     const U shifted = one + x;
     ctx.check([&] { return same(shifted(half), X(1.5_x, precision)); }, "indexed polynomial shared scalar arithmetic");
     const U combined = x + shifted;
     ctx.check([&] { return same(combined(half), X(2u, precision)); }, "indexed polynomial shared binary arithmetic");
     U swept = U::constant(2u, quarter);
-    ctx.check([&] { return same(swept.sweep(mag(quarter)), mag(quarter)) && swept.degree() == 2u
-                          && same(swept(half), X(0u, precision)); }, "indexed polynomial shared sweep preserves degree");
+    ctx.check([&] { return same(swept.sweep(mag(quarter)), mag(quarter)) && swept.degree() == 2u && same(swept(half), X(0u, precision)); }, "indexed polynomial shared sweep preserves degree");
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, U(static_cast<SizeType>(std::numeric_limits<DegreeType>::max()) + 1u, precision));
 }
 
@@ -1950,22 +1791,16 @@ void test_tensor_sweeping(Testing::Context& ctx, PrecisionType<X> precision) {
     const auto discarded = p.sweep(mag(quarter));
     ctx.check([&] { return same(discarded, mag(quarter)); }, "maximum discarded magnitude, not sum");
     ctx.check([&] { return p.degrees() == degrees && p.number_of_terms() == 6u && p.precision() == precision; }, "anisotropic dense shape and precision preserved");
-    ctx.check([&] { return same(p[MultiIndex{0u, 0u, 0u}], zero_value)
-                          && same(p[MultiIndex{2u, 0u, 0u}], zero_value)
-                          && same(p[MultiIndex{1u, 0u, 1u}], one); }, "inclusive cutoff across strided coefficients");
+    ctx.check([&] { return same(p[MultiIndex{0u, 0u, 0u}], zero_value) && same(p[MultiIndex{2u, 0u, 0u}], zero_value) && same(p[MultiIndex{1u, 0u, 1u}], one); }, "inclusive cutoff across strided coefficients");
     ctx.check([&] { return same(p(Vector<X>{half, half, half}), quarter); }, "swept tensor evaluation");
-    ctx.check([&] { return same(original[MultiIndex{0u, 0u, 0u}], eighth)
-                          && same(original[MultiIndex{2u, 0u, 0u}], -quarter); }, "independent original copy");
+    ctx.check([&] { return same(original[MultiIndex{0u, 0u, 0u}], eighth) && same(original[MultiIndex{2u, 0u, 0u}], -quarter); }, "independent original copy");
     ctx.check([&] { return same(p.sweep(mag(quarter)), mag(zero_value)); }, "repeat sweep is idempotent");
     ctx.check([&] { return same(p.sweep(mag(zero_value)), mag(zero_value)) && same(p[MultiIndex{1u, 0u, 1u}], one); }, "zero cutoff preserves nonzero coefficients");
-    ctx.check([&] { return same(p.sweep(mag(one)), mag(one)) && p.degrees() == degrees
-                          && same(p(Vector<X>{half, half, half}), zero_value); }, "all coefficients swept, shape retained");
+    ctx.check([&] { return same(p.sweep(mag(one)), mag(one)) && p.degrees() == degrees && same(p(Vector<X>{half, half, half}), zero_value); }, "all coefficients swept, shape retained");
     B constant = B::constant(MultiIndex{2u, 0u}, -eighth);
-    ctx.check([&] { return same(constant.sweep(mag(quarter)), mag(eighth)) && constant.degrees() == MultiIndex{2u, 0u}
-                          && same(constant(Vector<X>{half, half}), zero_value); }, "elevated constant sweep");
+    ctx.check([&] { return same(constant.sweep(mag(quarter)), mag(eighth)) && constant.degrees() == MultiIndex{2u, 0u} && same(constant(Vector<X>{half, half}), zero_value); }, "elevated constant sweep");
     B scalar = B::constant(MultiIndex::zero(0u), quarter);
-    ctx.check([&] { return same(scalar.sweep(mag(quarter)), mag(quarter)) && scalar.argument_size() == 0u
-                          && scalar.number_of_terms() == 1u && same(scalar[MultiIndex::zero(0u)], zero_value); }, "zero-dimensional constant sweep");
+    ctx.check([&] { return same(scalar.sweep(mag(quarter)), mag(quarter)) && scalar.argument_size() == 0u && scalar.number_of_terms() == 1u && same(scalar[MultiIndex::zero(0u)], zero_value); }, "zero-dimensional constant sweep");
     // A one-axis tensor has the identical coefficient-space sweeping contract.
     using U = UnivariateBernsteinPolynomial<X>;
     U u(2u, precision);
@@ -1999,16 +1834,15 @@ void test_tensor_validated_sweeping(Testing::Context& ctx, PrecisionType<X> prec
     const B original = p;
     const auto error = p.sweep(mag(quarter));
     ctx.check([&] { return same(error, mag(quarter)) && same(p[MultiIndex{1u, 0u, 0u}], original[MultiIndex{1u, 0u, 0u}]); }, "whole magnitude retains wide zero-centered interval");
-    ctx.check([&] { return same(p[MultiIndex{0u, 0u, 0u}], zero_value)
-                          && same(p[MultiIndex{0u, 0u, 1u}], zero_value); }, "discard entire small intervals");
+    ctx.check([&] { return same(p[MultiIndex{0u, 0u, 0u}], zero_value) && same(p[MultiIndex{0u, 0u, 1u}], zero_value); }, "discard entire small intervals");
     const X remainder(-error.raw(), error.raw());
     // Unchanged uncertain coefficients cancel as the same coefficient, not as independent intervals.
     B residual(degrees, precision);
     residual.set_coefficient(MultiIndex{0u, 0u, 0u}, original[MultiIndex{0u, 0u, 0u}]);
     residual.set_coefficient(MultiIndex{0u, 0u, 1u}, original[MultiIndex{0u, 0u, 1u}]);
     ctx.check([&] { return refines(range(residual), remainder); }, "whole-box residual hull included in certificate");
-    for (const X& u : {zero_value, half, one}) {
-        for (const X& v : {zero_value, half, one}) {
+    for (const X& u: {zero_value, half, one}) {
+        for (const X& v: {zero_value, half, one}) {
             const Vector<X> point{u, half, v};
             ctx.check([&] { return refines(original(point), p(point) + remainder); }, "tensor point inclusion with discarded remainder");
         }
@@ -2016,8 +1850,7 @@ void test_tensor_validated_sweeping(Testing::Context& ctx, PrecisionType<X> prec
     const X third(Rational(1, 3), precision);
     B non_dyadic = B::constant(degrees, third);
     const auto non_dyadic_error = non_dyadic.sweep(mag(third));
-    ctx.check([&] { return non_dyadic_error.raw() >= third.upper_raw()
-                          && same(non_dyadic[MultiIndex{1u, 0u, 1u}], zero_value); }, "outward non-dyadic discarded magnitude");
+    ctx.check([&] { return non_dyadic_error.raw() >= third.upper_raw() && same(non_dyadic[MultiIndex{1u, 0u, 1u}], zero_value); }, "outward non-dyadic discarded magnitude");
 }
 
 } // namespace

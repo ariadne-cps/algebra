@@ -98,7 +98,7 @@ I BernsteinPolynomial<I, X>::_monomial_degrees(const Polynomial<I, X>& p) {
         return _checked_index(p.expansion().empty() ? 0u : static_cast<SizeType>(p.degree()));
     } else {
         I degrees = _zero_degrees(p.argument_size());
-        for (auto term : p.expansion()) {
+        for (auto term: p.expansion()) {
             const auto index = term.index();
             ARIADNE_PRECONDITION(index.size() == degrees.size());
             for (SizeType k = 0u; k < degrees.size(); ++k) {
@@ -125,7 +125,7 @@ auto BernsteinPolynomial<I, X>::_from_monomial(const Polynomial<I, X>& p, const 
         // u^k = sum_{i=k}^n C(i,k)/C(n,k) B_{i,n}(u).
         for (SizeType i = 0u; i <= target_degree; ++i) {
             const auto numerator = bernstein_binomial_row(i);
-            for (auto term : p.expansion()) {
+            for (auto term: p.expansion()) {
                 const SizeType k = static_cast<DegreeType>(term.index());
                 if (k <= i && not same(term.coefficient(), zero)) {
                     const Rational weight(numerator[k], denominator[k]);
@@ -144,7 +144,7 @@ auto BernsteinPolynomial<I, X>::_from_monomial(const Polynomial<I, X>& p, const 
         BernsteinPolynomial<I, X> result(target_degrees, zero.precision());
         // The dense buffer first holds monomial coefficients, including zeros.
         // Accumulate duplicates, irrespective of the source expansion order.
-        for (auto term : p.expansion()) {
+        for (auto term: p.expansion()) {
             if (not same(term.coefficient(), zero)) {
                 result._coefficients[result._offset(term.index())] += term.coefficient();
             }
@@ -189,8 +189,8 @@ void BernsteinPolynomial<I, X>::_transform_basis_axis(SizeType coordinate, Bool 
         weights.reserve(i + 1u);
         for (SizeType j = 0u; j <= i; ++j) {
             const Rational weight = to_bernstein
-                ? Rational(inner_binomial[j], outer_binomial[j])
-                : Rational(outer_binomial[i] * inner_binomial[j], Integer(1));
+                                      ? Rational(inner_binomial[j], outer_binomial[j])
+                                      : Rational(outer_binomial[i] * inner_binomial[j], Integer(1));
             weights.emplace_back(weight, pr);
         }
         for (SizeType f = 0u; f < fibres; ++f) {
@@ -381,8 +381,7 @@ void BernsteinPolynomial<I, X>::_elevate_fibre(const X* source, SizeType source_
         for (SizeType i = n; i > 0u; --i) {
             const X left_weight = X(static_cast<Nat>(i), pr) / denominator;
             const X right_weight = X(static_cast<Nat>(n + 1u - i), pr) / denominator;
-            target[i * target_stride] = left_weight * target[(i - 1u) * target_stride]
-                                        + right_weight * target[i * target_stride];
+            target[i * target_stride] = left_weight * target[(i - 1u) * target_stride] + right_weight * target[i * target_stride];
         }
     }
 }
@@ -438,7 +437,7 @@ auto BernsteinPolynomial<I, X>::_elevate_axis(SizeType coordinate, SizeType targ
         const SizeType source_start = (f / stride) * (stride * (n + 1u)) + f % stride;
         const SizeType target_start = (f / stride) * (stride * (target_degree + 1u)) + f % stride;
         _elevate_fibre(_coefficients.data() + source_start, stride, n,
-                                                 result._coefficients.data() + target_start, stride, target_degree);
+                       result._coefficients.data() + target_start, stride, target_degree);
     }
     return result;
 }
@@ -742,13 +741,11 @@ auto BernsteinPolynomial<I, X>::_calculus(SizeType coordinate, Bool integrate) c
         const SizeType target_start = (f / stride) * (stride * extent) + f % stride;
         if (integrate) {
             for (SizeType i = 0u; i <= n; ++i) {
-                result._coefficients[target_start + (i + 1u) * stride]
-                    = result._coefficients[target_start + i * stride] + _coefficients[source_start + i * stride] / factor;
+                result._coefficients[target_start + (i + 1u) * stride] = result._coefficients[target_start + i * stride] + _coefficients[source_start + i * stride] / factor;
             }
         } else {
             for (SizeType i = 0u; i < n; ++i) {
-                result._coefficients[target_start + i * stride]
-                    = factor * (_coefficients[source_start + (i + 1u) * stride] - _coefficients[source_start + i * stride]);
+                result._coefficients[target_start + i * stride] = factor * (_coefficients[source_start + (i + 1u) * stride] - _coefficients[source_start + i * stride]);
             }
         }
     }
@@ -797,7 +794,7 @@ auto BernsteinPolynomial<I, X>::compose(const Argument<BernsteinPolynomial>& inn
         const auto complement = X(1u, pr) - argument;
         std::vector<BernsteinPolynomial<I, X>> work;
         work.reserve(this->number_of_terms());
-        for (const X& coefficient : this->_coefficients) {
+        for (const X& coefficient: this->_coefficients) {
             work.push_back(constant(0u, X(coefficient, pr)));
         }
         // Each level increases the representation degree by m. Both summands
@@ -825,7 +822,7 @@ auto BernsteinPolynomial<I, X>::compose(const Argument<BernsteinPolynomial>& inn
                 const SizeType previous = _axis_degree(target, k);
                 const SizeType m = inner[i].degree(k);
                 ARIADNE_PRECONDITION(m <= (std::numeric_limits<DegreeType>::max() - previous) / n);
-                _axis_degree(target, k) = static_cast<DegreeType>(previous + n*m);
+                _axis_degree(target, k) = static_cast<DegreeType>(previous + n * m);
             }
         }
         // Every intermediate representation is bounded componentwise by target.
@@ -833,7 +830,7 @@ auto BernsteinPolynomial<I, X>::compose(const Argument<BernsteinPolynomial>& inn
         const I zero_degrees = _zero_degrees(dim);
         std::vector<BernsteinPolynomial<I, X>> work;
         work.reserve(number_of_terms());
-        for (const X& coefficient : _coefficients) {
+        for (const X& coefficient: _coefficients) {
             work.emplace_back(_constant(zero_degrees, X(coefficient, pr)));
         }
         SizeType count = work.size();
@@ -859,7 +856,9 @@ auto BernsteinPolynomial<I, X>::compose(const Argument<BernsteinPolynomial>& inn
 }
 
 template<class I, class X>
-auto BernsteinPolynomial<I, X>::compose(const Vector<UnivariateBernsteinPolynomial<X>>& inner) const -> UnivariateBernsteinPolynomial<X> requires Same<I, MultiIndex> {
+auto BernsteinPolynomial<I, X>::compose(const Vector<UnivariateBernsteinPolynomial<X>>& inner) const -> UnivariateBernsteinPolynomial<X>
+    requires Same<I, MultiIndex>
+{
     ARIADNE_PRECONDITION(inner.size() == argument_size());
     const auto pr = inner.zero_element().precision();
     Vector<MultivariateBernsteinPolynomial<X>> lifted(inner.size(), MultivariateBernsteinPolynomial<X>(1u, pr));
@@ -909,7 +908,7 @@ auto BernsteinPolynomial<I, X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
     ARIADNE_PRECONDITION(cutoff.raw() >= 0);
     const X zero = this->zero_coefficient();
     auto discarded = mag(zero);
-    for (X& coefficient : _coefficients) {
+    for (X& coefficient: _coefficients) {
         const auto magnitude = mag(coefficient);
         if (magnitude.raw() <= cutoff.raw()) {
             if (magnitude.raw() > discarded.raw()) {
@@ -924,7 +923,7 @@ auto BernsteinPolynomial<I, X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
 template<class I, class X>
 auto BernsteinPolynomial<I, X>::sup_norm() const -> MagType<X> {
     auto result = mag(this->zero_coefficient());
-    for (const X& coefficient : _coefficients) {
+    for (const X& coefficient: _coefficients) {
         const auto magnitude = mag(coefficient);
         if (magnitude.raw() > result.raw()) {
             result = magnitude;
@@ -934,10 +933,12 @@ auto BernsteinPolynomial<I, X>::sup_norm() const -> MagType<X> {
 }
 
 template<class I, class X>
-X BernsteinPolynomial<I, X>::range() const requires Same<X, FloatBounds<PrecisionType>> {
+X BernsteinPolynomial<I, X>::range() const
+    requires Same<X, FloatBounds<PrecisionType>>
+{
     auto lower = _coefficients.front().lower_raw();
     auto upper = _coefficients.front().upper_raw();
-    for (const X& coefficient : _coefficients) {
+    for (const X& coefficient: _coefficients) {
         lower = min(lower, coefficient.lower_raw());
         upper = max(upper, coefficient.upper_raw());
     }

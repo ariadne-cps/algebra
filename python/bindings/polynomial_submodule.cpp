@@ -235,8 +235,9 @@ pybind11::class_<UnivariateChebyshevPolynomial<X>>
 
     chebyshev_class.def(pybind11::init<PR>());
     chebyshev_class.def(pybind11::init([](DegreeType degree, const pybind11::function& generator) {
-        return C(degree, [&generator](DegreeType k) { return generator(k).template cast<X>(); });
-    }), pybind11::arg("degree"), pybind11::arg("generator"));
+                            return C(degree, [&generator](DegreeType k) { return generator(k).template cast<X>(); });
+                        }),
+                        pybind11::arg("degree"), pybind11::arg("generator"));
     chebyshev_class.def_static("constant", (C (*)(const X&))&C::constant);
     chebyshev_class.def_static("constant", (C (*)(Number<typename X::Paradigm>, PR))&C::constant);
     chebyshev_class.def_static("coordinate", (C (*)(PR))&C::coordinate);
@@ -256,10 +257,8 @@ pybind11::class_<UnivariateChebyshevPolynomial<X>>
     chebyshev_class.def("antidifferentiate", &C::antidifferentiate, pybind11::arg("coordinate") = 0u,
                         pybind11::return_value_policy::reference_internal);
     chebyshev_class.def("affine_restrict", &C::affine_restrict);
-    module.def("derivative", [](const C& p, SizeType i) { return derivative(p, i); },
-               pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
-    module.def("antiderivative", [](const C& p, SizeType i) { return antiderivative(p, i); },
-               pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
+    module.def("derivative", [](const C& p, SizeType i) { return derivative(p, i); }, pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
+    module.def("antiderivative", [](const C& p, SizeType i) { return antiderivative(p, i); }, pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
     module.def("affine_restrict", [](const C& p, const X& a, const X& b) { return p.affine_restrict(a, b); });
 
     define_algebra(module, chebyshev_class);
@@ -322,11 +321,15 @@ void export_polynomial_composition_vector(pybind11::module& module, const std::s
     cls.def("__len__", &W::size);
     cls.def("zero_element", &W::zero_element);
     cls.def("__getitem__", [](const W& v, SizeType i) {
-        if (i >= v.size()) { throw pybind11::index_error(); }
+        if (i >= v.size()) {
+            throw pybind11::index_error();
+        }
         return C(v[i]);
     });
     cls.def("__setitem__", [](W& v, SizeType i, const C& p) {
-        if (i >= v.size()) { throw pybind11::index_error(); }
+        if (i >= v.size()) {
+            throw pybind11::index_error();
+        }
         const C prototype = v.zero_element();
         if (p.precision() != prototype.precision()) {
             throw pybind11::value_error("inner polynomial precision must match the vector prototype");
@@ -378,14 +381,12 @@ void export_bernstein_polynomial(pybind11::module& module) {
     if constexpr (Same<I, UniIndex>) {
         cls.def(pybind11::init<SizeType, PR>(), pybind11::arg("degree"), pybind11::arg("precision"));
         cls.def_static("coordinate", [](PR precision) { return B::coordinate(precision); });
-        cls.def_static("from_monomial", [](const P& p, SizeType degree) { return B::from_monomial(p, degree); },
-                       pybind11::arg("p"), pybind11::arg("target_degree"));
+        cls.def_static("from_monomial", [](const P& p, SizeType degree) { return B::from_monomial(p, degree); }, pybind11::arg("p"), pybind11::arg("target_degree"));
     } else {
         cls.def(pybind11::init<SizeType, PR>(), pybind11::arg("argument_size"), pybind11::arg("precision"));
         cls.def(pybind11::init<const I&, PR>(), pybind11::arg("degrees"), pybind11::arg("precision"));
         cls.def_static("coordinate", [](SizeType n, SizeType i, PR precision) { return B::coordinate(n, i, precision); });
-        cls.def_static("from_monomial", [](const P& p, const I& degrees) { return B::from_monomial(p, degrees); },
-                       pybind11::arg("p"), pybind11::arg("target_degrees"));
+        cls.def_static("from_monomial", [](const P& p, const I& degrees) { return B::from_monomial(p, degrees); }, pybind11::arg("p"), pybind11::arg("target_degrees"));
         cls.def("argument_size", &B::argument_size);
         cls.def("degrees", [](const B& p) { return I(p.degrees()); });
         cls.def("degree", [](const B& p, SizeType i) { return p.degree(i); }, pybind11::arg("coordinate"));
@@ -400,11 +401,17 @@ void export_bernstein_polynomial(pybind11::module& module) {
     cls.def("zero_coefficient", &B::zero_coefficient);
     const auto check_index = [](const B& p, D i) {
         if constexpr (Same<I, UniIndex>) {
-            if (i >= p.number_of_terms()) { throw pybind11::index_error(); }
+            if (i >= p.number_of_terms()) {
+                throw pybind11::index_error();
+            }
         } else {
-            if (i.size() != p.argument_size()) { throw pybind11::index_error(); }
+            if (i.size() != p.argument_size()) {
+                throw pybind11::index_error();
+            }
             for (SizeType k = 0u; k < i.size(); ++k) {
-                if (i[k] > p.degree(k)) { throw pybind11::index_error(); }
+                if (i[k] > p.degree(k)) {
+                    throw pybind11::index_error();
+                }
             }
         }
     };
@@ -419,40 +426,31 @@ void export_bernstein_polynomial(pybind11::module& module) {
     cls.def("set_coefficient", &B::set_coefficient);
     cls.def("__call__", [](const B& p, const A& x) { return p(x); });
     module.def("evaluate", [](const B& p, const A& x) { return evaluate(p, x); });
-    module.def("evaluate", [](const B& p, const typename B::template Argument<F>& x) { return evaluate(p, x); },
-               pybind11::arg("p"), pybind11::arg("x").noconvert());
-    module.def("evaluate", [](const B& p, const typename B::template Argument<Y>& x) { return evaluate(p, x); },
-               pybind11::arg("p"), pybind11::arg("x").noconvert());
+    module.def("evaluate", [](const B& p, const typename B::template Argument<F>& x) { return evaluate(p, x); }, pybind11::arg("p"), pybind11::arg("x").noconvert());
+    module.def("evaluate", [](const B& p, const typename B::template Argument<Y>& x) { return evaluate(p, x); }, pybind11::arg("p"), pybind11::arg("x").noconvert());
 
     if constexpr (Same<I, UniIndex>) {
         cls.def("elevate_degree", [](const B& p, SizeType degree) { return p.elevate_degree(degree); }, pybind11::arg("target_degree"));
         cls.def("reduce_degree", [](const B& p, SizeType degree) {
             auto result = p.reduce_degree(degree);
-            return pybind11::make_tuple(std::move(result.first), result.second);
-        }, pybind11::arg("target_degree"));
+            return pybind11::make_tuple(std::move(result.first), result.second); }, pybind11::arg("target_degree"));
         cls.def("subdivide", [](const B& p, const X& split) {
             auto children = p.subdivide(split);
-            return pybind11::make_tuple(std::move(children.first), std::move(children.second));
-        }, pybind11::arg("split"));
+            return pybind11::make_tuple(std::move(children.first), std::move(children.second)); }, pybind11::arg("split"));
         cls.def("compose", [](const B& p, const B& q) { return p.compose(q); });
         module.def("compose", [](const B& p, const B& q) { return compose(p, q); });
     } else {
-        cls.def("elevate_degree", [](const B& p, const I& degrees) { return p.elevate_degree(degrees); },
-                pybind11::arg("target_degrees"));
-        cls.def("elevate_degree", [](const B& p, SizeType i, SizeType degree) { return p.elevate_degree(i, degree); },
-                pybind11::arg("coordinate"), pybind11::arg("target_degree"));
+        cls.def("elevate_degree", [](const B& p, const I& degrees) { return p.elevate_degree(degrees); }, pybind11::arg("target_degrees"));
+        cls.def("elevate_degree", [](const B& p, SizeType i, SizeType degree) { return p.elevate_degree(i, degree); }, pybind11::arg("coordinate"), pybind11::arg("target_degree"));
         cls.def("reduce_degree", [](const B& p, const I& degrees) {
             auto result = p.reduce_degree(degrees);
-            return pybind11::make_tuple(std::move(result.first), result.second);
-        }, pybind11::arg("target_degrees"));
+            return pybind11::make_tuple(std::move(result.first), result.second); }, pybind11::arg("target_degrees"));
         cls.def("reduce_degree", [](const B& p, SizeType i, SizeType degree) {
             auto result = p.reduce_degree(i, degree);
-            return pybind11::make_tuple(std::move(result.first), result.second);
-        }, pybind11::arg("coordinate"), pybind11::arg("target_degree"));
+            return pybind11::make_tuple(std::move(result.first), result.second); }, pybind11::arg("coordinate"), pybind11::arg("target_degree"));
         cls.def("subdivide", [](const B& p, SizeType i, const X& split) {
             auto children = p.subdivide(i, split);
-            return pybind11::make_tuple(std::move(children.first), std::move(children.second));
-        }, pybind11::arg("coordinate"), pybind11::arg("split"));
+            return pybind11::make_tuple(std::move(children.first), std::move(children.second)); }, pybind11::arg("coordinate"), pybind11::arg("split"));
     }
     cls.def("affine_restrict", &B::affine_restrict);
     cls.def("differentiate", &B::differentiate, pybind11::arg("coordinate") = 0u,
@@ -462,10 +460,8 @@ void export_bernstein_polynomial(pybind11::module& module) {
     cls.def("sweep", &B::sweep, pybind11::arg("cutoff"));
     cls.def("sup_norm", &B::sup_norm);
     module.def("affine_restrict", [](const B& p, const A& a, const A& b) { return affine_restrict(p, a, b); });
-    module.def("derivative", [](const B& p, SizeType i) { return derivative(p, i); },
-               pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
-    module.def("antiderivative", [](const B& p, SizeType i) { return antiderivative(p, i); },
-               pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
+    module.def("derivative", [](const B& p, SizeType i) { return derivative(p, i); }, pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
+    module.def("antiderivative", [](const B& p, SizeType i) { return antiderivative(p, i); }, pybind11::arg("p"), pybind11::arg("coordinate") = 0u);
     module.def("sup_norm", [](const B& p) { return sup_norm(p); });
     if constexpr (Same<X, FloatBounds<PR>>) {
         cls.def("range", &B::range);

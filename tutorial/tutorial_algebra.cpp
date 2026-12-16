@@ -240,20 +240,20 @@ void show_polynomial_bases(typename X::PrecisionType precision) {
     const auto t2 = CU::basis(2u, precision);
     const auto t3 = CU::basis(3u, precision);
     show("T2", t2);
-    show("2*t^2-1", c*c*two-one);
+    show("2*t^2-1", c * c * two - one);
     show("T3(1/4)", t3(quarter));
-    const auto cp = t2+c;
+    const auto cp = t2 + c;
     show("univariate monomial conversion", CU::from_monomial(cp.to_monomial())(half));
     show("univariate derivative", derivative(cp)(half));
     show("univariate primitive", antiderivative(cp)(half));
     show("univariate affine pullback", cp.affine_restrict(quarter, half)(half));
     show("T2(T2(t)) at t=1/2", compose(t2, t2)(half));
-    auto cs = CU::basis(3u, precision)*quarter + c;
+    auto cs = CU::basis(3u, precision) * quarter + c;
     show("Chebyshev discarded magnitude", cs.sweep(CU::constant(quarter).sup_norm()));
     show("Chebyshev truncation bound", cs.truncate(0u));
     const auto cx = CM::coordinate(2u, 0u, precision);
     const auto cy = CM::coordinate(2u, 1u, precision);
-    const auto ct = CM::basis(MultiIndex{1u, 1u}, precision)+cx;
+    const auto ct = CM::basis(MultiIndex{1u, 1u}, precision) + cx;
     show("tensor value", ct(point));
     show("tensor monomial conversion", CM::from_monomial(ct.to_monomial())(point));
     show("tensor partial derivative", derivative(ct, 0u)(point));
@@ -285,7 +285,7 @@ void show_polynomial_bases(typename X::PrecisionType precision) {
 
     const auto bx = BM::coordinate(2u, 0u, precision);
     const auto by = BM::coordinate(2u, 1u, precision);
-    const auto bt = bx*by+bx;
+    const auto bt = bx * by + bx;
     show("tensor value", bt(point));
     show("tensor monomial conversion", BM::from_monomial(bt.to_monomial())(point));
     show("tensor partial derivative", derivative(bt, 0u)(point));

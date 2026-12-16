@@ -259,7 +259,6 @@ Void TestChebyshevPolynomial<X>::test_multivariate() {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), (x * y * y)(v), v[0] * v[1] * v[1]);
 }
 
-
 namespace {
 
 //! \brief Check zero arithmetic and structural degree without a common basis representation.
@@ -274,7 +273,7 @@ void test_zero_and_degree(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), empty.degree(), 0u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), constant.degree(), 0u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), basis.degree(), 3u);
-    for (const auto& zero : {empty * basis, basis * empty, empty * empty,
+    for (const auto& zero: {empty * basis, basis * empty, empty * empty,
                             empty * constant, constant * empty, sqr(empty)}) {
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.degree(), 0u);
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.precision(), precision);
@@ -295,7 +294,7 @@ void test_zero_and_degree(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), (first + second).degree(), 3u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), mixed.degree(), 5u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), mixed(argument), first(argument) * second(argument));
-    for (const auto& zero : {vector_empty * mixed, mixed * vector_empty, vector_empty * vector_empty, sqr(vector_empty)}) {
+    for (const auto& zero: {vector_empty * mixed, mixed * vector_empty, vector_empty * vector_empty, sqr(vector_empty)}) {
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.degree(), 0u);
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.argument_size(), 2u);
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.precision(), precision);
@@ -303,7 +302,6 @@ void test_zero_and_degree(PrecisionType<X> precision) {
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), zero.sup_norm(), mag(X(0u, precision)));
     }
 }
-
 
 //! \brief Construct and edit native coefficients without violating merge order.
 template<class X>
@@ -361,7 +359,6 @@ void test_native_coefficients(PrecisionType<X> precision) {
     multivariate_terms.append(mixed_index, one);
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), V{multivariate_terms});
 }
-
 
 //! \brief Verify scalar dispatch, zero and halving for either Chebyshev representation.
 template<class P, class X, class A>
@@ -426,7 +423,6 @@ void test_scalar_dispatch_and_basis(PrecisionType<X> precision) {
     }
 }
 
-
 //! \brief Check degree limits without evaluating high-degree basis polynomials.
 template<class X>
 void test_degree_limits(PrecisionType<X> precision) {
@@ -478,7 +474,9 @@ void test_maximum_degree_generator() {
     constexpr DegreeType limit = std::numeric_limits<DegreeType>::max();
     SizeType last_visits = 0u;
     std::function<X(DegreeType)> generator = [&](DegreeType index) {
-        if (index == limit) { ++last_visits; }
+        if (index == limit) {
+            ++last_visits;
+        }
         // Fail promptly rather than looping forever if a narrow counter wraps.
         ARIADNE_PRECONDITION(last_visits == 0u || index == limit);
         return X(index == limit ? 1u : 0u, dp);
@@ -489,7 +487,6 @@ void test_maximum_degree_generator() {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), generated.degree(), limit);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), generated[limit], X(1u, dp));
 }
-
 
 //! \brief Check enclosure inclusion and tightness for independent interval coefficients.
 template<class X>
@@ -576,7 +573,6 @@ void test_validated_coefficients(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), copied.argument_size(), 2u);
 }
 
-
 //! \brief Mixed raw arguments must retain validated coefficient enclosures.
 template<class X>
 void test_mixed_evaluation(PrecisionType<X> precision) {
@@ -627,7 +623,6 @@ void test_mixed_evaluation(PrecisionType<X> precision) {
     check_bounds(evaluate(V::constant(0u, uncertain), empty_argument), uncertain);
 }
 
-
 //! \brief Verify certified unit-domain ranges independently of interval recurrence evaluation.
 template<class X>
 void test_validated_range(PrecisionType<X> precision) {
@@ -657,7 +652,7 @@ void test_validated_range(PrecisionType<X> precision) {
     check_bounds(range(U::basis(4u, precision)), X(-1.0_x, 1.0_x, precision));
     check_bounds(range(-p), X(-15.0_x, -6.0_x, precision));
     check_bounds(range(hlf(p)), X(3.0_x, 7.5_x, precision));
-    for (const X& point : {X(-1, precision), X(-0.5_x, precision), zero_value, X(0.5_x, precision), one}) {
+    for (const X& point: {X(-1, precision), X(-0.5_x, precision), zero_value, X(0.5_x, precision), one}) {
         ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, point), range(p));
     }
     // Natural interval recurrence on a whole box may overestimate even T_4.
@@ -681,8 +676,8 @@ void test_validated_range(PrecisionType<X> precision) {
     check_bounds(range(hlf(q)), X(3.0_x, 7.5_x, precision));
     check_bounds(range(V(0u, precision)), zero_value);
     check_bounds(range(V::constant(0u, constant)), constant);
-    for (const X& s : {X(-1, precision), zero_value, X(0.5_x, precision), one}) {
-        for (const X& t : {X(-1, precision), X(-0.25_x, precision), one}) {
+    for (const X& s: {X(-1, precision), zero_value, X(0.5_x, precision), one}) {
+        for (const X& t: {X(-1, precision), X(-0.25_x, precision), one}) {
             const Vector<X> point{s, t};
             ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(q, point), range(q));
         }
@@ -699,7 +694,6 @@ void test_validated_range(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), range(p).precision(), precision);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), range(q).precision(), precision);
 }
-
 
 //! \brief Check both univariate basis conversions with exact dyadic coefficients.
 template<class X>
@@ -779,7 +773,7 @@ void test_validated_univariate_basis_conversion(PrecisionType<X> precision) {
     check_bounds(recovered[2u], a);
     check_bounds(recovered[0u], X(-2.0_x, 2.0_x, precision));
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, b, recovered[0u]);
-    for (const X& point : {X(-1, precision), X(-0.5_x, precision), X(0u, precision), X(0.5_x, precision), X(1u, precision)}) {
+    for (const X& point: {X(-1, precision), X(-0.5_x, precision), X(0u, precision), X(0.5_x, precision), X(1u, precision)}) {
         ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, point), horner_evaluate(monomial.expansion(), point));
         ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, point), evaluate(recovered, point));
     }
@@ -794,7 +788,6 @@ void test_validated_univariate_basis_conversion(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, third, restored[UniIndex(2u)]);
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(0u, precision), restored[UniIndex(0u)]);
 }
-
 
 //! \brief Check tensor basis coefficients, round trips, dimensions and evaluation.
 template<class X>
@@ -891,8 +884,8 @@ void test_validated_tensor_basis_conversion(PrecisionType<X> precision) {
     check_bounds(recovered[mixed], a);
     check_bounds(recovered[y_index], X(-1.0_x, 1.0_x, precision));
     check_bounds(recovered[origin], b);
-    for (const X& x : {X(-1, precision), X(0u, precision), X(0.5_x, precision), X(1u, precision)}) {
-        for (const X& y : {X(-1, precision), X(0.25_x, precision), X(1u, precision)}) {
+    for (const X& x: {X(-1, precision), X(0u, precision), X(0.5_x, precision), X(1u, precision)}) {
+        for (const X& y: {X(-1, precision), X(0.25_x, precision), X(1u, precision)}) {
             const Vector<X> point{x, y};
             ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, point), power_evaluate(monomial.expansion(), point));
             ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, point), evaluate(recovered, point));
@@ -906,14 +899,13 @@ void test_validated_tensor_basis_conversion(PrecisionType<X> precision) {
     const MultiIndex i22{2u, 2u};
     const MultiIndex i20{2u, 0u};
     const MultiIndex i02{0u, 2u};
-    for (const auto& index : {i22, i20, i02, origin}) {
+    for (const auto& index: {i22, i20, i02, origin}) {
         ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, twelfth, converted[index]);
     }
     const M restored = converted.to_monomial();
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, third, restored[i22]);
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(0u, precision), restored[origin]);
 }
-
 
 //! \brief Native derivatives and zero-anchored primitives in both representations.
 template<class X>
@@ -1052,7 +1044,6 @@ void test_validated_native_calculus(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, b, recovered[i11]);
 }
 
-
 //! \brief Check native univariate-outer composition into both polynomial algebras.
 template<class X>
 void test_univariate_composition(PrecisionType<X> precision) {
@@ -1151,7 +1142,6 @@ void test_validated_univariate_composition(PrecisionType<X> precision) {
     const U square_inner = compose(U::basis(2u, precision), uncertain_inner);
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(-1.0_x, -0.5_x, precision), evaluate(square_inner, point));
 }
-
 
 //! \brief Compose tensor-product outer polynomials into both native argument spaces.
 template<class X>
@@ -1278,7 +1268,6 @@ void test_validated_tensor_composition(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, X(-1.0_x, -0.5_x, precision), evaluate(compose(outer, uncertain_inner), point));
 }
 
-
 //! \brief Affine pullbacks preserve the selected coordinate map and sparse order.
 template<class X>
 void test_affine_restriction(PrecisionType<X> precision) {
@@ -1295,7 +1284,7 @@ void test_affine_restriction(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), restricted[0u], X(2.875_x, precision));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), restricted[1u], X(1.5_x, precision));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), restricted[2u], quarter);
-    for (const X& point : {X(-1, precision), zero_value, half, one}) {
+    for (const X& point: {X(-1, precision), zero_value, half, one}) {
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(restricted, point), evaluate(p, quarter + half * point));
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(p.affine_restrict(zero_value, -one), point), evaluate(p, -point));
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(p.affine_restrict(quarter, zero_value), point), evaluate(p, quarter));
@@ -1379,7 +1368,7 @@ void test_validated_affine_restriction(PrecisionType<X> precision) {
     check_bounds(restricted[0u], X(-2.125_x, -1.0_x, precision));
     check_bounds(restricted[1u], X(0.5_x, 2.0_x, precision));
     check_bounds(restricted[2u], X(0.5_x, 0.75_x, precision));
-    for (const X& point : {X(-1, precision), zero_value, half, X(1u, precision)}) {
+    for (const X& point: {X(-1, precision), zero_value, half, X(1u, precision)}) {
         ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(p, quarter + half * point), evaluate(restricted, point));
     }
     const X uncertain_shift(-0.25_x, 0.25_x, precision);
@@ -1492,7 +1481,7 @@ void test_validated_chebyshev_simplification(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), p[1u], wide);
     const auto total_error = high_error + small_error;
     const X remainder(-total_error.raw(), total_error.raw());
-    for (const X& point : {X(-1, precision), zero_value, X(0.5_x, precision), one}) {
+    for (const X& point: {X(-1, precision), zero_value, X(0.5_x, precision), one}) {
         ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(original, point), evaluate(p, point) + remainder);
     }
     const MultiIndex linear_index{1u, 0u};
@@ -1507,7 +1496,7 @@ void test_validated_chebyshev_simplification(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), tensor_small_error, small_error);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.number_of_terms(), 2u);
     ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), q[linear_index], wide);
-    for (const X& point : {X(-1, precision), zero_value, X(0.5_x, precision), one}) {
+    for (const X& point: {X(-1, precision), zero_value, X(0.5_x, precision), one}) {
         const Vector<X> argument{point, -point};
         ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, evaluate(original_tensor, argument), evaluate(q, argument) + remainder);
     }

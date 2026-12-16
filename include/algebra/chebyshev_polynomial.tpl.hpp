@@ -263,7 +263,7 @@ auto ChebyshevPolynomial<I, X>::from_monomial(const Polynomial<I, X>& p) -> Cheb
         for (auto term: p.expansion()) {
             coefficients[static_cast<DegreeType>(term.index())] += term.coefficient();
         }
-    
+
         // Expand x^k in the Chebyshev basis using x*T_0=T_1
         // and x*T_j=(T_{j-1}+T_{j+1})/2 for j>0.
         std::vector<X> power(degree + 1u, zero);
@@ -412,24 +412,32 @@ auto ChebyshevPolynomial<I, X>::affine_restrict(const Argument<X>& offset, const
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::_compose(const UnivariateChebyshevPolynomial<X>& q) const -> UnivariateChebyshevPolynomial<X> requires Same<I, UniIndex> {
+auto ChebyshevPolynomial<I, X>::_compose(const UnivariateChebyshevPolynomial<X>& q) const -> UnivariateChebyshevPolynomial<X>
+    requires Same<I, UniIndex>
+{
     return _compose_univariate(*this, q, UnivariateChebyshevPolynomial<X>(min(this->precision(), q.precision())));
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::_compose(const MultivariateChebyshevPolynomial<X>& q) const -> MultivariateChebyshevPolynomial<X> requires Same<I, UniIndex> {
+auto ChebyshevPolynomial<I, X>::_compose(const MultivariateChebyshevPolynomial<X>& q) const -> MultivariateChebyshevPolynomial<X>
+    requires Same<I, UniIndex>
+{
     return _compose_univariate(*this, q, MultivariateChebyshevPolynomial<X>(q.argument_size(), min(this->precision(), q.precision())));
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::_compose(const Vector<UnivariateChebyshevPolynomial<X>>& q) const -> UnivariateChebyshevPolynomial<X> requires Same<I, MultiIndex> {
+auto ChebyshevPolynomial<I, X>::_compose(const Vector<UnivariateChebyshevPolynomial<X>>& q) const -> UnivariateChebyshevPolynomial<X>
+    requires Same<I, MultiIndex>
+{
     ARIADNE_PRECONDITION(q.size() == this->argument_size());
     const auto pr = min(this->precision(), q.zero_element().precision());
     return _compose_tensor(*this, q, UnivariateChebyshevPolynomial<X>(pr));
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::_compose(const Vector<MultivariateChebyshevPolynomial<X>>& q) const -> MultivariateChebyshevPolynomial<X> requires Same<I, MultiIndex> {
+auto ChebyshevPolynomial<I, X>::_compose(const Vector<MultivariateChebyshevPolynomial<X>>& q) const -> MultivariateChebyshevPolynomial<X>
+    requires Same<I, MultiIndex>
+{
     ARIADNE_PRECONDITION(q.size() == this->argument_size());
     const auto prototype = q.zero_element();
     const auto pr = min(this->precision(), prototype.precision());
@@ -445,9 +453,9 @@ auto ChebyshevPolynomial<I, X>::differentiate(SizeType coordinate) -> ChebyshevP
         for (auto term: _terms) {
             if (not same(term.coefficient(), zero)) {
                 _differentiate_basis(static_cast<DegreeType>(term.index()), term.coefficient(),
-                    [&](DegreeType degree, const X& coefficient) {
-                        _accumulate_calculus_term(terms, degree, coefficient);
-                    });
+                                     [&](DegreeType degree, const X& coefficient) {
+                                         _accumulate_calculus_term(terms, degree, coefficient);
+                                     });
             }
         }
         ChebyshevPolynomial<I, X> result(this->precision());
@@ -466,10 +474,10 @@ auto ChebyshevPolynomial<I, X>::differentiate(SizeType coordinate) -> ChebyshevP
             if (not same(term.coefficient(), zero)) {
                 MultiIndex index = term.index();
                 _differentiate_basis(index[coordinate], term.coefficient(),
-                    [&](DegreeType degree, const X& coefficient) {
-                        index[coordinate] = degree;
-                        _accumulate_calculus_term(terms, index, coefficient);
-                    });
+                                     [&](DegreeType degree, const X& coefficient) {
+                                         index[coordinate] = degree;
+                                         _accumulate_calculus_term(terms, index, coefficient);
+                                     });
             }
         }
         ChebyshevPolynomial<I, X> result(this->argument_size(), this->precision());
@@ -492,9 +500,9 @@ auto ChebyshevPolynomial<I, X>::antidifferentiate(SizeType coordinate) -> Chebys
         for (auto term: _terms) {
             if (not same(term.coefficient(), zero)) {
                 _integrate_basis(static_cast<DegreeType>(term.index()), term.coefficient(),
-                    [&](DegreeType degree, const X& coefficient) {
-                        _accumulate_calculus_term(terms, degree, coefficient);
-                    });
+                                 [&](DegreeType degree, const X& coefficient) {
+                                     _accumulate_calculus_term(terms, degree, coefficient);
+                                 });
             }
         }
         ChebyshevPolynomial<I, X> result(this->precision());
@@ -514,10 +522,10 @@ auto ChebyshevPolynomial<I, X>::antidifferentiate(SizeType coordinate) -> Chebys
                 MultiIndex index = term.index();
                 ARIADNE_PRECONDITION(_checked_degree(index) < std::numeric_limits<DegreeType>::max());
                 _integrate_basis(index[coordinate], term.coefficient(),
-                    [&](DegreeType degree, const X& coefficient) {
-                        index[coordinate] = degree;
-                        _accumulate_calculus_term(terms, index, coefficient);
-                    });
+                                 [&](DegreeType degree, const X& coefficient) {
+                                     index[coordinate] = degree;
+                                     _accumulate_calculus_term(terms, index, coefficient);
+                                 });
             }
         }
         ChebyshevPolynomial<I, X> result(this->argument_size(), this->precision());
@@ -567,28 +575,36 @@ Void ChebyshevPolynomial<I, X>::set_coefficient(CoefficientIndex index, const X&
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::constant(const X& x) -> ChebyshevPolynomial<I, X> requires Same<I, UniIndex> {
+auto ChebyshevPolynomial<I, X>::constant(const X& x) -> ChebyshevPolynomial<I, X>
+    requires Same<I, UniIndex>
+{
     ChebyshevPolynomial<I, X> cmr(x.precision());
     cmr._terms.append(0u, x);
     return cmr;
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::constant(Number<P> c, PR pr) -> ChebyshevPolynomial<I, X> requires Same<I, UniIndex> {
+auto ChebyshevPolynomial<I, X>::constant(Number<P> c, PR pr) -> ChebyshevPolynomial<I, X>
+    requires Same<I, UniIndex>
+{
     ChebyshevPolynomial<I, X> cmr(pr);
     cmr._terms.append(0u, X(c, pr));
     return cmr;
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::coordinate(PR pr) -> ChebyshevPolynomial<I, X> requires Same<I, UniIndex> {
+auto ChebyshevPolynomial<I, X>::coordinate(PR pr) -> ChebyshevPolynomial<I, X>
+    requires Same<I, UniIndex>
+{
     ChebyshevPolynomial<I, X> cmr(pr);
     cmr._terms.append(1u, X(1, pr));
     return cmr;
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::basis(SizeType k, PR pr) -> ChebyshevPolynomial<I, X> requires Same<I, UniIndex> {
+auto ChebyshevPolynomial<I, X>::basis(SizeType k, PR pr) -> ChebyshevPolynomial<I, X>
+    requires Same<I, UniIndex>
+{
     ARIADNE_PRECONDITION(k <= std::numeric_limits<DegreeType>::max());
     ChebyshevPolynomial<I, X> cmr(pr);
     cmr._terms.append(static_cast<DegreeType>(k), X(1, pr));
@@ -596,28 +612,36 @@ auto ChebyshevPolynomial<I, X>::basis(SizeType k, PR pr) -> ChebyshevPolynomial<
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::constant(SizeType as, const X& c) -> ChebyshevPolynomial<I, X> requires Same<I, MultiIndex> {
+auto ChebyshevPolynomial<I, X>::constant(SizeType as, const X& c) -> ChebyshevPolynomial<I, X>
+    requires Same<I, MultiIndex>
+{
     ChebyshevPolynomial<I, X> cmr(as, c.precision());
     cmr._terms.append(MultiIndex::zero(as), c);
     return cmr;
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::constant(SizeType as, Number<P> c, PR pr) -> ChebyshevPolynomial<I, X> requires Same<I, MultiIndex> {
+auto ChebyshevPolynomial<I, X>::constant(SizeType as, Number<P> c, PR pr) -> ChebyshevPolynomial<I, X>
+    requires Same<I, MultiIndex>
+{
     ChebyshevPolynomial<I, X> cmr(as, pr);
     cmr._terms.append(MultiIndex::zero(as), X(c, pr));
     return cmr;
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::coordinate(SizeType as, SizeType i, PR pr) -> ChebyshevPolynomial<I, X> requires Same<I, MultiIndex> {
+auto ChebyshevPolynomial<I, X>::coordinate(SizeType as, SizeType i, PR pr) -> ChebyshevPolynomial<I, X>
+    requires Same<I, MultiIndex>
+{
     ChebyshevPolynomial<I, X> cmr(as, pr);
     cmr._terms.append(MultiIndex::unit(as, i), X(1, pr));
     return cmr;
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::basis(SizeType as, SizeType i, SizeType k, PR pr) -> ChebyshevPolynomial<I, X> requires Same<I, MultiIndex> {
+auto ChebyshevPolynomial<I, X>::basis(SizeType as, SizeType i, SizeType k, PR pr) -> ChebyshevPolynomial<I, X>
+    requires Same<I, MultiIndex>
+{
     ARIADNE_PRECONDITION(i < as);
     ARIADNE_PRECONDITION(k <= std::numeric_limits<DegreeType>::max());
     ChebyshevPolynomial<I, X> cmr(as, pr);
@@ -626,7 +650,9 @@ auto ChebyshevPolynomial<I, X>::basis(SizeType as, SizeType i, SizeType k, PR pr
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::basis(const MultiIndex& index, PR pr) -> ChebyshevPolynomial<I, X> requires Same<I, MultiIndex> {
+auto ChebyshevPolynomial<I, X>::basis(const MultiIndex& index, PR pr) -> ChebyshevPolynomial<I, X>
+    requires Same<I, MultiIndex>
+{
     static_cast<void>(_checked_degree(index));
     ChebyshevPolynomial<I, X> result(index.size(), pr);
     result._terms.append(index, X(1u, pr));
@@ -643,7 +669,9 @@ auto ChebyshevPolynomial<I, X>::create_constant(Number<P> c) -> ChebyshevPolynom
 }
 
 template<class I, class X>
-X ChebyshevPolynomial<I, X>::range() const requires Same<X, FloatBounds<PR>> {
+X ChebyshevPolynomial<I, X>::range() const
+    requires Same<X, FloatBounds<PR>>
+{
     X constant = this->zero_coefficient();
     MagType<X> radius = mag(this->zero_coefficient());
     for (auto term: this->_terms) {
@@ -776,12 +804,12 @@ auto ChebyshevPolynomial<I, X>::apply(Add, const ChebyshevPolynomial& cm1, const
             ++iter1;
             ++iter2;
         } else if ([&] {
-            if constexpr (Same<I, UniIndex>) {
-                return iter1->index() < iter2->index();
-            } else {
-                return reverse_lexicographic_less(iter1->index(), iter2->index());
-            }
-        }()) {
+                       if constexpr (Same<I, UniIndex>) {
+                           return iter1->index() < iter2->index();
+                       } else {
+                           return reverse_lexicographic_less(iter1->index(), iter2->index());
+                       }
+                   }()) {
             cmr._terms.append(iter1->index(), iter1->coefficient());
             ++iter1;
         } else { // iter1->index()>iter2->index()
@@ -838,7 +866,7 @@ auto ChebyshevPolynomial<I, X>::apply(Mul, const ChebyshevPolynomial& cm1, const
         PR pr = min(cm1.precision(), cm2.precision());
         ChebyshevPolynomial<I, X> result(n, pr);
         const X& z = result.zero_coefficient();
-    
+
         // T_i(t) T_j(t) = (T_{i+j}(t) + T_{|i-j|}(t))/2.
         // If either degree is zero, the two contributions coincide.
         std::map<MultiIndex, X, ReverseLexicographicLess> coefficients;
@@ -880,7 +908,7 @@ auto ChebyshevPolynomial<I, X>::apply(Mul, const ChebyshevPolynomial& cm1, const
                 accumulate(accumulate, 0u, product);
             }
         }
-    
+
         for (const auto& [index, coefficient]: coefficients) {
             if (not same(coefficient, z)) {
                 result._terms.append(index, coefficient);

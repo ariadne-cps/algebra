@@ -54,6 +54,7 @@ class BernsteinPolynomial {
     static_assert(Same<I, UniIndex> || Same<I, MultiIndex>);
     template<class J, class Y>
     friend class BernsteinPolynomial;
+
   public:
     using NumericType = X;
     using Paradigm = typename X::Paradigm;
@@ -71,7 +72,8 @@ class BernsteinPolynomial {
     BernsteinPolynomial(SizeType size, PrecisionType precision)
         : BernsteinPolynomial(_initial_degrees(size), precision) {}
     /** @brief Construct a scalar polynomial of degree zero. */
-    explicit BernsteinPolynomial(PrecisionType precision) requires Same<I, UniIndex>
+    explicit BernsteinPolynomial(PrecisionType precision)
+        requires Same<I, UniIndex>
         : BernsteinPolynomial(0u, precision) {}
     /** @brief Characteristics for a compatible zero; representation degrees may vary. */
     auto characteristics() const {
@@ -86,11 +88,15 @@ class BernsteinPolynomial {
         return _constant(_checked_index(degrees), coefficient);
     }
     /** @brief Construct the scalar identity coordinate. */
-    static BernsteinPolynomial coordinate(PrecisionType precision) requires Same<I, UniIndex> {
+    static BernsteinPolynomial coordinate(PrecisionType precision)
+        requires Same<I, UniIndex>
+    {
         return basis(1u, 1u, precision);
     }
     /** @brief Construct coordinate u_i at degree one on axis i and zero elsewhere. */
-    static BernsteinPolynomial coordinate(SizeType argument_size, SizeType i, PrecisionType precision) requires Same<I, MultiIndex> {
+    static BernsteinPolynomial coordinate(SizeType argument_size, SizeType i, PrecisionType precision)
+        requires Same<I, MultiIndex>
+    {
         ARIADNE_PRECONDITION(i < argument_size);
         const I index = I::unit(argument_size, i);
         return _basis(index, index, precision);
@@ -145,18 +151,22 @@ class BernsteinPolynomial {
      */
     template<class Y>
     friend auto evaluate(const BernsteinPolynomial& p, const Vector<Y>& argument) -> ArithmeticType<X, Y>
-        requires Same<I, MultiIndex> {
+        requires Same<I, MultiIndex>
+    {
         return p._evaluate(argument);
     }
     /** @brief Evaluate a scalar argument in the promoted arithmetic type. */
     template<class Y>
     friend auto evaluate(const BernsteinPolynomial& p, const Y& argument) -> ArithmeticType<X, Y>
-        requires Same<I, UniIndex> {
+        requires Same<I, UniIndex>
+    {
         return p._evaluate(argument);
     }
 
     /** @brief Elevate the selected axis without changing the other degrees. */
-    BernsteinPolynomial elevate_degree(SizeType coordinate, SizeType target_degree) const requires Same<I, MultiIndex> {
+    BernsteinPolynomial elevate_degree(SizeType coordinate, SizeType target_degree) const
+        requires Same<I, MultiIndex>
+    {
         return _elevate_axis(coordinate, target_degree);
     }
     /** @brief Elevate all axes to the requested componentwise larger multidegree. */
@@ -168,7 +178,9 @@ class BernsteinPolynomial {
      *  for Approximation it is an estimate.
      */
     std::pair<BernsteinPolynomial, MagType<X>>
-    reduce_degree(SizeType coordinate, SizeType target_degree) const requires Same<I, MultiIndex> {
+        reduce_degree(SizeType coordinate, SizeType target_degree) const
+        requires Same<I, MultiIndex>
+    {
         ARIADNE_PRECONDITION(coordinate < argument_size());
         ARIADNE_PRECONDITION(target_degree <= _axis_degree(_degrees, coordinate));
         I target(_degrees);
@@ -182,7 +194,7 @@ class BernsteinPolynomial {
      *  No optimality or derivative-error guarantee is made.
      */
     std::pair<BernsteinPolynomial, MagType<X>>
-    reduce_degree(DegreeArgument target_degrees) const {
+        reduce_degree(DegreeArgument target_degrees) const {
         return _reduce_degrees(_checked_index(target_degrees));
     }
     /** @brief Split one axis at t in [0,1], keeping all representation degrees.
@@ -191,12 +203,16 @@ class BernsteinPolynomial {
      *  Both children use minimum coefficient and split precision.
      */
     std::pair<BernsteinPolynomial, BernsteinPolynomial>
-    subdivide(SizeType coordinate, const X& split) const requires Same<I, MultiIndex> {
+        subdivide(SizeType coordinate, const X& split) const
+        requires Same<I, MultiIndex>
+    {
         return _subdivide_axis(coordinate, split);
     }
     /** @brief Split a scalar polynomial at the supplied point. */
     std::pair<BernsteinPolynomial, BernsteinPolynomial>
-    subdivide(const X& split) const requires Same<I, UniIndex> {
+        subdivide(const X& split) const
+        requires Same<I, UniIndex>
+    {
         return _subdivide_axis(0u, split);
     }
 
@@ -288,20 +304,22 @@ class BernsteinPolynomial {
     /** @brief Native substitution into a scalar result. */
     friend UnivariateBernsteinPolynomial<X> compose(const BernsteinPolynomial& p,
                                                     const Vector<UnivariateBernsteinPolynomial<X>>& inner)
-        requires Same<I, MultiIndex> {
+        requires Same<I, MultiIndex>
+    {
         return p.compose(inner);
     }
     /** @brief Compose a scalar outer polynomial with a tensor inner polynomial. */
     friend MultivariateBernsteinPolynomial<X> compose(const BernsteinPolynomial& p,
-                                                       const MultivariateBernsteinPolynomial<X>& q)
-        requires Same<I, UniIndex> {
+                                                      const MultivariateBernsteinPolynomial<X>& q)
+        requires Same<I, UniIndex>
+    {
         return _lift(p).compose(Vector<MultivariateBernsteinPolynomial<X>>{q});
     }
     /** @brief Pull back by u_i=offset_i+scale_i*s_i, retaining representation degrees. */
     BernsteinPolynomial affine_restrict(const Argument<X>& offset, const Argument<X>& scale) const;
     /** @brief Separable affine pullback. */
     friend BernsteinPolynomial affine_restrict(const BernsteinPolynomial& p,
-                                                const Argument<X>& offset, const Argument<X>& scale) {
+                                               const Argument<X>& offset, const Argument<X>& scale) {
         return p.affine_restrict(offset, scale);
     }
 
@@ -316,9 +334,12 @@ class BernsteinPolynomial {
     /** @brief Return the coefficient-based norm bound or estimate. */
     friend MagType<X> sup_norm(const BernsteinPolynomial& p) { return p.sup_norm(); }
     /** @brief Certified convex-hull enclosure on the unit box, for Bounds only. */
-    X range() const requires Same<X, FloatBounds<PrecisionType>>;
+    X range() const
+        requires Same<X, FloatBounds<PrecisionType>>;
     /** @brief Return the certified coefficient hull. */
-    friend X range(const BernsteinPolynomial& p) requires Same<X, FloatBounds<PrecisionType>> {
+    friend X range(const BernsteinPolynomial& p)
+        requires Same<X, FloatBounds<PrecisionType>>
+    {
         return p.range();
     }
 
@@ -402,19 +423,20 @@ class BernsteinPolynomial {
 
     /** @brief Evaluate a scalar argument using native promoted arithmetic. */
     template<class Y>
-    auto _evaluate(const Y& argument) const -> ArithmeticType<X, Y> requires Same<I, UniIndex> {
+    auto _evaluate(const Y& argument) const -> ArithmeticType<X, Y>
+        requires Same<I, UniIndex>
+    {
         using R = ArithmeticType<X, Y>;
         const auto recurrence = [&](const R& point, const R& complement, const auto& convert) -> R {
             std::vector<R> work;
             work.reserve(this->_coefficients.size());
-            for (const X& coefficient : this->_coefficients) {
+            for (const X& coefficient: this->_coefficients) {
                 work.emplace_back(convert(coefficient));
             }
             _evaluate_fibre(work.data(), work.size(), point, complement);
             return work.front();
         };
-        if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>)
-                      && requires { { argument.precision() } -> Same<PrecisionType>; }) {
+        if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>) && requires { { argument.precision() } -> Same<PrecisionType>; }) {
             const auto pr = min(this->precision(), argument.precision());
             // Promote before reducing precision, in particular for raw Float -> Bounds.
             const R point(R(argument), pr);
@@ -431,13 +453,15 @@ class BernsteinPolynomial {
 
     /** @brief Evaluate tensor arguments using native promoted arithmetic. */
     template<class Y>
-    auto _evaluate(const Vector<Y>& argument) const -> ArithmeticType<X, Y> requires Same<I, MultiIndex> {
+    auto _evaluate(const Vector<Y>& argument) const -> ArithmeticType<X, Y>
+        requires Same<I, MultiIndex>
+    {
         ARIADNE_PRECONDITION(argument.size() == argument_size());
         using R = ArithmeticType<X, Y>;
         const auto recurrence = [&](const auto& convert_coefficient, const auto& convert_point, const R& one) -> R {
             std::vector<R> work;
             work.reserve(_coefficients.size());
-            for (const X& coefficient : _coefficients) {
+            for (const X& coefficient: _coefficients) {
                 work.emplace_back(convert_coefficient(coefficient));
             }
             SizeType count = work.size();
@@ -461,8 +485,7 @@ class BernsteinPolynomial {
             return work.front();
         };
         const Y prototype = argument.zero_element();
-        if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>)
-                      && requires { { prototype.precision() } -> Same<PrecisionType>; }) {
+        if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>) && requires { { prototype.precision() } -> Same<PrecisionType>; }) {
             const auto pr = min(this->precision(), prototype.precision());
             // Promote before reducing precision, especially raw Float -> Bounds.
             return recurrence([&](const X& coefficient) { return R(R(coefficient), pr); },
