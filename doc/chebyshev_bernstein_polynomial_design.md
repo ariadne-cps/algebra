@@ -1731,3 +1731,31 @@ Proceed with this benchmark-only increment despite the incomplete
 Ubuntu gate, since the observed failure preceded compilation; its
 underlying dependency error is not diagnosed. New CI must verify
 all platforms. No performance measurements for the new workload yet.
+
+## 2026-12-16 — Coupled anisotropic benchmark and native arithmetic
+
+Reference 26f731acd688ebf9d7a4e99292d9007682211b11 passed macOS
+(49825309185), Ubuntu (49825309144), Sanitizers (49825309260),
+Coverage (49825309117) and Windows (49825309413). The maintainer
+returned polynomial_bases_results_v2.txt; the separable validated
+benchmark reaches the common target in 32/32 Bernstein cases (level 1)
+and 8/32 each for monomial and Chebyshev (degree 2). The plan records
+the measured timings and limitations, including the aligned extrema.
+
+Add half the product of shifted bumps plus one quarter of each
+of the first two factors, with mixed monomials, anisotropic degrees
+(2,4) and (2,4,6), and analytic range [0,1]. The sum is neither
+additively nor multiplicatively separable across axes (corner
+identities fail). Its maximizer is at alternating +/-1/3,
+deliberately not dyadic; the origin value is exactly
+((15/16)^(n*(n+1)/2)+15/16)/2.
+Compare conversion, evaluation, and the same uniform partition
+protocol with target [-1/64,1+1/64]; generalize the previous target
+to use the known upper extremum without changing the original cases.
+Measure native addition and multiplication with q=1+t_0*t_1,
+including output cardinality and independent point checks. Measure
+only arithmetic, not preparation or evaluation. Eight new numerical
+configurations; 48 arithmetic records. No kernel, binding, tutorial,
+dependency or workflow changes. No local execution or apply-format.
+Timing normalization, host metadata and adaptive bounding remain
+open. CI and actual measurements required before A4 closure.

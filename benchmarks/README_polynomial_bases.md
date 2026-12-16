@@ -73,3 +73,39 @@ fixed-level bound, not general proof of the numerical kernels.
 For this separable bump Bernstein should achieve the analytic hull
 after one bisection per axis in exact arithmetic. The measured
 validated excess and runtime are still required; no result is assumed.
+
+## Second workload: coupled anisotropic shifted bumps
+
+For physical coordinates t_i in [-1,1], with zero-based axes, let
+
+    s_i = (-1)^i
+    g_i(t_i) = 1 - ((3*t_i - s_i)/4)^2
+    f(t) = (product_i g_i(t_i)^(i+1))/2 + (g_0(t_0)+g_1(t_1))/4.
+
+The dimensions are 2 and 3, with per-axis degrees (2,4) and (2,4,6).
+The sum of a mixed product and additive terms is neither additively
+nor multiplicatively separable across the physical axes: at g_0,g_1
+in {0,1} and all other g_i=1 the four corner values are 0,1/4,1/4,1,
+which violate both separability identities. Each g_i lies in [0,1],
+vanishes at -s_i, and reaches 1 at s_i/3. The global range is [0,1],
+attained when all g_i are zero or all are one, respectively. The
+maximizer has non-dyadic coordinates, so no finite uniform dyadic
+partition places the maximum on all cell boundaries. At the common
+physical origin (unit coordinates 1/2), the analytic value is
+((15/16)^(n*(n+1)/2) + 15/16)/2. All input coefficients and this
+point reference are dyadic. Bernstein receives the same physical function after
+t=2*u-1. Conversion, evaluation and fixed-level bounding measurements
+retain the previous protocols and names under the new /coupled/ prefix.
+The target is [-1/64,1+1/64], with the same level budget.
+
+Measure native addition and multiplication with the distinct operand
+q(t)=1+t_0*t_1. It is converted before timing. The reference values
+at the physical origin are f(0)+1 and f(0), respectively. Report
+result coefficient count and point error/validated width, checking
+containment for validated arithmetic. No numerical evaluation,
+conversion, or reporting is included in arithmetic timing. These are
+eight additional DP/MP approximate/validated configurations, producing
+48 native arithmetic timing records, 24 evaluations, eight pairs of
+conversion timings, 12 ranges, 48 fixed-level partitions and 12 searches.
+The original separable workload remains unchanged in scope and labels.
+No actual benchmark results or claims of speedup yet.

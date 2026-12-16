@@ -209,7 +209,7 @@ X bernstein_partition_range(const BernsteinPolynomial<I, X>& p, SizeType dimensi
 }
 
 //! \brief Report fixed-budget bounds and measure the actual bounded search for a target.
-//! \details The target requires each extremum to be within n/64 of its analytic value.
+//! \details The target requires each extremum to be within 1/64 of the analytic range width.
 //! The search tries levels 0..3, recomputing each level; its reported time includes
 //! every attempted partition, not just the successful final partition.
 template<class X, class Bound>
@@ -255,8 +255,9 @@ void compare_partitions(const Bench::Runner& runner, const std::string& name,
                         SizeType dimension, typename X::PrecisionType pr,
                         const Polynomial<I, X>& monomial,
                         const ChebyshevPolynomial<I, X>& chebyshev,
-                        const BernsteinPolynomial<I, X>& bernstein) {
-    const X zero(0u, pr), maximum(static_cast<Nat>(dimension), pr);
+                        const BernsteinPolynomial<I, X>& bernstein,
+                        const X& maximum) {
+    const X zero(0u, pr);
     const X slack = maximum/X(64u, pr);
     const X target((-slack).lower_raw(), (maximum+slack).upper_raw());
     const X half(0.5_x, pr);
@@ -321,7 +322,139 @@ void run_cases(const char* backend, SizeType dimension, typename X::PrecisionTyp
                          [&] { return evaluate(monomial, centered_box); });
             report_range(runner, name+"/chebyshev", zero, maximum, [&] { return chebyshev.range(); });
             report_range(runner, name+"/bernstein", zero, maximum, [&] { return bernstein.range(); });
-            compare_partitions(runner, name, dimension, pr, monomial, chebyshev, bernstein);
+            compare_partitions(runner, name, dimension, pr, monomial, chebyshev, bernstein, maximum);
+        }
+    }
+}
+
+//! \brief Construct a physical coordinate in the selected reference box.
+template<class X>
+MultivariatePolynomial<X> physical_coordinate(SizeType dimension, SizeType axis,
+                                              typename X::PrecisionType pr, bool unit_box) {
+    using P = MultivariatePolynomial<X>;
+    const X zero(0u, pr), one(1u, pr), two_value(2u, pr);
+    P t = P::coordinate(dimension, axis, zero);
+    if (unit_box) {
+        t = two_value*t-one;
+    }
+    return t;
+}
+
+//! \brief Construct the coupled anisotropic bump with known off-grid maximizer.
+//! \details g_i = 1-((3*t_i-s_i)/4)^2, s_i alternates +1 and -1.
+//! f = (product_i g_i^(i+1))/2 + (g_0+g_1)/4. Extrema are 0 and 1.
+template<class X>
+MultivariatePolynomial<X> make_coupled_input(SizeType dimension, typename X::PrecisionType pr,
+                                            bool unit_box) {
+    using P = MultivariatePolynomial<X>;
+    const X one(1u, pr), slope(0.75_x, pr), shift(0.25_x, pr);
+    P result = P::constant(dimension, one);
+    P additive = P::constant(dimension, X(0u, pr));
+    for (SizeType i = 0u; i < dimension; ++i) {
+        const P t = physical_coordinate<X>(dimension, i, pr, unit_box);
+        const P z = slope*t-(i%2u == 0u ? shift : -shift);
+        const P factor = P::constant(dimension, one)-z*z;
+        if (i < 2u) {
+            additive = additive+factor;
+        }
+        for (SizeType exponent = 0u; exponent <= i; ++exponent) {
+            result = result*factor;
+        }
+    }
+    return X(0.5_x, pr)*result+X(0.25_x, pr)*additive;
+}
+
+//! \brief Construct a distinct coupled arithmetic operand on the same physical box.
+template<class X>
+MultivariatePolynomial<X> make_arithmetic_input(SizeType dimension, typename X::PrecisionType pr,
+                                               bool unit_box) {
+    using P = MultivariatePolynomial<X>;
+    return P::constant(dimension, X(1u, pr))
+        + physical_coordinate<X>(dimension, 0u, pr, unit_box)
+          * physical_coordinate<X>(dimension, 1u, pr, unit_box);
+}
+
+//! \brief Time one native operation, then check its value at an analytic point.
+//! \details The arithmetic operation alone is timed; evaluation and checks are outside.
+template<class X, class A, class Operation>
+void report_arithmetic(const Bench::Runner& runner, const std::string& name, const A& point,
+                       const X& expected, Operation operation) {
+    using PR = typename X::PrecisionType;
+    const auto polynomial = operation();
+    const X value = evaluate(polynomial, point);
+    const double elapsed = measure(runner, name, operation);
+    if constexpr (Same<X, FloatBounds<PR>>) {
+        if (!refines(expected, value)) {
+            throw std::runtime_error("arithmetic lost analytic point: "+name);
+        }
+        const double width = sub(up, value.upper_raw(), value.lower_raw()).get_d();
+        LOGGING_PRINTLN(name << ": arithmetic_median_ns=" << elapsed
+                             << ", result_coefficients=" << polynomial.number_of_terms()
+                             << ", arithmetic_point_width_approx=" << width)
+    } else {
+        const double error = std::fabs((value-expected).get_d());
+        if (!std::isfinite(error)) {
+            throw std::runtime_error("nonfinite approximate arithmetic: "+name);
+        }
+        LOGGING_PRINTLN(name << ": arithmetic_median_ns=" << elapsed
+                             << ", result_coefficients=" << polynomial.number_of_terms()
+                             << ", arithmetic_point_abs_error_approx=" << error)
+    }
+}
+
+//! \brief Compare addition and multiplication of distinct native operands.
+template<class P, class X, class A>
+void compare_arithmetic(const Bench::Runner& runner, const std::string& name, const P& p,
+                        const P& q, const A& point, const X& expected, const X& one) {
+    report_arithmetic(runner, name+"/add", point, X(expected+one), [&] { return p+q; });
+    report_arithmetic(runner, name+"/multiply", point, expected, [&] { return p*q; });
+}
+
+//! \brief Evaluate a second workload without extrema aligned to dyadic partitions.
+template<class X>
+void run_coupled_cases(const char* backend, typename X::PrecisionType pr, const Bench::Runner& runner) {
+    using C = MultivariateChebyshevPolynomial<X>;
+    using B = MultivariateBernsteinPolynomial<X>;
+    using PR = typename X::PrecisionType;
+    const X zero(0u, pr), one(1u, pr);
+    for (SizeType dimension : {2u, 3u}) {
+        const std::string name = std::string(backend)+"/coupled/multi/n="+std::to_string(dimension)
+            +(dimension == 2u ? "/degrees=2-4" : "/degrees=2-4-6");
+        const auto monomial = make_coupled_input<X>(dimension, pr, false);
+        const auto unit_monomial = make_coupled_input<X>(dimension, pr, true);
+        const auto chebyshev = C::from_monomial(monomial);
+        const auto bernstein = B::from_monomial(unit_monomial);
+        const Vector<X> centered_point(dimension, zero), unit_point(dimension, X(0.5_x, pr));
+        X expected = one;
+        for (SizeType i = 0u; i < dimension; ++i) {
+            for (SizeType exponent = 0u; exponent <= i; ++exponent) {
+                expected = expected*X(0.9375_x, pr);
+            }
+        }
+        expected = X(0.5_x, pr)*(expected+X(0.9375_x, pr));
+        report_evaluation(runner, name+"/monomial", monomial, centered_point, expected);
+        report_evaluation(runner, name+"/chebyshev", chebyshev, centered_point, expected);
+        report_evaluation(runner, name+"/bernstein", bernstein, unit_point, expected);
+        const double chebyshev_ns = measure(runner, name+"/chebyshev/from_monomial",
+                                            [&] { return C::from_monomial(monomial); });
+        const double bernstein_ns = measure(runner, name+"/bernstein/from_unit_monomial",
+                                           [&] { return B::from_monomial(unit_monomial); });
+        LOGGING_PRINTLN(name << ": chebyshev_conversion_median_ns=" << chebyshev_ns
+                             << ", bernstein_conversion_median_ns=" << bernstein_ns)
+        const auto q = make_arithmetic_input<X>(dimension, pr, false);
+        const auto unit_q = make_arithmetic_input<X>(dimension, pr, true);
+        const auto cq = C::from_monomial(q);
+        const auto bq = B::from_monomial(unit_q);
+        compare_arithmetic(runner, name+"/monomial", monomial, q, centered_point, expected, one);
+        compare_arithmetic(runner, name+"/chebyshev", chebyshev, cq, centered_point, expected, one);
+        compare_arithmetic(runner, name+"/bernstein", bernstein, bq, unit_point, expected, one);
+        if constexpr (Same<X, FloatBounds<PR>>) {
+            const Vector<X> centered_box(dimension, X(-1.0_x, 1.0_x, pr));
+            report_range(runner, name+"/monomial", zero, one,
+                         [&] { return evaluate(monomial, centered_box); });
+            report_range(runner, name+"/chebyshev", zero, one, [&] { return chebyshev.range(); });
+            report_range(runner, name+"/bernstein", zero, one, [&] { return bernstein.range(); });
+            compare_partitions(runner, name, dimension, pr, monomial, chebyshev, bernstein, one);
         }
     }
 }
@@ -333,6 +466,7 @@ void run_backend(const char* name, typename X::PrecisionType precision, const Be
     for (SizeType dimension : {1u, 2u, 3u}) {
         run_cases<MultiIndex, X>(name, dimension, precision, runner);
     }
+    run_coupled_cases<X>(name, precision, runner);
 }
 
 } // namespace
