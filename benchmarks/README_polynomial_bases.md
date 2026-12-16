@@ -3,7 +3,12 @@
 Build the existing `benchmarks` target (or `benchmark_polynomial_bases`)
 in a Release build of Algebra. Run the resulting
 `benchmark_polynomial_bases` executable; use its standard benchmarking
-command-line options for repeatable measurements.
+command-line options for repeatable measurements. Select the coefficient
+precision with `--precision dp` (recommended for performance work),
+`--precision mp128`, or `--precision dp,mp128` (default). The flag
+applies to the entire executable; both approximate and validated cases
+run for each selected precision, with adaptive searches for validated
+coefficients only.
 
 ## First workload: separable centered bumps
 
@@ -110,11 +115,12 @@ conversion timings, 12 ranges, 48 fixed-level partitions and 12 searches.
 The original separable workload remains unchanged in scope and labels.
 No actual benchmark results or claims of speedup yet.
 
-## DP validated adaptive bounding
+## Validated adaptive bounding
 
-New adaptive runs use only DP validated coefficients, on the separable
-degree-eight workload and the shifted coupled workload in two and three
-dimensions. The earlier uniform DP/MP experiments are preserved.
+Adaptive runs use the selected validated coefficient precision, on the
+separable degree-eight workload and the shifted coupled workload in two
+and three dimensions. DP and MP128 instantiate the same implementation.
+The earlier uniform experiments use the same precision selector.
 The input to every end-to-end measurement is the same centered monomial
 polynomial. Chebyshev conversion uses from_monomial; Bernstein first
 composes with t=2*u-1 and then converts to its native basis, so both costs
@@ -150,5 +156,6 @@ bound calls, sample calls, convergence and both certified extremum
 brackets/gaps. For monomial the two timings run the same operation
 independently. The existing timer protocol remains unchanged (seven
 samples and configured warmups); host metadata, batching and
-dispersion are not yet added. Twelve new records; no MP-specific
-adaptive optimization or changes to numerical kernels.
+dispersion are not yet added. Twelve adaptive records per selected
+precision; no MP-specific adaptive optimization or changes to numerical
+kernels.

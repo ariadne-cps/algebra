@@ -459,34 +459,33 @@ void run_coupled_cases(const char* backend, typename X::PrecisionType pr, const 
     }
 }
 
-// The adaptive comparison is deliberately DP validated only.
-using AdaptiveScalar = FloatDPBounds;
-using AdaptiveMonomial = MultivariatePolynomial<AdaptiveScalar>;
-using AdaptiveChebyshev = MultivariateChebyshevPolynomial<AdaptiveScalar>;
-using AdaptiveBernstein = MultivariateBernsteinPolynomial<AdaptiveScalar>;
-
 //! \brief Dyadic physical cell, with coordinates in the centered box.
+template<class X>
 struct AdaptiveCell {
-    Vector<AdaptiveScalar> center;
-    Vector<AdaptiveScalar> radius;
+    Vector<X> center;
+    Vector<X> radius;
     SizeType depth;
 };
 
 //! \brief Construct the physical interval argument of a cell.
-Vector<AdaptiveScalar> cell_box(const AdaptiveCell& cell) {
-    Vector<AdaptiveScalar> box(cell.center.size(), AdaptiveScalar(0u, dp));
+template<class X>
+Vector<X> cell_box(const AdaptiveCell<X>& cell) {
+    const auto pr = cell.center[0u].precision();
+    Vector<X> box(cell.center.size(), X(0u, pr));
     for (SizeType i = 0u; i < cell.center.size(); ++i) {
-        const AdaptiveScalar low = cell.center[i]-cell.radius[i];
-        const AdaptiveScalar high = cell.center[i]+cell.radius[i];
-        box[i] = AdaptiveScalar(low.lower_raw(), high.upper_raw());
+        const X low = cell.center[i]-cell.radius[i];
+        const X high = cell.center[i]+cell.radius[i];
+        box[i] = X(low.lower_raw(), high.upper_raw());
     }
     return box;
 }
 
-//! \brief Bisect the next cyclic coordinate; selected depths stay dyadic in DP.
-std::pair<AdaptiveCell, AdaptiveCell> bisect_cell(const AdaptiveCell& cell, SizeType axis) {
-    AdaptiveCell left = cell, right = cell;
-    const AdaptiveScalar radius = cell.radius[axis]*AdaptiveScalar(0.5_x, dp);
+//! \brief Bisect the next cyclic coordinate; selected depths stay dyadic in both supported precisions.
+template<class X>
+std::pair<AdaptiveCell<X>, AdaptiveCell<X>> bisect_cell(const AdaptiveCell<X>& cell, SizeType axis) {
+    const auto pr = cell.center[axis].precision();
+    AdaptiveCell<X> left = cell, right = cell;
+    const X radius = cell.radius[axis]*X(0.5_x, pr);
     left.radius[axis] = radius;
     right.radius[axis] = radius;
     left.center[axis] = cell.center[axis]-radius;
@@ -497,19 +496,21 @@ std::pair<AdaptiveCell, AdaptiveCell> bisect_cell(const AdaptiveCell& cell, Size
 }
 
 //! \brief Intersect two independently certified enclosures of the same cell.
-AdaptiveScalar intersect_cell_bounds(const AdaptiveScalar& parent, const AdaptiveScalar& child) {
+template<class X>
+X intersect_cell_bounds(const X& parent, const X& child) {
     const auto lo = max(parent.lower_raw(), child.lower_raw());
     const auto hi = min(parent.upper_raw(), child.upper_raw());
     if (lo > hi) {
         throw std::runtime_error("inconsistent certified parent and child bounds");
     }
-    return AdaptiveScalar(lo, hi);
+    return X(lo, hi);
 }
 
 //! \brief Brackets for the true minimum and maximum, not merely a range hull.
+template<class X>
 struct AdaptiveResult {
-    AdaptiveScalar minimum;
-    AdaptiveScalar maximum;
+    X minimum;
+    X maximum;
     SizeType leaves;
     SizeType bound_calls;
     SizeType sample_calls;
@@ -524,40 +525,41 @@ struct OriginalRepresentation {};
 //! including the root corners and every child center. Select the leaf with the
 //! largest unresolved endpoint gap, using an outward-rounded difference.
 //! No exact extremum is passed to the search.
-template<class P, class Bound, class Split>
-AdaptiveResult adaptive_search(const AdaptiveMonomial& original, P root,
+template<class X, class P, class Bound, class Split>
+AdaptiveResult<X> adaptive_search(const MultivariatePolynomial<X>& original, P root,
                                Bound bound, Split split) {
+    const auto pr = original.zero_coefficient().precision();
     constexpr SizeType max_leaves = 512u;
     constexpr SizeType max_depth = 24u;
-    const AdaptiveScalar epsilon(0.015625_x, dp);
+    const X epsilon(0.015625_x, pr);
     const SizeType dimension = original.argument_size();
     struct Node {
-        AdaptiveCell cell;
+        AdaptiveCell<X> cell;
         P representation;
-        AdaptiveScalar enclosure;
+        X enclosure;
     };
-    AdaptiveCell root_cell{Vector<AdaptiveScalar>(dimension, AdaptiveScalar(0u, dp)),
-                           Vector<AdaptiveScalar>(dimension, AdaptiveScalar(1u, dp)), 0u};
-    const AdaptiveScalar midpoint = evaluate(original, root_cell.center);
+    AdaptiveCell<X> root_cell{Vector<X>(dimension, X(0u, pr)),
+                           Vector<X>(dimension, X(1u, pr)), 0u};
+    const X midpoint = evaluate(original, root_cell.center);
     auto min_witness = midpoint.upper_raw();
     auto max_witness = midpoint.lower_raw();
     SizeType sample_calls = 1u;
-    const auto observe = [&](const Vector<AdaptiveScalar>& point) {
-        const AdaptiveScalar value = evaluate(original, point);
+    const auto observe = [&](const Vector<X>& point) {
+        const X value = evaluate(original, point);
         min_witness = min(min_witness, value.upper_raw());
         max_witness = max(max_witness, value.lower_raw());
         ++sample_calls;
     };
     for (SizeType mask = 0u; mask < (SizeType(1u) << dimension); ++mask) {
-        Vector<AdaptiveScalar> corner(dimension, AdaptiveScalar(1u, dp));
+        Vector<X> corner(dimension, X(1u, pr));
         for (SizeType axis = 0u; axis < dimension; ++axis) {
             if ((mask & (SizeType(1u) << axis)) == 0u) {
-                corner[axis] = AdaptiveScalar(-1.0_x, dp);
+                corner[axis] = X(-1.0_x, pr);
             }
         }
         observe(corner);
     }
-    const AdaptiveScalar root_bound = bound(root_cell, root);
+    const X root_bound = bound(root_cell, root);
     std::vector<Node> leaves;
     leaves.reserve(max_leaves);
     leaves.push_back(Node{std::move(root_cell), std::move(root), root_bound});
@@ -584,8 +586,8 @@ AdaptiveResult adaptive_search(const AdaptiveMonomial& original, P root,
         const bool converged = sub(up, min_witness, global_low) <= epsilon.lower_raw()
             && sub(up, global_high, max_witness) <= epsilon.lower_raw();
         if (converged || leaves.size() == max_leaves || selected == leaves.size()) {
-            return {AdaptiveScalar(global_low, min_witness),
-                    AdaptiveScalar(max_witness, global_high),
+            return {X(global_low, min_witness),
+                    X(max_witness, global_high),
                     leaves.size(), bound_calls, sample_calls, converged};
         }
         const auto& parent = leaves[selected];
@@ -603,9 +605,10 @@ AdaptiveResult adaptive_search(const AdaptiveMonomial& original, P root,
 }
 
 //! \brief Adaptively evaluate the original interval polynomial.
-AdaptiveResult search_monomial(const AdaptiveMonomial& original) {
+template<class X>
+AdaptiveResult<X> search_monomial(const MultivariatePolynomial<X>& original) {
     return adaptive_search(original, OriginalRepresentation{},
-        [&](const AdaptiveCell& cell, const OriginalRepresentation&) {
+        [&](const AdaptiveCell<X>& cell, const OriginalRepresentation&) {
             return evaluate(original, cell_box(cell));
         },
         [](const OriginalRepresentation&, SizeType) {
@@ -614,9 +617,10 @@ AdaptiveResult search_monomial(const AdaptiveMonomial& original) {
 }
 
 //! \brief Adaptively bound affine restrictions of a centered Chebyshev polynomial.
-AdaptiveResult search_chebyshev(const AdaptiveMonomial& original, const AdaptiveChebyshev& p) {
+template<class X>
+AdaptiveResult<X> search_chebyshev(const MultivariatePolynomial<X>& original, const MultivariateChebyshevPolynomial<X>& p) {
     return adaptive_search(original, OriginalRepresentation{},
-        [&](const AdaptiveCell& cell, const OriginalRepresentation&) {
+        [&](const AdaptiveCell<X>& cell, const OriginalRepresentation&) {
             if (cell.depth == 0u) { return p.range(); }
             return p.affine_restrict(cell.center, cell.radius).range();
         },
@@ -626,35 +630,40 @@ AdaptiveResult search_chebyshev(const AdaptiveMonomial& original, const Adaptive
 }
 
 //! \brief Adaptively subdivide a native Bernstein control net.
-AdaptiveResult search_bernstein(const AdaptiveMonomial& original, const AdaptiveBernstein& p) {
-    const AdaptiveScalar half(0.5_x, dp);
+template<class X>
+AdaptiveResult<X> search_bernstein(const MultivariatePolynomial<X>& original, const MultivariateBernsteinPolynomial<X>& p) {
+    const auto pr = original.zero_coefficient().precision();
+    const X half(0.5_x, pr);
     return adaptive_search(original, p,
-        [](const AdaptiveCell&, const AdaptiveBernstein& local) { return local.range(); },
-        [&](const AdaptiveBernstein& local, SizeType axis) { return local.subdivide(axis, half); });
+        [](const AdaptiveCell<X>&, const MultivariateBernsteinPolynomial<X>& local) { return local.range(); },
+        [&](const MultivariateBernsteinPolynomial<X>& local, SizeType axis) { return local.subdivide(axis, half); });
 }
 
 //! \brief Convert the actual centered input to unit coordinates and then to Bernstein.
-AdaptiveBernstein convert_centered_bernstein(const AdaptiveMonomial& original) {
+template<class X>
+MultivariateBernsteinPolynomial<X> convert_centered_bernstein(const MultivariatePolynomial<X>& original) {
+    const auto pr = original.zero_coefficient().precision();
     const SizeType dimension = original.argument_size();
-    Vector<AdaptiveMonomial> coordinates(dimension, AdaptiveMonomial::constant(dimension, AdaptiveScalar(0u, dp)));
+    Vector<MultivariatePolynomial<X>> coordinates(dimension, MultivariatePolynomial<X>::constant(dimension, X(0u, pr)));
     for (SizeType i = 0u; i < dimension; ++i) {
-        coordinates[i] = physical_coordinate<AdaptiveScalar>(dimension, i, dp, true);
+        coordinates[i] = physical_coordinate<X>(dimension, i, pr, true);
     }
-    return AdaptiveBernstein::from_monomial(compose(original, coordinates));
+    return MultivariateBernsteinPolynomial<X>::from_monomial(compose(original, coordinates));
 }
 
 //! \brief Check the analytic extrema after, never during, the search and report both costs.
-template<class Native, class EndToEnd>
+template<class X, class Native, class EndToEnd>
 void report_adaptive(const Bench::Runner& runner, const std::string& name,
-                     const AdaptiveScalar& known_minimum, const AdaptiveScalar& known_maximum,
+                     const X& known_minimum, const X& known_maximum,
                      Native native, EndToEnd end_to_end) {
-    const AdaptiveResult pilot = native();
-    const AdaptiveResult complete = end_to_end();
-    const auto check = [&](const AdaptiveResult& result) {
+    const auto pr = known_minimum.precision();
+    const AdaptiveResult<X> pilot = native();
+    const AdaptiveResult<X> complete = end_to_end();
+    const auto check = [&](const AdaptiveResult<X>& result) {
         if (!refines(known_minimum, result.minimum) || !refines(known_maximum, result.maximum)) {
             throw std::runtime_error("adaptive bracket lost analytic extremum: "+name);
         }
-        const AdaptiveScalar epsilon(0.015625_x, dp);
+        const X epsilon(0.015625_x, pr);
         const bool certified = sub(up, result.minimum.upper_raw(), result.minimum.lower_raw()) <= epsilon.lower_raw()
             && sub(up, result.maximum.upper_raw(), result.maximum.lower_raw()) <= epsilon.lower_raw();
         if (certified != result.converged || result.bound_calls != 2u*result.leaves-1u) {
@@ -679,30 +688,33 @@ void report_adaptive(const Bench::Runner& runner, const std::string& name,
 }
 
 //! \brief Compare three searches from one centered validated polynomial.
+template<class X>
 void compare_adaptive(const Bench::Runner& runner, const std::string& name,
-                      const AdaptiveMonomial& original, const AdaptiveScalar& maximum) {
-    const AdaptiveScalar zero(0u, dp);
-    const auto chebyshev = AdaptiveChebyshev::from_monomial(original);
+                      const MultivariatePolynomial<X>& original, const X& maximum) {
+    const auto pr = original.zero_coefficient().precision();
+    const X zero(0u, pr);
+    const auto chebyshev = MultivariateChebyshevPolynomial<X>::from_monomial(original);
     const auto bernstein = convert_centered_bernstein(original);
     const auto monomial_search = [&] { return search_monomial(original); };
     report_adaptive(runner, name+"/monomial", zero, maximum, monomial_search, monomial_search);
     report_adaptive(runner, name+"/chebyshev", zero, maximum,
         [&] { return search_chebyshev(original, chebyshev); },
-        [&] { return search_chebyshev(original, AdaptiveChebyshev::from_monomial(original)); });
+        [&] { return search_chebyshev(original, MultivariateChebyshevPolynomial<X>::from_monomial(original)); });
     report_adaptive(runner, name+"/bernstein", zero, maximum,
         [&] { return search_bernstein(original, bernstein); },
         [&] { return search_bernstein(original, convert_centered_bernstein(original)); });
 }
 
-//! \brief DP-only adaptive workload: aligned separable and shifted coupled extrema.
-void run_adaptive_cases(const Bench::Runner& runner) {
+//! \brief Adaptive workload: aligned separable and shifted coupled extrema.
+template<class X>
+void run_adaptive_cases(const char* backend, typename X::PrecisionType pr, const Bench::Runner& runner) {
     for (SizeType dimension : {2u, 3u}) {
-        const std::string name = "dp/validated/adaptive/n="+std::to_string(dimension);
+        const std::string name = std::string(backend)+"/adaptive/n="+std::to_string(dimension);
         compare_adaptive(runner, name+"/separable/d=8",
-            make_input<MultiIndex, AdaptiveScalar>(dimension, 4u, dp, false),
-            AdaptiveScalar(static_cast<Nat>(dimension), dp));
+            make_input<MultiIndex, X>(dimension, 4u, pr, false),
+            X(static_cast<Nat>(dimension), pr));
         compare_adaptive(runner, name+"/coupled",
-            make_coupled_input<AdaptiveScalar>(dimension, dp, false), AdaptiveScalar(1u, dp));
+            make_coupled_input<X>(dimension, pr, false), X(1u, pr));
     }
 }
 
@@ -720,16 +732,35 @@ void run_backend(const char* name, typename X::PrecisionType precision, const Be
 
 int main(int argc, const char* argv[]) {
     try {
+        Bench::Parameter<std::string> precision("precision",
+            "Coefficient precision: dp or mp128", {"dp", "mp128"},
+            [](const std::string& value) {
+                if (value != "dp" && value != "mp128") {
+                    throw std::invalid_argument("precision must be dp or mp128");
+                }
+                return value;
+            });
+        Bench::Matrix parameters;
+        parameters.add(precision);
         Bench::CommandLine command_line;
+        command_line.add_parameters(parameters);
         if (!command_line.acquire(argc, argv)) {
             return 0;
         }
         const Bench::Runner runner(command_line, 64u);
-        run_backend<FloatDPApproximation>("dp/approx", dp, runner);
-        run_backend<FloatDPBounds>("dp/validated", dp, runner);
-        run_backend<FloatMPApproximation>("mp128/approx", MultiplePrecision(128u), runner);
-        run_backend<FloatMPBounds>("mp128/validated", MultiplePrecision(128u), runner);
-        run_adaptive_cases(runner);
+        LOGGING_PRINTLN(parameters.header())
+        parameters.for_each([&](const Bench::Configuration& configuration) {
+            if (configuration.value(precision) == "dp") {
+                run_backend<FloatDPApproximation>("dp/approx", dp, runner);
+                run_backend<FloatDPBounds>("dp/validated", dp, runner);
+                run_adaptive_cases<FloatDPBounds>("dp/validated", dp, runner);
+            } else {
+                const MultiplePrecision pr(128u);
+                run_backend<FloatMPApproximation>("mp128/approx", pr, runner);
+                run_backend<FloatMPBounds>("mp128/validated", pr, runner);
+                run_adaptive_cases<FloatMPBounds>("mp128/validated", pr, runner);
+            }
+        });
         return 0;
     } catch (const std::exception& error) {
         LOGGING_PRINTLN("benchmark_polynomial_bases: " << error.what())

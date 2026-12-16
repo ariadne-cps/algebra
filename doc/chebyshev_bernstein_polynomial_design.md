@@ -1789,3 +1789,24 @@ Simple linear scanning, unchanged seven-sample timing, no production
 solver changes, no MP optimization, no new Python tests, no changes
 to kernels, tutorials, dependencies or workflows. No local execution
 or apply-format; CI and measured results pending. A4 remains open.
+
+## 2026-12-16 — Select benchmark precision through the existing parameter matrix
+
+The maintainer clarified that prioritizing DP performance does not
+justify a DP-only adaptive implementation. Generalize the existing
+adaptive cell, result and search functions by the validated coefficient
+type; derive working precision from the original monomial or the cell.
+The search, certificate, tolerances, budgets, coordinate transformation
+and reporting are unchanged. DP and MP128 use the same implementation.
+
+Register the precision axis using Benchmarking::Parameter<std::string>
+and Benchmarking::Matrix, already provided by the pinned benchmarking
+dependency. The --precision option accepts dp, mp128, or a comma-separated
+list (default dp,mp128, preserving the previous precision selection).
+It controls every workload, including the adaptive search, not just
+the new workload. Both approximate and validated run for each selected
+precision; adaptive searches remain validated only. Use --precision dp
+for the prioritized performance measurements. No dependency or workflow
+changes. No numerical kernel changes or MP-specific optimization.
+Reference 69d2900 CI was not yet complete when preparing this correction.
+No local compilation, benchmark run or apply-format.
