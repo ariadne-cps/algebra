@@ -43,7 +43,7 @@ namespace Bench = Ariadne::Benchmarking;
 template<class I, class X>
 Polynomial<I, X> make_input(SizeType dimension, Nat k, typename X::PrecisionType pr, bool unit_box) {
     using P = Polynomial<I, X>;
-    const X zero(0u, pr), one(1u, pr), two(2u, pr);
+    const X zero(0u, pr), one(1u, pr), two_value(2u, pr);
     const auto constant = [&](const X& c) {
         if constexpr (Same<I, UniIndex>) {
             return P::constant(c);
@@ -61,7 +61,7 @@ Polynomial<I, X> make_input(SizeType dimension, Nat k, typename X::PrecisionType
             }
         }();
         if (unit_box) {
-            t = two*t-one;
+            t = two_value*t-one;
         }
         const P factor = constant(one)-t*t;
         P power = constant(one);

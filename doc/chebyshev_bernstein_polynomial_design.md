@@ -1683,3 +1683,22 @@ are not actual heap usage. Document scope, coordinate fairness and
 remaining nonseparable/anisotropic, arithmetic, subdivision and
 measurement work. No new Python regression tests, no changes to
 tutorial parity, gitlinks or workflows. No local build or apply-format.
+
+## 2026-12-16 — Fix confirmed MSVC benchmark name hiding
+
+Reference 7cb24772fe7ed90aed3a637ca02550e942c69bd7 passed Ubuntu
+(49819767725), macOS (49819767692), Sanitizers (49819767727) and
+Coverage (49819767665). Windows (49819767821) failed in the
+Release benchmark build step on x86 (153498650634) and ARM
+(153498650485); both Debug configurations passed. Codecov reported
+95.83%, unchanged from cf1085a. The maintainer supplied the x86
+MSVC compiler diagnostic: C4459, local declaration of 'two' hides
+Ariadne::two in numeric/twoexp.hpp:103, promoted to C2220 by /WX.
+Rename the local coefficient to two_value, including its sole use
+in the centered-to-unit coordinate transformation. This preserves
+the workload, numerical arithmetic, and timings. No flags changed
+or warnings suppressed. The earlier uncommitted portability candidate
+b7eedb6a0bc623ca08b24f49e9a64e8e4ad66cb3 was not published and
+is superseded by this targeted diagnostic-based fix. No local MSVC
+build or apply-format; CI must verify the correction, including ARM.
+A4 remains open.
