@@ -1891,36 +1891,44 @@ void test_validated_reduction_arity_parity(Testing::Context& ctx, PrecisionType<
     }
 }
 
-/** @brief Check scalar facade invariants after operations that change tensor shape. */
+/** @brief Check scalar indexed polynomial invariants after operations that change tensor shape. */
 template<class X>
-void test_scalar_facade(Testing::Context& ctx, PrecisionType<X> precision) {
+void test_indexed_arity(Testing::Context& ctx, PrecisionType<X> precision) {
     using U = UnivariateBernsteinPolynomial<X>;
+    using M = MultivariateBernsteinPolynomial<X>;
+    static_assert(Same<U, BernsteinPolynomial<UniIndex, X>>);
+    static_assert(Same<M, BernsteinPolynomial<MultiIndex, X>>);
+    static_assert(not Same<U, M>);
+    static_assert(Same<typename U::IndexType, UniIndex>);
+    static_assert(Same<typename M::IndexType, MultiIndex>);
+    static_assert(Same<typename U::template Argument<X>, X>);
+    static_assert(Same<typename M::template Argument<X>, Vector<X>>);
     const X one(1u, precision);
     const X half(0.5_x, precision);
     const X quarter(0.25_x, precision);
     U x = U::coordinate(precision);
     U copied = x;
     copied.set_coefficient(0u, one);
-    ctx.check([&] { return same(x(half), half) && same(copied(half), one); }, "facade copy owns independent control tensor");
+    ctx.check([&] { return same(x(half), half) && same(copied(half), one); }, "indexed polynomial copy owns independent control tensor");
     U p = x.elevate_degree(2u);
     ctx.check([&] { return p.degree() == 2u && p.number_of_terms() == 3u && p.precision() == precision; },
-              "facade elevation preserves scalar API");
+              "indexed polynomial elevation preserves scalar API");
     const auto reduced = p.reduce_degree(1u);
     ctx.check([&] { return reduced.first.degree() == 1u && reduced.first.number_of_terms() == 2u
-                          && same(reduced.first(quarter), quarter); }, "facade reduction restores scalar shape");
+                          && same(reduced.first(quarter), quarter); }, "indexed polynomial reduction restores scalar shape");
     const auto children = reduced.first.subdivide(half);
     ctx.check([&] { return same(children.first(one), half) && same(children.second(one), one); },
-              "facade subdivision remains callable");
+              "indexed polynomial subdivision remains callable");
     U primitive = antiderivative(x);
     ctx.check([&] { return primitive.degree() == 2u && same(primitive(one), half)
-                          && same(derivative(primitive)(quarter), quarter); }, "facade calculus retains scalar dimension");
+                          && same(derivative(primitive)(quarter), quarter); }, "indexed polynomial calculus retains scalar dimension");
     const U shifted = one + x;
-    ctx.check([&] { return same(shifted(half), X(1.5_x, precision)); }, "facade shared scalar arithmetic");
+    ctx.check([&] { return same(shifted(half), X(1.5_x, precision)); }, "indexed polynomial shared scalar arithmetic");
     const U combined = x + shifted;
-    ctx.check([&] { return same(combined(half), X(2u, precision)); }, "facade shared binary arithmetic");
+    ctx.check([&] { return same(combined(half), X(2u, precision)); }, "indexed polynomial shared binary arithmetic");
     U swept = U::constant(2u, quarter);
     ctx.check([&] { return same(swept.sweep(mag(quarter)), mag(quarter)) && swept.degree() == 2u
-                          && same(swept(half), X(0u, precision)); }, "facade shared sweep preserves degree");
+                          && same(swept(half), X(0u, precision)); }, "indexed polynomial shared sweep preserves degree");
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, U(static_cast<SizeType>(std::numeric_limits<DegreeType>::max()) + 1u, precision));
 }
 
@@ -2185,25 +2193,25 @@ int main(int argc, char** argv) {
     });
     suite.add("tensor elevation and subdivision approximate DP", [](Testing::Context& ctx) {
         test_tensor_elevation_subdivision<FloatDPApproximation>(ctx, dp);
-        test_scalar_facade<FloatDPApproximation>(ctx, dp);
+        test_indexed_arity<FloatDPApproximation>(ctx, dp);
         test_elevation_arity_parity<FloatDPApproximation>(ctx, dp);
     });
     suite.add("tensor elevation and subdivision approximate MP128", [](Testing::Context& ctx) {
         test_tensor_elevation_subdivision<FloatMPApproximation>(ctx, MultiplePrecision(128u));
-        test_scalar_facade<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_indexed_arity<FloatMPApproximation>(ctx, MultiplePrecision(128u));
         test_elevation_arity_parity<FloatMPApproximation>(ctx, MultiplePrecision(128u));
         test_tensor_subdivision_precision<FloatMPApproximation>(ctx);
     });
     suite.add("tensor elevation and subdivision validated DP", [](Testing::Context& ctx) {
         test_tensor_elevation_subdivision<FloatDPBounds>(ctx, dp);
-        test_scalar_facade<FloatDPBounds>(ctx, dp);
+        test_indexed_arity<FloatDPBounds>(ctx, dp);
         test_elevation_arity_parity<FloatDPBounds>(ctx, dp);
         test_validated_elevation_arity_parity<FloatDPBounds>(ctx, dp);
         test_tensor_validated_elevation_subdivision<FloatDPBounds>(ctx, dp);
     });
     suite.add("tensor elevation and subdivision validated MP128", [](Testing::Context& ctx) {
         test_tensor_elevation_subdivision<FloatMPBounds>(ctx, MultiplePrecision(128u));
-        test_scalar_facade<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_indexed_arity<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_elevation_arity_parity<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_validated_elevation_arity_parity<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_validated_elevation_subdivision<FloatMPBounds>(ctx, MultiplePrecision(128u));

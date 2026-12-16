@@ -1522,3 +1522,45 @@ degree rejection. All previous assertions and registrations remain intact.
 No binding, gitlink or workflow changes; no local build or apply-format.
 
 Baseline 8fad2e1 CI at publication: Windows success (49643981343); Ubuntu success (49643981256); macOS success (49643981254); Sanitizers success (49643981189); Coverage success (49643981461). Format not returned.
+
+## 2026-12-16 — Index-parametrized Bernstein polynomial and aliases
+
+Reference 2f9553af1b3993f57cad90a657855f3fca1e1f2b passed all five
+functional workflows: Ubuntu (49644867170), macOS (49644867285),
+Windows (49644867312), Coverage (49644867340) and Sanitizers
+(49644867193). Forty tensor registrations verified; Format not returned.
+
+The maintainer explicitly rejected a scalar wrapper containing a tensor,
+and requested the same index-parametrized architecture as Polynomial.
+Replace both Bernstein class definitions with BernsteinPolynomial<I,X>,
+with UniIndex and MultiIndex aliases in declarations.hpp. Store the
+native degree index I and a single coefficient vector directly; use
+IndexTraits<I> for argument and argument-size types. Share construction,
+shape checking, coefficient storage, arithmetic, power, elevation,
+reduction, subdivision, calculus, sweeping, norm and range. Scalar and
+tensor input promotion, monomial conversion and composition retain their
+existing representation-specific arithmetic paths where needed, using
+compile-time selection rather than separate classes. Tensor subdivision
+and calculus now operate directly on strided control fibres; affine
+restriction can still use the one-axis instantiation. No wrapper,
+operations class or Detail namespace. All existing source names and
+scalar/tensor usage remain supported; explicit instantiations now name
+the concrete template. The scalar constructor still checks narrowing.
+The canonical native-index constructor, scalar degree(axis) and default
+axis for tensor calculus are additive API conveniences. Adapt four
+Python binding selections to unambiguous lambdas; exported names and
+tests are unchanged. Object layout and mangling change; no ABI promise.
+Retain existing facade regression assertions under the indexed-arity
+name and add compile-time identity, distinctness and argument/index
+checks. Existing analytic, outward enclosure, mixed precision, Python
+and tensor tests are preserved. No dependency or workflow changes.
+No local build or apply-format; CI pending. Benchmark scalar and tensor
+costs in A4 rather than assuming improvement. Chebyshev is the next
+index-parametrized migration after Bernstein CI validation.
+
+The candidate tree prepared on December 15 was reviewed on December 16
+against the green baseline. Keep the existing non-owning expansion-index
+access in the multivariate monomial-degree audit; avoid copying each index.
+The static audit checks the eight explicit instantiations and all eighty
+existing C++ suite registrations (forty tensor). CI remains the build and
+numerical validation gate; no local compile is claimed.

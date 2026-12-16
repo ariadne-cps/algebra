@@ -365,13 +365,13 @@ void export_univariate_bernstein_polynomial(pybind11::module& module) {
     cls.def(pybind11::init<const B&>());
     cls.def(pybind11::init<SizeType, PR>(), pybind11::arg("degree"), pybind11::arg("precision"));
     cls.def_static("constant", &B::constant);
-    cls.def_static("coordinate", &B::coordinate);
+    cls.def_static("coordinate", [](PR precision) { return B::coordinate(precision); });
     cls.def_static("basis", &B::basis);
     cls.def_static("from_monomial", [](const P& p) { return B::from_monomial(p); });
     cls.def_static("from_monomial", [](const P& p, SizeType degree) { return B::from_monomial(p, degree); },
                    pybind11::arg("p"), pybind11::arg("target_degree"));
     cls.def("to_monomial", &B::to_monomial);
-    cls.def("degree", &B::degree);
+    cls.def("degree", [](const B& p) { return p.degree(); });
     cls.def("number_of_terms", &B::number_of_terms);
     cls.def("precision", &B::precision);
     cls.def("zero_coefficient", &B::zero_coefficient);
@@ -391,7 +391,7 @@ void export_univariate_bernstein_polynomial(pybind11::module& module) {
     module.def("evaluate", [](const B& p, const Y& x) { return evaluate(p, x); },
                pybind11::arg("p"), pybind11::arg("x").noconvert());
 
-    cls.def("elevate_degree", &B::elevate_degree, pybind11::arg("target_degree"));
+    cls.def("elevate_degree", [](const B& p, SizeType degree) { return p.elevate_degree(degree); }, pybind11::arg("target_degree"));
     cls.def("reduce_degree", [](const B& p, SizeType degree) {
         auto result = p.reduce_degree(degree);
         return pybind11::make_tuple(std::move(result.first), result.second);
@@ -400,7 +400,7 @@ void export_univariate_bernstein_polynomial(pybind11::module& module) {
         auto children = p.subdivide(split);
         return pybind11::make_tuple(std::move(children.first), std::move(children.second));
     }, pybind11::arg("split"));
-    cls.def("compose", &B::compose);
+    cls.def("compose", [](const B& p, const B& q) { return p.compose(q); });
     cls.def("affine_restrict", &B::affine_restrict);
     cls.def("differentiate", &B::differentiate, pybind11::arg("coordinate") = 0u,
             pybind11::return_value_policy::reference_internal);

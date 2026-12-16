@@ -28,14 +28,14 @@
 
 namespace Ariadne {
 
-template class UnivariateBernsteinPolynomial<FloatDPApproximation>;
-template class UnivariateBernsteinPolynomial<FloatMPApproximation>;
-template class UnivariateBernsteinPolynomial<FloatDPBounds>;
-template class UnivariateBernsteinPolynomial<FloatMPBounds>;
+template class BernsteinPolynomial<UniIndex, FloatDPApproximation>;
+template class BernsteinPolynomial<UniIndex, FloatMPApproximation>;
+template class BernsteinPolynomial<UniIndex, FloatDPBounds>;
+template class BernsteinPolynomial<UniIndex, FloatMPBounds>;
 
-template class MultivariateBernsteinPolynomial<FloatDPApproximation>;
-template class MultivariateBernsteinPolynomial<FloatMPApproximation>;
-template class MultivariateBernsteinPolynomial<FloatDPBounds>;
-template class MultivariateBernsteinPolynomial<FloatMPBounds>;
+template class BernsteinPolynomial<MultiIndex, FloatDPApproximation>;
+template class BernsteinPolynomial<MultiIndex, FloatMPApproximation>;
+template class BernsteinPolynomial<MultiIndex, FloatDPBounds>;
+template class BernsteinPolynomial<MultiIndex, FloatMPBounds>;
 
 } // namespace Ariadne

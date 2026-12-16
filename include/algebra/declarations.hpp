@@ -56,6 +56,13 @@ using UnivariatePolynomial = Polynomial<UniIndex, X>;
 template<class X>
 using MultivariatePolynomial = Polynomial<MultiIndex, X>;
 
+template<class I, class X>
+class BernsteinPolynomial;
+template<class X>
+using UnivariateBernsteinPolynomial = BernsteinPolynomial<UniIndex, X>;
+template<class X>
+using MultivariateBernsteinPolynomial = BernsteinPolynomial<MultiIndex, X>;
+
 template<class X>
 class UnivariateChebyshevPolynomial;
 template<class X>
