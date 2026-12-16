@@ -1,4 +1,4 @@
-set(BENCHMARKS benchmark_eigen_decomposition benchmark_matrix_exponential benchmark_matrix_phi_functions)
+set(BENCHMARKS benchmark_eigen_decomposition benchmark_matrix_exponential benchmark_matrix_phi_functions benchmark_polynomial_bases)
 if(NOT TARGET benchmarks)
     add_custom_target(benchmarks)
 endif()

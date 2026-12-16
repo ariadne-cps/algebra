@@ -1,0 +1,216 @@
+/***************************************************************************
+ *            benchmark_polynomial_bases.cpp
+ *
+ *  Copyright  2026  Luca Geretti
+ *
+ ****************************************************************************/
+
+/*
+ *  This file is part of Ariadne Algebra.
+ *
+ *  Ariadne Algebra is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  Ariadne Algebra is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with Ariadne Algebra. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/** @file benchmark_polynomial_bases.cpp
+ *  @brief Compare native polynomial representations on identical physical boxes.
+ */
+
+#include <cmath>
+#include <stdexcept>
+#include <string>
+
+#include "ariadne-algebra.hpp"
+#include "ariadne-benchmarking.hpp"
+
+namespace {
+using namespace Ariadne;
+namespace Bench = Ariadne::Benchmarking;
+
+//! \brief Construct the same separable bump in centered or unit coordinates.
+//! \details The physical function is sum_i (1-t_i^2)^k, t in [-1,1]^n.
+//! In unit coordinates substitute t_i=2*u_i-1 before basis conversion.
+template<class I, class X>
+Polynomial<I, X> make_input(SizeType dimension, Nat k, typename X::PrecisionType pr, bool unit_box) {
+    using P = Polynomial<I, X>;
+    const X zero(0u, pr), one(1u, pr), two(2u, pr);
+    const auto constant = [&](const X& c) {
+        if constexpr (Same<I, UniIndex>) {
+            return P::constant(c);
+        } else {
+            return P::constant(dimension, c);
+        }
+    };
+    P result = constant(zero);
+    for (SizeType i = 0u; i < dimension; ++i) {
+        P t = [&] {
+            if constexpr (Same<I, UniIndex>) {
+                return P::coordinate(zero);
+            } else {
+                return P::coordinate(dimension, i, zero);
+            }
+        }();
+        if (unit_box) {
+            t = two*t-one;
+        }
+        const P factor = constant(one)-t*t;
+        P power = constant(one);
+        for (Nat e = 0u; e < k; ++e) {
+            power = power*factor;
+        }
+        result = result+power;
+    }
+    return result;
+}
+
+//! \brief Return an argument using the actual index-dependent argument type.
+template<class I, class X>
+auto argument(SizeType dimension, const X& value) -> ArgumentOf<I, X> {
+    if constexpr (Same<I, UniIndex>) {
+        return value;
+    } else {
+        return Vector<X>(dimension, value);
+    }
+}
+
+//! \brief Measure one operation independently of input creation and reporting.
+template<class Operation>
+double measure(const Bench::Runner& runner, const std::string& name, Operation operation) {
+    const auto samples = runner.run(name, 7u, [] {}, [&] {
+        const auto result = operation();
+        Bench::keep_alive(result);
+    }, [] {}, 1.0);
+    return Bench::summarize(samples).median;
+}
+
+//! \brief Report representation size, point error/width and evaluation cost.
+template<class X, class P, class A>
+void report_evaluation(const Bench::Runner& runner, const std::string& name,
+                       const P& p, const A& point, const X& expected) {
+    using PR = typename X::PrecisionType;
+    const X value = evaluate(p, point);
+    const SizeType coefficients = p.number_of_terms();
+    const double median_ns = measure(runner, name+"/evaluate", [&] { return evaluate(p, point); });
+    // These are inline coefficient bytes, not a measured heap footprint:
+    // index storage, allocator capacity and MP limbs are excluded.
+    const auto inline_bytes = coefficients*sizeof(X);
+    if constexpr (Same<X, FloatBounds<PR>>) {
+        if (!refines(expected, value)) {
+            throw std::runtime_error("analytic point not enclosed: "+name);
+        }
+        const double width = sub(up, value.upper_raw(), value.lower_raw()).get_d();
+        LOGGING_PRINTLN(name << ": coefficients=" << coefficients
+                             << ", inline_coefficient_bytes=" << inline_bytes
+                             << ", evaluation_median_ns=" << median_ns
+                             << ", evaluation_ns_per_coefficient=" << median_ns/static_cast<double>(coefficients)
+                             << ", point_width_approx=" << width)
+    } else {
+        const double error = std::fabs(value.get_d()-expected.get_d());
+        if (!std::isfinite(error)) {
+            throw std::runtime_error("nonfinite approximate evaluation: "+name);
+        }
+        LOGGING_PRINTLN(name << ": coefficients=" << coefficients
+                             << ", inline_coefficient_bytes=" << inline_bytes
+                             << ", evaluation_median_ns=" << median_ns
+                             << ", evaluation_ns_per_coefficient=" << median_ns/static_cast<double>(coefficients)
+                             << ", point_abs_error_approx=" << error)
+    }
+}
+
+//! \brief Measure a certified bound and check its known analytic extrema.
+template<class X, class Operation>
+void report_range(const Bench::Runner& runner, const std::string& name,
+                  const X& zero, const X& maximum, Operation operation) {
+    const X enclosure = operation();
+    if (!refines(zero, enclosure) || !refines(maximum, enclosure)) {
+        throw std::runtime_error("analytic extrema not enclosed: "+name);
+    }
+    const double width = sub(up, enclosure.upper_raw(), enclosure.lower_raw()).get_d();
+    const double median_ns = measure(runner, name+"/range", operation);
+    LOGGING_PRINTLN(name << ": range_median_ns=" << median_ns
+                         << ", certified_range=" << enclosure
+                         << ", range_width_approx=" << width)
+}
+
+//! \brief Exercise one arity and coefficient configuration across degrees.
+template<class I, class X>
+void run_cases(const char* backend, SizeType dimension, typename X::PrecisionType pr,
+               const Bench::Runner& runner) {
+    using C = ChebyshevPolynomial<I, X>;
+    using B = BernsteinPolynomial<I, X>;
+    using PR = typename X::PrecisionType;
+    const X zero(0u, pr), maximum(static_cast<Nat>(dimension), pr);
+    const auto centered_point = argument<I>(dimension, X(0.5_x, pr));
+    const auto unit_point = argument<I>(dimension, X(0.75_x, pr));
+
+    for (Nat k : {1u, 2u, 3u, 4u}) {
+        const std::string name = std::string(backend)
+            + (Same<I, UniIndex> ? "/uni" : "/multi")
+            + "/n="+std::to_string(dimension)+"/d="+std::to_string(2u*k);
+        const auto monomial = make_input<I, X>(dimension, k, pr, false);
+        const auto unit_monomial = make_input<I, X>(dimension, k, pr, true);
+        const auto chebyshev = C::from_monomial(monomial);
+        const auto bernstein = B::from_monomial(unit_monomial);
+        X expected = maximum;
+        for (Nat i = 0u; i < k; ++i) {
+            expected = expected*X(0.75_x, pr);
+        }
+        report_evaluation(runner, name+"/monomial", monomial, centered_point, expected);
+        report_evaluation(runner, name+"/chebyshev", chebyshev, centered_point, expected);
+        report_evaluation(runner, name+"/bernstein", bernstein, unit_point, expected);
+
+        const double chebyshev_ns = measure(runner, name+"/chebyshev/from_monomial",
+                                            [&] { return C::from_monomial(monomial); });
+        const double bernstein_ns = measure(runner, name+"/bernstein/from_unit_monomial",
+                                           [&] { return B::from_monomial(unit_monomial); });
+        LOGGING_PRINTLN(name << ": chebyshev_conversion_median_ns=" << chebyshev_ns
+                             << ", bernstein_conversion_median_ns=" << bernstein_ns)
+
+        if constexpr (Same<X, FloatBounds<PR>>) {
+            const auto centered_box = argument<I>(dimension, X(-1.0_x, 1.0_x, pr));
+            report_range(runner, name+"/monomial", zero, maximum,
+                         [&] { return evaluate(monomial, centered_box); });
+            report_range(runner, name+"/chebyshev", zero, maximum, [&] { return chebyshev.range(); });
+            report_range(runner, name+"/bernstein", zero, maximum, [&] { return bernstein.range(); });
+        }
+    }
+}
+
+//! \brief Compare true scalar storage against tensors of one to three axes.
+template<class X>
+void run_backend(const char* name, typename X::PrecisionType precision, const Bench::Runner& runner) {
+    run_cases<UniIndex, X>(name, 1u, precision, runner);
+    for (SizeType dimension : {1u, 2u, 3u}) {
+        run_cases<MultiIndex, X>(name, dimension, precision, runner);
+    }
+}
+
+} // namespace
+
+int main(int argc, const char* argv[]) {
+    try {
+        Bench::CommandLine command_line;
+        if (!command_line.acquire(argc, argv)) {
+            return 0;
+        }
+        const Bench::Runner runner(command_line, 64u);
+        run_backend<FloatDPApproximation>("dp/approx", dp, runner);
+        run_backend<FloatDPBounds>("dp/validated", dp, runner);
+        run_backend<FloatMPApproximation>("mp128/approx", MultiplePrecision(128u), runner);
+        run_backend<FloatMPBounds>("mp128/validated", MultiplePrecision(128u), runner);
+        return 0;
+    } catch (const std::exception& error) {
+        LOGGING_PRINTLN("benchmark_polynomial_bases: " << error.what())
+        return 1;
+    }
+}

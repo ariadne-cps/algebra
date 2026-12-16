@@ -1657,3 +1657,29 @@ are untouched; this change establishes parity for the polynomial
 sections, not an audit of every unrelated tutorial feature.
 No local build or apply-format. A3 remains open until the smoke and
 both tutorial executions pass CI.
+
+## 2026-12-16 — A3 gate and first A4 benchmark
+
+Reference cf1085a39b3a3ef5a1bef8d4931bb611eea67b53 passed macOS
+(49815415279), Ubuntu (49815415189), Coverage (49815415488),
+Windows (49815415200) and Sanitizers (49815415045). All seven
+Release configurations built and executed both language tutorials;
+all seven Debug configurations passed the Python smoke tests.
+Format was not returned. A3 functional gate is closed.
+
+Add the standalone benchmark_polynomial_bases executable to the
+existing benchmarking target, with no numerical kernel or API changes.
+The first workload compares the same separable polynomial on a physical
+centered box; prepare the unit-coordinate monomial separately for
+Bernstein. Cover true scalar and one-, two-, three-axis tensors,
+degrees 2/4/6/8 and DP/MP128 approximate/validated. Independently
+report conversion, evaluation, and validated range timing using the
+existing Runner, coefficient count and inline-byte proxy, point
+error/width and full-box bound width. Known analytic values/extrema
+serve as validated containment checks. The monomial range baseline
+is interval Horner evaluation. Preparation and reporting are excluded
+from timings. No measurements or speedup claims yet; inline bytes
+are not actual heap usage. Document scope, coordinate fairness and
+remaining nonseparable/anisotropic, arithmetic, subdivision and
+measurement work. No new Python regression tests, no changes to
+tutorial parity, gitlinks or workflows. No local build or apply-format.
