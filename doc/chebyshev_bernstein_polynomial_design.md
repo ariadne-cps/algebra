@@ -1702,3 +1702,32 @@ b7eedb6a0bc623ca08b24f49e9a64e8e4ad66cb3 was not published and
 is superseded by this targeted diagnostic-based fix. No local MSVC
 build or apply-format; CI must verify the correction, including ARM.
 A4 remains open.
+
+## 2026-12-16 — Equal-partition validated bounding benchmark
+
+Extend the separable validated workload with identical uniform
+physical partitions at levels 0..3. Compare interval Horner on
+physical cells, Chebyshev affine pullback from the original
+representation, and native recursive Bernstein subdivision.
+Aggregate outward endpoints; validate the known extrema in each
+partition result. Measure each fixed budget independently and
+measure the full sequential search for a common enclosure target
+[-n/64,n+n/64], including unsuccessful attempts and reporting
+failure explicitly. Basis conversion is outside the partition
+timings; restriction, subdivision, evaluation and hull aggregation
+are included. Form approximate point errors in working precision
+before double reporting. No changes to kernels, Python, tutorials,
+dependencies or workflows. No local execution or apply-format.
+This candidate does not yet include nonseparable or anisotropic
+workloads, native arithmetic timings, normalized timing batches,
+or observed partition results.
+
+Baseline d8ad16f: macOS (49822317015), Windows (49822317014),
+Coverage (49822317139), Sanitizers (49822317100) succeeded.
+Ubuntu (49822317893) failed only in ARM GCC Debug dependency setup
+(job 153507794570); all seven other jobs succeeded. Both Windows
+Release benchmark builds passed, confirming the name-hiding fix.
+Proceed with this benchmark-only increment despite the incomplete
+Ubuntu gate, since the observed failure preceded compilation; its
+underlying dependency error is not diagnosed. New CI must verify
+all platforms. No performance measurements for the new workload yet.

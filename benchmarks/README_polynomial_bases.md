@@ -31,8 +31,9 @@ number of coefficients and inline coefficient bytes
 index storage, capacity and MP limbs: they are a storage proxy, not
 resident memory. Conversion timings exclude preparation of the two
 coordinate-specific monomial inputs; no claim about end-to-end domain
-conversion cost is made. Approximate errors and validated widths are
-displayed as doubles, and the certified range itself is also reported.
+conversion cost is made. Approximate errors are formed in the working precision before conversion
+to double for reporting; validated widths are likewise formed before
+conversion. The certified range itself is also reported.
 
 The monomial range baseline is interval Horner evaluation over the
 centered box; Chebyshev uses its native coefficient bound and Bernstein
@@ -44,3 +45,31 @@ Next increments: nonseparable and anisotropic cases, native arithmetic
 and restriction/subdivision cost, bound quality after subdivision,
 and measured results on a recorded host/build. The first increment
 does not claim A4 completion or any speedup.
+
+## Equal-partition validated bounding
+
+The validated workloads additionally compare uniform bisection levels
+0,1,2,3 along every physical axis (1, 2^n, 4^n, 8^n cells).
+Monomial evaluates interval arguments on each original physical cell.
+Chebyshev performs an affine pullback from the original centered
+representation to each cell, then takes its native coefficient bound.
+Bernstein recursively subdivides at one half in cyclic coordinate
+order and bounds each child using its control hull. All three join
+cell bounds by the minimum lower and maximum upper endpoints.
+Conversion to the initial basis is excluded; cell construction,
+restriction/subdivision and hull aggregation are included.
+
+The common target is enclosure of [0,n] with both endpoint excesses
+at most n/64, i.e. contained in [-n/64,n+n/64]. The search measures
+actual total work through the first successful level, or through
+level 3 if unsuccessful, recomputing each attempted level from the
+original polynomial. Failed searches are explicitly reported and
+must not be treated as faster successful algorithms. Fixed-level
+measurements are separate, even after the target is met. This is a
+uniform-budget comparison, not an adaptive branch-and-bound solver.
+The benchmark verifies inclusion of the known extrema for every
+fixed-level bound, not general proof of the numerical kernels.
+
+For this separable bump Bernstein should achieve the analytic hull
+after one bisection per axis in exact arithmetic. The measured
+validated excess and runtime are still required; no result is assumed.

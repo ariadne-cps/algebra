@@ -29,6 +29,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "ariadne-algebra.hpp"
 #include "ariadne-benchmarking.hpp"
@@ -115,7 +116,7 @@ void report_evaluation(const Bench::Runner& runner, const std::string& name,
                              << ", evaluation_ns_per_coefficient=" << median_ns/static_cast<double>(coefficients)
                              << ", point_width_approx=" << width)
     } else {
-        const double error = std::fabs(value.get_d()-expected.get_d());
+        const double error = std::fabs((value-expected).get_d());
         if (!std::isfinite(error)) {
             throw std::runtime_error("nonfinite approximate evaluation: "+name);
         }
@@ -140,6 +141,144 @@ void report_range(const Bench::Runner& runner, const std::string& name,
     LOGGING_PRINTLN(name << ": range_median_ns=" << median_ns
                          << ", certified_range=" << enclosure
                          << ", range_width_approx=" << width)
+}
+
+//! \brief Enclose both child ranges using outward endpoints.
+template<class X>
+X join_ranges(const X& left, const X& right) {
+    return X(min(left.lower_raw(), right.lower_raw()),
+             max(left.upper_raw(), right.upper_raw()));
+}
+
+//! \brief Construct the centered coordinate argument of one uniform cell.
+//! \details All endpoints and midpoints are dyadic at the selected depths.
+template<class I, class X>
+auto centered_cell(SizeType dimension, SizeType cell, SizeType divisions,
+                   typename X::PrecisionType pr, bool interval) -> ArgumentOf<I, X> {
+    const X radius = X(1u, pr)/X(static_cast<Nat>(divisions), pr);
+    const auto coordinate = [&](SizeType index) -> X {
+        const X center = X(static_cast<Nat>(2u*index+1u), pr)*radius-X(1u, pr);
+        if (interval) {
+            return X((center-radius).lower_raw(), (center+radius).upper_raw());
+        }
+        return center;
+    };
+    if constexpr (Same<I, UniIndex>) {
+        ARIADNE_PRECONDITION(dimension == 1u);
+        return coordinate(cell);
+    } else {
+        Vector<X> result(dimension, X(0u, pr));
+        for (SizeType i = 0u; i < dimension; ++i) {
+            result[i] = coordinate(cell % divisions);
+            cell /= divisions;
+        }
+        return result;
+    }
+}
+
+//! \brief Aggregate bounds on an identical uniform physical partition.
+template<class X, class CellBound>
+X uniform_range(SizeType dimension, SizeType levels, CellBound bound) {
+    const SizeType divisions = SizeType(1u) << levels;
+    const SizeType cells = SizeType(1u) << (dimension*levels);
+    X enclosure = bound(0u, divisions);
+    for (SizeType cell = 1u; cell < cells; ++cell) {
+        enclosure = join_ranges(enclosure, bound(cell, divisions));
+    }
+    return enclosure;
+}
+
+//! \brief Subdivide a Bernstein polynomial along cyclic axes, without conversion.
+template<class I, class X>
+X bernstein_partition_range(const BernsteinPolynomial<I, X>& p, SizeType dimension,
+                            SizeType remaining, SizeType axis, const X& half) {
+    if (remaining == 0u) {
+        return p.range();
+    }
+    const auto children = [&] {
+        if constexpr (Same<I, UniIndex>) {
+            return p.subdivide(half);
+        } else {
+            return p.subdivide(axis, half);
+        }
+    }();
+    const SizeType next_axis = (axis+1u) % dimension;
+    const X left = bernstein_partition_range(children.first, dimension, remaining-1u, next_axis, half);
+    const X right = bernstein_partition_range(children.second, dimension, remaining-1u, next_axis, half);
+    return join_ranges(left, right);
+}
+
+//! \brief Report fixed-budget bounds and measure the actual bounded search for a target.
+//! \details The target requires each extremum to be within n/64 of its analytic value.
+//! The search tries levels 0..3, recomputing each level; its reported time includes
+//! every attempted partition, not just the successful final partition.
+template<class X, class Bound>
+void report_partitions(const Bench::Runner& runner, const std::string& name,
+                       SizeType dimension, const X& zero, const X& maximum,
+                       const X& target, Bound bound) {
+    constexpr SizeType max_levels = 3u;
+    for (SizeType level = 0u; level <= max_levels; ++level) {
+        const auto enclosure = bound(level);
+        if (!refines(zero, enclosure) || !refines(maximum, enclosure)) {
+            throw std::runtime_error("partition lost analytic extrema: "+name);
+        }
+        const double width = sub(up, enclosure.upper_raw(), enclosure.lower_raw()).get_d();
+        const double elapsed = measure(runner, name+"/partition/level="+std::to_string(level),
+                                       [&] { return bound(level); });
+        LOGGING_PRINTLN(name << ": partition_level=" << level
+                             << ", cells=" << (SizeType(1u) << (dimension*level))
+                             << ", partition_median_ns=" << elapsed
+                             << ", partition_range=" << enclosure
+                             << ", partition_width_approx=" << width
+                             << ", target_met=" << (refines(enclosure, target) ? "yes" : "no"))
+    }
+    const auto search = [&]() {
+        X enclosure = bound(0u);
+        SizeType level = 0u;
+        while (!refines(enclosure, target) && level < max_levels) {
+            ++level;
+            enclosure = bound(level);
+        }
+        return std::pair<SizeType, X>(level, enclosure);
+    };
+    const auto pilot = search();
+    const double elapsed = measure(runner, name+"/target_search", search);
+    LOGGING_PRINTLN(name << ": target_search_median_ns=" << elapsed
+                         << ", target_search_level=" << pilot.first
+                         << ", target_search_met=" << (refines(pilot.second, target) ? "yes" : "no")
+                         << ", target_search_range=" << pilot.second)
+}
+
+//! \brief Compare three validated range algorithms at equal partition depths.
+template<class I, class X>
+void compare_partitions(const Bench::Runner& runner, const std::string& name,
+                        SizeType dimension, typename X::PrecisionType pr,
+                        const Polynomial<I, X>& monomial,
+                        const ChebyshevPolynomial<I, X>& chebyshev,
+                        const BernsteinPolynomial<I, X>& bernstein) {
+    const X zero(0u, pr), maximum(static_cast<Nat>(dimension), pr);
+    const X slack = maximum/X(64u, pr);
+    const X target((-slack).lower_raw(), (maximum+slack).upper_raw());
+    const X half(0.5_x, pr);
+    report_partitions(runner, name+"/monomial", dimension, zero, maximum, target,
+        [&](SizeType level) {
+            return uniform_range<X>(dimension, level, [&](SizeType cell, SizeType divisions) {
+                return evaluate(monomial, centered_cell<I, X>(dimension, cell, divisions, pr, true));
+            });
+        });
+    report_partitions(runner, name+"/chebyshev", dimension, zero, maximum, target,
+        [&](SizeType level) {
+            if (level == 0u) { return chebyshev.range(); }
+            return uniform_range<X>(dimension, level, [&](SizeType cell, SizeType divisions) {
+                const auto offset = centered_cell<I, X>(dimension, cell, divisions, pr, false);
+                const auto scale = argument<I>(dimension, X(1u, pr)/X(static_cast<Nat>(divisions), pr));
+                return chebyshev.affine_restrict(offset, scale).range();
+            });
+        });
+    report_partitions(runner, name+"/bernstein", dimension, zero, maximum, target,
+        [&](SizeType level) {
+            return bernstein_partition_range(bernstein, dimension, dimension*level, 0u, half);
+        });
 }
 
 //! \brief Exercise one arity and coefficient configuration across degrees.
@@ -182,6 +321,7 @@ void run_cases(const char* backend, SizeType dimension, typename X::PrecisionTyp
                          [&] { return evaluate(monomial, centered_box); });
             report_range(runner, name+"/chebyshev", zero, maximum, [&] { return chebyshev.range(); });
             report_range(runner, name+"/bernstein", zero, maximum, [&] { return bernstein.range(); });
+            compare_partitions(runner, name, dimension, pr, monomial, chebyshev, bernstein);
         }
     }
 }
