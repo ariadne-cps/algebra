@@ -129,6 +129,108 @@ def show_spectral_analysis(precision, prefix):
     show("incomplete disk cover", "inconclusive")
 
 
+def show_polynomial_bases(precision, scalar, validated):
+    CU = UnivariateChebyshevPolynomial[scalar]
+    CM = MultivariateChebyshevPolynomial[scalar]
+    BU = UnivariateBernsteinPolynomial[scalar]
+    BM = MultivariateBernsteinPolynomial[scalar]
+    V = globals()[scalar.__name__ + "Vector"]
+    CUV = globals()[scalar.__name__ + "UnivariateChebyshevPolynomialVector"]
+    CMV = globals()[scalar.__name__ + "MultivariateChebyshevPolynomialVector"]
+    BUV = globals()[scalar.__name__ + "UnivariateBernsteinPolynomialVector"]
+    BMV = globals()[scalar.__name__ + "MultivariateBernsteinPolynomialVector"]
+    zero, one, two = (scalar(i, precision) for i in (0, 1, 2))
+    half = scalar(exact(0.5), precision)
+    quarter = scalar(exact(0.25), precision)
+    point = V([exact(0.5), exact(0.25)], precision)
+    offsets = V([exact(0.25), exact(0.0)], precision)
+    scales = V([exact(0.5), exact(1.0)], precision)
+
+    section("Chebyshev polynomials on [-1,1]")
+    c = CU.coordinate(precision)
+    t2 = CU.basis(2, precision)
+    t3 = CU.basis(3, precision)
+    show("T2", t2)
+    show("2*t^2-1", c*c*two-one)
+    show("T3(1/4)", t3(quarter))
+    cp = t2+c
+    show("univariate monomial conversion", CU.from_monomial(cp.to_monomial())(half))
+    show("univariate derivative", derivative(cp)(half))
+    show("univariate primitive", antiderivative(cp)(half))
+    show("univariate affine pullback", cp.affine_restrict(quarter, half)(half))
+    show("T2(T2(t)) at t=1/2", compose(t2, t2)(half))
+    cs = CU.basis(3, precision)*quarter + c
+    show("Chebyshev discarded magnitude", cs.sweep(CU.constant(quarter).sup_norm()))
+    show("Chebyshev truncation bound", cs.truncate(0))
+    cx = CM.coordinate(2, 0, precision)
+    cy = CM.coordinate(2, 1, precision)
+    ct = CM.basis(MultiIndex((1, 1)), precision)+cx
+    show("tensor value", ct(point))
+    show("tensor monomial conversion", CM.from_monomial(ct.to_monomial())(point))
+    show("tensor partial derivative", derivative(ct, 0)(point))
+    show("tensor partial primitive", antiderivative(ct, 0)(point))
+    show("tensor affine pullback", ct.affine_restrict(offsets, scales)(point))
+    show("scalar outer, tensor inner", compose(t2, cx)(point))
+    ci = CUV(2, CU(precision))
+    ci[0], ci[1] = c, t2
+    show("tensor outer, scalar inner", compose(ct, ci)(half))
+    cj = CMV(2, CM(2, precision))
+    cj[0], cj[1] = cy, cx
+    show("tensor outer, tensor inner", compose(ct, cj)(point))
+    if validated:
+        show("Chebyshev certified range", ct.range())
+
+    section("Bernstein polynomials on [0,1]")
+    b = BU.coordinate(precision)
+    b2 = BU.basis(2, 2, precision)
+    show("B(2,2)(1/4)", b2(quarter))
+    show("univariate monomial conversion", BU.from_monomial(b2.to_monomial())(half))
+    show("univariate derivative", derivative(b2)(half))
+    show("univariate primitive", antiderivative(b)(half))
+    show("univariate affine pullback", b2.affine_restrict(quarter, half)(half))
+    show("univariate composition", compose(b2, b2)(half))
+    elevated = b.elevate_degree(2)
+    reduced, residual = elevated.reduce_degree(1)
+    show("elevated middle coefficient", elevated[1])
+    show("univariate reduction residual", residual)
+    left, right = b2.subdivide(half)
+    show("left child at 1/2", left(half))
+    show("right child at 1/2", right(half))
+
+    bx = BM.coordinate(2, 0, precision)
+    by = BM.coordinate(2, 1, precision)
+    bt = bx*by+bx
+    show("tensor value", bt(point))
+    show("tensor monomial conversion", BM.from_monomial(bt.to_monomial())(point))
+    show("tensor partial derivative", derivative(bt, 0)(point))
+    show("tensor partial primitive", antiderivative(bt, 0)(point))
+    show("tensor affine pullback", bt.affine_restrict(offsets, scales)(point))
+    show("scalar outer, tensor inner", compose(b2, bx)(point))
+    bi = BUV(2, BU(0, precision))
+    bi[0], bi[1] = b, b2
+    show("tensor outer, scalar inner (t+t^3)", compose(bt, bi)(half))
+    bj = BMV(2, BM(2, precision))
+    bj[0], bj[1] = by, bx
+    show("tensor outer, tensor inner", compose(bt, bj)(point))
+    te = bt.elevate_degree(0, 2).elevate_degree(MultiIndex((2, 2)))
+    tr, residual = te.reduce_degree(MultiIndex((1, 1)))
+    show("tensor elevated degrees", te.degrees())
+    show("tensor reduced degrees", tr.degrees())
+    show("tensor reduction residual", residual)
+    show("single-axis reduction residual", te.reduce_degree(0, 1)[1])
+    left, right = bt.subdivide(0, half)
+    show("tensor left child", left(point))
+    show("tensor right child", right(point))
+    controls = BM(MultiIndex((2, 0)), precision)
+    controls.set_coefficient(MultiIndex((0, 0)), -quarter)
+    controls.set_coefficient(MultiIndex((1, 0)), quarter)
+    controls.set_coefficient(MultiIndex((2, 0)), one)
+    show("Bernstein discarded magnitude", controls.sweep(BU.constant(0, quarter).sup_norm()))
+    show("remaining coefficient norm", controls.sup_norm())
+    if validated:
+        show("Bernstein certified range", bt.range())
+
+
 def tutorial_algebra():
     dp = DoublePrecision()
 
@@ -256,26 +358,11 @@ def tutorial_algebra():
     show(f"p{polynomial_point}", polynomial(polynomial_point))
     show("d/dx0 p", derivative(polynomial, 0))
 
-    section("Chebyshev polynomials")
-
-    UnivariateChebyshev = FloatDPApproximationUnivariateChebyshevPolynomial
-    chebyshev_x = UnivariateChebyshev.coordinate(dp)
-    T2 = UnivariateChebyshev.basis(2, dp)
-    T3 = UnivariateChebyshev.basis(3, dp)
-    quarter = FloatDPApproximation(exact(0.25), dp)
-
-    show("T2", T2)
-    show("2*x^2-1", chebyshev_x*chebyshev_x*two_a - one_a)
-    show("T3(0.25)", T3(quarter))
-
-    MultivariateChebyshev = FloatDPApproximationMultivariateChebyshevPolynomial
-    chebyshev_x0 = MultivariateChebyshev.coordinate(2, 0, dp)
-    chebyshev_x1 = MultivariateChebyshev.coordinate(2, 1, dp)
-
-    show(
-        f"(T1(x0)*T1(x1)){polynomial_point}",
-        (chebyshev_x0*chebyshev_x1)(polynomial_point),
-    )
+    # The same polynomial examples run in both languages and both paradigms.
+    show_polynomial_bases(dp, FloatDPApproximation, False)
+    show_polynomial_bases(dp, FloatDPBounds, True)
+    show_polynomial_bases(MultiplePrecision(128), FloatMPApproximation, False)
+    show_polynomial_bases(MultiplePrecision(128), FloatMPBounds, True)
 
     section("Power series")
 

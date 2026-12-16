@@ -220,6 +220,100 @@ void show_spectral_analysis(PR precision) {
     std::cout << "incomplete disk cover: inconclusive\n";
 }
 
+template<class X>
+void show_polynomial_bases(typename X::PrecisionType precision) {
+    using CU = UnivariateChebyshevPolynomial<X>;
+    using CM = MultivariateChebyshevPolynomial<X>;
+    using BU = UnivariateBernsteinPolynomial<X>;
+    using BM = MultivariateBernsteinPolynomial<X>;
+    using PR = typename X::PrecisionType;
+    const X zero(0u, precision), one(1u, precision), two(2u, precision);
+    const X half(0.5_x, precision), quarter(0.25_x, precision);
+    const Vector<X> point{half, quarter};
+    const Vector<X> offsets{quarter, zero}, scales{half, one};
+    const auto show = [](const char* label, const auto& value) {
+        std::cout << label << ": " << value << "\n";
+    };
+
+    section("Chebyshev polynomials on [-1,1]");
+    const auto c = CU::coordinate(precision);
+    const auto t2 = CU::basis(2u, precision);
+    const auto t3 = CU::basis(3u, precision);
+    show("T2", t2);
+    show("2*t^2-1", c*c*two-one);
+    show("T3(1/4)", t3(quarter));
+    const auto cp = t2+c;
+    show("univariate monomial conversion", CU::from_monomial(cp.to_monomial())(half));
+    show("univariate derivative", derivative(cp)(half));
+    show("univariate primitive", antiderivative(cp)(half));
+    show("univariate affine pullback", cp.affine_restrict(quarter, half)(half));
+    show("T2(T2(t)) at t=1/2", compose(t2, t2)(half));
+    auto cs = CU::basis(3u, precision)*quarter + c;
+    show("Chebyshev discarded magnitude", cs.sweep(CU::constant(quarter).sup_norm()));
+    show("Chebyshev truncation bound", cs.truncate(0u));
+    const auto cx = CM::coordinate(2u, 0u, precision);
+    const auto cy = CM::coordinate(2u, 1u, precision);
+    const auto ct = CM::basis(MultiIndex{1u, 1u}, precision)+cx;
+    show("tensor value", ct(point));
+    show("tensor monomial conversion", CM::from_monomial(ct.to_monomial())(point));
+    show("tensor partial derivative", derivative(ct, 0u)(point));
+    show("tensor partial primitive", antiderivative(ct, 0u)(point));
+    show("tensor affine pullback", ct.affine_restrict(offsets, scales)(point));
+    show("scalar outer, tensor inner", compose(t2, cx)(point));
+    show("tensor outer, scalar inner", compose(ct, Vector<CU>{c, t2})(half));
+    show("tensor outer, tensor inner", compose(ct, Vector<CM>{cy, cx})(point));
+    if constexpr (Same<X, FloatBounds<PR>>) {
+        show("Chebyshev certified range", ct.range());
+    }
+
+    section("Bernstein polynomials on [0,1]");
+    const auto b = BU::coordinate(precision);
+    const auto b2 = BU::basis(2u, 2u, precision);
+    show("B(2,2)(1/4)", b2(quarter));
+    show("univariate monomial conversion", BU::from_monomial(b2.to_monomial())(half));
+    show("univariate derivative", derivative(b2)(half));
+    show("univariate primitive", antiderivative(b)(half));
+    show("univariate affine pullback", b2.affine_restrict(quarter, half)(half));
+    show("univariate composition", compose(b2, b2)(half));
+    const auto elevated = b.elevate_degree(2u);
+    const auto reduced = elevated.reduce_degree(1u);
+    show("elevated middle coefficient", elevated[1u]);
+    show("univariate reduction residual", reduced.second);
+    const auto children = b2.subdivide(half);
+    show("left child at 1/2", children.first(half));
+    show("right child at 1/2", children.second(half));
+
+    const auto bx = BM::coordinate(2u, 0u, precision);
+    const auto by = BM::coordinate(2u, 1u, precision);
+    const auto bt = bx*by+bx;
+    show("tensor value", bt(point));
+    show("tensor monomial conversion", BM::from_monomial(bt.to_monomial())(point));
+    show("tensor partial derivative", derivative(bt, 0u)(point));
+    show("tensor partial primitive", antiderivative(bt, 0u)(point));
+    show("tensor affine pullback", bt.affine_restrict(offsets, scales)(point));
+    show("scalar outer, tensor inner", compose(b2, bx)(point));
+    show("tensor outer, scalar inner (t+t^3)", compose(bt, Vector<BU>{b, b2})(half));
+    show("tensor outer, tensor inner", compose(bt, Vector<BM>{by, bx})(point));
+    const auto te = bt.elevate_degree(0u, 2u).elevate_degree(MultiIndex{2u, 2u});
+    const auto tr = te.reduce_degree(MultiIndex{1u, 1u});
+    show("tensor elevated degrees", te.degrees());
+    show("tensor reduced degrees", tr.first.degrees());
+    show("tensor reduction residual", tr.second);
+    show("single-axis reduction residual", te.reduce_degree(0u, 1u).second);
+    const auto split = bt.subdivide(0u, half);
+    show("tensor left child", split.first(point));
+    show("tensor right child", split.second(point));
+    BM controls(MultiIndex{2u, 0u}, precision);
+    controls.set_coefficient(MultiIndex{0u, 0u}, -quarter);
+    controls.set_coefficient(MultiIndex{1u, 0u}, quarter);
+    controls.set_coefficient(MultiIndex{2u, 0u}, one);
+    show("Bernstein discarded magnitude", controls.sweep(BU::constant(0u, quarter).sup_norm()));
+    show("remaining coefficient norm", controls.sup_norm());
+    if constexpr (Same<X, FloatBounds<PR>>) {
+        show("Bernstein certified range", bt.range());
+    }
+}
+
 } // namespace
 
 int main() {
@@ -370,26 +464,11 @@ int main() {
               << evaluate(polynomial, polynomial_point) << "\n";
     std::cout << "d/dx0 p = " << derivative(polynomial, 0u) << "\n";
 
-    section("Chebyshev polynomials");
-
-    // Chebyshev polynomials represent the same kind of algebraic object
-    // in the T_k basis rather than the monomial power basis.
-    using UnivariateChebyshev = UnivariateChebyshevPolynomial<FloatDPApproximation>;
-    auto chebyshev_x = UnivariateChebyshev::coordinate(dp);
-    auto T2 = UnivariateChebyshev::basis(2u, dp);
-    auto T3 = UnivariateChebyshev::basis(3u, dp);
-    FloatDPApproximation quarter(0.25_x, dp);
-
-    std::cout << "T2 = " << T2 << "\n";
-    std::cout << "2*x^2-1 = " << chebyshev_x * chebyshev_x * 2 - 1 << "\n";
-    std::cout << "T3(0.25) = " << T3(quarter) << "\n";
-
-    using MultivariateChebyshev = MultivariateChebyshevPolynomial<FloatDPApproximation>;
-    auto chebyshev_x0 = MultivariateChebyshev::coordinate(2u, 0u, dp);
-    auto chebyshev_x1 = MultivariateChebyshev::coordinate(2u, 1u, dp);
-
-    std::cout << "(T1(x0)*T1(x1))" << polynomial_point << " = "
-              << (chebyshev_x0 * chebyshev_x1)(polynomial_point) << "\n";
+    // The same polynomial examples run in both languages and both paradigms.
+    show_polynomial_bases<FloatDPApproximation>(dp);
+    show_polynomial_bases<FloatDPBounds>(dp);
+    show_polynomial_bases<FloatMPApproximation>(MultiplePrecision(128u));
+    show_polynomial_bases<FloatMPBounds>(MultiplePrecision(128u));
 
     section("Power series");
 

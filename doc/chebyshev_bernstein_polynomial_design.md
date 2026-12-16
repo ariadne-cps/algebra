@@ -1619,3 +1619,41 @@ its current binding does not implement value equality. Tensor composition
 is also exposed as a method after both homogeneous vector types are registered.
 
 Baseline ce5a8e0: all five functional workflows passed: Coverage (49763993733); Sanitizers (49763993729); Ubuntu (49763993829); macOS (49763993802); Windows (49763993801). Format not observed. Chebyshev indexed migration verified.
+
+## 2026-12-16 — Python smoke coverage and matched C++/Python tutorials
+
+The maintainer clarified that Python must be tested primarily by a
+smoke test, and that the C++ and Python tutorials must be functionally
+equivalent. Numerical regression coverage belongs in native C++ tests;
+the tutorials exercise realistic API use in both languages. This
+supersedes the previous exhaustive Python-test matrix for these bases.
+
+Reference b11952d5d5419ce84872a247a005217050b2d36c passed Coverage
+(49806219235) and Sanitizers (49806219183). Ubuntu (49806218985),
+macOS (49806219051) and Windows (49806219308) failed in Debug Python
+tests only; all seven Debug jobs failed there while Release jobs
+passed. Job logs/annotations were inaccessible through the connector,
+so individual pytest failure messages are not confirmed. Static
+inspection found a name collision (Ariadne range shadows builtins.range)
+and an overstrict singleton oracle for cubic composition. The proposed
+test-only repair 3904abb14aeafbeb9b20c901441826e48f907b47 was created
+but not published; main remained b11952d. It is superseded by this
+explicitly requested tutorial/smoke policy.
+
+Keep the monomial Python smoke test and replace duplicated Chebyshev
+and Bernstein numerical Python cases with one compact parametrized
+binding smoke test for the four supported coefficient types. It checks
+aliases, construction, invocation and result types for both arities.
+Do not delete or alter any native C++ numerical tests. The matched
+polynomial tutorial sections now use the same examples and operations
+in DP/MP approximate and validated configurations: native basis
+construction, monomial conversion, calculus, affine pullback, all four
+composition arities, Chebyshev sweeping/truncation, Bernstein degree
+elevation/reduction, subdivision, sweeping/norm and validated ranges.
+The cubic composition example remains in both tutorials as a numerical
+demonstration, not an exact-singleton Python oracle. No kernel, binding,
+gitlink or workflow changes. Existing non-polynomial tutorial sections
+are untouched; this change establishes parity for the polynomial
+sections, not an audit of every unrelated tutorial feature.
+No local build or apply-format. A3 remains open until the smoke and
+both tutorial executions pass CI.
