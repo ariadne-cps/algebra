@@ -63,10 +63,12 @@ using UnivariateBernsteinPolynomial = BernsteinPolynomial<UniIndex, X>;
 template<class X>
 using MultivariateBernsteinPolynomial = BernsteinPolynomial<MultiIndex, X>;
 
+template<class I, class X>
+class ChebyshevPolynomial;
 template<class X>
-class UnivariateChebyshevPolynomial;
+using UnivariateChebyshevPolynomial = ChebyshevPolynomial<UniIndex, X>;
 template<class X>
-class MultivariateChebyshevPolynomial;
+using MultivariateChebyshevPolynomial = ChebyshevPolynomial<MultiIndex, X>;
 
 } // namespace Ariadne
 

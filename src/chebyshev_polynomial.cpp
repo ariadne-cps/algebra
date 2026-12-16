@@ -43,15 +43,15 @@
 
 namespace Ariadne {
 
-template class UnivariateChebyshevPolynomial<FloatDPApproximation>;
-template class UnivariateChebyshevPolynomial<FloatMPApproximation>;
+template class ChebyshevPolynomial<UniIndex, FloatDPApproximation>;
+template class ChebyshevPolynomial<UniIndex, FloatMPApproximation>;
 
-template class MultivariateChebyshevPolynomial<FloatDPApproximation>;
-template class MultivariateChebyshevPolynomial<FloatMPApproximation>;
+template class ChebyshevPolynomial<MultiIndex, FloatDPApproximation>;
+template class ChebyshevPolynomial<MultiIndex, FloatMPApproximation>;
 
-template class UnivariateChebyshevPolynomial<FloatDPBounds>;
-template class UnivariateChebyshevPolynomial<FloatMPBounds>;
-template class MultivariateChebyshevPolynomial<FloatDPBounds>;
-template class MultivariateChebyshevPolynomial<FloatMPBounds>;
+template class ChebyshevPolynomial<UniIndex, FloatDPBounds>;
+template class ChebyshevPolynomial<UniIndex, FloatMPBounds>;
+template class ChebyshevPolynomial<MultiIndex, FloatDPBounds>;
+template class ChebyshevPolynomial<MultiIndex, FloatMPBounds>;
 
 } // namespace Ariadne

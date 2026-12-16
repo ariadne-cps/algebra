@@ -40,6 +40,11 @@ namespace {
 template<class X>
 void test_linkage(Testing::Context& ctx, PrecisionType<X> precision) {
     using U = UnivariateChebyshevPolynomial<X>;
+    static_assert(Same<U, ChebyshevPolynomial<UniIndex, X>>);
+    static_assert(Same<MultivariateChebyshevPolynomial<X>, ChebyshevPolynomial<MultiIndex, X>>);
+    static_assert(not Same<U, MultivariateChebyshevPolynomial<X>>);
+    static_assert(Same<typename U::template Argument<X>, X>);
+    static_assert(Same<typename MultivariateChebyshevPolynomial<X>::template Argument<X>, Vector<X>>);
     using E = Expansion<UniIndex, X>;
     const X one(1u, precision);
     const X coefficient(-0.25_x, 0.5_x, precision);

@@ -1564,3 +1564,31 @@ access in the multivariate monomial-degree audit; avoid copying each index.
 The static audit checks the eight explicit instantiations and all eighty
 existing C++ suite registrations (forty tensor). CI remains the build and
 numerical validation gate; no local compile is claimed.
+
+## 2026-12-16 — Index-parametrized Chebyshev polynomial and aliases
+
+Reference e94a942fc6fbae783e6e45a675430c17f930eb65 passed Ubuntu
+(49760834173), macOS (49760834118), Windows (49760834289), Coverage
+(49760833902) and Sanitizers (49760834296). All eighty Bernstein C++
+registrations (forty tensor) are verified; Format not returned.
+
+Migrate directly to ChebyshevPolynomial<I,X> with UniIndex/MultiIndex
+aliases, following Polynomial and the verified Bernstein architecture.
+Retain the existing sparse storage types: SortedExpansion<I,X,IndexLess>
+for the scalar instantiation and Expansion<I,X> for the tensor
+instantiation. The different ordering and accumulation policies are
+intentional, not new wrappers. Use IndexTraits for argument and size
+types. Common storage access, magnitude contracts, algebra dispatch,
+merge, scalar arithmetic and lifecycle operations have one definition.
+Preserve existing native arity-specific evaluation, conversion, product,
+calculus and affine algorithms through compile-time selection. Move
+composition, calculus emission and tensor conversion helpers and the
+evaluation workspace into private members; retain the previously public
+scalar _evaluate for source compatibility. Remove both Detail namespaces
+and the redundant nested ChebyshevPolynomial alias (no in-organization
+use found in indexed search); use the public namespace aliases instead.
+No ABI compatibility promise. Preserve all eight explicit DP/MP
+instantiations and existing Python names/signatures. Add compile-time
+alias and argument identity checks in the independent linkage test.
+No existing numerical assertions removed. No gitlink, workflow, Taylor
+or monomial Polynomial changes. No local build or apply-format; CI pending.
