@@ -109,3 +109,46 @@ eight additional DP/MP approximate/validated configurations, producing
 conversion timings, 12 ranges, 48 fixed-level partitions and 12 searches.
 The original separable workload remains unchanged in scope and labels.
 No actual benchmark results or claims of speedup yet.
+
+## DP validated adaptive bounding
+
+New adaptive runs use only DP validated coefficients, on the separable
+degree-eight workload and the shifted coupled workload in two and three
+dimensions. The earlier uniform DP/MP experiments are preserved.
+The input to every end-to-end measurement is the same centered monomial
+polynomial. Chebyshev conversion uses from_monomial; Bernstein first
+composes with t=2*u-1 and then converts to its native basis, so both costs
+are included. The initial centered input creation is outside the timing.
+Native timings exclude initial conversion, but include all search work,
+including copying the Bernstein root into the owned partition.
+
+Each leaf has a certified range; the leaves always partition the full
+physical box. Sample the center and corners at the root and each child
+center thereafter, using validated evaluation of the same original
+monomial for all three methods. The smallest sampled upper endpoint
+bounds the true minimum from above; the largest sampled lower endpoint
+bounds the true maximum from below. Combine these with the smallest
+leaf lower endpoint and largest leaf upper endpoint, respectively.
+Stop only when both bracket widths, computed with upward rounding,
+are at most the absolute tolerance 1/64. Analytic extrema are NOT
+inputs to the search and are checked only after it returns. The root
+corners are a general sampling rule, not selected from known extrema.
+
+Select the splittable leaf with the largest unresolved endpoint gap,
+using cyclic-axis midpoint bisection. Intersect each child bound with
+its parent's bound. Monomial evaluates physical cell intervals,
+Chebyshev restricts from the original native polynomial, Bernstein
+subdivides its parent control net. All use the same search strategy,
+point witness oracle, 512-leaf budget and depth cap of 24. A budget
+or depth-limited result is still certified but is marked unconverged.
+Selection scans the active leaves; this deliberately simple shared
+implementation includes its O(leaves^2) worst-case overhead in timing
+and is not a production solver or optimized priority queue.
+
+Report independent native and end-to-end median timings, leaf counts,
+bound calls, sample calls, convergence and both certified extremum
+brackets/gaps. For monomial the two timings run the same operation
+independently. The existing timer protocol remains unchanged (seven
+samples and configured warmups); host metadata, batching and
+dispersion are not yet added. Twelve new records; no MP-specific
+adaptive optimization or changes to numerical kernels.

@@ -459,6 +459,253 @@ void run_coupled_cases(const char* backend, typename X::PrecisionType pr, const 
     }
 }
 
+// The adaptive comparison is deliberately DP validated only.
+using AdaptiveScalar = FloatDPBounds;
+using AdaptiveMonomial = MultivariatePolynomial<AdaptiveScalar>;
+using AdaptiveChebyshev = MultivariateChebyshevPolynomial<AdaptiveScalar>;
+using AdaptiveBernstein = MultivariateBernsteinPolynomial<AdaptiveScalar>;
+
+//! \brief Dyadic physical cell, with coordinates in the centered box.
+struct AdaptiveCell {
+    Vector<AdaptiveScalar> center;
+    Vector<AdaptiveScalar> radius;
+    SizeType depth;
+};
+
+//! \brief Construct the physical interval argument of a cell.
+Vector<AdaptiveScalar> cell_box(const AdaptiveCell& cell) {
+    Vector<AdaptiveScalar> box(cell.center.size(), AdaptiveScalar(0u, dp));
+    for (SizeType i = 0u; i < cell.center.size(); ++i) {
+        const AdaptiveScalar low = cell.center[i]-cell.radius[i];
+        const AdaptiveScalar high = cell.center[i]+cell.radius[i];
+        box[i] = AdaptiveScalar(low.lower_raw(), high.upper_raw());
+    }
+    return box;
+}
+
+//! \brief Bisect the next cyclic coordinate; selected depths stay dyadic in DP.
+std::pair<AdaptiveCell, AdaptiveCell> bisect_cell(const AdaptiveCell& cell, SizeType axis) {
+    AdaptiveCell left = cell, right = cell;
+    const AdaptiveScalar radius = cell.radius[axis]*AdaptiveScalar(0.5_x, dp);
+    left.radius[axis] = radius;
+    right.radius[axis] = radius;
+    left.center[axis] = cell.center[axis]-radius;
+    right.center[axis] = cell.center[axis]+radius;
+    ++left.depth;
+    ++right.depth;
+    return {std::move(left), std::move(right)};
+}
+
+//! \brief Intersect two independently certified enclosures of the same cell.
+AdaptiveScalar intersect_cell_bounds(const AdaptiveScalar& parent, const AdaptiveScalar& child) {
+    const auto lo = max(parent.lower_raw(), child.lower_raw());
+    const auto hi = min(parent.upper_raw(), child.upper_raw());
+    if (lo > hi) {
+        throw std::runtime_error("inconsistent certified parent and child bounds");
+    }
+    return AdaptiveScalar(lo, hi);
+}
+
+//! \brief Brackets for the true minimum and maximum, not merely a range hull.
+struct AdaptiveResult {
+    AdaptiveScalar minimum;
+    AdaptiveScalar maximum;
+    SizeType leaves;
+    SizeType bound_calls;
+    SizeType sample_calls;
+    bool converged;
+};
+
+//! \brief No per-cell polynomial needed when evaluating or restricting the original.
+struct OriginalRepresentation {};
+
+//! \brief Shared best-gap-first search, retaining a partition of the entire box.
+//! \details All witnesses are evaluated with the original centered monomial,
+//! including the root corners and every child center. Select the leaf with the
+//! largest unresolved endpoint gap, using an outward-rounded difference.
+//! No exact extremum is passed to the search.
+template<class P, class Bound, class Split>
+AdaptiveResult adaptive_search(const AdaptiveMonomial& original, P root,
+                               Bound bound, Split split) {
+    constexpr SizeType max_leaves = 512u;
+    constexpr SizeType max_depth = 24u;
+    const AdaptiveScalar epsilon(0.015625_x, dp);
+    const SizeType dimension = original.argument_size();
+    struct Node {
+        AdaptiveCell cell;
+        P representation;
+        AdaptiveScalar enclosure;
+    };
+    AdaptiveCell root_cell{Vector<AdaptiveScalar>(dimension, AdaptiveScalar(0u, dp)),
+                           Vector<AdaptiveScalar>(dimension, AdaptiveScalar(1u, dp)), 0u};
+    const AdaptiveScalar midpoint = evaluate(original, root_cell.center);
+    auto min_witness = midpoint.upper_raw();
+    auto max_witness = midpoint.lower_raw();
+    SizeType sample_calls = 1u;
+    const auto observe = [&](const Vector<AdaptiveScalar>& point) {
+        const AdaptiveScalar value = evaluate(original, point);
+        min_witness = min(min_witness, value.upper_raw());
+        max_witness = max(max_witness, value.lower_raw());
+        ++sample_calls;
+    };
+    for (SizeType mask = 0u; mask < (SizeType(1u) << dimension); ++mask) {
+        Vector<AdaptiveScalar> corner(dimension, AdaptiveScalar(1u, dp));
+        for (SizeType axis = 0u; axis < dimension; ++axis) {
+            if ((mask & (SizeType(1u) << axis)) == 0u) {
+                corner[axis] = AdaptiveScalar(-1.0_x, dp);
+            }
+        }
+        observe(corner);
+    }
+    const AdaptiveScalar root_bound = bound(root_cell, root);
+    std::vector<Node> leaves;
+    leaves.reserve(max_leaves);
+    leaves.push_back(Node{std::move(root_cell), std::move(root), root_bound});
+    SizeType bound_calls = 1u;
+    while (true) {
+        auto global_low = leaves.front().enclosure.lower_raw();
+        auto global_high = leaves.front().enclosure.upper_raw();
+        auto best_gap = epsilon.lower_raw();
+        SizeType selected = leaves.size();
+        for (SizeType i = 0u; i < leaves.size(); ++i) {
+            const auto& leaf = leaves[i];
+            global_low = min(global_low, leaf.enclosure.lower_raw());
+            global_high = max(global_high, leaf.enclosure.upper_raw());
+            const auto gap = max(sub(up, min_witness, leaf.enclosure.lower_raw()),
+                                 sub(up, leaf.enclosure.upper_raw(), max_witness));
+            if (leaf.cell.depth < max_depth && gap > best_gap) {
+                best_gap = gap;
+                selected = i;
+            }
+        }
+        if (global_low > min_witness || global_high < max_witness) {
+            throw std::runtime_error("certified bounds contradict point witnesses");
+        }
+        const bool converged = sub(up, min_witness, global_low) <= epsilon.lower_raw()
+            && sub(up, global_high, max_witness) <= epsilon.lower_raw();
+        if (converged || leaves.size() == max_leaves || selected == leaves.size()) {
+            return {AdaptiveScalar(global_low, min_witness),
+                    AdaptiveScalar(max_witness, global_high),
+                    leaves.size(), bound_calls, sample_calls, converged};
+        }
+        const auto& parent = leaves[selected];
+        const SizeType axis = parent.cell.depth % dimension;
+        auto cells = bisect_cell(parent.cell, axis);
+        auto representations = split(parent.representation, axis);
+        const auto left_bound = intersect_cell_bounds(parent.enclosure, bound(cells.first, representations.first));
+        const auto right_bound = intersect_cell_bounds(parent.enclosure, bound(cells.second, representations.second));
+        observe(cells.first.center);
+        observe(cells.second.center);
+        bound_calls += 2u;
+        leaves[selected] = Node{std::move(cells.first), std::move(representations.first), left_bound};
+        leaves.push_back(Node{std::move(cells.second), std::move(representations.second), right_bound});
+    }
+}
+
+//! \brief Adaptively evaluate the original interval polynomial.
+AdaptiveResult search_monomial(const AdaptiveMonomial& original) {
+    return adaptive_search(original, OriginalRepresentation{},
+        [&](const AdaptiveCell& cell, const OriginalRepresentation&) {
+            return evaluate(original, cell_box(cell));
+        },
+        [](const OriginalRepresentation&, SizeType) {
+            return std::pair<OriginalRepresentation, OriginalRepresentation>{};
+        });
+}
+
+//! \brief Adaptively bound affine restrictions of a centered Chebyshev polynomial.
+AdaptiveResult search_chebyshev(const AdaptiveMonomial& original, const AdaptiveChebyshev& p) {
+    return adaptive_search(original, OriginalRepresentation{},
+        [&](const AdaptiveCell& cell, const OriginalRepresentation&) {
+            if (cell.depth == 0u) { return p.range(); }
+            return p.affine_restrict(cell.center, cell.radius).range();
+        },
+        [](const OriginalRepresentation&, SizeType) {
+            return std::pair<OriginalRepresentation, OriginalRepresentation>{};
+        });
+}
+
+//! \brief Adaptively subdivide a native Bernstein control net.
+AdaptiveResult search_bernstein(const AdaptiveMonomial& original, const AdaptiveBernstein& p) {
+    const AdaptiveScalar half(0.5_x, dp);
+    return adaptive_search(original, p,
+        [](const AdaptiveCell&, const AdaptiveBernstein& local) { return local.range(); },
+        [&](const AdaptiveBernstein& local, SizeType axis) { return local.subdivide(axis, half); });
+}
+
+//! \brief Convert the actual centered input to unit coordinates and then to Bernstein.
+AdaptiveBernstein convert_centered_bernstein(const AdaptiveMonomial& original) {
+    const SizeType dimension = original.argument_size();
+    Vector<AdaptiveMonomial> coordinates(dimension, AdaptiveMonomial::constant(dimension, AdaptiveScalar(0u, dp)));
+    for (SizeType i = 0u; i < dimension; ++i) {
+        coordinates[i] = physical_coordinate<AdaptiveScalar>(dimension, i, dp, true);
+    }
+    return AdaptiveBernstein::from_monomial(compose(original, coordinates));
+}
+
+//! \brief Check the analytic extrema after, never during, the search and report both costs.
+template<class Native, class EndToEnd>
+void report_adaptive(const Bench::Runner& runner, const std::string& name,
+                     const AdaptiveScalar& known_minimum, const AdaptiveScalar& known_maximum,
+                     Native native, EndToEnd end_to_end) {
+    const AdaptiveResult pilot = native();
+    const AdaptiveResult complete = end_to_end();
+    const auto check = [&](const AdaptiveResult& result) {
+        if (!refines(known_minimum, result.minimum) || !refines(known_maximum, result.maximum)) {
+            throw std::runtime_error("adaptive bracket lost analytic extremum: "+name);
+        }
+        const AdaptiveScalar epsilon(0.015625_x, dp);
+        const bool certified = sub(up, result.minimum.upper_raw(), result.minimum.lower_raw()) <= epsilon.lower_raw()
+            && sub(up, result.maximum.upper_raw(), result.maximum.lower_raw()) <= epsilon.lower_raw();
+        if (certified != result.converged || result.bound_calls != 2u*result.leaves-1u) {
+            throw std::runtime_error("inconsistent adaptive result: "+name);
+        }
+    };
+    check(pilot);
+    check(complete);
+    // End-to-end includes all conversion, sampling, subdivision and selection work.
+    const double native_ns = measure(runner, name+"/adaptive/native", native);
+    const double complete_ns = measure(runner, name+"/adaptive/end_to_end", end_to_end);
+    LOGGING_PRINTLN(name << ": adaptive_native_ns=" << native_ns
+                         << ", adaptive_end_to_end_ns=" << complete_ns
+                         << ", adaptive_leaves=" << complete.leaves
+                         << ", adaptive_bound_calls=" << complete.bound_calls
+                         << ", adaptive_sample_calls=" << complete.sample_calls
+                         << ", adaptive_converged=" << (complete.converged ? "yes" : "no")
+                         << ", minimum_bracket=" << complete.minimum
+                         << ", maximum_bracket=" << complete.maximum
+                         << ", minimum_gap=" << sub(up, complete.minimum.upper_raw(), complete.minimum.lower_raw()).get_d()
+                         << ", maximum_gap=" << sub(up, complete.maximum.upper_raw(), complete.maximum.lower_raw()).get_d())
+}
+
+//! \brief Compare three searches from one centered validated polynomial.
+void compare_adaptive(const Bench::Runner& runner, const std::string& name,
+                      const AdaptiveMonomial& original, const AdaptiveScalar& maximum) {
+    const AdaptiveScalar zero(0u, dp);
+    const auto chebyshev = AdaptiveChebyshev::from_monomial(original);
+    const auto bernstein = convert_centered_bernstein(original);
+    const auto monomial_search = [&] { return search_monomial(original); };
+    report_adaptive(runner, name+"/monomial", zero, maximum, monomial_search, monomial_search);
+    report_adaptive(runner, name+"/chebyshev", zero, maximum,
+        [&] { return search_chebyshev(original, chebyshev); },
+        [&] { return search_chebyshev(original, AdaptiveChebyshev::from_monomial(original)); });
+    report_adaptive(runner, name+"/bernstein", zero, maximum,
+        [&] { return search_bernstein(original, bernstein); },
+        [&] { return search_bernstein(original, convert_centered_bernstein(original)); });
+}
+
+//! \brief DP-only adaptive workload: aligned separable and shifted coupled extrema.
+void run_adaptive_cases(const Bench::Runner& runner) {
+    for (SizeType dimension : {2u, 3u}) {
+        const std::string name = "dp/validated/adaptive/n="+std::to_string(dimension);
+        compare_adaptive(runner, name+"/separable/d=8",
+            make_input<MultiIndex, AdaptiveScalar>(dimension, 4u, dp, false),
+            AdaptiveScalar(static_cast<Nat>(dimension), dp));
+        compare_adaptive(runner, name+"/coupled",
+            make_coupled_input<AdaptiveScalar>(dimension, dp, false), AdaptiveScalar(1u, dp));
+    }
+}
+
 //! \brief Compare true scalar storage against tensors of one to three axes.
 template<class X>
 void run_backend(const char* name, typename X::PrecisionType precision, const Bench::Runner& runner) {
@@ -482,6 +729,7 @@ int main(int argc, const char* argv[]) {
         run_backend<FloatDPBounds>("dp/validated", dp, runner);
         run_backend<FloatMPApproximation>("mp128/approx", MultiplePrecision(128u), runner);
         run_backend<FloatMPBounds>("mp128/validated", MultiplePrecision(128u), runner);
+        run_adaptive_cases(runner);
         return 0;
     } catch (const std::exception& error) {
         LOGGING_PRINTLN("benchmark_polynomial_bases: " << error.what())

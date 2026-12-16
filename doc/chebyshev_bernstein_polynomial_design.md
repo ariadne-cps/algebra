@@ -1759,3 +1759,33 @@ configurations; 48 arithmetic records. No kernel, binding, tutorial,
 dependency or workflow changes. No local execution or apply-format.
 Timing normalization, host metadata and adaptive bounding remain
 open. CI and actual measurements required before A4 closure.
+
+## 2026-12-16 — DP adaptive bounding and end-to-end conversion benchmark
+
+Reference 3c810f1a95baec13026a96bd18aa20ef3970843f passed all five
+functional workflows: Ubuntu (49827503667), macOS (49827503710),
+Sanitizers (49827503664), Coverage (49827503725), Windows (49827503660).
+The returned v3 log establishes coupled uniform target success
+Bernstein 4/4, Chebyshev 2/4, monomial 0/4. The maintainer clarified
+that DP performance at higher stack levels is the priority, not MP
+optimization. Keep all existing functional support and experiments;
+new adaptive benchmarking is DP validated only.
+
+Add a shared best-gap-first adaptive search with certified minimum
+and maximum brackets, common original monomial point witnesses,
+absolute tolerance 1/64, maximum 512 leaves and depth 24.
+Root center/corners and child centers are sampled; no analytic
+extremum is used for selection or stopping. Retain all partition
+leaves and intersect child bounds with the parent. Select the leaf
+with maximum unresolved endpoint gap and bisect cyclically.
+Measure original interval evaluation, native Chebyshev affine
+restriction and native Bernstein subdivision on the same search
+policy. Report separate native and end-to-end times, including
+centered-to-unit monomial composition for the latter Bernstein case,
+counts and explicit convergence status. Check known extrema and
+certificate consistency only outside timed search. Four physical
+workloads (separable d=8 and coupled, n=2,3) yield twelve records.
+Simple linear scanning, unchanged seven-sample timing, no production
+solver changes, no MP optimization, no new Python tests, no changes
+to kernels, tutorials, dependencies or workflows. No local execution
+or apply-format; CI and measured results pending. A4 remains open.
