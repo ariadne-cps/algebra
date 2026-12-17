@@ -24,6 +24,7 @@
 /** @file tests/test_bernstein_polynomial.cpp
  *  @brief Analytic and validated tests of the native univariate Bernstein representation.
  */
+#include <cmath>
 #include <limits>
 
 #include "algebra/bernstein_polynomial.hpp"
@@ -587,6 +588,16 @@ void test_mixed_precision_composition_restriction(Testing::Context& ctx) {
     ctx.check([&] { return result.precision() == low && same(result(half), X(0.25_x, low)); }, "mixed precision composition");
     const B restricted = outer.affine_restrict(X(0u, high), half);
     ctx.check([&] { return restricted.precision() == low && same(restricted(half), X(0.0625_x, low)) && outer.precision() == high; }, "mixed precision affine pullback");
+    const B high_power = B::basis(8u, 8u, high);
+    const B interior = high_power.affine_restrict(X(0.25_x, high), half);
+    const X expected(0.00390625_x, low); // (1/2)^8
+    ctx.check([&] { return interior.precision() == low && high_power.precision() == high; }, "mixed precision two-cut restriction");
+    const X actual = interior(half);
+    if constexpr (Same<X, FloatBounds<PrecisionType<X>>>) {
+        ctx.check([&] { return refines(expected, actual) && actual.error().raw() <= 1e-10_x; }, "mixed precision analytic value enclosure");
+    } else {
+        ctx.check([&] { return std::abs((actual - expected).get_d()) <= 1e-10; }, "mixed precision analytic value accuracy");
+    }
 }
 
 /** @brief Check degree reduction candidates and analytic residual magnitudes. */
@@ -1565,6 +1576,94 @@ void test_tensor_composition(Testing::Context& ctx, PrecisionType<X> precision) 
     }
 }
 
+/** @brief Check the contained affine fast path against independent analytic coefficients. */
+template<class X>
+void test_contained_affine_restriction(Testing::Context& ctx, PrecisionType<X> precision) {
+    using U = UnivariateBernsteinPolynomial<X>;
+    using B = MultivariateBernsteinPolynomial<X>;
+    const X zero_value(0u, precision);
+    const X one(1u, precision);
+    const X quarter(0.25_x, precision);
+    const X half(0.5_x, precision);
+    const X three_quarters(0.75_x, precision);
+    const auto accurate = [&](const X& actual, const X& expected) {
+        if constexpr (Same<X, FloatBounds<PrecisionType<X>>>) {
+            return refines(expected, actual) && actual.error().raw() <= 1e-10_x;
+        } else {
+            return std::abs((actual - expected).get_d()) <= 1e-10;
+        }
+    };
+    // A degree-eight power has analytic restricted control coefficients
+    // a^(n-i)*b^i, not merely point values or a reference to the old algorithm.
+    const U power = U::basis(8u, 8u, precision);
+    const U interior = power.affine_restrict(quarter, half);
+    ctx.check([&] { return interior.degree() == 8u && interior.precision() == precision; }, "two-cut restriction retains degree and precision");
+    for (SizeType i = 0u; i <= 8u; ++i) {
+        const X expected = pow(quarter, static_cast<Nat>(8u - i)) * pow(three_quarters, static_cast<Nat>(i));
+        ctx.check([&] { return accurate(interior[i], expected); }, "independent power blossom coefficient");
+    }
+    const U identity = power.affine_restrict(zero_value, one);
+    const U collapsed = power.affine_restrict(quarter, zero_value);
+    const auto halves = power.subdivide(half);
+    const U prefix = power.affine_restrict(zero_value, half);
+    const U suffix = power.affine_restrict(half, half);
+    ctx.check([&] { return collapsed.degree() == power.degree(); }, "high-degree collapsed map retains shape");
+    for (SizeType i = 0u; i <= 8u; ++i) {
+        ctx.check([&] { return same(identity[i], power[i]) && same(collapsed[i], pow(quarter, Nat(8u))); }, "identity and collapsed coefficients");
+        ctx.check([&] { return same(prefix[i], halves.first[i]) && same(suffix[i], halves.second[i]); }, "one-cut coefficient equivalence");
+    }
+    // Degree 128 is the costly case observed in Function. A degree-elevated
+    // coordinate has independent exact dyadic coefficients i/128.
+    U elevated(128u, precision);
+    for (SizeType i = 0u; i <= 128u; ++i) {
+        elevated.set_coefficient(i, X(static_cast<Nat>(i), precision) / X(128u, precision));
+    }
+    const U large = elevated.affine_restrict(quarter, half);
+    ctx.check([&] { return large.degree() == 128u && large.number_of_terms() == 129u; }, "large restriction retains dense control net");
+    for (SizeType i = 0u; i <= 128u; ++i) {
+        const X expected = quarter + X(static_cast<Nat>(i), precision) / X(256u, precision);
+        ctx.check([&] { return accurate(large[i], expected); }, "large degree analytic control coefficient");
+    }
+    // Both active axes use the fast path, with an inactive middle axis.
+    const B tensor = B::basis(MultiIndex{4u, 0u, 3u}, MultiIndex{4u, 0u, 3u}, precision);
+    const B restricted = tensor.affine_restrict(Vector<X>{quarter, zero_value, quarter},
+                                               Vector<X>{half, one, quarter});
+    ctx.check([&] { return restricted.degrees() == tensor.degrees() && restricted.number_of_terms() == 20u; }, "anisotropic fibre restriction shape");
+    for (DegreeType i = 0u; i <= 4u; ++i) {
+        for (DegreeType k = 0u; k <= 3u; ++k) {
+            const X expected = pow(quarter, static_cast<Nat>(4u - i)) * pow(three_quarters, static_cast<Nat>(i))
+                             * pow(quarter, static_cast<Nat>(3u - k)) * pow(half, static_cast<Nat>(k));
+            const MultiIndex index{i, 0u, k};
+            ctx.check([&] { return accurate(restricted[index], expected); }, "independent tensor blossom coefficient");
+        }
+    }
+    // Exercise the preserved fallback at degree > 2, not just affine maps
+    // which happen to have a linear or quadratic outer polynomial.
+    const auto check_general = [&](const X& offset, const X& scale) {
+        U map(1u, precision);
+        map.set_coefficient(0u, offset);
+        map.set_coefficient(1u, offset + scale);
+        const U general = power.compose(map);
+        const U actual = power.affine_restrict(offset, scale);
+        for (SizeType i = 0u; i <= 8u; ++i) {
+            ctx.check([&] { return same(actual[i], general[i]); }, "preserved general affine coefficients");
+        }
+    };
+    check_general(one, -half);
+    check_general(three_quarters, half);
+    if constexpr (Same<X, FloatBounds<PrecisionType<X>>>) {
+        check_general(X(0.25_x, 0.5_x, precision), quarter);
+        U uncertain(4u, precision);
+        for (SizeType i = 0u; i <= 4u; ++i) {
+            uncertain.set_coefficient(i, X(1.0_x, 2.0_x, precision));
+        }
+        const U uncertain_restricted = uncertain.affine_restrict(quarter, half);
+        for (SizeType i = 0u; i <= 4u; ++i) {
+            ctx.check([&] { return refines(X(1.0_x, 2.0_x, precision), uncertain_restricted[i]); }, "uncertain coefficients remain enclosed by fast restriction");
+        }
+    }
+}
+
 /** @brief Check uncertain composition and outward non-dyadic basis weights. */
 template<class X>
 void test_tensor_validated_composition(Testing::Context& ctx, PrecisionType<X> precision) {
@@ -1947,17 +2046,21 @@ int main(int argc, char** argv) {
     });
     suite.add("composition and affine restriction approximate DP", [](Testing::Context& ctx) {
         test_composition_restriction<FloatDPApproximation>(ctx, dp);
+        test_contained_affine_restriction<FloatDPApproximation>(ctx, dp);
     });
     suite.add("composition and affine restriction approximate MP128", [](Testing::Context& ctx) {
         test_composition_restriction<FloatMPApproximation>(ctx, MultiplePrecision(128u));
+        test_contained_affine_restriction<FloatMPApproximation>(ctx, MultiplePrecision(128u));
         test_mixed_precision_composition_restriction<FloatMPApproximation>(ctx);
     });
     suite.add("composition and affine restriction validated DP", [](Testing::Context& ctx) {
         test_composition_restriction<FloatDPBounds>(ctx, dp);
+        test_contained_affine_restriction<FloatDPBounds>(ctx, dp);
         test_validated_composition_restriction<FloatDPBounds>(ctx, dp);
     });
     suite.add("composition and affine restriction validated MP128", [](Testing::Context& ctx) {
         test_composition_restriction<FloatMPBounds>(ctx, MultiplePrecision(128u));
+        test_contained_affine_restriction<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_validated_composition_restriction<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_mixed_precision_composition_restriction<FloatMPBounds>(ctx);
     });

@@ -1810,3 +1810,41 @@ for the prioritized performance measurements. No dependency or workflow
 changes. No numerical kernel changes or MP-specific optimization.
 Reference 69d2900 CI was not yet complete when preparing this correction.
 No local compilation, benchmark run or apply-format.
+
+## 2026-12-17 — Bernstein affine restriction via native subdivision
+
+Function benchmark 3ccc7c8 reported a severe contained-subbox cost:
+for the same degree-eight interpolant, native Bernstein full depth-two
+bounding took about 4.7 us but subbox bounding about 90 us. At degree
+128 sampled Bernstein, tanh radius 1, subbox took 273950.416 us.
+The scalar fibre affine_restrict used general polynomial composition,
+increasing intermediate representation degrees at each recurrence.
+Replace this path for contained forward point maps by native
+de Casteljau restriction. Retain the general composition path for
+uncertain parameters, reversal, extrapolation or inconclusive split
+containment. Both offset and scale must be singleton Bounds after
+minimum-working-precision conversion; outward right endpoint and
+relative split are checked. Approximate arithmetic uses its point
+parameters. For nondegenerate interior maps keep [0,b], then the
+right child at a/b. For edge-aligned maps take one cut, identity
+preserves the control net, and collapsed maps repeat the point
+evaluation at the original degree. Direct low-degree blossom
+formulas avoid an unnecessary division and preserve exact dyadic
+linear/quadratic coefficients. Tensor restriction continues to apply
+the scalar routine to fibres, keeping degrees and inactive axes.
+For degree n, two triangular de Casteljau cuts require O(n^2)
+coefficient operations; no measured speedup claimed yet.
+
+Add independent analytic coefficient tests for u^8 on [1/4,3/4],
+degree-128 elevated coordinate, tensor u^4*v^3 on anisotropic
+subintervals with inactive axis, endpoint/identity/collapse, and
+general-composition equivalence for reversed/extrapolating/uncertain
+maps. Test uncertain outer coefficients and mixed MP precision.
+Instantiate DP/MP approximate and Bounds. Validated tests require
+inclusion of exact dyadic references plus tight coefficient radii;
+approximate tests use absolute tolerance. Existing exact low-degree
+assertions unchanged. No dependency, public signature or general
+composition changes. No local build or apply-format.
+Maintainer explicitly requests a formatting checkpoint: verify
+Algebra CI, stop for maintainer apply-format, then verify formatted
+HEAD and obtain authorization before updating Geometry or Function.

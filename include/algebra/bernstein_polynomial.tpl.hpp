@@ -876,9 +876,82 @@ auto BernsteinPolynomial<I, X>::affine_restrict(const Argument<X>& offset, const
     if constexpr (Same<I, UniIndex>) {
         const auto pr = min(this->precision(), min(offset.precision(), scale.precision()));
         const X left(offset, pr);
+        const X slope(scale, pr);
+        const X right = left + slope;
+        const X zero_value(0u, pr), one(1u, pr);
+        // Use the subdivision path only for a provably contained, forward
+        // map with point parameters at working precision. Keep the general
+        // composition contract for uncertain maps, reversal and extrapolation.
+        const Bool contained = [&] {
+            if constexpr (Same<X, FloatBounds<PrecisionType>>) {
+                return left.lower_raw() == left.upper_raw()
+                    && slope.lower_raw() == slope.upper_raw()
+                    && left.lower_raw() >= 0 && slope.lower_raw() >= 0
+                    && right.upper_raw() <= 1;
+            } else {
+                return left.raw() >= 0 && slope.raw() >= 0 && right.raw() <= 1;
+            }
+        }();
+        if (contained) {
+            const SizeType n = this->degree();
+            if (n == 0u) {
+                return constant(0u, X(_coefficients.front(), pr));
+            }
+            if (same(slope, zero_value)) {
+                return constant(n, (*this)(left));
+            }
+            if (same(left, zero_value)) {
+                if (same(slope, one)) {
+                    return *this * one;
+                }
+                return this->subdivide(right).first;
+            }
+            if (same(right, one)) {
+                return this->subdivide(left).second;
+            }
+            // Direct blossom formulas avoid a division for the common
+            // linear/quadratic cases and preserve exact dyadic coefficients.
+            if (n <= 2u) {
+                const auto blend = [&](const X& a, const X& b, const X& point) -> X {
+                    return (one - point) * a + point * b;
+                };
+                BernsteinPolynomial result(n, pr);
+                const X c0(_coefficients[0u], pr), c1(_coefficients[1u], pr);
+                const X a0 = blend(c0, c1, left);
+                const X b0 = blend(c0, c1, right);
+                if (n == 1u) {
+                    result._coefficients[0u] = a0;
+                    result._coefficients[1u] = b0;
+                } else {
+                    const X c2(_coefficients[2u], pr);
+                    const X a1 = blend(c1, c2, left);
+                    const X b1 = blend(c1, c2, right);
+                    result._coefficients[0u] = blend(a0, a1, left);
+                    result._coefficients[1u] = blend(a0, a1, right);
+                    result._coefficients[2u] = blend(b0, b1, right);
+                }
+                return result;
+            }
+            // First keep [0,right], then keep [left/right,1] in that
+            // child's coordinates. Both cuts use outward arithmetic.
+            // If rounding cannot certify the second split lies in [0,1],
+            // retain the unrestricted affine composition path.
+            const X relative = left / right;
+            const Bool valid_split = [&] {
+                if constexpr (Same<X, FloatBounds<PrecisionType>>) {
+                    return relative.lower_raw() >= 0 && relative.upper_raw() <= 1;
+                } else {
+                    return relative.raw() >= 0 && relative.raw() <= 1;
+                }
+            }();
+            if (valid_split) {
+                const auto prefix = this->subdivide(right).first;
+                return prefix.subdivide(relative).second;
+            }
+        }
         BernsteinPolynomial<I, X> argument(1u, pr);
         argument._coefficients[0u] = left;
-        argument._coefficients[1u] = left + X(scale, pr);
+        argument._coefficients[1u] = right;
         return this->compose(argument);
     } else {
         ARIADNE_PRECONDITION(offset.size() == argument_size());

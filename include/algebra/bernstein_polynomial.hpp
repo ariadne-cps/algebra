@@ -315,7 +315,11 @@ class BernsteinPolynomial {
     {
         return _lift(p).compose(Vector<MultivariateBernsteinPolynomial<X>>{q});
     }
-    /** @brief Pull back by u_i=offset_i+scale_i*s_i, retaining representation degrees. */
+    /** @brief Pull back by u_i=offset_i+scale_i*s_i, retaining representation degrees.
+     *  Contained forward point maps use native de Casteljau restriction;
+     *  uncertain, reversed and extrapolating maps retain general composition.
+     *  Working precision is the minimum of the polynomial and map precision.
+     */
     BernsteinPolynomial affine_restrict(const Argument<X>& offset, const Argument<X>& scale) const;
     /** @brief Separable affine pullback. */
     friend BernsteinPolynomial affine_restrict(const BernsteinPolynomial& p,
