@@ -80,12 +80,12 @@ auto BernsteinPolynomial<I, X>::_basis(const I& degrees, const I& index, Precisi
 namespace {
 
 /** @brief Exact binomial row without fixed-width integer multiplication. */
-inline std::vector<Integer> bernstein_binomial_row(SizeType degree) {
+inline std::vector<Integer> bernstein_binomial_row(SizeType row_degree) {
     std::vector<Integer> row;
-    row.reserve(degree + 1u);
+    row.reserve(row_degree + 1u);
     row.emplace_back(1);
-    for (SizeType i = 1u; i <= degree; ++i) {
-        row.push_back(quot(row.back() * Integer(static_cast<Nat>(degree - i + 1u)), Integer(static_cast<Nat>(i))));
+    for (SizeType i = 1u; i <= row_degree; ++i) {
+        row.push_back(quot(row.back() * Integer(static_cast<Nat>(row_degree - i + 1u)), Integer(static_cast<Nat>(i))));
     }
     return row;
 }

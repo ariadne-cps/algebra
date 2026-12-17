@@ -87,7 +87,7 @@ Q ChebyshevPolynomial<I, X>::_compose_univariate(const UnivariateChebyshevPolyno
     Q previous = zero + X(1u, pr);
     Q current = zero + inner;
     const X two_value(2u, pr);
-    SizeType degree = 1u;
+    SizeType basis_degree = 1u;
     for (auto term: p.expansion()) {
         const X coefficient(term.coefficient(), pr);
         if (same(coefficient, zero.zero_coefficient())) {
@@ -97,11 +97,11 @@ Q ChebyshevPolynomial<I, X>::_compose_univariate(const UnivariateChebyshevPolyno
         if (k == 0u) {
             result += coefficient;
         } else {
-            while (degree < k) {
+            while (basis_degree < k) {
                 Q next = (current * inner) * two_value - previous;
                 previous = std::move(current);
                 current = std::move(next);
-                ++degree;
+                ++basis_degree;
             }
             result += current * coefficient;
         }
@@ -123,14 +123,14 @@ Q ChebyshevPolynomial<I, X>::_compose_tensor(const MultivariateChebyshevPolynomi
         }
         Q contribution = zero + coefficient;
         for (SizeType i = 0u; i != inner.size(); ++i) {
-            const DegreeType degree = term.index()[i];
-            if (degree == 0u) {
+            const DegreeType basis_degree = term.index()[i];
+            if (basis_degree == 0u) {
                 continue;
             }
-            auto entry = cache[i].find(degree);
+            auto entry = cache[i].find(basis_degree);
             if (entry == cache[i].end()) {
-                const auto basis = UnivariateChebyshevPolynomial<X>::basis(degree, pr);
-                entry = cache[i].emplace(degree, compose(basis, inner[i])).first;
+                const auto basis = UnivariateChebyshevPolynomial<X>::basis(basis_degree, pr);
+                entry = cache[i].emplace(basis_degree, compose(basis, inner[i])).first;
             }
             contribution = contribution * entry->second;
         }
@@ -141,13 +141,13 @@ Q ChebyshevPolynomial<I, X>::_compose_tensor(const MultivariateChebyshevPolynomi
 
 template<class I, class X>
 template<class Emit>
-void ChebyshevPolynomial<I, X>::_differentiate_basis(DegreeType degree, const X& coefficient, Emit emit) {
-    if (degree == 0u) {
+void ChebyshevPolynomial<I, X>::_differentiate_basis(DegreeType basis_degree, const X& coefficient, Emit emit) {
+    if (basis_degree == 0u) {
         return;
     }
     const auto pr = coefficient.precision();
-    const X scaled = coefficient * X(static_cast<Nat>(degree), pr);
-    for (SizeType k = degree; k != 0u;) {
+    const X scaled = coefficient * X(static_cast<Nat>(basis_degree), pr);
+    for (SizeType k = basis_degree; k != 0u;) {
         --k;
         emit(static_cast<DegreeType>(k), k == 0u ? scaled : X(scaled * 2));
         if (k == 0u) {
@@ -159,20 +159,20 @@ void ChebyshevPolynomial<I, X>::_differentiate_basis(DegreeType degree, const X&
 
 template<class I, class X>
 template<class Emit>
-void ChebyshevPolynomial<I, X>::_integrate_basis(DegreeType degree, const X& coefficient, Emit emit) {
+void ChebyshevPolynomial<I, X>::_integrate_basis(DegreeType basis_degree, const X& coefficient, Emit emit) {
     const auto pr = coefficient.precision();
-    ARIADNE_PRECONDITION(degree < std::numeric_limits<DegreeType>::max());
-    if (degree == 0u) {
+    ARIADNE_PRECONDITION(basis_degree < std::numeric_limits<DegreeType>::max());
+    if (basis_degree == 0u) {
         emit(DegreeType(1u), coefficient);
         return;
     }
-    if (degree == 1u) {
+    if (basis_degree == 1u) {
         const X quarter = hlf(hlf(coefficient));
         emit(DegreeType(2u), quarter);
         emit(DegreeType(0u), quarter);
         return;
     }
-    const SizeType k = degree;
+    const SizeType k = basis_degree;
     const X upper_weight = X(1u, pr) / X(static_cast<Nat>(2u * (k + 1u)), pr);
     const X lower_weight = X(1u, pr) / X(static_cast<Nat>(2u * (k - 1u)), pr);
     emit(static_cast<DegreeType>(k + 1u), X(coefficient * upper_weight));
@@ -209,13 +209,13 @@ Expansion<MultiIndex, X> ChebyshevPolynomial<I, X>::_convert_tensor_basis(const 
         MultiIndex output_index = MultiIndex::zero(dimension);
         std::vector<std::pair<SizeType, const Factor*>> factors;
         for (SizeType i = 0u; i != dimension; ++i) {
-            const DegreeType degree = input_index[i];
-            if (degree == 0u) {
+            const DegreeType basis_degree = input_index[i];
+            if (basis_degree == 0u) {
                 continue;
             }
-            auto [entry, inserted] = cache.try_emplace(degree);
+            auto [entry, inserted] = cache.try_emplace(basis_degree);
             if (inserted) {
-                const auto converted = convert_basis(degree);
+                const auto converted = convert_basis(basis_degree);
                 for (auto coefficient: converted.expansion()) {
                     if (not same(coefficient.coefficient(), zero)) {
                         entry->second.emplace_back(static_cast<DegreeType>(coefficient.index()), coefficient.coefficient());
@@ -234,8 +234,8 @@ Expansion<MultiIndex, X> ChebyshevPolynomial<I, X>::_convert_tensor_basis(const 
                 return;
             }
             const auto& factor = factors[k];
-            for (const auto& [degree, coefficient]: *factor.second) {
-                output_index[factor.first] = degree;
+            for (const auto& [basis_degree, coefficient]: *factor.second) {
+                output_index[factor.first] = basis_degree;
                 self(self, k + 1u, X(value * coefficient));
             }
         };
@@ -258,19 +258,19 @@ auto ChebyshevPolynomial<I, X>::from_monomial(const Polynomial<I, X>& p) -> Cheb
         if (p.expansion().empty()) {
             return result;
         }
-        const SizeType degree = p.degree();
-        std::vector<X> coefficients(degree + 1u, zero);
+        const SizeType basis_degree = p.degree();
+        std::vector<X> coefficients(basis_degree + 1u, zero);
         for (auto term: p.expansion()) {
             coefficients[static_cast<DegreeType>(term.index())] += term.coefficient();
         }
 
         // Expand x^k in the Chebyshev basis using x*T_0=T_1
         // and x*T_j=(T_{j-1}+T_{j+1})/2 for j>0.
-        std::vector<X> power(degree + 1u, zero);
-        std::vector<X> next(degree + 1u, zero);
-        std::vector<X> converted(degree + 1u, zero);
+        std::vector<X> power(basis_degree + 1u, zero);
+        std::vector<X> next(basis_degree + 1u, zero);
+        std::vector<X> converted(basis_degree + 1u, zero);
         power[0u] = X(1u, zero.precision());
-        for (SizeType k = 0u; k <= degree; ++k) {
+        for (SizeType k = 0u; k <= basis_degree; ++k) {
             if (not same(coefficients[k], zero)) {
                 for (SizeType j = 0u; j <= k; ++j) {
                     if (not same(power[j], zero)) {
@@ -278,7 +278,7 @@ auto ChebyshevPolynomial<I, X>::from_monomial(const Polynomial<I, X>& p) -> Cheb
                     }
                 }
             }
-            if (k == degree) {
+            if (k == basis_degree) {
                 break;
             }
             std::fill(next.begin(), next.end(), zero);
@@ -290,7 +290,7 @@ auto ChebyshevPolynomial<I, X>::from_monomial(const Polynomial<I, X>& p) -> Cheb
             }
             power.swap(next);
         }
-        for (SizeType j = 0u; j <= degree; ++j) {
+        for (SizeType j = 0u; j <= basis_degree; ++j) {
             if (not same(converted[j], zero)) {
                 result._terms.append(static_cast<DegreeType>(j), converted[j]);
             }
@@ -302,9 +302,9 @@ auto ChebyshevPolynomial<I, X>::from_monomial(const Polynomial<I, X>& p) -> Cheb
         for (auto term: p.expansion()) {
             static_cast<void>(_checked_degree(term.index()));
         }
-        auto terms = _convert_tensor_basis(p.expansion(), [&](DegreeType degree) {
+        auto terms = _convert_tensor_basis(p.expansion(), [&](DegreeType basis_degree) {
             UnivariatePolynomial<X> power(SizeOne(), zero);
-            power.expansion().append(UniIndex(degree), X(1u, zero.precision()));
+            power.expansion().append(UniIndex(basis_degree), X(1u, zero.precision()));
             return UnivariateChebyshevPolynomial<X>::from_monomial(power);
         });
         ChebyshevPolynomial<I, X> result(p.argument_size(), zero.precision());
@@ -321,14 +321,14 @@ auto ChebyshevPolynomial<I, X>::to_monomial() const -> Polynomial<I, X> {
         if (_terms.empty()) {
             return result;
         }
-        const SizeType degree = this->degree();
-        std::vector<X> previous(degree + 1u, zero);
-        std::vector<X> current(degree + 1u, zero);
-        std::vector<X> next(degree + 1u, zero);
-        std::vector<X> converted(degree + 1u, zero);
+        const SizeType basis_degree = this->degree();
+        std::vector<X> previous(basis_degree + 1u, zero);
+        std::vector<X> current(basis_degree + 1u, zero);
+        std::vector<X> next(basis_degree + 1u, zero);
+        std::vector<X> converted(basis_degree + 1u, zero);
         current[0u] = X(1u, zero.precision());
         auto iter = _terms.begin();
-        for (SizeType k = 0u; k <= degree; ++k) {
+        for (SizeType k = 0u; k <= basis_degree; ++k) {
             if (iter != _terms.end() && iter->index() == k) {
                 if (not same(iter->coefficient(), zero)) {
                     for (SizeType j = 0u; j <= k; ++j) {
@@ -339,7 +339,7 @@ auto ChebyshevPolynomial<I, X>::to_monomial() const -> Polynomial<I, X> {
                 }
                 ++iter;
             }
-            if (k == degree) {
+            if (k == basis_degree) {
                 break;
             }
             std::fill(next.begin(), next.end(), zero);
@@ -358,7 +358,7 @@ auto ChebyshevPolynomial<I, X>::to_monomial() const -> Polynomial<I, X> {
             current.swap(next);
         }
         // Monomial Horner evaluation expects descending indices.
-        for (SizeType j = degree + 1u; j != 0u; --j) {
+        for (SizeType j = basis_degree + 1u; j != 0u; --j) {
             if (not same(converted[j - 1u], zero)) {
                 result.expansion().append(UniIndex(static_cast<DegreeType>(j - 1u)), converted[j - 1u]);
             }
@@ -366,8 +366,8 @@ auto ChebyshevPolynomial<I, X>::to_monomial() const -> Polynomial<I, X> {
         return result;
     } else {
         const auto pr = this->precision();
-        auto terms = _convert_tensor_basis(_terms, [&](DegreeType degree) {
-            return UnivariateChebyshevPolynomial<X>::basis(degree, pr).to_monomial();
+        auto terms = _convert_tensor_basis(_terms, [&](DegreeType basis_degree) {
+            return UnivariateChebyshevPolynomial<X>::basis(basis_degree, pr).to_monomial();
         });
         Polynomial<I, X> result(this->argument_size(), this->zero_coefficient());
         result.expansion() = std::move(terms);
@@ -453,15 +453,15 @@ auto ChebyshevPolynomial<I, X>::differentiate(SizeType coordinate) -> ChebyshevP
         for (auto term: _terms) {
             if (not same(term.coefficient(), zero)) {
                 _differentiate_basis(static_cast<DegreeType>(term.index()), term.coefficient(),
-                                     [&](DegreeType degree, const X& coefficient) {
-                                         _accumulate_calculus_term(terms, degree, coefficient);
+                                     [&](DegreeType basis_degree, const X& coefficient) {
+                                         _accumulate_calculus_term(terms, basis_degree, coefficient);
                                      });
             }
         }
         ChebyshevPolynomial<I, X> result(this->precision());
-        for (const auto& [degree, coefficient]: terms) {
+        for (const auto& [basis_degree, coefficient]: terms) {
             if (not same(coefficient, zero)) {
-                result._terms.append(degree, coefficient);
+                result._terms.append(basis_degree, coefficient);
             }
         }
         *this = std::move(result);
@@ -474,8 +474,8 @@ auto ChebyshevPolynomial<I, X>::differentiate(SizeType coordinate) -> ChebyshevP
             if (not same(term.coefficient(), zero)) {
                 MultiIndex index = term.index();
                 _differentiate_basis(index[coordinate], term.coefficient(),
-                                     [&](DegreeType degree, const X& coefficient) {
-                                         index[coordinate] = degree;
+                                     [&](DegreeType basis_degree, const X& coefficient) {
+                                         index[coordinate] = basis_degree;
                                          _accumulate_calculus_term(terms, index, coefficient);
                                      });
             }
@@ -500,15 +500,15 @@ auto ChebyshevPolynomial<I, X>::antidifferentiate(SizeType coordinate) -> Chebys
         for (auto term: _terms) {
             if (not same(term.coefficient(), zero)) {
                 _integrate_basis(static_cast<DegreeType>(term.index()), term.coefficient(),
-                                 [&](DegreeType degree, const X& coefficient) {
-                                     _accumulate_calculus_term(terms, degree, coefficient);
+                                 [&](DegreeType basis_degree, const X& coefficient) {
+                                     _accumulate_calculus_term(terms, basis_degree, coefficient);
                                  });
             }
         }
         ChebyshevPolynomial<I, X> result(this->precision());
-        for (const auto& [degree, coefficient]: terms) {
+        for (const auto& [basis_degree, coefficient]: terms) {
             if (not same(coefficient, zero)) {
-                result._terms.append(degree, coefficient);
+                result._terms.append(basis_degree, coefficient);
             }
         }
         *this = std::move(result);
@@ -522,8 +522,8 @@ auto ChebyshevPolynomial<I, X>::antidifferentiate(SizeType coordinate) -> Chebys
                 MultiIndex index = term.index();
                 ARIADNE_PRECONDITION(_checked_degree(index) < std::numeric_limits<DegreeType>::max());
                 _integrate_basis(index[coordinate], term.coefficient(),
-                                 [&](DegreeType degree, const X& coefficient) {
-                                     index[coordinate] = degree;
+                                 [&](DegreeType basis_degree, const X& coefficient) {
+                                     index[coordinate] = basis_degree;
                                      _accumulate_calculus_term(terms, index, coefficient);
                                  });
             }

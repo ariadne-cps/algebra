@@ -94,11 +94,11 @@ class BernsteinPolynomial {
         return basis(1u, 1u, precision);
     }
     /** @brief Construct coordinate u_i at degree one on axis i and zero elsewhere. */
-    static BernsteinPolynomial coordinate(SizeType argument_size, SizeType i, PrecisionType precision)
+    static BernsteinPolynomial coordinate(SizeType dimension, SizeType i, PrecisionType precision)
         requires Same<I, MultiIndex>
     {
-        ARIADNE_PRECONDITION(i < argument_size);
-        const I index = I::unit(argument_size, i);
+        ARIADNE_PRECONDITION(i < dimension);
+        const I index = I::unit(dimension, i);
         return _basis(index, index, precision);
     }
     /** @brief Construct a native basis element, rejecting an out-of-range index. */

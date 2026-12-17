@@ -429,10 +429,10 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     static Q _compose_tensor(const MultivariateChebyshevPolynomial<X>& p, const Vector<Q>& inner, Q zero);
     /** @brief Emit derivative contributions of a single mode. */
     template<class Emit>
-    static void _differentiate_basis(DegreeType degree, const X& coefficient, Emit emit);
+    static void _differentiate_basis(DegreeType basis_degree, const X& coefficient, Emit emit);
     /** @brief Emit integral contributions of a single mode. */
     template<class Emit>
-    static void _integrate_basis(DegreeType degree, const X& coefficient, Emit emit);
+    static void _integrate_basis(DegreeType basis_degree, const X& coefficient, Emit emit);
     /** @brief Accumulate independent calculus contributions. */
     template<class Map, class J>
     static void _accumulate_calculus_term(Map& terms, const J& index, const X& coefficient);
