@@ -884,10 +884,7 @@ auto BernsteinPolynomial<I, X>::affine_restrict(const Argument<X>& offset, const
         // composition contract for uncertain maps, reversal and extrapolation.
         const Bool contained = [&] {
             if constexpr (Same<X, FloatBounds<PrecisionType>>) {
-                return left.lower_raw() == left.upper_raw()
-                    && slope.lower_raw() == slope.upper_raw()
-                    && left.lower_raw() >= 0 && slope.lower_raw() >= 0
-                    && right.upper_raw() <= 1;
+                return left.lower_raw() == left.upper_raw() && slope.lower_raw() == slope.upper_raw() && left.lower_raw() >= 0 && slope.lower_raw() >= 0 && right.upper_raw() <= 1;
             } else {
                 return left.raw() >= 0 && slope.raw() >= 0 && right.raw() <= 1;
             }

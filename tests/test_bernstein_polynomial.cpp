@@ -1627,12 +1627,11 @@ void test_contained_affine_restriction(Testing::Context& ctx, PrecisionType<X> p
     // Both active axes use the fast path, with an inactive middle axis.
     const B tensor = B::basis(MultiIndex{4u, 0u, 3u}, MultiIndex{4u, 0u, 3u}, precision);
     const B restricted = tensor.affine_restrict(Vector<X>{quarter, zero_value, quarter},
-                                               Vector<X>{half, one, quarter});
+                                                Vector<X>{half, one, quarter});
     ctx.check([&] { return restricted.degrees() == tensor.degrees() && restricted.number_of_terms() == 20u; }, "anisotropic fibre restriction shape");
     for (DegreeType i = 0u; i <= 4u; ++i) {
         for (DegreeType k = 0u; k <= 3u; ++k) {
-            const X expected = pow(quarter, static_cast<Nat>(4u - i)) * pow(three_quarters, static_cast<Nat>(i))
-                             * pow(quarter, static_cast<Nat>(3u - k)) * pow(half, static_cast<Nat>(k));
+            const X expected = pow(quarter, static_cast<Nat>(4u - i)) * pow(three_quarters, static_cast<Nat>(i)) * pow(quarter, static_cast<Nat>(3u - k)) * pow(half, static_cast<Nat>(k));
             const MultiIndex index{i, 0u, k};
             ctx.check([&] { return accurate(restricted[index], expected); }, "independent tensor blossom coefficient");
         }
