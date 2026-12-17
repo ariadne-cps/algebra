@@ -594,9 +594,9 @@ void test_mixed_precision_composition_restriction(Testing::Context& ctx) {
     ctx.check([&] { return interior.precision() == low && high_power.precision() == high; }, "mixed precision two-cut restriction");
     const X actual = interior(half);
     if constexpr (Same<X, FloatBounds<PrecisionType<X>>>) {
-        ctx.check([&] { return refines(expected, actual) && actual.error().raw() <= 1e-10_x; }, "mixed precision analytic value enclosure");
+        ctx.check([&] { return refines(expected, actual) && actual.error().raw() <= 0x1p-34_x; }, "mixed precision analytic value enclosure");
     } else {
-        ctx.check([&] { return std::abs((actual - expected).get_d()) <= 1e-10; }, "mixed precision analytic value accuracy");
+        ctx.check([&] { return std::abs((actual - expected).get_d()) <= 0x1p-34; }, "mixed precision analytic value accuracy");
     }
 }
 
@@ -1588,9 +1588,9 @@ void test_contained_affine_restriction(Testing::Context& ctx, PrecisionType<X> p
     const X three_quarters(0.75_x, precision);
     const auto accurate = [&](const X& actual, const X& expected) {
         if constexpr (Same<X, FloatBounds<PrecisionType<X>>>) {
-            return refines(expected, actual) && actual.error().raw() <= 1e-10_x;
+            return refines(expected, actual) && actual.error().raw() <= 0x1p-34_x;
         } else {
-            return std::abs((actual - expected).get_d()) <= 1e-10;
+            return std::abs((actual - expected).get_d()) <= 0x1p-34;
         }
     };
     // A degree-eight power has analytic restricted control coefficients

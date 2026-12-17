@@ -1848,3 +1848,22 @@ composition changes. No local build or apply-format.
 Maintainer explicitly requests a formatting checkpoint: verify
 Algebra CI, stop for maintainer apply-format, then verify formatted
 HEAD and obtain authorization before updating Geometry or Function.
+
+## 2026-12-17 — Portable exact dyadic restriction test tolerance
+
+Maintainer applied format at 1c4ca089fee3fcccf66d683a7ebe3395306cb111,
+parent 15f9a2aaa00115a74bf907b57ec108e0296ece30. The reported validated
+DP and MP128 restriction cases abort in ExactDouble::_checked_long_double
+at the first independent power blossom coefficient check. The new
+test used 1e-10_x: on platforms where long double exceeds double
+precision this decimal literal fails the exact representability
+precondition. Replace both validated tolerance literals with
+0x1p-34_x and both approximate tolerances with 0x1p-34, exactly
+2^-34 (about 5.82e-11), stricter than the previous decimal target.
+All analytic references, inclusion checks, degrees and scenarios
+unchanged; no production code changes. This is a test literal error,
+not evidence of an invalid restriction enclosure. CI must still
+verify numerical accuracy. Start from the formatted tip, no local
+build or apply-format. The maintainer authorized updating the
+dependency tip after formatting; defer propagation to Geometry and
+Function until the corrected Algebra functional and Format gates pass.
