@@ -69,8 +69,8 @@ class BernsteinPolynomial {
     /** @brief Construct a zero polynomial with the specified representation index. */
     BernsteinPolynomial(const I& degrees, PrecisionType precision);
     /** @brief Scalar representation degree, or tensor argument dimension with zero degrees. */
-    BernsteinPolynomial(SizeType size, PrecisionType precision)
-        : BernsteinPolynomial(_initial_degrees(size), precision) {}
+    BernsteinPolynomial(SizeType representation_size, PrecisionType precision)
+        : BernsteinPolynomial(_initial_degrees(representation_size), precision) {}
     /** @brief Construct a scalar polynomial of degree zero. */
     explicit BernsteinPolynomial(PrecisionType precision)
         requires Same<I, UniIndex>
@@ -385,11 +385,11 @@ class BernsteinPolynomial {
         }
     }
     /** @brief Interpret the size constructor according to the index arity. */
-    static I _initial_degrees(SizeType size) {
+    static I _initial_degrees(SizeType representation_size) {
         if constexpr (Same<I, UniIndex>) {
-            return _checked_index(size);
+            return _checked_index(representation_size);
         } else {
-            return _zero_degrees(size);
+            return _zero_degrees(representation_size);
         }
     }
     /** @brief Construct a constant directly from a native degree index. */
