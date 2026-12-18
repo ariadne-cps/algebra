@@ -406,25 +406,33 @@ struct AlgebraOperations<FirstDifferential<X>, X> {
     /** @brief Apply the supplied operation to the operands. */
     static FirstDifferential<X> apply(Min, const FirstDifferential<X>& x1, const FirstDifferential<X>& x2) {
         ARIADNE_ASSERT_MSG(x1.argument_size() == x2.argument_size(), "x1=" << x1 << " x2=" << x2);
-        if (x1.value() == x2.value()) {
-            ARIADNE_THROW(std::runtime_error, "min(FirstDifferential<X> x1, FirstDifferential<X> x2)", "x1[0]==x2[0]");
-        }
-        return x1.value() < x2.value() ? x1 : x2;
+        return DifferentialBranchDetail::minimum(x1, x2);
     }
     /** @brief Apply the supplied operation to the operands. */
     static FirstDifferential<X> apply(Max, const FirstDifferential<X>& x1, const FirstDifferential<X>& x2) {
         ARIADNE_ASSERT_MSG(x1.argument_size() == x2.argument_size(), "x1=" << x1 << " x2=" << x2);
-        if (x1.value() == x2.value()) {
-            ARIADNE_THROW(std::runtime_error, "max(FirstDifferential<X> x1, FirstDifferential<X> x2)", "x1[0]==x2[0]");
-        }
-        return x1.value() > x2.value() ? x1 : x2;
+        return DifferentialBranchDetail::maximum(x1, x2);
     }
     /** @brief Apply the supplied operation to the operands. */
     static FirstDifferential<X> apply(Abs, const FirstDifferential<X>& x) {
-        if (x.value() == 0) {
-            ARIADNE_THROW(std::runtime_error, "abs(FirstDifferential<X> x)", "x[0]==0");
-        }
-        return x.value() > 0 ? pos(x) : neg(x);
+        return DifferentialBranchDetail::absolute_value(x);
+    }
+
+    /** @brief Select a minimum branch against a scalar constant. */
+    static FirstDifferential<X> apply(Min op, const FirstDifferential<X>& a, const X& c) {
+        return apply(op, a, DifferentialBranchDetail::constant_like(a, c));
+    }
+    /** @brief Select a minimum branch against a scalar constant. */
+    static FirstDifferential<X> apply(Min op, const X& c, const FirstDifferential<X>& a) {
+        return apply(op, DifferentialBranchDetail::constant_like(a, c), a);
+    }
+    /** @brief Select a maximum branch against a scalar constant. */
+    static FirstDifferential<X> apply(Max op, const FirstDifferential<X>& a, const X& c) {
+        return apply(op, a, DifferentialBranchDetail::constant_like(a, c));
+    }
+    /** @brief Select a maximum branch against a scalar constant. */
+    static FirstDifferential<X> apply(Max op, const X& c, const FirstDifferential<X>& a) {
+        return apply(op, DifferentialBranchDetail::constant_like(a, c), a);
     }
 
     /** @brief Apply the supplied operation to the operands. */
@@ -907,25 +915,33 @@ struct AlgebraOperations<SecondDifferential<X>, X> {
     /** @brief Apply the supplied operation to the operands. */
     static SecondDifferential<X> apply(Min, const SecondDifferential<X>& x1, const SecondDifferential<X>& x2) {
         ARIADNE_ASSERT_MSG(x1.argument_size() == x2.argument_size(), "x1=" << x1 << " x2=" << x2);
-        if (x1.value() == x2.value()) {
-            ARIADNE_THROW(std::runtime_error, "min(SecondDifferential<X> x1, SecondDifferential<X> x2)", "x1[0]==x2[0]");
-        }
-        return x1.value() < x2.value() ? x1 : x2;
+        return DifferentialBranchDetail::minimum(x1, x2);
     }
     /** @brief Apply the supplied operation to the operands. */
     static SecondDifferential<X> apply(Max, const SecondDifferential<X>& x1, const SecondDifferential<X>& x2) {
         ARIADNE_ASSERT_MSG(x1.argument_size() == x2.argument_size(), "x1=" << x1 << " x2=" << x2);
-        if (x1.value() == x2.value()) {
-            ARIADNE_THROW(std::runtime_error, "max(SecondDifferential<X> x1, SecondDifferential<X> x2)", "x1[0]==x2[0]");
-        }
-        return x1.value() > x2.value() ? x1 : x2;
+        return DifferentialBranchDetail::maximum(x1, x2);
     }
     /** @brief Apply the supplied operation to the operands. */
     static SecondDifferential<X> apply(Abs, const SecondDifferential<X>& x) {
-        if (x.value() == 0) {
-            ARIADNE_THROW(std::runtime_error, "abs(SecondDifferential<X> x)", "x[0]==0");
-        }
-        return x.value() > 0 ? pos(x) : neg(x);
+        return DifferentialBranchDetail::absolute_value(x);
+    }
+
+    /** @brief Select a minimum branch against a scalar constant. */
+    static SecondDifferential<X> apply(Min op, const SecondDifferential<X>& a, const X& c) {
+        return apply(op, a, DifferentialBranchDetail::constant_like(a, c));
+    }
+    /** @brief Select a minimum branch against a scalar constant. */
+    static SecondDifferential<X> apply(Min op, const X& c, const SecondDifferential<X>& a) {
+        return apply(op, DifferentialBranchDetail::constant_like(a, c), a);
+    }
+    /** @brief Select a maximum branch against a scalar constant. */
+    static SecondDifferential<X> apply(Max op, const SecondDifferential<X>& a, const X& c) {
+        return apply(op, a, DifferentialBranchDetail::constant_like(a, c));
+    }
+    /** @brief Select a maximum branch against a scalar constant. */
+    static SecondDifferential<X> apply(Max op, const X& c, const SecondDifferential<X>& a) {
+        return apply(op, DifferentialBranchDetail::constant_like(a, c), a);
     }
 
     /** @brief Apply the supplied operation to the operands. */

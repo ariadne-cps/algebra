@@ -38,6 +38,54 @@ namespace Ariadne {
 template<class A, class X = typename A::NumericType>
 struct AlgebraOperations;
 
+namespace DifferentialBranchDetail {
+
+/** @brief Select a smooth minimum branch using the Numeric derivative contract. */
+template<class D>
+D minimum(const D& a, const D& b) {
+    if (OperatorDerivativeDetail::strict_branch(a.value() < b.value())) {
+        return a;
+    }
+    if (OperatorDerivativeDetail::strict_branch(b.value() < a.value())) {
+        return b;
+    }
+    throw std::runtime_error("min differential requires a strict active branch");
+}
+
+/** @brief Select a smooth maximum branch using the Numeric derivative contract. */
+template<class D>
+D maximum(const D& a, const D& b) {
+    if (OperatorDerivativeDetail::strict_branch(a.value() > b.value())) {
+        return a;
+    }
+    if (OperatorDerivativeDetail::strict_branch(b.value() > a.value())) {
+        return b;
+    }
+    throw std::runtime_error("max differential requires a strict active branch");
+}
+
+/** @brief Select a smooth absolute-value branch without guessing the sign. */
+template<class D>
+D absolute_value(const D& a) {
+    if (OperatorDerivativeDetail::strict_branch(a.value() > 0)) {
+        return a;
+    }
+    if (OperatorDerivativeDetail::strict_branch(a.value() < 0)) {
+        return neg(a);
+    }
+    throw std::runtime_error("abs differential requires a strict sign");
+}
+
+/** @brief Lift a scalar to a constant jet with the same shape as its operand. */
+template<class D, class X>
+D constant_like(const D& a, const X& value) {
+    D result(a);
+    result = value;
+    return result;
+}
+
+} // namespace DifferentialBranchDetail
+
 /** @brief Operations supported by graded algebra objects. */
 template<class A>
 class GradedAlgebraOperations {

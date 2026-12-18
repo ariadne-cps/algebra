@@ -29,6 +29,7 @@
 #ifndef ARIADNE_UNIVARIATE_DIFFERENTIAL_HPP
 #define ARIADNE_UNIVARIATE_DIFFERENTIAL_HPP
 
+#include "algebra/operations.hpp"
 #include "algebra/series.hpp"
 #include "numeric/numeric.hpp"
 #include "utility/array.hpp"
@@ -298,6 +299,36 @@ struct AlgebraOperations<UnivariateDifferential<X>, X> {
             x[i] *= c;
         }
         return x;
+    }
+
+    /** @brief Select the strictly smaller local branch. */
+    static UnivariateDifferential<X> apply(Min, const UnivariateDifferential<X>& a, const UnivariateDifferential<X>& b) {
+        return DifferentialBranchDetail::minimum(a, b);
+    }
+    /** @brief Select the strictly larger local branch. */
+    static UnivariateDifferential<X> apply(Max, const UnivariateDifferential<X>& a, const UnivariateDifferential<X>& b) {
+        return DifferentialBranchDetail::maximum(a, b);
+    }
+    /** @brief Select the strictly signed local branch. */
+    static UnivariateDifferential<X> apply(Abs, const UnivariateDifferential<X>& a) {
+        return DifferentialBranchDetail::absolute_value(a);
+    }
+
+    /** @brief Select a minimum branch against a scalar constant. */
+    static UnivariateDifferential<X> apply(Min op, const UnivariateDifferential<X>& a, const X& c) {
+        return apply(op, a, DifferentialBranchDetail::constant_like(a, c));
+    }
+    /** @brief Select a minimum branch against a scalar constant. */
+    static UnivariateDifferential<X> apply(Min op, const X& c, const UnivariateDifferential<X>& a) {
+        return apply(op, DifferentialBranchDetail::constant_like(a, c), a);
+    }
+    /** @brief Select a maximum branch against a scalar constant. */
+    static UnivariateDifferential<X> apply(Max op, const UnivariateDifferential<X>& a, const X& c) {
+        return apply(op, a, DifferentialBranchDetail::constant_like(a, c));
+    }
+    /** @brief Select a maximum branch against a scalar constant. */
+    static UnivariateDifferential<X> apply(Max op, const X& c, const UnivariateDifferential<X>& a) {
+        return apply(op, DifferentialBranchDetail::constant_like(a, c), a);
     }
 
     /** @brief Apply the supplied operation to the operands. */

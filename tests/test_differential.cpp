@@ -1068,6 +1068,106 @@ void test_fixed_differential_chain_rules(Ariadne::Testing::Context& ctx, typenam
     coefficient(quotient.gradient(1u), X(0.625_x, pr));
 }
 
+template<class F>
+void test_differential_smooth_branches(Ariadne::Testing::Context& ctx, typename F::PrecisionType pr) {
+    using X = Bounds<F>;
+    const X zero(0, pr), one(1, pr), coefficient_two(2, pr);
+    const X low_value(-2, pr), high_value(3, pr);
+    const X uncertain(F(-1, pr), F(1, pr));
+    const X overlapping(F(0, pr), F(2, pr));
+    const X touching(F(-1, pr), F(0, pr));
+    const auto exact = [&](const X& actual, Int expected) {
+        const F point(expected, pr);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.lower_raw(), point);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.upper_raw(), point);
+    };
+    const auto check_result = [&](const auto& result, Int value, Int slope, Int curvature) {
+        exact(result.value(), value);
+        if constexpr (requires { result.gradient(0u); }) {
+            exact(result.gradient(0u), slope);
+            if constexpr (requires { result.hessian(); }) {
+                exact(result.hessian()[0u][0u], curvature);
+            }
+        } else {
+            exact(result.gradient(), slope);
+            if constexpr (requires { result.hessian(); }) {
+                exact(result.hessian(), curvature);
+            }
+        }
+    };
+    const auto check = [&](auto make) {
+        const auto low = make(low_value, coefficient_two, one);
+        const auto high = make(high_value, X(-3, pr), low_value);
+        const auto crossing = make(uncertain, one, coefficient_two);
+        const auto overlap = make(overlapping, coefficient_two, one);
+        const auto endpoint = make(touching, one, one);
+        const auto cusp = make(zero, one, one);
+
+        check_result(min(low, high), -2, 2, 2);
+        check_result(min(high, low), -2, 2, 2);
+        check_result(max(low, high), 3, -3, -4);
+        check_result(max(high, low), 3, -3, -4);
+        check_result(abs(low), 2, -2, -2);
+        check_result(abs(high), 3, -3, -4);
+
+        check_result(min(low, zero), -2, 2, 2);
+        check_result(min(zero, high), 0, 0, 0);
+        check_result(max(low, zero), 0, 0, 0);
+        check_result(max(zero, high), 3, -3, -4);
+        check_result(min(high, zero), 0, 0, 0);
+        check_result(max(zero, low), 0, 0, 0);
+
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(low, low));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(high, high));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(crossing, overlap));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(overlap, crossing));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)abs(crossing));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)abs(endpoint));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)abs(cusp));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(crossing, zero));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(zero, crossing));
+    };
+    check([&](const X& value, const X& slope, const X&) {
+        return FirstDifferential<X>(value, Covector<X>({slope}));
+    });
+    check([&](const X& value, const X& slope, const X& half_curvature) {
+        return SecondDifferential<X>(value, Covector<X>({slope}), Matrix<X>(1u, 1u, half_curvature));
+    });
+    check([&](const X& value, const X& slope, const X&) {
+        return UnivariateFirstDifferential<X>(value, slope);
+    });
+    check([&](const X& value, const X& slope, const X& half_curvature) {
+        return UnivariateSecondDifferential<X>(value, slope, half_curvature);
+    });
+    check([&](const X& value, const X& slope, const X& half_curvature) {
+        return UnivariateDifferential<X>(3u, InitializerList<X>{value, slope, half_curvature, zero});
+    });
+    check([&](const X& value, const X& slope, const X& half_curvature) {
+        auto result = Differential<X>::variable(1u, 3u, value, 0u);
+        result[MultiIndex({1u})] = slope;
+        result[MultiIndex({2u})] = half_curvature;
+        return result;
+    });
+
+    using D = Differential<X>;
+    const auto negative = D::variable(1u, 3u, low_value, 0u);
+    const auto ambiguous = D::variable(1u, 3u, uncertain, 0u);
+    const UnaryElementaryOperator absolute(Abs{});
+    const auto selected = AlgebraOperations<D>::apply(absolute, negative);
+    check_result(selected, 2, -1, 0);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)AlgebraOperations<D>::apply(absolute, ambiguous));
+
+    // Approximate predicates may choose a strict approximate branch; they
+    // must not be subjected to the validated-only definitely() rule.
+    using A = Approximation<F>;
+    const UnivariateSecondDifferential<A> a(A(-2, pr), A(2, pr), A(1, pr));
+    const UnivariateSecondDifferential<A> b(A(3, pr), A(-3, pr), A(-2, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, abs(a).gradient().raw(), F(-2, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, min(a, b).hessian().raw(), F(2, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, max(a, b).hessian().raw(), F(-4, pr));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(a, a));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1125,6 +1225,10 @@ int main(int argc, char** argv) {
     suite.add("fixed differential chain rules", [](Ariadne::Testing::Context& ctx) {
         test_fixed_differential_chain_rules<FloatDP>(ctx, dp);
         test_fixed_differential_chain_rules<FloatMP>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("differential smooth branches", [](Ariadne::Testing::Context& ctx) {
+        test_differential_smooth_branches<FloatDP>(ctx, dp);
+        test_differential_smooth_branches<FloatMP>(ctx, MultiplePrecision(128u));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

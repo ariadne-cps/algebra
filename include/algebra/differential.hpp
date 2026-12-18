@@ -420,8 +420,13 @@ template<class X>
 struct AlgebraOperations<Differential<X>> : GradedAlgebraOperations<Differential<X>> {
     /** @brief Apply the supplied operation to the operands. */
     static Differential<X> apply(UnaryElementaryOperator op, Differential<X> dx) {
-        UnivariateDifferential<X> dop = op.accept([&dx](auto o) { return UnivariateDifferential<X>(o, dx.degree(), dx.value()); });
-        return compose(dop, dx);
+        return op.accept([&dx](auto o) -> Differential<X> {
+            if constexpr (Same<decltype(o), Abs>) {
+                return apply(Abs{}, dx);
+            } else {
+                return compose(UnivariateDifferential<X>(o, dx.degree(), dx.value()), dx);
+            }
+        });
     }
 
     /** @brief Apply the supplied operation to the operands. */
@@ -453,6 +458,23 @@ struct AlgebraOperations<Differential<X>> : GradedAlgebraOperations<Differential
     static Differential<X> apply(Max op, const Differential<X>& dx1, const Differential<X>& dx2);
     /** @brief Apply the supplied operation to the operands. */
     static Differential<X> apply(Abs op, const Differential<X>& dx);
+
+    /** @brief Select a minimum branch against a scalar constant. */
+    static Differential<X> apply(Min op, const Differential<X>& a, const X& c) {
+        return apply(op, a, DifferentialBranchDetail::constant_like(a, c));
+    }
+    /** @brief Select a minimum branch against a scalar constant. */
+    static Differential<X> apply(Min op, const X& c, const Differential<X>& a) {
+        return apply(op, DifferentialBranchDetail::constant_like(a, c), a);
+    }
+    /** @brief Select a maximum branch against a scalar constant. */
+    static Differential<X> apply(Max op, const Differential<X>& a, const X& c) {
+        return apply(op, a, DifferentialBranchDetail::constant_like(a, c));
+    }
+    /** @brief Select a maximum branch against a scalar constant. */
+    static Differential<X> apply(Max op, const X& c, const Differential<X>& a) {
+        return apply(op, DifferentialBranchDetail::constant_like(a, c), a);
+    }
 };
 
 template<class X>

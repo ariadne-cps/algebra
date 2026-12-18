@@ -2066,3 +2066,38 @@ No existing tests removed. No Gitlink, Python API, workflow, local build
 or apply-format changes. Non-smooth strict branches, remaining Series
 and Graded power cases, Python parity and certified normed composition
 remain separate increments before the complete Algebra gate.
+
+## 2026-12-18 — EOP-10: strict smooth branches in differential arithmetic
+
+EOP-09 ba18aec passed all five functional workflows; Format still
+fails pending the maintainer's final Algebra formatting checkpoint.
+Unify Abs, Min and Max in the four fixed differential representations
+and the arbitrary-order multivariate and univariate representations.
+The previous code used bool conversions or decide on uncertain
+comparisons; the arbitrary-order univariate overloads were missing.
+Reuse Numeric's strict_branch predicate: validated/effective values
+require a proved strict comparison; approximate values use their
+approximate comparison. Select the entire active jet, preserving
+its coefficients, or throw when neither branch is established.
+Retain existing tie rejection (including identical input jets) and
+the argument-size preconditions. This is a conservative classical
+derivative contract, not generalized differentiation or a certificate
+for continuous approximation across nonsmooth points.
+
+Add mixed overloads with the native scalar X in both argument orders,
+lifting the scalar into a constant of the existing jet shape by copying
+and assigning the scalar. Route Abs in the multivariate elementary
+variant through the same branch implementation instead of the
+nonanalytic Series path. Other variant composition remains unchanged.
+Generic Number<Paradigm<X>> overloads and Python exposure still require
+a separate audit; this increment does not claim their completeness.
+Do not change Graded/Series nonanalytic handling or model semantics.
+
+Add DP/MP128 tests for all six differential representations, including
+active jets with different gradients and curvatures, both operand
+orders, native scalar lifting, ties, overlapping validated centres,
+crossing and touching zero, and dynamic variant dispatch. Also exercise
+approximate branch selection in fixed univariate second derivatives.
+Retain all prior tests. No Gitlink, workflow, local build or apply-format
+changes. Next: Series/Graded powers, remaining nonsmooth/generic and
+Python coverage, and normed composition before the final Algebra gate.
