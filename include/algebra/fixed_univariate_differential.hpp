@@ -519,13 +519,21 @@ class UnivariateSecondDifferential
   public:
     typedef Number<Paradigm<X>> Y;
     /** @brief Return the maximum of the operands. */
-    friend UnivariateSecondDifferential<X> max(const UnivariateSecondDifferential<X>&, const Y&) { ARIADNE_NOT_IMPLEMENTED; }
+    friend UnivariateSecondDifferential<X> max(const UnivariateSecondDifferential<X>& a, const Y& y) {
+        return max(a, X(y, a.value().precision()));
+    }
     /** @brief Return the minimum of the operands. */
-    friend UnivariateSecondDifferential<X> min(const UnivariateSecondDifferential<X>&, const Y&) { ARIADNE_NOT_IMPLEMENTED; }
+    friend UnivariateSecondDifferential<X> min(const UnivariateSecondDifferential<X>& a, const Y& y) {
+        return min(a, X(y, a.value().precision()));
+    }
     /** @brief Return the maximum of the operands. */
-    friend UnivariateSecondDifferential<X> max(const Y&, const UnivariateSecondDifferential<X>&) { ARIADNE_NOT_IMPLEMENTED; }
+    friend UnivariateSecondDifferential<X> max(const Y& y, const UnivariateSecondDifferential<X>& a) {
+        return max(X(y, a.value().precision()), a);
+    }
     /** @brief Return the minimum of the operands. */
-    friend UnivariateSecondDifferential<X> min(const Y&, const UnivariateSecondDifferential<X>&) { ARIADNE_NOT_IMPLEMENTED; }
+    friend UnivariateSecondDifferential<X> min(const Y& y, const UnivariateSecondDifferential<X>& a) {
+        return min(X(y, a.value().precision()), a);
+    }
 
     /** @brief Test whether the first operand is greater than or equal to the second. */
     friend decltype(auto) operator>=(const UnivariateSecondDifferential<X>& x, const UnivariateSecondDifferential<X>& y) {

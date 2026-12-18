@@ -2217,3 +2217,30 @@ nesting comparison or the tolerance fails. No production changes: if
 strict reference inclusion fails, investigate the numerical path rather
 than relaxing the assertion. No local build, apply-format or Gitlink
 changes.
+
+## 2026-12-18 — EOP-16: generic-number differential branches
+
+EOP-15 56e6f91 has passed Ubuntu Clang x86 Debug, GCC ARM Debug,
+Ubuntu GCC Coverage and macOS Debug; no compilation or test failure
+observed at this checkpoint. Five job failures precede compilation
+(CMake configuration or sccache initialization); maintainer reports
+GitHub failures, full diagnostic logs are unavailable. Other jobs are
+still running. The complete functional gate is not yet certified.
+
+Complete mixed Min/Max for Number<Paradigm<X>> in the shared lattice
+dispatch of all six differential representations, converting the generic
+operand to X at the precision of the jet, then selecting the established
+strict branch. Constrain the new overloads to the actual generic Number
+type and a supported conversion, avoiding interference with native X
+or other convertible scalar calls. Preserve and implement the existing
+four explicit UnivariateSecondDifferential generic-number overloads.
+Validated conversion must retain uncertainty; neither ties nor overlapping
+centres are resolved by guessing. Approximate comparisons retain their
+existing decision policy. Do not change Abs, native dispatch or jet shape.
+
+Extend the existing DP/MP128 six-representation branch tests with both
+orders and both active branches of generic-number min/max, precision
+preservation, tie and uncertain-overlap rejection. Also exercise the
+approximate fixed univariate path. Retain all prior assertions.
+No Gitlink, binding, workflow, local build or apply-format changes.
+Graded and Series strict branches and Python/tutorial parity remain open.

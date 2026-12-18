@@ -1117,6 +1117,26 @@ void test_differential_smooth_branches(Ariadne::Testing::Context& ctx, typename 
         check_result(min(high, zero), 0, 0, 0);
         check_result(max(zero, low), 0, 0, 0);
 
+        // Generic Number operands must be converted at the jet precision.
+        // Test both orders with both possible active branches.
+        const ValidatedNumber generic_zero(0);
+        const ValidatedNumber generic_uncertain = uncertain;
+        check_result(min(low, generic_zero), -2, 2, 2);
+        check_result(min(generic_zero, low), -2, 2, 2);
+        check_result(min(high, generic_zero), 0, 0, 0);
+        check_result(min(generic_zero, high), 0, 0, 0);
+        check_result(max(low, generic_zero), 0, 0, 0);
+        check_result(max(generic_zero, low), 0, 0, 0);
+        check_result(max(high, generic_zero), 3, -3, -4);
+        check_result(max(generic_zero, high), 3, -3, -4);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, min(generic_zero, high).value().precision(), pr);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, max(low, generic_zero).value().precision(), pr);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(cusp, generic_zero));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(generic_zero, cusp));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(crossing, generic_uncertain));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(generic_uncertain, crossing));
+
+
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(low, low));
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(high, high));
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(crossing, overlap));
@@ -1166,6 +1186,11 @@ void test_differential_smooth_branches(Ariadne::Testing::Context& ctx, typename 
     ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, min(a, b).hessian().raw(), F(2, pr));
     ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, max(a, b).hessian().raw(), F(-4, pr));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(a, a));
+    const ApproximateNumber generic_zero(0);
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, min(a, generic_zero).gradient().raw(), F(2, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, min(generic_zero, b).gradient().raw(), F(0, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, max(a, generic_zero).hessian().raw(), F(0, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, max(generic_zero, b).hessian().raw(), F(-4, pr));
 }
 
 } // namespace

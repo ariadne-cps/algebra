@@ -640,6 +640,25 @@ struct DispatchLatticeAlgebraOperations {
     friend A max(const X& x1, const A& a2) { return OperationsType::apply(Max(), x1, a2); }
     /** @brief Return the minimum of the operands. */
     friend A min(const X& x1, const A& a2) { return OperationsType::apply(Min(), x1, a2); }
+
+    // Constrain the generic-number overloads to the actual Number type:
+    // native scalar calls and other convertible values retain their dispatch.
+    /** @brief Select the larger branch against a generic scalar at the jet precision. */
+    template<class Y>
+        requires Same<Y, Number<Paradigm<X>>> && requires(const A& a, const Y& y) { X(y, a.value().precision()); }
+    friend A max(const A& a, const Y& y) { return max(a, X(y, a.value().precision())); }
+    /** @brief Select the smaller branch against a generic scalar at the jet precision. */
+    template<class Y>
+        requires Same<Y, Number<Paradigm<X>>> && requires(const A& a, const Y& y) { X(y, a.value().precision()); }
+    friend A min(const A& a, const Y& y) { return min(a, X(y, a.value().precision())); }
+    /** @brief Select the larger branch against a generic scalar at the jet precision. */
+    template<class Y>
+        requires Same<Y, Number<Paradigm<X>>> && requires(const A& a, const Y& y) { X(y, a.value().precision()); }
+    friend A max(const Y& y, const A& a) { return max(X(y, a.value().precision()), a); }
+    /** @brief Select the smaller branch against a generic scalar at the jet precision. */
+    template<class Y>
+        requires Same<Y, Number<Paradigm<X>>> && requires(const A& a, const Y& y) { X(y, a.value().precision()); }
+    friend A min(const Y& y, const A& a) { return min(X(y, a.value().precision()), a); }
 };
 
 /** @brief Dispatch elementary algebra operations for the supported operand types. */
