@@ -2161,3 +2161,34 @@ already used by the signed-integer Series constructors. Every DegreeType
 value fits Int on the supported platforms. Preserve the binomial formula,
 negative-exponent recurrence, public signatures and all existing tests.
 No Gitlink, binding, workflow, local build or apply-format changes.
+
+## 2026-12-18 — EOP-14: certified normed inverse circular composition
+
+EOP-13 647279d restores Ubuntu and Coverage (macOS and Sanitizers
+also pass). Reuse the activation Taylor composition kernel for Asin,
+Acos and Atan, preserving the existing compose_normed_activation entry
+point and its numerical algorithm. The centre and radius enclose the
+whole argument (including its error); the order-20 Series coefficient
+on that range bounds the Taylor remainder of the degree-19 polynomial.
+No monotonicity assumption on high derivatives is needed. The Horner
+arithmetic and create_ball retain coefficient and remainder errors.
+
+For Asin/Acos require the certified argument range to lie in [-1,1].
+If a bound equals either endpoint, the derivatives may be unbounded;
+use the directly validated scalar range as an uncertain constant instead
+of a Taylor expansion. This preserves enclosure but not dependence or
+precision. Reject ranges extending outside the domain rather than
+silently clipping an uncertified argument. An overestimated argument
+range may conservatively reject an otherwise valid inner function.
+Atan uses the smooth Taylor path on finite real argument ranges.
+
+DP/MP128 regression instantiates the actual NormedAlgebraOperations
+entry points with a pointwise interval-evaluation algebra probe. Check
+scalar oracle containment and absolute width on regular intervals,
+existing activation compatibility, closed-domain endpoint range and
+singleton inclusion, and rejection of out-of-domain enclosures. The
+probe does not certify downstream TaylorModel storage or sweeping;
+those concrete instantiations and tests remain required in Function.
+No existing tests removed, Gitlinks changed, local build or apply-format
+run. Remaining generic non-smooth operations and Python/tutorial parity
+are separate increments.

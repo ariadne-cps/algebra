@@ -23,6 +23,7 @@
  */
 
 #include "algebra/algebra.hpp"
+#include "algebra/algebra_operations.tpl.hpp"
 #include "algebra/differential.hpp"
 #include "algebra_testing_context.hpp"
 
@@ -53,6 +54,52 @@ class AlgebraInterfaceStub : public AlgebraInterface<X> {
 };
 
 using ValidatedAlgebraInterfaceStub = AlgebraInterfaceStub<ValidatedNumber>;
+
+// A pointwise validated algebra probe: arithmetic encloses evaluation at
+// the selected point, while average/radius describe the full argument range.
+// It exercises the actual normed composition dispatch without depending on
+// TaylorModel (which is defined in the downstream Function repository).
+template<class F>
+class PointwiseNormedProbe {
+    using B = Bounds<F>;
+    B _value;
+    F _centre;
+    F _radius;
+
+  public:
+    using NumericType = B;
+    PointwiseNormedProbe(const B& value, const F& centre_value, const F& radius_value)
+        : _value(value), _centre(centre_value), _radius(radius_value) {}
+    const F& average() const { return _centre; }
+    const F& radius() const { return _radius; }
+    const B& enclosure() const { return _value; }
+    PointwiseNormedProbe create() const {
+        return PointwiseNormedProbe(B(0, _centre.precision()), _centre, _radius);
+    }
+    template<class R>
+    PointwiseNormedProbe create_ball(const R& error) const {
+        return PointwiseNormedProbe(B(neg(error.raw()), error.raw()), _centre, _radius);
+    }
+    PointwiseNormedProbe& operator+=(const B& coefficient) {
+        _value += coefficient;
+        return *this;
+    }
+    PointwiseNormedProbe& operator+=(const PointwiseNormedProbe& other) {
+        return *this += other._value;
+    }
+    friend PointwiseNormedProbe operator-(PointwiseNormedProbe a, const F& b) {
+        a._value -= B(b);
+        return a;
+    }
+    friend PointwiseNormedProbe operator*(PointwiseNormedProbe a, const PointwiseNormedProbe& b) {
+        a._value *= b._value;
+        return a;
+    }
+    friend PointwiseNormedProbe operator+(const B& a, PointwiseNormedProbe b) {
+        b += a;
+        return b;
+    }
+};
 
 template<class X>
 class TranscendentalAlgebraInterfaceStub : public TranscendentalAlgebraInterface<X> {
@@ -195,6 +242,61 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
 
         TestAlgebra().test();
+    });
+    suite.add("certified normed inverse circular composition", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const F radius_value(0.125_x, pr);
+            const B tolerance(-0x1p-10_x, 0x1p-10_x, pr);
+
+            // Exercise the common certified Horner path at different points
+            // of each argument interval; the oracle is the native scalar op.
+            const auto check_regular = [&]<class OP>(OP op) {
+                for (const F& centre_value: {F(-0.25_x, pr), zero_value, F(0.25_x, pr)}) {
+                    for (const F& point_value: {sub(near, centre_value, radius_value), centre_value,
+                                               add(near, centre_value, radius_value)}) {
+                        const P argument(B(point_value), centre_value, radius_value);
+                        const P result = NormedAlgebraOperations<P>::apply(op, argument);
+                        const B expected = op(B(point_value));
+                        const B difference = result.enclosure() - expected;
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, result.enclosure()));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(difference, tolerance));
+                    }
+                }
+            };
+            check_regular(Asin{});
+            check_regular(Acos{});
+            check_regular(Atan{});
+            // Existing activations use the same kernel and keep their contract.
+            check_regular(Sigmoid{});
+            check_regular(Softplus{});
+
+            // The closed-domain fallback must enclose the entire range and
+            // must not evaluate the singular derivatives at +/-1.
+            const auto check_endpoint = [&]<class OP>(OP op) {
+                const F one(1, pr), minus_one(-1, pr);
+                const B full_range(minus_one, one);
+                const P argument(B(zero_value), zero_value, one);
+                const B expected = op(full_range);
+                const B enclosure = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, enclosure));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure, expected));
+                for (const F& endpoint: {minus_one, one}) {
+                    const P singleton(B(endpoint), endpoint, zero_value);
+                    const B point = NormedAlgebraOperations<P>::apply(op, singleton).enclosure();
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(op(B(endpoint)), point));
+                    const P outside(B(endpoint), endpoint, radius_value);
+                    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(op, outside));
+                }
+            };
+            check_endpoint(Asin{});
+            check_endpoint(Acos{});
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

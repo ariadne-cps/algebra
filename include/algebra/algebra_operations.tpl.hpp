@@ -25,6 +25,8 @@
 /** @file algebra/algebra_operations.tpl.hpp
  *  @brief Template implementations of common algebra operations.
  */
+#include <stdexcept>
+
 #include "algebra/operations.hpp"
 #include "algebra/series.hpp"
 #include "utility/exceptions.hpp"
@@ -427,23 +429,15 @@ A NormedAlgebraOperations<A>::apply(Tanh, const A& x) {
     return (e - 1) / (e + 1);
 }
 
-template<class A>
-A NormedAlgebraOperations<A>::apply(Asin, const A&) {
-    ARIADNE_NOT_IMPLEMENTED;
-}
-
-template<class A>
-A NormedAlgebraOperations<A>::apply(Acos, const A&) {
-    ARIADNE_NOT_IMPLEMENTED;
-}
-
-/** @brief Compose a smooth activation with a certified Taylor remainder.
+/** @brief Compose an elementary function with a certified Taylor remainder.
  *  @details The order-20 derivative divided by 20! is enclosed on the
  *  entire argument range. Unlike the legacy _compose3, no monotonicity
- *  assumption on higher derivatives is needed.
+ *  assumption on higher derivatives is needed. Inverse sine and cosine
+ *  on a closed domain touching an endpoint instead use a constant range
+ *  enclosure, since the Taylor derivative bound need not be finite.
  */
 template<class OP, class A>
-A compose_normed_activation(OP op, const A& x) {
+A compose_normed_elementary(OP op, const A& x) {
     constexpr DegreeType truncation_order = 20u;
     const auto centre_value = cast_exact(x.average());
     using F = std::remove_cvref_t<decltype(centre_value)>;
@@ -451,6 +445,16 @@ A compose_normed_activation(OP op, const A& x) {
     const Bounds<F> radius(cast_exact(x.radius()));
     const Bounds<F> argument_range((centre - radius).lower_raw(),
                                    (centre + radius).upper_raw());
+    if constexpr (Same<OP, Asin> || Same<OP, Acos>) {
+        if (argument_range.lower_raw() < -1 || argument_range.upper_raw() > 1) {
+            throw std::domain_error("inverse circular composition requires an argument range within [-1,1]");
+        }
+        if (argument_range.lower_raw() == -1 || argument_range.upper_raw() == 1) {
+            A result = x.create();
+            result += op(argument_range);
+            return result;
+        }
+    }
     const Series<Bounds<F>> centre_series(op, centre);
     const Series<Bounds<F>> range_series(op, argument_range);
     const auto truncation_error = mag(range_series[truncation_order]) * pow(mag(argument_range - centre), Nat(truncation_order));
@@ -465,6 +469,22 @@ A compose_normed_activation(OP op, const A& x) {
     return result;
 }
 
+/** @brief Compose a smooth activation using the common certified elementary kernel. */
+template<class OP, class A>
+A compose_normed_activation(OP op, const A& x) {
+    return compose_normed_elementary(op, x);
+}
+
+template<class A>
+A NormedAlgebraOperations<A>::apply(Asin, const A& x) {
+    return compose_normed_elementary(Asin(), x);
+}
+
+template<class A>
+A NormedAlgebraOperations<A>::apply(Acos, const A& x) {
+    return compose_normed_elementary(Acos(), x);
+}
+
 template<class A>
 A NormedAlgebraOperations<A>::apply(Sigmoid, const A& x) {
     return compose_normed_activation(Sigmoid(), x);
@@ -476,8 +496,8 @@ A NormedAlgebraOperations<A>::apply(Softplus, const A& x) {
 }
 
 template<class A>
-A NormedAlgebraOperations<A>::apply(Atan, const A&) {
-    ARIADNE_NOT_IMPLEMENTED;
+A NormedAlgebraOperations<A>::apply(Atan, const A& x) {
+    return compose_normed_elementary(Atan(), x);
 }
 
 } // namespace Ariadne
