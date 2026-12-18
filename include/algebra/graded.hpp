@@ -824,10 +824,30 @@ Void cos(Graded<A>& r, const Graded<A>& a) {
     r = c;
 }
 
-/** @brief Return the tangent. */
+/** @brief Extend r by one coefficient of tan(a), using r'=(1+r^2)a'. */
 template<class A>
-Void tan(Graded<A>&, const Graded<A>&) {
-    ARIADNE_NOT_IMPLEMENTED;
+Void tan(Graded<A>& r, const Graded<A>& a) {
+    ARIADNE_PRECONDITION(r.size() + 1u <= a.size());
+    const DegreeType d = static_cast<DegreeType>(r.size());
+    if (d == 0u) {
+        r.append(tan(a[0]));
+        return;
+    }
+    A coefficient = create(a[0]);
+    for (DegreeType k = 1u; k <= d; ++k) {
+        const DegreeType n = cast_sign<DegreeType>(d - k);
+        A q = create(a[0]);
+        if (n == 0u) {
+            q += 1;
+            q += sqr(r[0]);
+        } else {
+            for (DegreeType i = 0u; i <= n; ++i) {
+                q += r[i] * r[cast_sign<DegreeType>(n - i)];
+            }
+        }
+        coefficient += k * a[k] * q;
+    }
+    r.append(coefficient / d);
 }
 
 /** @brief Return the hyperbolic tangent. */
@@ -899,22 +919,86 @@ Void softplus(Graded<A>& r, const Graded<A>& a) {
     r[d] = coefficient / d;
 }
 
+namespace GradedDetail {
+
+/** @brief Extend an inverse circular function by integrating its chain rule.
+ *  @details For atan use a'/(1+a^2); for asin and acos use
+ *  +/-a'/sqrt(1-a^2). Only input coefficients through degree d and
+ *  reciprocal coefficients through degree d-1 are needed. As for the
+ *  existing sqrt and rec operations, the constant term must be in the
+ *  regular domain for derivatives. All arithmetic stays in A.
+ */
+template<class OP, class A>
+Void inverse_circular(OP op, Graded<A>& r, const Graded<A>& a) {
+    ARIADNE_PRECONDITION(r.size() + 1u <= a.size());
+    const DegreeType d = static_cast<DegreeType>(r.size());
+    if (d == 0u) {
+        r.append(op(a[0]));
+        return;
+    }
+
+    Graded<A> denominator(a.characteristics());
+    A constant = create(a[0]);
+    constant += 1;
+    if constexpr (Same<OP, Atan>) {
+        constant += sqr(a[0]);
+    } else {
+        constant -= sqr(a[0]);
+    }
+    denominator.append(constant);
+    for (DegreeType n = 1u; n < d; ++n) {
+        A q = create(a[0]);
+        for (DegreeType i = 0u; i <= n; ++i) {
+            q += a[i] * a[cast_sign<DegreeType>(n - i)];
+        }
+        if constexpr (Same<OP, Atan>) {
+            denominator.append(q);
+        } else {
+            denominator.append(-q);
+        }
+    }
+
+    if constexpr (!Same<OP, Atan>) {
+        Graded<A> root(a.characteristics());
+        while (root.size() < d) {
+            sqrt(root, denominator);
+        }
+        denominator = root;
+    }
+
+    Graded<A> inverse(a.characteristics());
+    while (inverse.size() < d) {
+        rec(inverse, denominator);
+    }
+    A coefficient = create(a[0]);
+    for (DegreeType k = 1u; k <= d; ++k) {
+        coefficient += k * a[k] * inverse[cast_sign<DegreeType>(d - k)];
+    }
+    if constexpr (Same<OP, Acos>) {
+        r.append(-coefficient / d);
+    } else {
+        r.append(coefficient / d);
+    }
+}
+
+} // namespace GradedDetail
+
 /** @brief Return the inverse sine. */
 template<class A>
-Void asin(Graded<A>&, const Graded<A>&) {
-    ARIADNE_NOT_IMPLEMENTED;
+Void asin(Graded<A>& r, const Graded<A>& a) {
+    GradedDetail::inverse_circular(Asin{}, r, a);
 }
 
 /** @brief Return the inverse cosine. */
 template<class A>
-Void acos(Graded<A>&, const Graded<A>&) {
-    ARIADNE_NOT_IMPLEMENTED;
+Void acos(Graded<A>& r, const Graded<A>& a) {
+    GradedDetail::inverse_circular(Acos{}, r, a);
 }
 
 /** @brief Return the inverse tangent. */
 template<class A>
-Void atan(Graded<A>&, const Graded<A>&) {
-    ARIADNE_NOT_IMPLEMENTED;
+Void atan(Graded<A>& r, const Graded<A>& a) {
+    GradedDetail::inverse_circular(Atan{}, r, a);
 }
 
 /** @brief Return the maximum of the operands. */

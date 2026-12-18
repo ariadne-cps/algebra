@@ -2003,3 +2003,34 @@ Ariadne abs return-type binding issue is distinct from this test failure
 and is not changed here. No dependency, production code, local build
 or apply-format changes. Graded and normed operations remain pending;
 number subsequent increments after this corrective commit.
+
+## 2026-12-18 — EOP-08: circular functions in incremental Graded arithmetic
+
+EOP-07 1e5a8938ead02b47e02709407f5688b8d7fdcdd4 passed all six
+workflows, including the Python regression and Format. Implement the
+four remaining smooth circular Graded operations. Tangent integrates
+r'=(1+r^2)a' coefficient by coefficient. The shared inverse-circular
+helper constructs the derivative denominator 1+a^2 (atan), or
+sqrt(1-a^2) (asin/acos), uses the existing graded square-root and
+reciprocal recurrences, and integrates the convolution with a'.
+Use scalar sqr for the constant term to avoid unnecessary loss of
+interval dependency. Degree zero uses the native function, and each
+call appends exactly one coefficient. Derivatives assume a regular
+constant term (no tangent pole or inverse-circular endpoint).
+The helper recomputes the finite auxiliary series, like the existing
+softplus implementation; it adds no cross-call cache and does not
+change any existing approximation or default. This is formal graded
+arithmetic, not a uniform polynomial remainder certificate.
+
+Add DP/MP128 validated tests of a nonlinear argument (analytic
+coefficients through degree four), comparisons against independently
+implemented Series at two nonzero centres through degree eight, and
+inclusion of point jets in an uncertain-centre jet. Keep all existing
+tests. The audit also identifies incorrect second-order formulas in
+fixed_differential.hpp and fixed_univariate_differential.hpp; these
+will be handled and tested separately to isolate regressions.
+Review graded and Series integer powers at zero centres separately.
+No Gitlink, Python API, workflow, local build or apply-format changes.
+The dyadic-tag migration in Algebra remains complete for audited
+occurrences. Do not propagate to Geometry before the complete
+Algebra gate and maintainer format checkpoint.

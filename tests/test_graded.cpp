@@ -23,6 +23,7 @@
  */
 
 #include "algebra/graded.hpp"
+#include "algebra/series.hpp"
 #include "algebra_testing_context.hpp"
 #include "numeric/numeric.hpp"
 
@@ -319,6 +320,79 @@ int main(int argc, char** argv) {
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, smooth_relu[1u], X(1.0_x, dp));
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, smooth_relu[2u], X(1.0_x, dp));
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, smooth_relu[3u], X(0.5_x, dp));
+    });
+    suite.add("circular chain rules", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            const auto pr = zero_value.precision();
+            const B zero(zero_value), one(1, pr), coefficient_two(2, pr);
+            const B tolerance(-0x1p-40_x, 0x1p-40_x, pr);
+            const auto coefficient = [&](const B& actual, const B& expected) {
+                const B difference = actual - expected;
+                ARIADNE_TESTING_PROVE_CTX(ctx, difference.lower_raw() <= 0);
+                ARIADNE_TESTING_PROVE_CTX(ctx, difference.upper_raw() >= 0);
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(difference, tolerance));
+            };
+            const auto evaluate = [&]<class OP>(OP op, const Graded<B>& argument) {
+                Graded<B> result(argument.characteristics());
+                while (result.size() < argument.size()) {
+                    const SizeType old_size = result.size();
+                    compute(result, op, argument);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, result.size(), old_size + 1u);
+                }
+                return result;
+            };
+
+            // Nonlinear input 2t+t^2. The fourth coefficient tests the
+            // convolution, not just the scalar derivative or linear case.
+            const Graded<B> a({zero, coefficient_two, one, zero, zero});
+            const auto check_nonlinear = [&]<class OP>(OP op, const B& constant, const B& sign,
+                                                     const B& cubic, const B& quartic) {
+                const auto result = evaluate(op, a);
+                coefficient(result[0u], constant);
+                coefficient(result[1u], sign * coefficient_two);
+                coefficient(result[2u], sign);
+                coefficient(result[3u], cubic);
+                coefficient(result[4u], quartic);
+            };
+            check_nonlinear(Tan{}, zero, one, B(8, pr) / 3, B(4, pr));
+            check_nonlinear(Asin{}, zero, one, B(4, pr) / 3, coefficient_two);
+            check_nonlinear(Acos{}, acos(zero), -one, B(-4, pr) / 3, -coefficient_two);
+            check_nonlinear(Atan{}, zero, one, B(-8, pr) / 3, B(-4, pr));
+
+            // Independently computed Series coefficients at nonzero centres.
+            const auto check_series = [&]<class OP>(OP op, const B& centre) {
+                const Series<B> series(op, centre);
+                const auto result = evaluate(op, Graded<B>::variable(centre, 8u));
+                for (DegreeType k = 0u; k <= 8u; ++k) {
+                    coefficient(result[k], series[k]);
+                }
+            };
+            for (const B& centre: {B(-0.25_x, pr), B(0.5_x, pr)}) {
+                check_series(Tan{}, centre);
+                check_series(Asin{}, centre);
+                check_series(Acos{}, centre);
+                check_series(Atan{}, centre);
+            }
+
+            // Validated uncertain centres must enclose each point jet.
+            const B uncertain(F(-0.25_x, pr), F(0.25_x, pr));
+            const auto check_range = [&]<class OP>(OP op) {
+                const auto range = evaluate(op, Graded<B>::variable(uncertain, 5u));
+                for (const B& centre: {B(-0.25_x, pr), zero, B(0.25_x, pr)}) {
+                    const auto point = evaluate(op, Graded<B>::variable(centre, 5u));
+                    for (DegreeType k = 0u; k <= 5u; ++k) {
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(point[k], range[k]));
+                    }
+                }
+            };
+            check_range(Tan{});
+            check_range(Asin{});
+            check_range(Acos{});
+            check_range(Atan{});
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
