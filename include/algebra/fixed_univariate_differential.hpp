@@ -290,7 +290,16 @@ struct AlgebraOperations<UnivariateFirstDifferential<X>, X> {
 
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateFirstDifferential<X> apply(Pow, const UnivariateFirstDifferential<X>& x, Int n) {
-        return UnivariateFirstDifferential<X>(pow(x._value, n), (n * pow(x._value, n - 1)) * x._gradient);
+        if (n == 0) {
+            const X unit = nul(x._value) + 1;
+            return UnivariateFirstDifferential<X>(unit);
+        }
+        if (n == 1) {
+            return x;
+        }
+        const X value = pow(x._value, n);
+        const X slope = n > 0 ? n * pow(x._value, n - 1) : n * (value / x._value);
+        return UnivariateFirstDifferential<X>(value, slope * x._gradient);
     }
 
     /** @brief Apply the supplied operation to the operands. */
@@ -342,14 +351,14 @@ struct AlgebraOperations<UnivariateFirstDifferential<X>, X> {
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateFirstDifferential<X> apply(Asin, const UnivariateFirstDifferential<X>& x) {
         X asin_val = asin(x._value);
-        X d_asin_val = rec(sqrt(1.0 - sqr(x._value)));
+        X d_asin_val = rec(sqrt(1 - sqr(x._value)));
         return UnivariateFirstDifferential<X>(asin_val, d_asin_val * x._gradient);
     }
 
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateFirstDifferential<X> apply(Acos, const UnivariateFirstDifferential<X>& x) {
         X acos_val = acos(x._value);
-        X d_acos_val = neg(rec(sqrt(1.0 - sqr(x._value))));
+        X d_acos_val = neg(rec(sqrt(1 - sqr(x._value))));
         return UnivariateFirstDifferential<X>(acos_val, d_acos_val * x._gradient);
     }
 
@@ -649,12 +658,25 @@ struct AlgebraOperations<UnivariateSecondDifferential<X>, X> {
 
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateSecondDifferential<X> apply(Sqr, const UnivariateSecondDifferential<X>& x) {
-        return UnivariateSecondDifferential<X>(sqr(x._value), (2 * x._value) * x._gradient, (x._value) * x._half_hessian + sqr(x._gradient));
+        return UnivariateSecondDifferential<X>(sqr(x._value), (2 * x._value) * x._gradient, (2 * x._value) * x._half_hessian + sqr(x._gradient));
     }
 
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateSecondDifferential<X> apply(Pow, const UnivariateSecondDifferential<X>& x, Int n) {
-        return UnivariateSecondDifferential<X>(pow(x._value, n), (n * pow(x._value, n - 1)) * x._gradient, hlf(n * (n - 1) * pow(x._value, n - 2)) * x._half_hessian);
+        if (n == 0) {
+            const X unit = nul(x._value) + 1;
+            return UnivariateSecondDifferential<X>(unit);
+        }
+        if (n == 1) {
+            return x;
+        }
+        const X value = pow(x._value, n);
+        const X slope = n > 0 ? n * pow(x._value, n - 1) : n * (value / x._value);
+        const X half_curvature = n > 0
+            ? hlf(n * ((n - 1) * pow(x._value, n - 2)))
+            : hlf((nul(x._value) + n - 1) * (slope / x._value));
+        return UnivariateSecondDifferential<X>(value, slope * x._gradient,
+                                               slope * x._half_hessian + half_curvature * sqr(x._gradient));
     }
 
     // ddf(y)/dxdx = d/dx ( f'(y) dy/dx) = f''(y) dy/dx dy/dx + f'(y) ddy/dxdx

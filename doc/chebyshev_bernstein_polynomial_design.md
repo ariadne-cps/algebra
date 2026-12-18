@@ -2034,3 +2034,35 @@ No Gitlink, Python API, workflow, local build or apply-format changes.
 The dyadic-tag migration in Algebra remains complete for audited
 occurrences. Do not propagate to Geometry before the complete
 Algebra gate and maintainer format checkpoint.
+
+## 2026-12-18 — EOP-09: fixed differential quotient and half-Hessian chain rules
+
+EOP-08 9fd00df passed all five functional workflows; Format failed.
+Keep the maintainer's formatting checkpoint at the end of Algebra.
+The fixed multivariate first derivative of a quotient used a plus sign
+for the denominator contribution; correct it. Both second-order
+representations store H/2, and their compose helpers already implement
+H(f(g))/2 = f'(g) H(g)/2 + f''(g) grad(g) grad(g)^T / 2.
+Correct the explicit multivariate square, sqrt, exp, log, sin, cos
+and tan implementations to that convention, and the univariate square
+factor multiplying the inner half-Hessian. Both fixed second-order Pow
+overloads previously omitted the first-derivative inner-Hessian term
+and the gradient outer-product contribution. Implement both terms.
+All four fixed Pow overloads handle n=0 and n=1 without evaluating
+singular negative powers of zero. For negative n use the value and
+division by the nonzero base to form derivatives, avoiding subtraction
+from the signed exponent; multiply factors in the numerical type rather
+than overflowing integer products. Native scalar pow domain/limits
+remain unchanged. Use exact integer 1 in the first-order asin/acos
+derivative expressions, consistently with Numeric and Series.
+
+DP/MP128 regression uses independently specified analytic derivatives
+for nonlinear inner jets c+u+2v+u^2 and c+2t+t^2, checking values,
+first derivatives, both diagonal and off-diagonal full Hessian entries
+and signed powers including zero-centre cases. Exercise inverse
+circular operations through their existing generic Series composition
+and explicit first-order paths. The quotient test isolates the sign.
+No existing tests removed. No Gitlink, Python API, workflow, local build
+or apply-format changes. Non-smooth strict branches, remaining Series
+and Graded power cases, Python parity and certified normed composition
+remain separate increments before the complete Algebra gate.

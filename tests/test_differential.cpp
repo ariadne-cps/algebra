@@ -985,6 +985,89 @@ void test_activation_jets(Ariadne::Testing::Context& ctx, typename F::PrecisionT
     exact_coefficient(uni_softplus.hessian(), 2.0_x);
 }
 
+template<class F>
+void test_fixed_differential_chain_rules(Ariadne::Testing::Context& ctx, typename F::PrecisionType pr) {
+    using X = Bounds<F>;
+    const X zero(0, pr), one(1, pr), coefficient_two(2, pr);
+    const X tolerance(-0x1p-40_x, 0x1p-40_x, pr);
+    const auto coefficient = [&](const X& actual, const X& expected) {
+        const X difference = actual - expected;
+        ARIADNE_TESTING_PROVE_CTX(ctx, difference.lower_raw() <= 0);
+        ARIADNE_TESTING_PROVE_CTX(ctx, difference.upper_raw() >= 0);
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(difference, tolerance));
+    };
+
+    // g(u,v)=c+u+2v+u^2, h(t)=c+2t+t^2. The expected Hessian
+    // uses the full mathematical second derivative, not half-Hessian.
+    const Covector<X> gradient({one, coefficient_two});
+    Matrix<X> half_hessian(2u, 2u, zero);
+    half_hessian[0u][0u] = one;
+    const auto check = [&](auto operation, const X& centre, const X& expected_value,
+                           const X& slope, const X& curvature) {
+        const FirstDifferential<X> first(centre, gradient);
+        const SecondDifferential<X> second(centre, gradient, half_hessian);
+        const UnivariateFirstDifferential<X> uni_first(centre, coefficient_two);
+        const UnivariateSecondDifferential<X> uni_second(centre, coefficient_two, one);
+        const auto f = operation(first);
+        const auto g = operation(second);
+        const auto u = operation(uni_first);
+        const auto v = operation(uni_second);
+        coefficient(f.value(), expected_value);
+        coefficient(g.value(), expected_value);
+        coefficient(u.value(), expected_value);
+        coefficient(v.value(), expected_value);
+        coefficient(f.gradient(0u), slope);
+        coefficient(f.gradient(1u), 2 * slope);
+        coefficient(g.gradient(0u), slope);
+        coefficient(g.gradient(1u), 2 * slope);
+        coefficient(g.hessian()[0u][0u], 2 * slope + curvature);
+        coefficient(g.hessian()[0u][1u], 2 * curvature);
+        coefficient(g.hessian()[1u][0u], 2 * curvature);
+        coefficient(g.hessian()[1u][1u], 4 * curvature);
+        coefficient(u.gradient(), 2 * slope);
+        coefficient(v.gradient(), 2 * slope);
+        coefficient(v.hessian(), 2 * slope + 4 * curvature);
+    };
+
+    check(Rec{}, coefficient_two, X(0.5_x, pr), X(-0.25_x, pr), X(0.25_x, pr));
+    check(Sqr{}, coefficient_two, X(4, pr), X(4, pr), coefficient_two);
+    check(Sqrt{}, X(4, pr), coefficient_two, X(0.25_x, pr), X(-0.03125_x, pr));
+    check(Exp{}, zero, one, one, one);
+    check(Log{}, coefficient_two, log(coefficient_two), X(0.5_x, pr), X(-0.25_x, pr));
+    check(Sin{}, zero, zero, one, zero);
+    check(Cos{}, zero, one, zero, -one);
+    const X centre(0.5_x, pr);
+    check(Sin{}, centre, sin(centre), cos(centre), -sin(centre));
+    check(Cos{}, centre, cos(centre), -sin(centre), -cos(centre));
+    const X tangent = tan(centre);
+    const X secant_squared = 1 + sqr(tangent);
+    check(Tan{}, centre, tangent, secant_squared, 2 * tangent * secant_squared);
+    const X arcsine_slope = coefficient_two / sqrt(X(3, pr));
+    const X arcsine_curvature = (2 * arcsine_slope) / 3;
+    check(Asin{}, centre, asin(centre), arcsine_slope, arcsine_curvature);
+    check(Acos{}, centre, acos(centre), -arcsine_slope, -arcsine_curvature);
+    check(Atan{}, centre, atan(centre), X(4, pr) / 5, X(-16, pr) / 25);
+
+    // Explicit signed integer dispatch, including powers that must not
+    // evaluate negative powers of zero when the derivative vanishes.
+    const auto check_power = [&](Int n, const X& c, const X& value, const X& slope, const X& curvature) {
+        check([n](const auto& jet) { return pow(jet, n); }, c, value, slope, curvature);
+    };
+    check_power(0, zero, one, zero, zero);
+    check_power(1, zero, zero, one, zero);
+    check_power(2, zero, zero, zero, coefficient_two);
+    check_power(3, coefficient_two, X(8, pr), X(12, pr), X(12, pr));
+    check_power(-2, coefficient_two, X(0.25_x, pr), X(-0.25_x, pr), X(0.375_x, pr));
+
+    // The quotient rule must subtract the denominator derivative.
+    const FirstDifferential<X> numerator(coefficient_two, gradient);
+    const FirstDifferential<X> denominator(X(4, pr), Covector<X>({coefficient_two, -one}));
+    const auto quotient = numerator / denominator;
+    coefficient(quotient.value(), X(0.5_x, pr));
+    coefficient(quotient.gradient(0u), zero);
+    coefficient(quotient.gradient(1u), X(0.625_x, pr));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1038,6 +1121,10 @@ int main(int argc, char** argv) {
     suite.add("validated activation jets", [](Ariadne::Testing::Context& ctx) {
         test_activation_jets<FloatDP>(ctx, dp);
         test_activation_jets<FloatMP>(ctx, MultiplePrecision(128u));
+    });
+    suite.add("fixed differential chain rules", [](Ariadne::Testing::Context& ctx) {
+        test_fixed_differential_chain_rules<FloatDP>(ctx, dp);
+        test_fixed_differential_chain_rules<FloatMP>(ctx, MultiplePrecision(128u));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

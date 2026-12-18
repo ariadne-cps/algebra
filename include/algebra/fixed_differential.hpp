@@ -377,7 +377,7 @@ struct AlgebraOperations<FirstDifferential<X>, X> {
     }
     /** @brief Apply the supplied operation to the operands. */
     static FirstDifferential<X> apply(Div, const FirstDifferential<X>& x, const FirstDifferential<X>& y) {
-        return FirstDifferential<X>(x._value / y._value, ((x._value / y._value) * y._gradient + x._gradient) / y._value);
+        return FirstDifferential<X>(x._value / y._value, (x._gradient - (x._value / y._value) * y._gradient) / y._value);
     }
 
     /** @brief Apply the supplied operation to the operands. */
@@ -445,7 +445,18 @@ struct AlgebraOperations<FirstDifferential<X>, X> {
 
     /** @brief Apply the supplied operation to the operands. */
     static FirstDifferential<X> apply(Pow, const FirstDifferential<X>& x, Int n) {
-        return FirstDifferential<X>(pow(x._value, n), (n * pow(x._value, n - 1)) * x._gradient);
+        if (n == 0) {
+            FirstDifferential<X> result(x);
+            const X unit = nul(x._value) + 1;
+            result = unit;
+            return result;
+        }
+        if (n == 1) {
+            return x;
+        }
+        const X value = pow(x._value, n);
+        const X slope = n > 0 ? n * pow(x._value, n - 1) : n * (value / x._value);
+        return FirstDifferential<X>(value, slope * x._gradient);
     }
 
     /** @brief Apply the supplied operation to the operands. */
@@ -491,14 +502,14 @@ struct AlgebraOperations<FirstDifferential<X>, X> {
     /** @brief Apply the supplied operation to the operands. */
     static FirstDifferential<X> apply(Asin, const FirstDifferential<X>& x) {
         X asin_val = asin(x._value);
-        X d_asin_val = rec(sqrt(1.0 - sqr(x._value)));
+        X d_asin_val = rec(sqrt(1 - sqr(x._value)));
         return FirstDifferential<X>(asin_val, d_asin_val * x._gradient);
     }
 
     /** @brief Apply the supplied operation to the operands. */
     static FirstDifferential<X> apply(Acos, const FirstDifferential<X>& x) {
         X acos_val = acos(x._value);
-        X d_acos_val = neg(rec(sqrt(1.0 - sqr(x._value))));
+        X d_acos_val = neg(rec(sqrt(1 - sqr(x._value))));
         return FirstDifferential<X>(acos_val, d_acos_val * x._gradient);
     }
 
@@ -933,12 +944,25 @@ struct AlgebraOperations<SecondDifferential<X>, X> {
 
     /** @brief Apply the supplied operation to the operands. */
     static SecondDifferential<X> apply(Sqr, const SecondDifferential<X>& x) {
-        return SecondDifferential<X>(sqr(x._value), (2 * x._value) * x._gradient, (2 * x._value) * x._half_hessian + outer(x._gradient) / 2);
+        return SecondDifferential<X>(sqr(x._value), (2 * x._value) * x._gradient, (2 * x._value) * x._half_hessian + outer(x._gradient));
     }
 
     /** @brief Apply the supplied operation to the operands. */
     static SecondDifferential<X> apply(Pow, const SecondDifferential<X>& x, Int n) {
-        return SecondDifferential<X>(pow(x._value, n), (n * pow(x._value, n - 1)) * x._gradient, n * (n - 1) / 2 * pow(x._value, n - 2) * x._half_hessian, SeriesTag());
+        if (n == 0) {
+            const X unit = nul(x._value) + 1;
+            return SecondDifferential<X>(x.argument_size(), unit);
+        }
+        if (n == 1) {
+            return x;
+        }
+        const X value = pow(x._value, n);
+        const X slope = n > 0 ? n * pow(x._value, n - 1) : n * (value / x._value);
+        const X half_curvature = n > 0
+            ? hlf(n * ((n - 1) * pow(x._value, n - 2)))
+            : hlf((nul(x._value) + n - 1) * (slope / x._value));
+        return SecondDifferential<X>(value, slope * x._gradient,
+                                     slope * x._half_hessian + half_curvature * outer(x._gradient), SeriesTag());
     }
 
     /** @brief Apply the supplied operation to the operands. */
@@ -946,13 +970,13 @@ struct AlgebraOperations<SecondDifferential<X>, X> {
         X sqrt_val = sqrt(x._value);
         X rec_dbl_sqrt_val = rec(2 * sqrt_val);
         X neg_rec_quad_pow_val = neg(rec(4 * sqrt_val * x._value));
-        return SecondDifferential<X>(sqrt_val, rec_dbl_sqrt_val * x._gradient, rec_dbl_sqrt_val * x._half_hessian + neg_rec_quad_pow_val * outer(x._gradient), SeriesTag());
+        return SecondDifferential<X>(sqrt_val, rec_dbl_sqrt_val * x._gradient, rec_dbl_sqrt_val * x._half_hessian + hlf(neg_rec_quad_pow_val) * outer(x._gradient), SeriesTag());
     }
 
     /** @brief Apply the supplied operation to the operands. */
     static SecondDifferential<X> apply(Exp, const SecondDifferential<X>& x) {
         X exp_val = exp(x._value);
-        return SecondDifferential<X>(exp_val, exp_val * x._gradient, exp_val * x._half_hessian + exp_val * outer(x._gradient), SeriesTag());
+        return SecondDifferential<X>(exp_val, exp_val * x._gradient, exp_val * x._half_hessian + hlf(exp_val) * outer(x._gradient), SeriesTag());
     }
 
     /** @brief Apply the supplied operation to the operands. */
@@ -960,7 +984,7 @@ struct AlgebraOperations<SecondDifferential<X>, X> {
         X log_val = log(x._value);
         X rec_val = rec(x._value);
         X neg_sqr_rec_val = neg(sqr(rec_val));
-        return SecondDifferential<X>(log_val, rec_val * x._gradient, rec_val * x._half_hessian + neg_sqr_rec_val * outer(x._gradient), SeriesTag());
+        return SecondDifferential<X>(log_val, rec_val * x._gradient, rec_val * x._half_hessian + hlf(neg_sqr_rec_val) * outer(x._gradient), SeriesTag());
     }
 
     /** @brief Apply the supplied operation to the operands. */
@@ -968,7 +992,7 @@ struct AlgebraOperations<SecondDifferential<X>, X> {
         X sin_val = sin(x._value);
         X cos_val = cos(x._value);
         X neg_sin_val = neg(sin_val);
-        return SecondDifferential<X>(sin_val, cos_val * x._gradient, cos_val * x._half_hessian + neg_sin_val * outer(x._gradient), SeriesTag());
+        return SecondDifferential<X>(sin_val, cos_val * x._gradient, cos_val * x._half_hessian + hlf(neg_sin_val) * outer(x._gradient), SeriesTag());
     }
 
     /** @brief Apply the supplied operation to the operands. */
@@ -976,7 +1000,7 @@ struct AlgebraOperations<SecondDifferential<X>, X> {
         X cos_val = cos(x._value);
         X neg_sin_val = neg(sin(x._value));
         X neg_cos_val = neg(cos_val);
-        return SecondDifferential<X>(cos_val, neg_sin_val * x._gradient, neg_sin_val * x._half_hessian + neg_cos_val * outer(x._gradient), SeriesTag());
+        return SecondDifferential<X>(cos_val, neg_sin_val * x._gradient, neg_sin_val * x._half_hessian + hlf(neg_cos_val) * outer(x._gradient), SeriesTag());
     }
 
     /** @brief Apply the supplied operation to the operands. */
@@ -984,7 +1008,7 @@ struct AlgebraOperations<SecondDifferential<X>, X> {
         X tan_val = tan(x._value);
         X sqr_sec_val = sqr(rec(cos(x._value)));
         X dbl_tan_sqr_sec_val = 2 * tan_val * sqr_sec_val;
-        return SecondDifferential<X>(tan_val, sqr_sec_val * x._gradient, sqr_sec_val * x._half_hessian + dbl_tan_sqr_sec_val * outer(x._gradient), SeriesTag());
+        return SecondDifferential<X>(tan_val, sqr_sec_val * x._gradient, sqr_sec_val * x._half_hessian + hlf(dbl_tan_sqr_sec_val) * outer(x._gradient), SeriesTag());
     }
 };
 
