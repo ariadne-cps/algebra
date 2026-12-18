@@ -31,8 +31,8 @@
 
 #include "algebra/covector.hpp"
 #include "algebra/differential.hpp"
-#include "algebra/fixed_differential.hpp"
 #include "algebra/expansion.tpl.hpp"
+#include "algebra/fixed_differential.hpp"
 #include "algebra/vector.hpp"
 #include "algebra_testing_context.hpp"
 #include "interval/interval.hpp"
