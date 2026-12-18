@@ -1,5 +1,7 @@
 #!/usr/bin/python3
 
+import builtins
+
 from pyariadne_algebra import *
 
 
@@ -104,5 +106,5 @@ def test_inverse_circular_series():
                 assert actual.lower().raw() <= expected.lower().raw()
                 assert actual.upper().raw() >= expected.upper().raw()
         else:
-            assert abs(a[3].raw().get_d() - 1 / 6) < 1e-14
-            assert abs(b[3].raw().get_d() + 1 / 6) < 1e-14
+            assert builtins.abs(a[3].raw().get_d() - 1 / 6) < 1e-14
+            assert builtins.abs(b[3].raw().get_d() + 1 / 6) < 1e-14

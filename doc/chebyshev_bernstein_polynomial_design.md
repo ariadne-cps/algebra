@@ -1987,3 +1987,19 @@ with rigorous remainders. Review any remaining Series/Pow limitations
 before closing Algebra. No other Gitlink, workflow, local build or
 apply-format changes. Keep both campaigns in Algebra until the
 functional gate and maintainer formatting checkpoint are satisfied.
+
+## 2026-12-18 — EOP-07: disambiguate Python series test absolute value
+
+EOP-06 passed Format, Coverage and Sanitizers, and the four Ubuntu
+Release jobs. Ubuntu Debug Python tests and the macOS workflow failed.
+The supplied Python log identifies a test namespace collision: the
+wildcard import replaces Python's built-in abs with Ariadne's overload,
+which attempts to return an unregistered Positive<ApproximateNumber>
+from a native Python float. Use builtins.abs for both scalar error
+checks after get_d(), preserving the 1e-14 tolerance, the four DP/MP
+series types and all validated enclosure assertions. This fixes the
+test's choice of absolute value, not the series algorithm. The generic
+Ariadne abs return-type binding issue is distinct from this test failure
+and is not changed here. No dependency, production code, local build
+or apply-format changes. Graded and normed operations remain pending;
+number subsequent increments after this corrective commit.
