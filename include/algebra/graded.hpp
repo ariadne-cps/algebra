@@ -687,9 +687,12 @@ Bool nonzero_constant(const A& a) {
                       || requires { definitely(a > 0); definitely(a < 0); }) {
             return OperatorDerivativeDetail::strict_branch(a > 0)
                    || OperatorDerivativeDetail::strict_branch(a < 0);
+        } else {
+            return false;
         }
+    } else {
+        return false;
     }
-    return false;
 }
 
 /** @brief Multiply two jets truncated to the same degree, without division. */

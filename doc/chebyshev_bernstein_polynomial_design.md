@@ -2132,3 +2132,18 @@ a regular centre, lazy and finite Series, and approximate Series.
 No tests removed, Gitlinks changed, local build or apply-format run.
 Python parity, generic nonsmooth overloads and certified normed inverse
 circular composition remain open before the complete Algebra gate.
+
+## 2026-12-18 — EOP-12: portable constexpr branch selection
+
+EOP-11 c541fd8 passed macOS and Sanitizers but failed Ubuntu, Windows,
+Coverage and Format. All Ubuntu and Windows Release jobs passed;
+GCC 13 Debug (both architectures), MSVC Debug (both architectures)
+and Ubuntu GCC Coverage failed. The maintainer's MSVC x86 Debug log
+identifies C4702 (unreachable code, promoted to C2220 by /WX) at
+GradedDetail::nonzero_constant's trailing return false (line 692).
+Put each fallback return in its corresponding discarded constexpr
+else branch. The supported comparisons, strict predicate, fallback
+semantics and numerical algorithms remain unchanged. Preserve all
+existing tests. The GCC diagnostic was not available via the connector;
+this commit addresses the confirmed MSVC issue, not an asserted GCC fix.
+No Gitlink, workflow, local build or apply-format changes.
