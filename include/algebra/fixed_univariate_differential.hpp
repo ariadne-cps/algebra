@@ -140,6 +140,12 @@ class UnivariateFirstDifferential
     friend DifferentialFactory<X> factory(const UnivariateFirstDifferential<X>& dx) {
         return DifferentialFactory<X>(dx.value().precision());
     }
+    /** @brief Compose first-order jets using the chain rule. */
+    friend UnivariateFirstDifferential<X> compose(const UnivariateFirstDifferential<X>& df, UnivariateFirstDifferential<X> dg) {
+        dg._gradient *= df._gradient;
+        dg._value = df._value;
+        return dg;
+    }
     /** @brief Write the value to the output stream. */
     friend OutputStream& operator<<(OutputStream& os, const UnivariateFirstDifferential<X>& x) {
         os << "D<R" << x.argument_size() << "," << x.degree() << ">{ ";

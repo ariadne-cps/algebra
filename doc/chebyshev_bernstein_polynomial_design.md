@@ -1917,3 +1917,18 @@ backend is TaylorModel in Function, with explicit template instantiations;
 verify it there, rather than claiming validation from a mock implementation.
 No change to the dependency pins, no apply-format, no propagation beyond
 Symbolic.
+
+## 2026-12-18 — ACT-15: first-order univariate jet composition
+
+ACT-14 9f01b764be76a3a82d12ecb453eb4980394a3942 failed compilation in
+its new fixed-jet tests. The generic UnivariateFirstDifferential
+AlgebraOperations::apply calls compose, but the first-order class did
+not define that overload (the second-order class already does).
+The macOS Clang diagnostic supplied by the maintainer confirms this
+for both activation operators and both DP/MP bounds types. Implement
+compose(df,dg) as (df.value(), dg.gradient()*df.gradient()), following
+the existing second-order hidden-friend pattern. Preserve all ACT-14
+tests, and add direct composition and tanh regressions to exercise the
+shared path independently of sigmoid and softplus. No gitlink changes.
+ACT-14 also failed Format; the maintainer handles apply-format.
+No local build. Verify the new functional CI before Geometry.

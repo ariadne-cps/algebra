@@ -968,6 +968,12 @@ void test_activation_jets(Ariadne::Testing::Context& ctx, typename F::PrecisionT
     // Nonzero gradient and inner second derivative in the fixed
     // univariate form: g(t)=2t+t^2.
     const UnivariateFirstDifferential<X> univariate_first(zero, coefficient_two);
+    const UnivariateFirstDifferential<X> outer_jet(one, coefficient_two);
+    const auto composed_first = compose(outer_jet, univariate_first);
+    exact_coefficient(composed_first.value(), 1.0_x);
+    exact_coefficient(composed_first.gradient(), 4.0_x);
+    exact_coefficient(tanh(univariate_first).value(), 0.0_x);
+    exact_coefficient(tanh(univariate_first).gradient(), 2.0_x);
     exact_coefficient(sigmoid(univariate_first).gradient(), 0.5_x);
     exact_coefficient(softplus(univariate_first).gradient(), 1.0_x);
     const UnivariateSecondDifferential<X> univariate_second(zero, coefficient_two, one);
