@@ -2192,3 +2192,28 @@ those concrete instantiations and tests remain required in Function.
 No existing tests removed, Gitlinks changed, local build or apply-format
 run. Remaining generic non-smooth operations and Python/tutorial parity
 are separate increments.
+
+## 2026-12-18 — EOP-15: rigorous higher-precision normed test oracle
+
+EOP-14 22d91a3 failed all five functional workflows and Format.
+The maintainer's CTest summary identifies the regular-point assertion
+refines(expected, result.enclosure()) in test_algebra.cpp:265, not the
+last recorded outside-domain exception check. The failing operation,
+point, precision and endpoints are absent from the supplied summary.
+The Taylor remainder formula is consistent on static review, but this
+alone does not establish whether the failure is a numerical defect or
+non-nesting independently rounded scalar and composition enclosures.
+
+Use a 256-bit validated scalar reference at the same exact dyadic point.
+Lift both DP/MP128 enclosures exactly to the reference precision and
+require strict containment of the reference in both. This proves inclusion
+of the value if the reference is valid; mere overlap is not accepted.
+At the expansion centre retain the original native-enclosure containment
+check, since Horner evaluates that very constant coefficient. Keep the
+original error tolerance, every operation, centre, point, precision,
+endpoint and domain rejection scenario. Inspect operation, precision,
+centre, point and all three enclosures if either inclusion, the original
+nesting comparison or the tolerance fails. No production changes: if
+strict reference inclusion fails, investigate the numerical path rather
+than relaxing the assertion. No local build, apply-format or Gitlink
+changes.

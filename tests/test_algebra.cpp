@@ -253,8 +253,11 @@ int main(int argc, char** argv) {
             const B tolerance(-0x1p-10_x, 0x1p-10_x, pr);
 
             // Exercise the common certified Horner path at different points
-            // of each argument interval; the oracle is the native scalar op.
-            const auto check_regular = [&]<class OP>(OP op) {
+            // of each argument interval. Two independently rounded enclosures
+            // need not contain one another. Evaluate the scalar oracle at a
+            // higher precision, then compare without rounding the oracle back.
+            const MultiplePrecision reference_precision(256u);
+            const auto check_regular = [&]<class OP>(OP op, const char* name) {
                 for (const F& centre_value: {F(-0.25_x, pr), zero_value, F(0.25_x, pr)}) {
                     for (const F& point_value: {sub(near, centre_value, radius_value), centre_value,
                                                add(near, centre_value, radius_value)}) {
@@ -262,17 +265,36 @@ int main(int argc, char** argv) {
                         const P result = NormedAlgebraOperations<P>::apply(op, argument);
                         const B expected = op(B(point_value));
                         const B difference = result.enclosure() - expected;
-                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, result.enclosure()));
+                        const FloatMPBounds reference = op(FloatMPBounds(B(point_value), reference_precision));
+                        const FloatMPBounds lifted_scalar(expected, reference_precision);
+                        const FloatMPBounds lifted_result(result.enclosure(), reference_precision);
+                        if (!refines(reference, lifted_scalar) || !refines(reference, lifted_result)
+                            || !refines(expected, result.enclosure()) || !refines(difference, tolerance)) {
+                            ctx.inspect("operation", name);
+                            ctx.inspect("precision in bits", Same<F, FloatDP> ? 53u : 128u);
+                            ctx.inspect("centre", centre_value);
+                            ctx.inspect("point", point_value);
+                            ctx.inspect("scalar enclosure", lifted_scalar);
+                            ctx.inspect("composition enclosure", lifted_result);
+                            ctx.inspect("256-bit scalar reference", reference);
+                        }
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, lifted_scalar));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, lifted_result));
+                        // At the expansion centre Horner evaluates its constant
+                        // coefficient, which is exactly the native scalar enclosure.
+                        if (point_value == centre_value) {
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, result.enclosure()));
+                        }
                         ARIADNE_TESTING_PROVE_CTX(ctx, refines(difference, tolerance));
                     }
                 }
             };
-            check_regular(Asin{});
-            check_regular(Acos{});
-            check_regular(Atan{});
+            check_regular(Asin{}, "asin");
+            check_regular(Acos{}, "acos");
+            check_regular(Atan{}, "atan");
             // Existing activations use the same kernel and keep their contract.
-            check_regular(Sigmoid{});
-            check_regular(Softplus{});
+            check_regular(Sigmoid{}, "sigmoid");
+            check_regular(Softplus{}, "softplus");
 
             // The closed-domain fallback must enclose the entire range and
             // must not evaluate the singular derivatives at +/-1.
