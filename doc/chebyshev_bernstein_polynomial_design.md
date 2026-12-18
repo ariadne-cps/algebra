@@ -2244,3 +2244,34 @@ preservation, tie and uncertain-overlap rejection. Also exercise the
 approximate fixed univariate path. Retain all prior assertions.
 No Gitlink, binding, workflow, local build or apply-format changes.
 Graded and Series strict branches and Python/tutorial parity remain open.
+
+## 2026-12-18 — EOP-17: strict local branches in Series and Graded
+
+EOP-16 06d72f3 passed all five functional workflows (18/18 jobs);
+Format remains deferred to the maintainer's Algebra checkpoint.
+Implement the previously unsupported Abs coefficient in lazy and
+finite Series by selecting Pos or Neg on a strict centre sign, using
+the Numeric branch predicate. Reject zero and uncertain sign even
+at order zero, preserving the existing local analytic contract.
+Series represents unary expansions; binary Min/Max is not its API.
+
+Implement Graded Min/Max/Abs as eager operations on whole jets,
+and provide incremental compute dispatch appending one coefficient
+at a time. Choose the active branch from the constant coefficient,
+never from each higher coefficient. Require nonempty equal-length
+jets for binary selection; reject ties and undecidable comparisons.
+Mixed native and generic scalar overloads lift the scalar to a constant
+jet with the same length, including degree zero, and retain both
+operand orders. Numeric's strict_branch retains its validated versus
+approximate policy. Ambiguous branch rejection occurs before append.
+This is local smooth-branch arithmetic, not an enclosure across a cusp.
+
+Add DP/MP128 regression for lazy/finite Series including interval
+centres, both signs, zero/touching/crossing centres and approximate
+coefficients; Graded tests exercise independent exact jet coefficients,
+both operand orders and branches, native/generic scalar lifting,
+incremental dispatch, incompatible lengths, empty jets, degree zero,
+uncertain ties and absence of mutation on branch failure. Retain all
+prior tests. No Gitlinks, bindings, workflow, local build or apply-format
+changes. Remaining Graded scalar arithmetic and prefix recurrences
+require a separate audit; Python/tutorial parity remains open.

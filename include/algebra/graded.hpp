@@ -29,6 +29,8 @@
 #ifndef ARIADNE_GRADED_HPP
 #define ARIADNE_GRADED_HPP
 
+#include <stdexcept>
+
 #include "algebra/vector.hpp"
 #include "numeric/numeric.hpp"
 #include "numeric/operators.hpp"
@@ -366,6 +368,15 @@ Void compute(X& r, const Acos&, const X& a) { return acos(r, a); }
 /** @brief Compute the value at the requested accuracy or effort. */
 template<class X>
 Void compute(X& r, const Atan&, const X& a) { return atan(r, a); }
+/** @brief Append the next coefficient on a strictly signed branch. */
+template<class A>
+Void compute(Graded<A>& r, const Abs&, const Graded<A>& a) { return abs(r, a); }
+/** @brief Append the next coefficient of the strictly smaller local branch. */
+template<class A>
+Void compute(Graded<A>& r, const Min&, const Graded<A>& a, const Graded<A>& b) { return min(r, a, b); }
+/** @brief Append the next coefficient of the strictly larger local branch. */
+template<class A>
+Void compute(Graded<A>& r, const Max&, const Graded<A>& a, const Graded<A>& b) { return max(r, a, b); }
 
 /** @brief Add the operand in place. */
 template<class A, class B>
@@ -1080,31 +1091,152 @@ Void atan(Graded<A>& r, const Graded<A>& a) {
     GradedDetail::inverse_circular(Atan{}, r, a);
 }
 
-/** @brief Return the maximum of the operands. */
-template<class A>
-Graded<A> max(const GenericNumericType<A>&, const Graded<A>&) {
-    ARIADNE_THROW(std::runtime_error, "max(GenericNumericType<A>,Graded<A>)", "Cannot apply non-analytic operation to Graded.");
-}
-/** @brief Return the minimum of the operands. */
-template<class A>
-Graded<A> min(const GenericNumericType<A>&, const Graded<A>&) {
-    ARIADNE_THROW(std::runtime_error, "min(GenericNumericType<A>,Graded<A>)", "Cannot apply non-analytic operation to Graded.");
+namespace GradedDetail {
+
+/** @brief Select an entire local jet using a proved strict comparison of its constant. */
+template<class OP, class A>
+const Graded<A>& select_branch(OP, const Graded<A>& a, const Graded<A>& b) {
+    ARIADNE_PRECONDITION(a.size() != 0u && a.size() == b.size());
+    if constexpr (Same<OP, Min>) {
+        if (OperatorDerivativeDetail::strict_branch(a[0] < b[0])) {
+            return a;
+        }
+        if (OperatorDerivativeDetail::strict_branch(b[0] < a[0])) {
+            return b;
+        }
+    } else {
+        static_assert(Same<OP, Max>);
+        if (OperatorDerivativeDetail::strict_branch(a[0] > b[0])) {
+            return a;
+        }
+        if (OperatorDerivativeDetail::strict_branch(b[0] > a[0])) {
+            return b;
+        }
+    }
+    throw std::runtime_error("min/max graded requires a strict active branch");
 }
 
-/** @brief Return the maximum of the operands. */
+/** @brief Determine the sign of a local jet from its constant coefficient. */
 template<class A>
-Graded<A> max(const Graded<A>&, const Graded<A>&) {
-    ARIADNE_THROW(std::runtime_error, "max(Graded<A>,Graded<A>)", "Cannot apply non-analytic operation to Graded.")
+Bool positive_branch(const Graded<A>& a) {
+    ARIADNE_PRECONDITION(a.size() != 0u);
+    if (OperatorDerivativeDetail::strict_branch(a[0] > 0)) {
+        return true;
+    }
+    if (OperatorDerivativeDetail::strict_branch(a[0] < 0)) {
+        return false;
+    }
+    throw std::runtime_error("abs graded requires a strict sign");
 }
-/** @brief Return the minimum of the operands. */
-template<class A>
-Graded<A> min(const Graded<A>&, const Graded<A>&) {
-    ARIADNE_THROW(std::runtime_error, "min(Graded<A>,Graded<A>)", "Cannot apply non-analytic operation to Graded.")
+
+/** @brief Lift a scalar to a constant jet with the same length and characteristics. */
+template<class A, class C>
+Graded<A> branch_constant(const Graded<A>& a, const C& c) {
+    ARIADNE_PRECONDITION(a.size() != 0u);
+    A value = create(a[0]);
+    value = c;
+    Graded<A> result(a.characteristics());
+    result.append(value);
+    for (SizeType i = 1u; i < a.size(); ++i) {
+        result.append(create(a[0]));
+    }
+    return result;
 }
-/** @brief Return the absolute value. */
+
+} // namespace GradedDetail
+
+/** @brief Return the strictly larger local jet. */
 template<class A>
-Graded<A> abs(const Graded<A>&) {
-    ARIADNE_THROW(std::runtime_error, "abs(Graded<A>)", "Cannot apply non-analytic operation to Graded.")
+Graded<A> max(const Graded<A>& a, const Graded<A>& b) {
+    return GradedDetail::select_branch(Max{}, a, b);
+}
+/** @brief Return the strictly smaller local jet. */
+template<class A>
+Graded<A> min(const Graded<A>& a, const Graded<A>& b) {
+    return GradedDetail::select_branch(Min{}, a, b);
+}
+/** @brief Return the absolute value on a strictly signed local branch. */
+template<class A>
+Graded<A> abs(const Graded<A>& a) {
+    if (GradedDetail::positive_branch(a)) {
+        return a;
+    }
+    Graded<A> result(a.characteristics());
+    for (SizeType i = 0u; i < a.size(); ++i) {
+        result.append(-a[i]);
+    }
+    return result;
+}
+
+/** @brief Return the maximum against a generic scalar. */
+template<class A>
+Graded<A> max(const GenericNumericType<A>& c, const Graded<A>& a) {
+    return max(GradedDetail::branch_constant(a, c), a);
+}
+/** @brief Return the minimum against a generic scalar. */
+template<class A>
+Graded<A> min(const GenericNumericType<A>& c, const Graded<A>& a) {
+    return min(GradedDetail::branch_constant(a, c), a);
+}
+/** @brief Return the maximum against a generic scalar. */
+template<class A>
+Graded<A> max(const Graded<A>& a, const GenericNumericType<A>& c) {
+    return max(a, GradedDetail::branch_constant(a, c));
+}
+/** @brief Return the minimum against a generic scalar. */
+template<class A>
+Graded<A> min(const Graded<A>& a, const GenericNumericType<A>& c) {
+    return min(a, GradedDetail::branch_constant(a, c));
+}
+
+/** @brief Return the maximum against a native coefficient. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> max(const C& c, const Graded<A>& a) {
+    return max(GradedDetail::branch_constant(a, c), a);
+}
+/** @brief Return the minimum against a native coefficient. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> min(const C& c, const Graded<A>& a) {
+    return min(GradedDetail::branch_constant(a, c), a);
+}
+/** @brief Return the maximum against a native coefficient. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> max(const Graded<A>& a, const C& c) {
+    return max(a, GradedDetail::branch_constant(a, c));
+}
+/** @brief Return the minimum against a native coefficient. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> min(const Graded<A>& a, const C& c) {
+    return min(a, GradedDetail::branch_constant(a, c));
+}
+
+/** @brief Append one coefficient of the strictly larger local jet. */
+template<class A>
+Void max(Graded<A>& r, const Graded<A>& a, const Graded<A>& b) {
+    ARIADNE_PRECONDITION(r.size() < a.size());
+    const auto& selected = GradedDetail::select_branch(Max{}, a, b);
+    r.append(selected[r.size()]);
+}
+/** @brief Append one coefficient of the strictly smaller local jet. */
+template<class A>
+Void min(Graded<A>& r, const Graded<A>& a, const Graded<A>& b) {
+    ARIADNE_PRECONDITION(r.size() < a.size());
+    const auto& selected = GradedDetail::select_branch(Min{}, a, b);
+    r.append(selected[r.size()]);
+}
+/** @brief Append one coefficient on a strictly signed local branch. */
+template<class A>
+Void abs(Graded<A>& r, const Graded<A>& a) {
+    ARIADNE_PRECONDITION(r.size() < a.size());
+    if (GradedDetail::positive_branch(a)) {
+        r.append(a[r.size()]);
+    } else {
+        r.append(-a[r.size()]);
+    }
 }
 
 template<class A>

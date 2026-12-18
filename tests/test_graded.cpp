@@ -446,5 +446,90 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("strict local graded branches", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using G = Graded<B>;
+            const auto pr = zero_value.precision();
+            const B zero(zero_value), one(1, pr);
+            const G low({B(-2, pr), B(3, pr), -one});
+            const G high({B(2, pr), -one, B(4, pr)});
+            const G zero_jet({zero, zero, zero});
+            const G negative_expected({B(2, pr), B(-3, pr), one});
+            const auto equal = [&](const G& actual, const G& expected) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.size(), expected.size());
+                for (SizeType k = 0u; k < expected.size(); ++k) {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected[k], actual[k]));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual[k], expected[k]));
+                }
+            };
+            equal(min(low, high), low);
+            equal(min(high, low), low);
+            equal(max(low, high), high);
+            equal(max(high, low), high);
+            equal(abs(low), negative_expected);
+            equal(abs(high), high);
+
+            // Native and generic constants, both argument orders and branches.
+            const ValidatedNumber generic_zero(0);
+            const auto check_scalar = [&](const auto& scalar) {
+                equal(min(low, scalar), low);
+                equal(min(scalar, low), low);
+                equal(min(high, scalar), zero_jet);
+                equal(min(scalar, high), zero_jet);
+                equal(max(low, scalar), zero_jet);
+                equal(max(scalar, low), zero_jet);
+                equal(max(high, scalar), high);
+                equal(max(scalar, high), high);
+            };
+            check_scalar(zero);
+            check_scalar(generic_zero);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, min(high, generic_zero)[0u].precision(), pr);
+
+            // Incremental dispatch appends exactly one coefficient per call.
+            G minimum(pr), maximum(pr), absolute(pr);
+            for (SizeType k = 0u; k < low.size(); ++k) {
+                compute(minimum, Min{}, high, low);
+                compute(maximum, Max{}, low, high);
+                compute(absolute, Abs{}, low);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, minimum.size(), k + 1u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, maximum.size(), k + 1u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, absolute.size(), k + 1u);
+            }
+            equal(minimum, low);
+            equal(maximum, high);
+            equal(absolute, negative_expected);
+
+            const G crossing({B(F(-1, pr), F(1, pr)), one, one});
+            const G touching({B(F(-1, pr), zero_value), one, one});
+            const G overlap({B(zero_value, F(2, pr)), -one, one});
+            const G cusp({zero, one, one});
+            const G singleton(zero);
+            const G empty(pr);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)abs(crossing));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)abs(touching));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)abs(cusp));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(low, low));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(crossing, overlap));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(crossing, generic_zero));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(generic_zero, cusp));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(singleton, low));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)abs(empty));
+            G failed(pr);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(failed, Abs{}, crossing));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(failed, Min{}, crossing, overlap));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, failed.size(), SizeType(0u));
+            // A degree-zero jet is a valid local constant.
+            equal(max(singleton, B(1, pr)), G(one));
+
+            using A = Approximation<F>;
+            const Graded<A> approximate({A(-2, pr), A(3, pr)});
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, abs(approximate)[1u].raw(), F(-3, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, max(approximate, ApproximateNumber(0))[1u].raw(), zero_value);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

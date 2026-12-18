@@ -363,5 +363,42 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("absolute value on strict series branches", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using A = Approximation<F>;
+            const auto pr = zero_value.precision();
+            const B zero(zero_value), one(1, pr);
+            const auto equal = [&](const B& actual, const B& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+            };
+            for (const B& centre: {B(-2, pr), B(2, pr),
+                                   B(F(-2, pr), F(-1, pr)), B(F(1, pr), F(2, pr))}) {
+                const Series<B> lazy(Abs{}, centre);
+                const FiniteSeries<B, 5u> finite(Abs{}, centre);
+                const B sign = centre.upper_raw() < 0 ? -one : one;
+                for (DegreeType k = 0u; k <= 5u; ++k) {
+                    const B expected = k == 0u ? abs(centre) : k == 1u ? sign : zero;
+                    equal(lazy[k], expected);
+                    equal(finite[k], expected);
+                }
+            }
+            for (const B& centre: {zero, B(F(-1, pr), F(1, pr)),
+                                   B(F(-1, pr), zero_value), B(zero_value, F(1, pr))}) {
+                const Series<B> lazy(Abs{}, centre);
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)lazy[0u]);
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)lazy[3u]);
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(FiniteSeries<B, 5u>(Abs{}, centre)));
+            }
+            const Series<A> approximate(Abs{}, A(-2, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, approximate[0u].raw(), F(2, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, approximate[1u].raw(), F(-1, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, approximate[5u].raw(), zero_value);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

@@ -29,6 +29,7 @@
 #ifndef ARIADNE_SERIES_HPP
 #define ARIADNE_SERIES_HPP
 
+#include <stdexcept>
 #include <utility>
 
 #include "numeric/numeric.hpp"
@@ -323,9 +324,17 @@ inline X next_series_coefficient(Atan, DegreeType d, const X& c, const X* y) {
     }
 }
 
-/** @brief Compute the next coefficient in the power series. */
+/** @brief Compute the local absolute-value series on a strictly signed branch. */
 template<class X>
-inline X next_series_coefficient(Abs, DegreeType, const X&, const X*) { ARIADNE_NOT_IMPLEMENTED; }
+inline X next_series_coefficient(Abs, DegreeType d, const X& c, const X* y) {
+    if (OperatorDerivativeDetail::strict_branch(c > 0)) {
+        return next_series_coefficient(Pos{}, d, c, y);
+    }
+    if (OperatorDerivativeDetail::strict_branch(c < 0)) {
+        return next_series_coefficient(Neg{}, d, c, y);
+    }
+    throw std::runtime_error("abs series requires a strict sign");
+}
 
 //! \brief A power series, centred on a value, with unlimited many coefficients.
 template<class X>
