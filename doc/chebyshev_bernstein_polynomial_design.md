@@ -1867,3 +1867,33 @@ verify numerical accuracy. Start from the formatted tip, no local
 build or apply-format. The maintainer authorized updating the
 dependency tip after formatting; defer propagation to Geometry and
 Function until the corrected Algebra functional and Format gates pass.
+
+## 2026-12-18 — Native activation parity, Algebra
+
+ACT-13 adopts Interval 643f32cb1f3a8aa5da6f0b0b865aa18eb50cf7df
+(6/6 green) and Benchmarking 3f5a535280d6d7a979b3fa9c435b395945a568fa,
+so both paths resolve Utility 245c5fa. Numeric's shared unary variants
+now contain Sigmoid and Softplus alongside Tanh. Extend the normal
+algebra dispatch rather than adding a parallel activation-specific API.
+
+For y=sigmoid(c+t), use y'=y-y*y with the native scalar kernel for y_0.
+For z=softplus(c+t), use z'=sigmoid(c+t) and recover the previous sigmoid
+coefficients from (i+1)z_{i+1}; divide separately to avoid integer
+products in the denominator. This supports lazy Series and AnalyticFunction,
+and existing differential composition. Graded uses the full chain rule
+for non-linear arguments, computing the logistic prefix for softplus;
+this deliberately prioritises correctness over cached prefix optimisation.
+Normed algebra uses a degree-19 Taylor polynomial with a certified
+order-20 interval derivative remainder, not the legacy _compose3's
+monotonicity assumption. This generic path still needs concrete backend
+instantiation verification. Fixed second univariate differential supplies
+an actual two-element coefficient array rather than pointer arithmetic
+across two member subobjects. Python Series exports both activations;
+shared define_transcendental provides differential overloads.
+
+Tests preserve all existing cases and add independent exact coefficients,
+rational inclusion, uncertain centres through order 12 (DP/MP), nonlinear
+graded composition, univariate derivatives and polymorphic dispatch;
+C++ and Python tutorials demonstrate the new operations. Do not propagate
+past Symbolic. Function still requires its own model/certificate support.
+No local build or apply-format.

@@ -372,6 +372,9 @@ def tutorial_algebra():
 
     show("exp series around 0", exp_series)
     show("coefficients through degree 5", exp_series.coefficients(5))
+    activation_centre = FloatDPBounds(0, dp)
+    show("sigmoid coefficients through degree 5", FloatDPBoundsSeries.sigmoid(activation_centre).coefficients(5))
+    show("softplus coefficients through degree 5", FloatDPBoundsSeries.softplus(activation_centre).coefficients(5))
 
     section("Multivariate differential algebra")
 
@@ -400,6 +403,8 @@ def tutorial_algebra():
     show("g'(1)", g.gradient())
     show("g''(1)", g.hessian())
     show("differential of g'", derivative(g))
+    show("sigmoid(t) jet", sigmoid(t))
+    show("softplus(t) jet", softplus(t))
 
 
 if __name__ == "__main__":

@@ -143,6 +143,10 @@ class NormedAlgebraOperations {
     static A apply(Tan, const A& a);
     /** @brief Apply the supplied operation to the operands. */
     static A apply(Tanh, const A& a);
+    /** @brief Apply the logistic sigmoid. */
+    static A apply(Sigmoid, const A& a);
+    /** @brief Apply the softplus. */
+    static A apply(Softplus, const A& a);
     /** @brief Apply the supplied operation to the operands. */
     static A apply(Asin, const A& a);
     /** @brief Apply the supplied operation to the operands. */
@@ -306,6 +310,10 @@ struct DeclareTranscendentalAlgebraOperations : DeclareDivisionAlgebraOperations
     friend A tan(const A& a);
     /** @brief Return the hyperbolic tangent. */
     friend A tanh(const A& a);
+    /** @brief Return the logistic sigmoid. */
+    friend A sigmoid(const A& a);
+    /** @brief Return the softplus. */
+    friend A softplus(const A& a);
     /** @brief Return the inverse sine. */
     friend A asin(const A& a);
     /** @brief Return the inverse cosine. */
@@ -553,6 +561,10 @@ struct DispatchTranscendentalAlgebraOperations : DispatchAlgebraOperations<A, X>
     friend A tan(const A& a) { return OperationsType::apply(Tan(), a); }
     /** @brief Return the hyperbolic tangent. */
     friend A tanh(const A& a) { return OperationsType::apply(Tanh(), a); }
+    /** @brief Return the logistic sigmoid. */
+    friend A sigmoid(const A& a) { return OperationsType::apply(Sigmoid(), a); }
+    /** @brief Return the softplus. */
+    friend A softplus(const A& a) { return OperationsType::apply(Softplus(), a); }
     /** @brief Return the inverse sine. */
     friend A asin(const A& a) { return OperationsType::apply(Asin(), a); }
     /** @brief Return the inverse cosine. */

@@ -437,6 +437,44 @@ A NormedAlgebraOperations<A>::apply(Acos, const A&) {
     ARIADNE_NOT_IMPLEMENTED;
 }
 
+/** @brief Compose a smooth activation with a certified Taylor remainder.
+ *  @details The order-20 derivative divided by 20! is enclosed on the
+ *  entire argument range. Unlike the legacy _compose3, no monotonicity
+ *  assumption on higher derivatives is needed.
+ */
+template<class OP, class A>
+A compose_normed_activation(OP op, const A& x) {
+    constexpr DegreeType truncation_order = 20u;
+    const auto centre_value = cast_exact(x.average());
+    using F = std::remove_cvref_t<decltype(centre_value)>;
+    const Bounds<F> centre(centre_value);
+    const Bounds<F> radius(cast_exact(x.radius()));
+    const Bounds<F> argument_range((centre - radius).lower_raw(),
+                                   (centre + radius).upper_raw());
+    const Series<Bounds<F>> centre_series(op, centre);
+    const Series<Bounds<F>> range_series(op, argument_range);
+    const auto truncation_error = mag(range_series[truncation_order]) * pow(mag(argument_range - centre), truncation_order);
+
+    const A displacement = x - centre_value;
+    A result = x.create();
+    result += centre_series[truncation_order - 1u];
+    for (DegreeType i = truncation_order - 1u; i != 0u; --i) {
+        result = centre_series[i - 1u] + displacement * result;
+    }
+    result += result.create_ball(truncation_error);
+    return result;
+}
+
+template<class A>
+A NormedAlgebraOperations<A>::apply(Sigmoid, const A& x) {
+    return compose_normed_activation(Sigmoid(), x);
+}
+
+template<class A>
+A NormedAlgebraOperations<A>::apply(Softplus, const A& x) {
+    return compose_normed_activation(Softplus(), x);
+}
+
 template<class A>
 A NormedAlgebraOperations<A>::apply(Atan, const A&) {
     ARIADNE_NOT_IMPLEMENTED;

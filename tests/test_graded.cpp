@@ -302,5 +302,23 @@ int main(int argc, char** argv) {
         const auto z = g.create_zero();
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), z.degree() == g.degree());
     });
+    suite.add("activation chain rule", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        // a(t)=2t+t^2 exercises composition with a nonlinear argument.
+        using X = RoundedFloatDP;
+        const Graded<X> a({0.0_x, 2.0_x, 1.0_x, 0.0_x}, dp);
+        Graded<X> logistic(a.characteristics());
+        Graded<X> smooth_relu(a.characteristics());
+        while (logistic.size() < a.size()) {
+            logistic = sigmoid(a);
+            smooth_relu = softplus(a);
+        }
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, logistic[0u], X(0.5_x, dp));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, logistic[1u], X(0.5_x, dp));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, logistic[2u], X(0.25_x, dp));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, smooth_relu[1u], X(1.0_x, dp));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, smooth_relu[2u], X(1.0_x, dp));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, smooth_relu[3u], X(0.5_x, dp));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

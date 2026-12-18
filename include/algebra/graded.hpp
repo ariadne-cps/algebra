@@ -351,6 +351,12 @@ Void compute(X& r, const Tan&, const X& a) { return tan(r, a); }
 /** @brief Compute the value at the requested accuracy or effort. */
 template<class X>
 Void compute(X& r, const Tanh&, const X& a) { return tanh(r, a); }
+/** @brief Compute the next graded sigmoid coefficient. */
+template<class X>
+Void compute(X& r, const Sigmoid&, const X& a) { return sigmoid(r, a); }
+/** @brief Compute the next graded softplus coefficient. */
+template<class X>
+Void compute(X& r, const Softplus&, const X& a) { return softplus(r, a); }
 /** @brief Compute the value at the requested accuracy or effort. */
 template<class X>
 Void compute(X& r, const Asin&, const X& a) { return asin(r, a); }
@@ -545,6 +551,16 @@ ClosureExpression<Tan, Graded<A>> tan(const Graded<A>& a) {
 template<class A>
 ClosureExpression<Tanh, Graded<A>> tanh(const Graded<A>& a) {
     return make_expression(Tanh(), a);
+}
+/** @brief Return the logistic sigmoid. */
+template<class A>
+ClosureExpression<Sigmoid, Graded<A>> sigmoid(const Graded<A>& a) {
+    return make_expression(Sigmoid(), a);
+}
+/** @brief Return the softplus. */
+template<class A>
+ClosureExpression<Softplus, Graded<A>> softplus(const Graded<A>& a) {
+    return make_expression(Softplus(), a);
 }
 /** @brief Return the inverse sine. */
 template<class A>
@@ -836,6 +852,49 @@ Void tanh(Graded<A>& r, const Graded<A>& a) {
             q -= r[i] * r[cast_sign<DegreeType>(n - i)];
         }
         coefficient += k * a[k] * q;
+    }
+    r[d] = coefficient / d;
+}
+
+/** @brief Extend r by one coefficient of sigmoid(a) using the chain rule. */
+template<class A>
+Void sigmoid(Graded<A>& r, const Graded<A>& a) {
+    ARIADNE_PRECONDITION(r.size() + 1u <= a.size());
+    r.append(create(a[0]));
+    const DegreeType d = r.degree();
+    if (d == 0u) {
+        r[0] = sigmoid(a[0]);
+        return;
+    }
+    A coefficient = create(a[0]);
+    for (DegreeType k = 1u; k <= d; ++k) {
+        const DegreeType n = cast_sign<DegreeType>(d - k);
+        A q = r[n];
+        for (DegreeType i = 0u; i <= n; ++i) {
+            q -= r[i] * r[cast_sign<DegreeType>(n - i)];
+        }
+        coefficient += k * a[k] * q;
+    }
+    r[d] = coefficient / d;
+}
+
+/** @brief Extend r by one coefficient of softplus(a) using z'=sigmoid(a)a'. */
+template<class A>
+Void softplus(Graded<A>& r, const Graded<A>& a) {
+    ARIADNE_PRECONDITION(r.size() + 1u <= a.size());
+    r.append(create(a[0]));
+    const DegreeType d = r.degree();
+    if (d == 0u) {
+        r[0] = softplus(a[0]);
+        return;
+    }
+    Graded<A> logistic(a.characteristics());
+    while (logistic.size() < d) {
+        sigmoid(logistic, a);
+    }
+    A coefficient = create(a[0]);
+    for (DegreeType k = 1u; k <= d; ++k) {
+        coefficient += k * a[k] * logistic[cast_sign<DegreeType>(d - k)];
     }
     r[d] = coefficient / d;
 }

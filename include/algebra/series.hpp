@@ -187,6 +187,38 @@ inline X next_series_coefficient(Tanh, DegreeType d, const X& c, const X* y) {
     return d == 1 ? 1 - convolution : -convolution / d;
 }
 
+/** @brief Compute the next sigmoid coefficient from y'=y(1-y). */
+template<class X>
+inline X next_series_coefficient(Sigmoid, DegreeType d, const X& c, const X* y) {
+    if (d == 0u) {
+        return sigmoid(c);
+    }
+    X coefficient = y[d - 1u];
+    for (DegreeType i = 0u; i != d; ++i) {
+        coefficient -= y[i] * y[d - 1u - i];
+    }
+    return coefficient / d;
+}
+
+/** @brief Compute the next softplus coefficient using z'=sigmoid. */
+template<class X>
+inline X next_series_coefficient(Softplus, DegreeType d, const X& c, const X* z) {
+    if (d == 0u) {
+        return softplus(c);
+    }
+    if (d == 1u) {
+        return sigmoid(c);
+    }
+    // Substitute y_i=(i+1)z_{i+1} into the sigmoid recurrence.
+    const DegreeType n = static_cast<DegreeType>(d - 1u);
+    X coefficient = n * z[n];
+    for (DegreeType i = 1u; i <= n; ++i) {
+        const DegreeType j = static_cast<DegreeType>(d - i);
+        coefficient -= (i * z[i]) * (j * z[j]);
+    }
+    return (coefficient / n) / d;
+}
+
 /** @brief Compute the next coefficient in the power series. */
 template<class X>
 inline X next_series_coefficient(Atan, DegreeType d, const X& c, const X* y) {

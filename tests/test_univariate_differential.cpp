@@ -182,5 +182,16 @@ int main(int argc, char** argv) {
         const auto r = rec(y);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), (void)r[0]);
     });
+    suite.add("activation differential", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const auto x = D::variable(4u, X(0u, dp));
+        const auto logistic = sigmoid(x);
+        const auto smooth_relu = softplus(x);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, logistic.value(), X(0.5_x, dp));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, logistic.gradient(), X(0.25_x, dp));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, logistic.hessian(), X(0u, dp));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, smooth_relu.gradient(), X(0.5_x, dp));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, smooth_relu.hessian(), X(0.25_x, dp));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

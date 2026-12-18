@@ -161,6 +161,8 @@ class TestAlgebra {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), cos(tax));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), tan(tax));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), tanh(tax));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), sigmoid(tax));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), softplus(tax));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), atan(tax));
 
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), GradedAlgebraOperations<DX>::apply(Hlf(), dx));

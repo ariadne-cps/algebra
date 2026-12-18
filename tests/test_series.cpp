@@ -192,5 +192,46 @@ int main(int argc, char** argv) {
         std::ostringstream analytic_stream;
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), analytic_stream << analytic_exp);
     });
+    suite.add("activation series", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            const auto pr = zero_value.precision();
+            const B zero(zero_value);
+            const Series<B> logistic(Sigmoid(), zero);
+            const Series<B> smooth_relu(Softplus(), zero);
+            const auto exact_coefficient = [&](const B& actual, ExactDouble expected) {
+                const F point(expected, pr);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.lower_raw(), point);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.upper_raw(), point);
+            };
+            exact_coefficient(logistic[0u], 0.5_x);
+            exact_coefficient(logistic[1u], 0.25_x);
+            exact_coefficient(logistic[2u], 0.0_x);
+            exact_coefficient(smooth_relu[1u], 0.5_x);
+            exact_coefficient(smooth_relu[2u], 0.125_x);
+            exact_coefficient(smooth_relu[3u], 0.0_x);
+            ARIADNE_TESTING_PROVE_CTX(ctx, refines(B(-1, pr) / 48, logistic[3u]));
+            ARIADNE_TESTING_PROVE_CTX(ctx, refines(B(1, pr) / 480, logistic[5u]));
+            ARIADNE_TESTING_PROVE_CTX(ctx, refines(B(-1, pr) / 192, smooth_relu[4u]));
+            const B uncertain(F(0.125_x, pr), F(0.375_x, pr));
+            const Series<B> range_logistic(Sigmoid(), uncertain);
+            const Series<B> range_softplus(Softplus(), uncertain);
+            const B midpoint(0.25_x, pr);
+            const Series<B> point_logistic(Sigmoid(), midpoint);
+            const Series<B> point_softplus(Softplus(), midpoint);
+            for (DegreeType k = 0u; k <= 12u; ++k) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(point_logistic[k], range_logistic[k]));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(point_softplus[k], range_softplus[k]));
+            }
+            const B exact_value = sigmoid(midpoint);
+            ARIADNE_TESTING_PROVE_CTX(ctx, refines(exact_value, point_softplus[1u]));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+        const AnalyticFunction logistic{Sigmoid()};
+        const AnalyticFunction smooth_relu{Softplus()};
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(ctx, (void)logistic.series(FloatDPBounds(0, dp))[12u]);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(ctx, (void)smooth_relu.series(FloatDPBounds(0, dp))[12u]);
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

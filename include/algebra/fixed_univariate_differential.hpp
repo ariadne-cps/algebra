@@ -395,7 +395,11 @@ class UnivariateSecondDifferential
     /** @brief Construct a \c UnivariateSecondDifferential from op, c. */
     template<class OP>
     UnivariateSecondDifferential(OP op, const X& c)
-        : _value(op(c)), _gradient(next_series_coefficient(op, 1u, c, &_value)), _half_hessian(next_series_coefficient(op, 2u, c, &_value)) {}
+        : _value(op(c)), _gradient(next_series_coefficient(op, 1u, c, &_value)),
+          _half_hessian([&] {
+              const X coefficients[] = {_value, _gradient};
+              return next_series_coefficient(op, 2u, c, coefficients);
+          }()) {}
 
     //! \brief Conversion constructor from a different numerical type.
     template<class XX>

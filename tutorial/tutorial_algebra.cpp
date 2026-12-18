@@ -480,6 +480,11 @@ int main() {
     std::cout << "exp series around 0 = " << exp_series << "\n";
     std::cout << "coefficients through degree 5 = "
               << exp_series.coefficients(5u) << "\n";
+    const FloatDPBounds activation_centre(0, dp);
+    const Series<FloatDPBounds> logistic_series(Sigmoid(), activation_centre);
+    const Series<FloatDPBounds> softplus_series(Softplus(), activation_centre);
+    std::cout << "sigmoid coefficients through degree 5 = " << logistic_series.coefficients(5u) << "\n";
+    std::cout << "softplus coefficients through degree 5 = " << softplus_series.coefficients(5u) << "\n";
 
     section("Multivariate differential algebra");
 
@@ -514,6 +519,8 @@ int main() {
     std::cout << "g'(1) = " << g.gradient() << "\n";
     std::cout << "g''(1) = " << g.hessian() << "\n";
     std::cout << "differential of g' = " << derivative(g) << "\n";
+    std::cout << "sigmoid(t) jet = " << sigmoid(t) << "\n";
+    std::cout << "softplus(t) jet = " << softplus(t) << "\n";
 
     return 0;
 }
