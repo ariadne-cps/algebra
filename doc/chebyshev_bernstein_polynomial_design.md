@@ -2101,3 +2101,34 @@ approximate branch selection in fixed univariate second derivatives.
 Retain all prior tests. No Gitlink, workflow, local build or apply-format
 changes. Next: Series/Graded powers, remaining nonsmooth/generic and
 Python coverage, and normed composition before the final Algebra gate.
+
+## 2026-12-18 — EOP-11: integer powers of Series and Graded
+
+EOP-10 e5c2aa6 passed all five functional workflows; Format still
+fails pending the maintainer's final Algebra formatting checkpoint.
+For nonnegative n, the coefficient of t^d in (c+t)^n is
+binom(n,d)c^(n-d) for d<=n, and zero otherwise. Form the binomial
+factor in the numerical type and avoid evaluating 0^0 or dividing
+by c. Retain the existing natural-exponent coefficient helper and add
+explicit signed-integer Pow constructors for lazy and finite Series.
+The negative-exponent recurrence retains the scalar regularity domain
+and forms its signed factor in the numerical type, not machine integers.
+
+Graded powers handle n=0,1,2 directly. For higher nonnegative powers,
+retain the linear-in-degree recurrence at strictly nonzero scalar
+centres (validated predicates must be proved; approximate predicates
+use their approximate decision). Where this cannot be established,
+compute the next coefficient by truncated exponentiation by squaring,
+without division by the constant. This fallback costs additional
+convolutions but handles zero and uncertain centres without imposing
+an artificial singularity. For negative n retain the regular recurrence;
+form products of integer factors in the numerical type. The underlying
+scalar negative-power domain remains unchanged.
+
+Add DP/MP128 regression cases with independently specified coefficients
+for zero, negative and uncertain centres, exponent zero, truncation
+below the order of vanishing, nonlinear inner jets, negative powers at
+a regular centre, lazy and finite Series, and approximate Series.
+No tests removed, Gitlinks changed, local build or apply-format run.
+Python parity, generic nonsmooth overloads and certified normed inverse
+circular composition remain open before the complete Algebra gate.

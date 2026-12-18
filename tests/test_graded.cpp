@@ -394,5 +394,57 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("integer powers at zero and uncertain centres", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            const auto pr = zero_value.precision();
+            const B zero(zero_value), one(1, pr);
+            const auto evaluate = [&](const Graded<B>& argument, Int n) {
+                Graded<B> result(argument.characteristics());
+                while (result.size() < argument.size()) {
+                    const SizeType old_size = result.size();
+                    compute(result, Pow{}, argument, n);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, result.size(), old_size + 1u);
+                }
+                return result;
+            };
+            const auto coefficient = [&](const B& actual, const B& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+            };
+            for (Int n: {0, 1, 2, 3, 5, 9}) {
+                const auto result = evaluate(Graded<B>::variable(zero, 7u), n);
+                for (DegreeType k = 0u; k <= 7u; ++k) {
+                    coefficient(result[k], std::cmp_equal(k, n) ? one : zero);
+                }
+            }
+            // (2t+t^2)^3 = 8t^3+12t^4+6t^5+t^6.
+            const Graded<B> nonlinear({zero, B(2, pr), one, zero, zero, zero, zero, zero});
+            const auto cube = evaluate(nonlinear, 3);
+            const List<B> expected{zero, zero, zero, B(8, pr), B(12, pr), B(6, pr), one, zero};
+            for (DegreeType k = 0u; k <= 7u; ++k) {
+                coefficient(cube[k], expected[k]);
+            }
+            const B uncertain(F(-0.5_x, pr), F(0.25_x, pr));
+            const auto enclosure = evaluate(Graded<B>::variable(uncertain, 5u), 3);
+            for (const B& centre: {B(-0.5_x, pr), zero, B(0.25_x, pr)}) {
+                const List<B> point{pow(centre, 3), 3 * sqr(centre), 3 * centre, one, zero, zero};
+                for (DegreeType k = 0u; k <= 5u; ++k) {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(point[k], enclosure[k]));
+                }
+            }
+            coefficient(enclosure[3u], one);
+            coefficient(enclosure[4u], zero);
+            const auto inverse = evaluate(Graded<B>::variable(B(2, pr), 4u), -2);
+            const List<B> inverse_expected{B(0.25_x, pr), B(-0.25_x, pr), B(0.1875_x, pr),
+                                           B(-0.125_x, pr), B(0.078125_x, pr)};
+            for (DegreeType k = 0u; k <= 4u; ++k) {
+                coefficient(inverse[k], inverse_expected[k]);
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

@@ -677,19 +677,95 @@ Void rec(Graded<A>& r, const Graded<A>& a) {
     r[d] = r[d] * r[0];
 }
 
+namespace GradedDetail {
+
+/** @brief Check whether the scalar constant is strictly separated from zero. */
+template<class A>
+Bool nonzero_constant(const A& a) {
+    if constexpr (requires { a > 0; a < 0; }) {
+        if constexpr (std::is_same_v<decltype(a > 0), ApproximateKleenean>
+                      || requires { definitely(a > 0); definitely(a < 0); }) {
+            return OperatorDerivativeDetail::strict_branch(a > 0)
+                   || OperatorDerivativeDetail::strict_branch(a < 0);
+        }
+    }
+    return false;
+}
+
+/** @brief Multiply two jets truncated to the same degree, without division. */
+template<class A>
+Graded<A> truncated_product(const Graded<A>& a, const Graded<A>& b) {
+    Graded<A> result(a.characteristics());
+    for (SizeType k = 0; k < a.size(); ++k) {
+        A coefficient = create(a[0]);
+        for (SizeType i = 0; i <= k; ++i) {
+            coefficient += a[i] * b[k - i];
+        }
+        result.append(coefficient);
+    }
+    return result;
+}
+
+/** @brief Compute a coefficient by truncated exponentiation by squaring. */
+template<class A>
+A nonnegative_power_coefficient(const Graded<A>& a, DegreeType d, Int n) {
+    Graded<A> base(a.characteristics()), result(a.characteristics());
+    for (SizeType k = 0; k <= d; ++k) {
+        base.append(a[k]);
+        A coefficient = create(a[0]);
+        if (k == 0u) {
+            coefficient = coefficient + 1;
+        }
+        result.append(coefficient);
+    }
+    while (n > 0) {
+        if (n % 2 != 0) {
+            result = truncated_product(result, base);
+        }
+        n /= 2;
+        if (n > 0) {
+            base = truncated_product(base, base);
+        }
+    }
+    return result[d];
+}
+
+} // namespace GradedDetail
+
 // Use formula d*a[0]*r[d] = sum_{i=0}^{d-1} ((d-i)*n-i)*a[d-i]*r[i] for d>0
 /** @brief Raise the value to the specified power. */
 template<class A>
 Void pow(Graded<A>& r, const Graded<A>& a, Int n) {
     ARIADNE_PRECONDITION(r.size() + 1u <= a.size());
+    if (n == 2) {
+        sqr(r, a);
+        return;
+    }
     r.append(create(a[0]));
-    DegreeType d = r.degree();
+    const DegreeType d = r.degree();
+    if (n == 0) {
+        if (d == 0u) {
+            r[d] = r[d] + 1;
+        }
+        return;
+    }
+    if (n == 1) {
+        r[d] = a[d];
+        return;
+    }
     if (d == 0u) {
         r[d] = pow(a[0], n);
         return;
     }
+    if (n > 0 && !GradedDetail::nonzero_constant(a[0])) {
+        r[d] = GradedDetail::nonnegative_power_coefficient(a, d, n);
+        return;
+    }
     for (DegreeType i = 0; i < d; ++i) {
-        r[d] += ((d - i) * n - i) * a[cast_sign<DegreeType>(d - i)] * r[i];
+        const DegreeType k = cast_sign<DegreeType>(d - i);
+        // Multiply by the integer factors in the numerical type, avoiding unsigned
+        // promotion of negative n and overflow of a machine-integer product.
+        r[d] += (n * (k * a[k]) - i * a[k]) * r[i];
     }
     r[d] = r[d] / d / a[0];
 }

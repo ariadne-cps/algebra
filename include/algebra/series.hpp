@@ -61,12 +61,61 @@ class SeriesGenerator : public SeriesGeneratorInterface<X> {
     }
 };
 
-/** @brief Compute the next coefficient in the power series. */
-template<class X>
-inline X next_series_coefficient(Pow, DegreeType d, const X& c, DegreeType n, const X* y) {
-    return (d == 0) ? pow(c, n) : (d > n) ? nul(c)
-                                          : y[d - 1] / c * (n - d + 1) / d;
+namespace SeriesDetail {
+
+/** @brief Compute binomial coefficients of a nonnegative integer power without dividing by the centre. */
+template<class X, class N>
+X nonnegative_power_coefficient(DegreeType d, const X& c, N n) {
+    if (std::cmp_greater(d, n)) {
+        return nul(c);
+    }
+    const N k = static_cast<N>(d);
+    const N remaining = static_cast<N>(n - k);
+    const N terms = k < remaining ? k : remaining;
+    X binomial = nul(c) + 1;
+    for (N i = 0; i < terms; ++i) {
+        binomial = binomial * (n - i) / (i + 1);
+    }
+    return remaining == 0 ? binomial : X(binomial * pow(c, remaining));
 }
+
+/** @brief Compute an integer-power coefficient, using the regular reciprocal recurrence for negative powers. */
+template<class X>
+X integer_power_coefficient(DegreeType d, const X& c, Int n, const X* y) {
+    if (n >= 0) {
+        return nonnegative_power_coefficient(d, c, n);
+    }
+    if (d == 0u) {
+        return pow(c, n);
+    }
+    // Form n-d+1 in the numerical type rather than overflowing a signed exponent.
+    X factor = nul(c) + n;
+    factor = factor - (d - 1u);
+    return y[d - 1u] / c * factor / d;
+}
+
+} // namespace SeriesDetail
+
+/** @brief Compute the next coefficient of a nonnegative integer power. */
+template<class X>
+inline X next_series_coefficient(Pow, DegreeType d, const X& c, DegreeType n, const X*) {
+    return SeriesDetail::nonnegative_power_coefficient(d, c, n);
+}
+
+/** @brief Generator retaining the signed integer exponent of a power series. */
+template<class X>
+class PowerSeriesGenerator : public SeriesGeneratorInterface<X> {
+    Int _exponent;
+
+  public:
+    /** @brief Construct the generator with the specified exponent. */
+    explicit PowerSeriesGenerator(Int n) : _exponent(n) {}
+
+  private:
+    X _next(DegreeType d, const X& c, List<X>& y) const final {
+        return SeriesDetail::integer_power_coefficient(d, c, _exponent, y.data());
+    }
+};
 
 /** @brief Compute the next coefficient in the power series. */
 template<class X>
@@ -298,6 +347,8 @@ class Series {
     /** @brief Construct a \c Series from x. */
     template<class OP>
     Series(OP, const X& x);
+    /** @brief Construct the series of an integer power about x. */
+    Series(Pow, const X& x, Int n);
     /** @brief Construct a \c Series from op, x. */
     template<class OP, class XX>
         requires Constructible<X, XX>
@@ -330,11 +381,23 @@ class FiniteSeries {
         }
     }
 
+    template<std::size_t... I>
+    FiniteSeries(Pow, const X& c, Int n, std::index_sequence<I...>)
+        : _data{(static_cast<void>(I), c)...} {
+        for (std::size_t i = 0; i <= static_cast<std::size_t>(D); ++i) {
+            const DegreeType d = static_cast<DegreeType>(i);
+            _data[d] = SeriesDetail::integer_power_coefficient(d, c, n, _data);
+        }
+    }
+
   public:
     /** @brief Construct a \c FiniteSeries from op, c. */
     template<class OP>
     FiniteSeries(OP op, const X& c)
         : FiniteSeries(op, c, std::make_index_sequence<static_cast<std::size_t>(D) + 1u>{}) {}
+    /** @brief Construct the finite series of an integer power about c. */
+    FiniteSeries(Pow op, const X& c, Int n)
+        : FiniteSeries(op, c, n, std::make_index_sequence<static_cast<std::size_t>(D) + 1u>{}) {}
     /** @brief Return the selected element or component. */
     const X& operator[](DegreeType n) const { return _data[n]; }
     /** @brief Write the value to the output stream. */
@@ -346,6 +409,10 @@ template<class OP>
 Series<X>::Series(OP, const X& x)
     : Series(std::make_shared<SeriesGenerator<OP, X>>(), x, nullptr) {
 }
+
+template<class X>
+Series<X>::Series(Pow, const X& x, Int n)
+    : Series(std::make_shared<PowerSeriesGenerator<X>>(n), x, nullptr) {}
 
 template<class X>
 inline const List<X>& Series<X>::coefficients(DegreeType n) const {
