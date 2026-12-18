@@ -29,6 +29,8 @@
 #ifndef ARIADNE_SERIES_HPP
 #define ARIADNE_SERIES_HPP
 
+#include <utility>
+
 #include "numeric/numeric.hpp"
 #include "numeric/operators.hpp"
 #include "utility/array.hpp"
@@ -166,13 +168,51 @@ inline X next_series_coefficient(Tan, DegreeType d, const X& c, const X* y) {
     return r / d;
 }
 
-/** @brief Compute the next coefficient in the power series. */
-template<class X>
-inline X next_series_coefficient(Asin, DegreeType, const X&, const X*) { ARIADNE_NOT_IMPLEMENTED; }
+namespace SeriesDetail {
 
-/** @brief Compute the next coefficient in the power series. */
+/** @brief Compute a higher inverse-sine or inverse-cosine Taylor coefficient.
+ *  @details Both functions solve (1-x^2)y''-xy'=0. The coefficient of
+ *  t^(d-2) at x=c+t determines y[d] from the preceding two coefficients.
+ *  The caller must supply a centre strictly inside (-1,1) for derivatives.
+ *  The recurrence also encloses coefficients for an interval of centres
+ *  inside that domain when X uses validated arithmetic.
+ */
 template<class X>
-inline X next_series_coefficient(Acos, DegreeType, const X&, const X*) { ARIADNE_NOT_IMPLEMENTED; }
+inline X inverse_circular_coefficient(DegreeType d, const X& c, const X* y) {
+    const Int order = static_cast<Int>(d);
+    const X denominator = 1 - sqr(c);
+    X numerator = (2 * order - 3) * c * y[d - 1];
+    if (d > 2u) {
+        numerator += (order - 2) * ((order - 2) * y[d - 2] / (order - 1));
+    }
+    return (numerator / denominator) / order;
+}
+
+} // namespace SeriesDetail
+
+/** @brief Compute the next inverse-sine coefficient. */
+template<class X>
+inline X next_series_coefficient(Asin, DegreeType d, const X& c, const X* y) {
+    if (d == 0u) {
+        return asin(c);
+    }
+    if (d == 1u) {
+        return rec(sqrt(1 - sqr(c)));
+    }
+    return SeriesDetail::inverse_circular_coefficient(d, c, y);
+}
+
+/** @brief Compute the next inverse-cosine coefficient. */
+template<class X>
+inline X next_series_coefficient(Acos, DegreeType d, const X& c, const X* y) {
+    if (d == 0u) {
+        return acos(c);
+    }
+    if (d == 1u) {
+        return -rec(sqrt(1 - sqr(c)));
+    }
+    return SeriesDetail::inverse_circular_coefficient(d, c, y);
+}
 
 /** @brief Compute the next coefficient in the power series. */
 template<class X>
@@ -279,14 +319,22 @@ class FiniteSeries {
     /** @brief Write the value to the output stream. */
     OutputStream& _write(OutputStream& os) const;
 
+    // Initialize every coefficient with a precision-compatible value.
+    // In particular, do not require a default-constructible MP scalar.
+    template<class OP, std::size_t... I>
+    FiniteSeries(OP op, const X& c, std::index_sequence<I...>)
+        : _data{(static_cast<void>(I), c)...} {
+        for (std::size_t i = 0; i <= static_cast<std::size_t>(D); ++i) {
+            const DegreeType d = static_cast<DegreeType>(i);
+            _data[d] = next_series_coefficient(op, d, c, _data);
+        }
+    }
+
   public:
     /** @brief Construct a \c FiniteSeries from op, c. */
     template<class OP>
-    FiniteSeries(OP op, const X& c) {
-        for (DegreeType d = 0; d <= D; ++d) {
-            next_series_coefficient(op, d, c, _data);
-        }
-    }
+    FiniteSeries(OP op, const X& c)
+        : FiniteSeries(op, c, std::make_index_sequence<static_cast<std::size_t>(D) + 1u>{}) {}
     /** @brief Return the selected element or component. */
     const X& operator[](DegreeType n) const { return _data[n]; }
     /** @brief Write the value to the output stream. */

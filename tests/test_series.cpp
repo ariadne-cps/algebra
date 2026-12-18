@@ -110,8 +110,10 @@ class TestSeries {
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), Series<X>(Pos(), two_value).coefficients(2), (List<X>{two_value, one, zero}));
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), Series<X>(Neg(), two_value).coefficients(2), (List<X>{-two_value, -one, zero}));
 
-        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)Series<X>(Asin(), zero)[0]);
-        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)Series<X>(Acos(), zero)[0]);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), Series<X>(Asin(), zero)[0], zero);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), Series<X>(Acos(), zero)[0], acos(zero));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), Series<X>(Asin(), zero)[1], one);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), Series<X>(Acos(), zero)[1], -one);
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)Series<X>(Abs(), zero)[0]);
     }
 
@@ -232,6 +234,81 @@ int main(int argc, char** argv) {
         const AnalyticFunction smooth_relu{Softplus()};
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(ctx, (void)logistic.series(FloatDPBounds(0, dp))[12u]);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(ctx, (void)smooth_relu.series(FloatDPBounds(0, dp))[12u]);
+    });
+    suite.add("inverse circular series and finite coefficients", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            const auto pr = zero_value.precision();
+            const B zero(zero_value), one(1, pr);
+            const B tolerance(-0x1p-40_x, 0x1p-40_x, pr);
+            const auto coefficient = [&](const B& actual, const B& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected + tolerance));
+            };
+            const Series<B> arcsine(Asin{}, zero), arccosine(Acos{}, zero);
+            coefficient(arcsine[0u], zero);
+            coefficient(arccosine[0u], acos(zero));
+            coefficient(arcsine[1u], one);
+            coefficient(arcsine[2u], zero);
+            coefficient(arcsine[3u], one / 6);
+            coefficient(arcsine[4u], zero);
+            coefficient(arcsine[5u], B(3, pr) / 40);
+            coefficient(arcsine[6u], zero);
+            coefficient(arcsine[7u], B(5, pr) / 112);
+            coefficient(arccosine[1u], -one);
+            coefficient(arccosine[2u], zero);
+            coefficient(arccosine[3u], -one / 6);
+            coefficient(arccosine[5u], B(-3, pr) / 40);
+            coefficient(arccosine[7u], B(-5, pr) / 112);
+
+            // Nonzero centres exercise both recurrence terms and both signs.
+            // At c=+/-1/2, y'[c]^2=4/3 and y''[c]/2=(2c/3)y'[c].
+            for (const B& centre: {B(-0.5_x, pr), B(0.5_x, pr)}) {
+                const Series<B> a(Asin{}, centre), b(Acos{}, centre);
+                coefficient(B(0.75_x, pr) * sqr(a[1u]), one);
+                ARIADNE_TESTING_PROVE_CTX(ctx, a[1u].lower_raw() > 0);
+                ARIADNE_TESTING_PROVE_CTX(ctx, b[1u].upper_raw() < 0);
+                const B second_identity = 3 * a[2u] - 2 * centre * a[1u];
+                coefficient(second_identity, zero);
+                for (DegreeType k = 1u; k <= 12u; ++k) {
+                    const B sum = a[k] + b[k];
+                    ARIADNE_TESTING_PROVE_CTX(ctx, sum.lower_raw() <= 0);
+                    ARIADNE_TESTING_PROVE_CTX(ctx, sum.upper_raw() >= 0);
+                }
+            }
+
+            // Enclose the derivatives over a range of possible centres.
+            const B uncertain(F(-0.25_x, pr), F(0.5_x, pr));
+            const Series<B> range_asin(Asin{}, uncertain), range_acos(Acos{}, uncertain);
+            for (const B& centre: {B(-0.25_x, pr), zero, B(0.5_x, pr)}) {
+                const Series<B> a(Asin{}, centre), b(Acos{}, centre);
+                for (DegreeType k = 0u; k <= 12u; ++k) {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(a[k], range_asin[k]));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(b[k], range_acos[k]));
+                }
+            }
+
+            const FiniteSeries<B, 7u> finite_asin(Asin{}, zero);
+            const FiniteSeries<B, 7u> finite_acos(Acos{}, zero);
+            const FiniteSeries<B, 0u> finite_constant(Exp{}, zero);
+            for (DegreeType k = 0u; k <= 7u; ++k) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, finite_asin[k].lower_raw(), arcsine[k].lower_raw());
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, finite_asin[k].upper_raw(), arcsine[k].upper_raw());
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, finite_acos[k].lower_raw(), arccosine[k].lower_raw());
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, finite_acos[k].upper_raw(), arccosine[k].upper_raw());
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, finite_asin[k].precision(), pr);
+            }
+            coefficient(finite_constant[0u], one);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+        const AnalyticFunction arcsine{Asin{}}, arccosine{Acos{}};
+        const auto a = arcsine.series(FloatDPBounds(0, dp));
+        const auto b = arccosine.series(FloatDPBounds(0, dp));
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(FloatDPBounds(1, dp) / 6, a[3u]));
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(FloatDPBounds(-1, dp) / 6, b[3u]));
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, arcsine.series(FloatDPApproximation(0, dp))[1u].raw(), FloatDP(1, dp));
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, arccosine.series(FloatDPApproximation(0, dp))[1u].raw(), FloatDP(-1, dp));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

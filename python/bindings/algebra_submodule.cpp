@@ -157,6 +157,8 @@ pybind11::class_<Series<X>>
     series_class.def_static("tanh", [](const X& c) { return S(Tanh(), c); });
     series_class.def_static("sigmoid", [](const X& c) { return S(Sigmoid(), c); });
     series_class.def_static("softplus", [](const X& c) { return S(Softplus(), c); });
+    series_class.def_static("asin", [](const X& c) { return S(Asin(), c); });
+    series_class.def_static("acos", [](const X& c) { return S(Acos(), c); });
     series_class.def_static("atan", [](const X& c) { return S(Atan(), c); });
 
     series_class.def("__getitem__", [](const S& s, DegreeType d) { return X(s[d]); });

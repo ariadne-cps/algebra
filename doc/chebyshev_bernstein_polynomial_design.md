@@ -1949,3 +1949,41 @@ coverage did not instantiate the concrete Function normed backend.
 Verify Algebra first, then propagate via Geometry and Function; the
 Function gate remains necessary for all sixteen concrete instantiations.
 No test assertion changes, local build, apply-format or gitlink changes.
+
+## 2026-12-18 — EOP-06: inverse circular Series and dyadic-tag migration
+
+Interval EOP-05 b642fc864db83929dd4815a38745f43b88d35039 passed all
+six workflows including Format. Propagate its gitlink (Numeric transitively
+168bee1) and replace both pow(two, static_cast<int>(sfp)) expressions in
+the exponential scaling path with Ariadne::exp2 of the same exponent.
+This preserves TwoExp and exact Dyadic scaling; do not rename local
+two identifiers or change the exponential algorithm.
+
+Implement the inverse-sine and inverse-cosine coefficient recurrence:
+both satisfy (1-x^2)y''-xy'=0. At x=c+t, for d>=2,
+d(d-1)(1-c^2)y_d=c(d-1)(2d-3)y_(d-1)+(d-2)^2 y_(d-2).
+Use the correct scalar function for degree zero and +/-1/sqrt(1-c^2)
+for degree one. Divide incrementally to avoid integer products of
+degree factors. The recurrence assumes the centre (including a validated
+interval of centres) lies strictly inside (-1,1) for derivatives; it is
+not a certificate across the endpoints. Degree zero uses the native
+function, and endpoint/nonanalytic certificates remain Function work.
+Do not change existing Series algorithms or the Abs nonanalytic rejection.
+
+FiniteSeries previously discarded every returned coefficient. Initialize
+its fixed-size storage from the centre (no default constructor required
+for the scalar), and store each coefficient in order. The new DP/MP
+tests compare finite and lazy coefficients, including precision and
+degree zero. Replace obsolete Asin/Acos not-implemented expectations
+with positive analytic tests; retain the Abs rejection. Exercise known
+Maclaurin coefficients, nonzero-centre identities, validated range
+coefficients and AnalyticFunction dispatch; expose asin and acos on
+all four existing Python Series types with corresponding tests.
+
+No new normed or graded approximation algorithm in this increment.
+The following increments must implement tan/asin/acos/atan in Graded,
+audit differential representations and complete normed asin/acos/atan
+with rigorous remainders. Review any remaining Series/Pow limitations
+before closing Algebra. No other Gitlink, workflow, local build or
+apply-format changes. Keep both campaigns in Algebra until the
+functional gate and maintainer formatting checkpoint are satisfied.

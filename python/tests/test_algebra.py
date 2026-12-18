@@ -78,3 +78,31 @@ def test_activation_series():
     variable = FloatDPBoundsUnivariateDifferential.variable(4, FloatDPBounds(0, dp))
     assert sigmoid(variable).gradient().lower().raw() == FloatDP(exact(0.25), dp)
     assert softplus(variable).hessian().upper().raw() == FloatDP(exact(0.25), dp)
+
+def test_inverse_circular_series():
+    for number, series, raw, precision in (
+        (FloatDPApproximation, FloatDPApproximationSeries, FloatDP, DoublePrecision()),
+        (FloatMPApproximation, FloatMPApproximationSeries, FloatMP, MultiplePrecision(128)),
+        (FloatDPBounds, FloatDPBoundsSeries, FloatDP, DoublePrecision()),
+        (FloatMPBounds, FloatMPBoundsSeries, FloatMP, MultiplePrecision(128)),
+    ):
+        a = series.asin(number(0, precision))
+        b = series.acos(number(0, precision))
+        assert len(a.coefficients(7)) == len(b.coefficients(7)) == 8
+        for actual, expected in ((a[0], 0), (a[1], 1), (a[2], 0),
+                                 (b[1], -1), (b[2], 0)):
+            assert type(actual) is number
+            point = raw(expected, precision)
+            if number in (FloatDPBounds, FloatMPBounds):
+                assert actual.lower().raw() == point == actual.upper().raw()
+            else:
+                assert actual.raw() == point
+        if number in (FloatDPBounds, FloatMPBounds):
+            for actual, expected in ((a[3], number(1, precision) / 6),
+                                     (b[3], number(-1, precision) / 6),
+                                     (a[5], number(3, precision) / 40)):
+                assert actual.lower().raw() <= expected.lower().raw()
+                assert actual.upper().raw() >= expected.upper().raw()
+        else:
+            assert abs(a[3].raw().get_d() - 1 / 6) < 1e-14
+            assert abs(b[3].raw().get_d() + 1 / 6) < 1e-14
