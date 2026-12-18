@@ -30,3 +30,33 @@ def test_univariate_differential():
 
     dy = derivative(y)
     assert dy.degree() == 2
+
+
+def test_multivariate_activations():
+    for number, differential, raw, precision in (
+        (FloatDPBounds, FloatDPBoundsDifferential, FloatDP, DoublePrecision()),
+        (FloatMPBounds, FloatMPBoundsDifferential, FloatMP, MultiplePrecision(128)),
+    ):
+        zero = number(0, precision)
+        u = differential.variable(2, 3, zero, 0)
+        v = differential.variable(2, 3, zero, 1)
+        g = u + number(2, precision)*v + sqr(u)
+        logistic = sigmoid(g)
+        smooth_relu = softplus(g)
+        assert type(logistic) is differential
+        assert type(smooth_relu) is differential
+
+        def check(actual, expected):
+            point = raw(exact(expected), precision)
+            assert actual.lower().raw() == point == actual.upper().raw()
+
+        check(logistic.value(), 0.5)
+        check(logistic.gradient()[0], 0.25)
+        check(logistic.gradient()[1], 0.5)
+        check(derivative(derivative(logistic, 0), 0).value(), 0.5)
+        check(derivative(derivative(logistic, 0), 1).value(), 0.0)
+        check(smooth_relu.gradient()[0], 0.5)
+        check(smooth_relu.gradient()[1], 1.0)
+        check(derivative(derivative(smooth_relu, 0), 0).value(), 1.25)
+        check(derivative(derivative(smooth_relu, 0), 1).value(), 0.5)
+        check(derivative(derivative(smooth_relu, 1), 1).value(), 1.0)

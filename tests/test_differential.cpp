@@ -31,6 +31,7 @@
 
 #include "algebra/covector.hpp"
 #include "algebra/differential.hpp"
+#include "algebra/fixed_differential.hpp"
 #include "algebra/expansion.tpl.hpp"
 #include "algebra/vector.hpp"
 #include "algebra_testing_context.hpp"
@@ -905,6 +906,81 @@ Void test_differential_tpl_compose_branch(PR const& pr) {
     ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), compose(series, empty));
 }
 
+namespace {
+
+template<class F>
+void test_activation_jets(Ariadne::Testing::Context& ctx, typename F::PrecisionType pr) {
+    using X = Bounds<F>;
+    const X zero(0, pr), one(1, pr), coefficient_two(2, pr);
+    const auto exact_coefficient = [&](const X& actual, ExactDouble expected) {
+        const F point(expected, pr);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.lower_raw(), point);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.upper_raw(), point);
+    };
+
+    // g(u,v)=u+2v+u^2 at the origin. Both terms in the second-order
+    // chain rule are needed; the mixed derivative is nonzero for softplus.
+    const auto u = Differential<X>::variable(2u, 3u, zero, 0u);
+    const auto v = Differential<X>::variable(2u, 3u, zero, 1u);
+    const auto g = u + coefficient_two * v + sqr(u);
+
+    const auto logistic = sigmoid(g);
+    const auto smooth_relu = softplus(g);
+    exact_coefficient(logistic.value(), 0.5_x);
+    exact_coefficient(logistic.gradient()[0u], 0.25_x);
+    exact_coefficient(logistic.gradient()[1u], 0.5_x);
+    exact_coefficient(logistic.hessian()[0u][0u], 0.5_x);
+    exact_coefficient(logistic.hessian()[0u][1u], 0.0_x);
+    exact_coefficient(logistic.hessian()[1u][1u], 0.0_x);
+    exact_coefficient(smooth_relu.gradient()[0u], 0.5_x);
+    exact_coefficient(smooth_relu.gradient()[1u], 1.0_x);
+    exact_coefficient(smooth_relu.hessian()[0u][0u], 1.25_x);
+    exact_coefficient(smooth_relu.hessian()[0u][1u], 0.5_x);
+    exact_coefficient(smooth_relu.hessian()[1u][0u], 0.5_x);
+    exact_coefficient(smooth_relu.hessian()[1u][1u], 1.0_x);
+
+    const Covector<X> input_gradient({one, coefficient_two});
+    const FirstDifferential<X> first(zero, input_gradient);
+    const auto first_logistic = sigmoid(first);
+    const auto first_softplus = softplus(first);
+    exact_coefficient(first_logistic.gradient(0u), 0.25_x);
+    exact_coefficient(first_logistic.gradient(1u), 0.5_x);
+    exact_coefficient(first_softplus.gradient(0u), 0.5_x);
+    exact_coefficient(first_softplus.gradient(1u), 1.0_x);
+
+    Matrix<X> input_half_hessian(2u, 2u, zero);
+    input_half_hessian[0u][0u] = one;
+    const SecondDifferential<X> second(zero, input_gradient, input_half_hessian);
+    const auto second_logistic = sigmoid(second);
+    const auto second_softplus = softplus(second);
+    exact_coefficient(second_logistic.gradient(0u), 0.25_x);
+    exact_coefficient(second_logistic.gradient(1u), 0.5_x);
+    exact_coefficient(second_logistic.hessian()[0u][0u], 0.5_x);
+    exact_coefficient(second_logistic.hessian()[0u][1u], 0.0_x);
+    exact_coefficient(second_logistic.hessian()[1u][1u], 0.0_x);
+    exact_coefficient(second_softplus.gradient(0u), 0.5_x);
+    exact_coefficient(second_softplus.gradient(1u), 1.0_x);
+    exact_coefficient(second_softplus.hessian()[0u][0u], 1.25_x);
+    exact_coefficient(second_softplus.hessian()[0u][1u], 0.5_x);
+    exact_coefficient(second_softplus.hessian()[1u][0u], 0.5_x);
+    exact_coefficient(second_softplus.hessian()[1u][1u], 1.0_x);
+
+    // Nonzero gradient and inner second derivative in the fixed
+    // univariate form: g(t)=2t+t^2.
+    const UnivariateFirstDifferential<X> univariate_first(zero, coefficient_two);
+    exact_coefficient(sigmoid(univariate_first).gradient(), 0.5_x);
+    exact_coefficient(softplus(univariate_first).gradient(), 1.0_x);
+    const UnivariateSecondDifferential<X> univariate_second(zero, coefficient_two, one);
+    const auto uni_logistic = sigmoid(univariate_second);
+    const auto uni_softplus = softplus(univariate_second);
+    exact_coefficient(uni_logistic.gradient(), 0.5_x);
+    exact_coefficient(uni_logistic.hessian(), 0.5_x);
+    exact_coefficient(uni_softplus.gradient(), 1.0_x);
+    exact_coefficient(uni_softplus.hessian(), 2.0_x);
+}
+
+} // namespace
+
 int main(int argc, char** argv) {
     Ariadne::Testing::Suite suite("differential");
     suite.add("legacy tests", [](Ariadne::Testing::Context& ctx) {
@@ -952,6 +1028,10 @@ int main(int argc, char** argv) {
         DF z(2u, 1u, zero);
         z[MultiIndex({0u, 0u})] = zero;
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), (void)abs(z));
+    });
+    suite.add("validated activation jets", [](Ariadne::Testing::Context& ctx) {
+        test_activation_jets<FloatDP>(ctx, dp);
+        test_activation_jets<FloatMP>(ctx, MultiplePrecision(128u));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

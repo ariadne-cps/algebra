@@ -1897,3 +1897,23 @@ graded composition, univariate derivatives and polymorphic dispatch;
 C++ and Python tutorials demonstrate the new operations. Do not propagate
 past Symbolic. Function still requires its own model/certificate support.
 No local build or apply-format.
+
+## 2026-12-18 — ACT-14: concrete multivariate and fixed activation jets
+
+The shared second-order fixed multivariate operation had an ill-formed
+compose call (three arguments to the univariate constructor, one to
+compose). Pass the univariate expansion and the multivariate argument
+separately, as in the first-order implementation. Preserve the precision
+of the covector outer product by constructing its matrix with the
+coefficient characteristics, rather than a default-precision matrix.
+Both corrections are exercised by sigmoid/softplus on fixed differential
+objects, in DP and MP. Test the full chain rule on g(u,v)=u+2v+u^2 at zero,
+including a nonzero inner Hessian and mixed derivative. Cover the existing
+arbitrary-order multivariate jets, fixed first/second univariate and
+multivariate jets, and the exposed Python multivariate DP/MP APIs.
+The fixed classes themselves have no separate Python bindings at this tip;
+no Python-only API is introduced for these legacy classes. The real normed
+backend is TaylorModel in Function, with explicit template instantiations;
+verify it there, rather than claiming validation from a mock implementation.
+No change to the dependency pins, no apply-format, no propagation beyond
+Symbolic.

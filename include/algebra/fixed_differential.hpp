@@ -114,7 +114,7 @@ Matrix<X> outer(const Vector<X>& v) {
 /** @brief Return the outer product of the operands. */
 template<class X>
 Matrix<X> outer(const Covector<X>& u1, const Covector<X>& u2) {
-    Matrix<X> r(u1.size(), u2.size());
+    Matrix<X> r(u1.size(), u2.size(), u1.array().element_characteristics());
     for (SizeType i1 = 0; i1 != u1.size(); ++i1) {
         for (SizeType i2 = 0; i2 != u2.size(); ++i2) {
             r[i1][i2] = u1[i1] * u2[i2];
@@ -920,7 +920,7 @@ struct AlgebraOperations<SecondDifferential<X>, X> {
     /** @brief Apply the supplied operation to the operands. */
     template<class OP>
     static SecondDifferential<X> apply(OP op, const SecondDifferential<X>& x) {
-        return compose(UnivariateSecondDifferential<X>(op, x.value(), x));
+        return compose(UnivariateSecondDifferential<X>(op, x.value()), x);
     }
 
     /** @brief Apply the supplied operation to the operands. */
