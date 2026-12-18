@@ -99,6 +99,12 @@ ClosureExpression<Op, A1, A2, A3>
 
 /** @brief Test whether the supplied objects have compatible characteristics. */
 inline Bool compatible(const FloatDP&, const FloatDP&) { return true; }
+/** @brief Test whether validated coefficients have compatible precision. */
+template<class F>
+inline Bool compatible(const Bounds<F>& a, const Bounds<F>& b) { return a.precision() == b.precision(); }
+/** @brief Test whether approximate coefficients have compatible precision. */
+template<class F>
+inline Bool compatible(const Approximation<F>& a, const Approximation<F>& b) { return a.precision() == b.precision(); }
 /** @brief Test whether the supplied objects have compatible characteristics. */
 template<class X>
 inline Bool compatible(const Differential<X>& x1, const Differential<X>& x2) { return x1.argument_size() == x2.argument_size(); }
@@ -187,7 +193,6 @@ class Graded : public UniformList<A> {
     Void operator=(const ClosureExpression<AntiDiff, SelfType>& ad);
     /** @brief Construct a constant with the supplied value. */
     static Graded<A> constant(const A& c, DegreeType deg) {
-        assert(deg >= 1);
         A z = nul(c);
         Graded<A> r(c);
         for (DegreeType d = 1; d <= deg; ++d) {
@@ -592,52 +597,49 @@ ClosureExpression<Atan, Graded<A>> atan(const Graded<A>& a) {
 /** @brief Return the additive zero with the operand characteristics. */
 template<class A>
 Void nul(Graded<A>& r, const Graded<A>& a) {
-    ARIADNE_ASSERT(r.degree() + 1u == a.degree());
-    r.append(nul(a.back()));
+    ARIADNE_PRECONDITION(r.size() < a.size());
+    r.append(nul(a[r.size()]));
 }
 
 /** @brief Return the unary positive value. */
 template<class A>
 Void pos(Graded<A>& r, const Graded<A>& a) {
-    ARIADNE_ASSERT(r.degree() + 1u == a.degree());
-    r.append(pos(a.back()));
+    ARIADNE_PRECONDITION(r.size() < a.size());
+    r.append(pos(a[r.size()]));
 }
 
 /** @brief Return the additive inverse. */
 template<class A>
 Void neg(Graded<A>& r, const Graded<A>& a) {
-    ARIADNE_PRECONDITION(r.size() + 1u <= a.size());
-    r.append(-a.back());
+    ARIADNE_PRECONDITION(r.size() < a.size());
+    r.append(-a[r.size()]);
 }
 
 /** @brief Divide the value by two. */
 template<class A>
 Void hlf(Graded<A>& r, const Graded<A>& a) {
-    ARIADNE_ASSERT(r.degree() + 1u == a.degree());
-    r.append(hlf(a.back()));
+    ARIADNE_PRECONDITION(r.size() < a.size());
+    r.append(hlf(a[r.size()]));
 }
 
 /** @brief Return the sum of the operands. */
 template<class A>
 Void add(Graded<A>& r, const Graded<A>& a1, const Graded<A>& a2) {
-    ARIADNE_ASSERT(r.size() + 1u == a1.size());
-    ARIADNE_ASSERT(r.size() + 1u == a2.size());
-    r.append(a1.back() + a2.back());
+    ARIADNE_PRECONDITION(r.size() < a1.size() && r.size() < a2.size());
+    r.append(a1[r.size()] + a2[r.size()]);
 }
 
 /** @brief Return the difference of the operands. */
 template<class A>
 Void sub(Graded<A>& r, const Graded<A>& a1, const Graded<A>& a2) {
-    ARIADNE_ASSERT(r.size() + 1u == a1.size());
-    ARIADNE_ASSERT(r.size() + 1u == a2.size());
-    r.append(a1.back() - a2.back());
+    ARIADNE_PRECONDITION(r.size() < a1.size() && r.size() < a2.size());
+    r.append(a1[r.size()] - a2[r.size()]);
 }
 
 /** @brief Return the product of the operands. */
 template<class A>
 Void mul(Graded<A>& r, const Graded<A>& a1, const Graded<A>& a2) {
-    ARIADNE_ASSERT_MSG(r.size() + 1u == a1.size(), "r=" << r << ", a1=" << a1 << ", a2=" << a2);
-    ARIADNE_ASSERT_MSG(r.size() + 1u == a2.size(), "r=" << r << ", a1=" << a1 << ", a2=" << a2);
+    ARIADNE_PRECONDITION(r.size() < a1.size() && r.size() < a2.size());
     ARIADNE_ASSERT(compatible(a1[0], a2[0]));
     r.append(create(a1[0]));
     DegreeType d = r.degree();
@@ -649,8 +651,7 @@ Void mul(Graded<A>& r, const Graded<A>& a1, const Graded<A>& a2) {
 /** @brief Return the quotient of the operands. */
 template<class A>
 Void div(Graded<A>& r, const Graded<A>& a1, const Graded<A>& a2) {
-    ARIADNE_ASSERT(r.size() + 1u == a1.size());
-    ARIADNE_ASSERT(r.size() + 1u == a2.size());
+    ARIADNE_PRECONDITION(r.size() < a1.size() && r.size() < a2.size());
     ARIADNE_ASSERT(compatible(a1[0], a2[0]));
     r.append(create(a1[0]));
     DegreeType d = r.degree();
@@ -868,16 +869,18 @@ template<class A> Void sin(Graded<A>& r, const Graded<A>& a) {
 }
 */
 
-/** @brief Compute the sine and cosine together. */
+namespace GradedDetail {
+
+/** @brief Compute sine and cosine through the requested degree. */
 template<class A>
-Void sincos(Graded<A>& s, Graded<A>& c, const Graded<A>& a) {
+Void sincos_prefix(Graded<A>& s, Graded<A>& c, const Graded<A>& a, DegreeType d) {
     // Let f[0](t)=f(t), s[0](t)=sin(f(t)), c[0](t)=cos(f(t))
     // f[n+1](t)=df[n](t)/dt, s[n+1]=ds[n](t)/dt, c[n+1]=dc[n](t)/dt
     // Then s[n]=+Sum_{m=1}^{n} (m*f[m]*c[n-m])/n
     // Then c[n]=-Sum_{m=1}^{n} (m*f[m]*s[n-m])/n
-    DegreeType d = a.degree();
-    A z = create(a[0]);
+    ARIADNE_PRECONDITION(static_cast<SizeType>(d) < a.size());
     ARIADNE_PRECONDITION(s.size() == 0 && c.size() == 0);
+    A z = create(a[0]);
     for (DegreeType i = 0; i <= d; ++i) {
         s.append(z);
         c.append(z);
@@ -894,14 +897,23 @@ Void sincos(Graded<A>& s, Graded<A>& c, const Graded<A>& a) {
     }
 }
 
+} // namespace GradedDetail
+
+/** @brief Compute the sine and cosine together over the complete input. */
+template<class A>
+Void sincos(Graded<A>& s, Graded<A>& c, const Graded<A>& a) {
+    ARIADNE_PRECONDITION(a.size() != 0u);
+    GradedDetail::sincos_prefix(s, c, a, a.degree());
+}
+
 /** @brief Return the sine. */
 template<class A>
 Void sin(Graded<A>& r, const Graded<A>& a) {
     ARIADNE_PRECONDITION(r.size() + 1u <= a.size());
     Graded<A> s(a.characteristics());
     Graded<A> c(a.characteristics());
-    sincos(s, c, a);
-    r = s;
+    GradedDetail::sincos_prefix(s, c, a, static_cast<DegreeType>(r.size()));
+    r.append(s.back());
 }
 
 /** @brief Return the cosine. */
@@ -910,8 +922,8 @@ Void cos(Graded<A>& r, const Graded<A>& a) {
     ARIADNE_PRECONDITION(r.size() + 1u <= a.size());
     Graded<A> s(a.characteristics());
     Graded<A> c(a.characteristics());
-    sincos(s, c, a);
-    r = c;
+    GradedDetail::sincos_prefix(s, c, a, static_cast<DegreeType>(r.size()));
+    r.append(c.back());
 }
 
 /** @brief Extend r by one coefficient of tan(a), using r'=(1+r^2)a'. */
@@ -1265,8 +1277,8 @@ Void Graded<A>::operator=(const ClosureExpression<AntiDiff, Graded<A>>& expr) {
 /** @brief Integrate the differential expansion with respect to the selected argument. */
 template<class A>
 Void antidifferentiate(Graded<A>& r, const Graded<A>& a) {
-    ARIADNE_ASSERT_MSG(r.size() == a.size(), "r=" << r << ", a=" << a);
-    r.append(a.back() / (r.degree() + 1u));
+    ARIADNE_PRECONDITION(r.size() != 0u && r.size() <= a.size());
+    r.append(a[r.size() - 1u] / (r.degree() + 1u));
 }
 
 /** @brief Return an integrated differential expansion. */
@@ -1298,7 +1310,7 @@ Graded<X> make_graded_variable(const X& val, DegreeType deg) {
     X z = nul(val);
     res.append(z + 1);
     while (res.degree() < deg) {
-        res.apend(z);
+        res.append(z);
     }
     return res;
 }
@@ -1310,8 +1322,8 @@ Graded<X> make_graded(const X& val) {
 }
 /** @brief Create a graded expansion with the supplied initial value. */
 template<class X>
-Graded<X> create_graded(const X&) {
-    return Graded<X>();
+Graded<X> create_graded(const X& value) {
+    return Graded<X>(get_characteristics(value));
 }
 
 } // namespace Ariadne

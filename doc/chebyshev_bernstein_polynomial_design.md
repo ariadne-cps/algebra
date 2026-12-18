@@ -2275,3 +2275,26 @@ uncertain ties and absence of mutation on branch failure. Retain all
 prior tests. No Gitlinks, bindings, workflow, local build or apply-format
 changes. Remaining Graded scalar arithmetic and prefix recurrences
 require a separate audit; Python/tutorial parity remains open.
+
+## 2026-12-18 — EOP-18: Graded incremental prefix recurrences
+
+EOP-17 813b778 passed Coverage and Sanitizers and had no functional
+failures during preparation. Its complete gate is checked separately.
+For incremental Nul/Pos/Neg/Hlf/Add/Sub/Mul/Div use the next coefficient
+index from the result length, permitting complete input jets as well as
+successively extended prefixes. Keep multiplication/division compatibility
+checks, with explicit precision compatibility for Bounds/Approximation.
+Sin/Cos append only the requested coefficient from a truncated sincos
+calculation; the public sincos still computes the complete input.
+Antidifferentiation accepts complete input or prefix, with an existing
+integration constant. Permit degree-zero constants and repair the
+make_graded_variable typo and create_graded characteristics construction.
+
+DP/MP128 regression checks independently specified coefficients for both
+full-input and streamed recurrences, nonlinear sin/cos, integration and
+factory helpers, and exhausted-input rejection. No previous tests removed.
+Separate the eager scalar arithmetic fixes from these recurrence changes
+so that any regression can be localized. Preserve the incremental compound
+update contract; audit downstream ProcedureDetail rejection branches at
+Function's gate. No Gitlinks, bindings, workflow, local build or apply-format
+changes.

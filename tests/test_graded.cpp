@@ -531,5 +531,95 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("graded incremental prefix recurrences", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using G = Graded<B>;
+            const auto pr = zero_value.precision();
+            const B zero(zero_value), one(1, pr), scalar(2, pr);
+            const B tolerance(-0x1p-40_x, 0x1p-40_x, pr);
+            const G a({one, scalar, B(4, pr), B(8, pr)});
+            const G b({scalar, -one, one, zero});
+            const auto equal = [&](const G& actual, const G& expected) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.size(), expected.size());
+                for (SizeType k = 0u; k < expected.size(); ++k) {
+                    const B difference = actual[k] - expected[k];
+                    ARIADNE_TESTING_PROVE_CTX(ctx, difference.lower_raw() <= 0);
+                    ARIADNE_TESTING_PROVE_CTX(ctx, difference.upper_raw() >= 0);
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(difference, tolerance));
+                }
+            };
+            // Both full-input and streaming schedules append exactly one coefficient.
+            const auto unary = [&]<class OP>(OP op, const G& input, const G& expected) {
+                G full(pr), streamed(pr), partial(pr);
+                for (SizeType k = 0u; k < input.size(); ++k) {
+                    partial.append(input[k]);
+                    compute(full, op, input);
+                    compute(streamed, op, partial);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, full.size(), k + 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, streamed.size(), k + 1u);
+                }
+                equal(full, expected);
+                equal(streamed, expected);
+            };
+            unary(Nul{}, a, G({zero, zero, zero, zero}));
+            unary(Pos{}, a, a);
+            unary(Neg{}, a, G({-one, -scalar, B(-4, pr), B(-8, pr)}));
+            unary(Hlf{}, a, G({B(0.5_x, pr), one, scalar, B(4, pr)}));
+            const G nonlinear({zero, scalar, one, zero});
+            const G sine_expected({zero, scalar, one, B(-4, pr) / 3});
+            const G cosine_expected({one, zero, -scalar, -scalar});
+            // sin(2t+t^2)=2t+t^2-4t^3/3+..., cos=1-2t^2-2t^3+...
+            unary(Sin{}, nonlinear, sine_expected);
+            unary(Cos{}, nonlinear, cosine_expected);
+            G sine(pr), cosine(pr);
+            sincos(sine, cosine, nonlinear);
+            equal(sine, sine_expected);
+            equal(cosine, cosine_expected);
+
+            const auto binary = [&]<class OP>(OP op, const G& expected) {
+                G full(pr), streamed(pr), pa(pr), pb(pr);
+                for (SizeType k = 0u; k < a.size(); ++k) {
+                    pa.append(a[k]);
+                    pb.append(b[k]);
+                    compute(full, op, a, b);
+                    compute(streamed, op, pa, pb);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, full.size(), k + 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, streamed.size(), k + 1u);
+                }
+                equal(full, expected);
+                equal(streamed, expected);
+            };
+            binary(Add{}, G({B(3, pr), one, B(5, pr), B(8, pr)}));
+            binary(Sub{}, G({-one, B(3, pr), B(3, pr), B(8, pr)}));
+            binary(Mul{}, G({scalar, B(3, pr), B(7, pr), B(14, pr)}));
+            // (1+2t+4t^2+8t^3)/(2-t+t^2).
+            binary(Div{}, G({B(0.5_x, pr), B(1.25_x, pr), B(2.375_x, pr), B(4.5625_x, pr)}));
+
+            G integrated(zero), streamed_integral(zero), partial(pr);
+            for (SizeType k = 0u; k < a.size(); ++k) {
+                partial.append(a[k]);
+                antidifferentiate(integrated, a);
+                antidifferentiate(streamed_integral, partial);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, integrated.size(), k + 2u);
+            }
+            const G integral({zero, one, one, B(4, pr) / 3, scalar});
+            equal(integrated, integral);
+            equal(streamed_integral, integral);
+            equal(G::constant(scalar, 0u), G(scalar));
+            equal(make_graded_variable(one, 3u), G({one, one, zero, zero}));
+            const G empty = create_graded(one);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty.size(), SizeType(0u));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty.characteristics(), pr);
+            G complete(a);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(complete, Neg{}, a));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(complete, Add{}, a, b));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(complete, Sin{}, a));
+            equal(complete, a);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
