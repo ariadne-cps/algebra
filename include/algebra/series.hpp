@@ -99,7 +99,7 @@ X integer_power_coefficient(DegreeType d, const X& c, Int n, const X* y) {
 /** @brief Compute the next coefficient of a nonnegative integer power. */
 template<class X>
 inline X next_series_coefficient(Pow, DegreeType d, const X& c, DegreeType n, const X*) {
-    return SeriesDetail::nonnegative_power_coefficient(d, c, n);
+    return SeriesDetail::nonnegative_power_coefficient(d, c, static_cast<Int>(n));
 }
 
 /** @brief Generator retaining the signed integer exponent of a power series. */

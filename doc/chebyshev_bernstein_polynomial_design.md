@@ -2147,3 +2147,17 @@ semantics and numerical algorithms remain unchanged. Preserve all
 existing tests. The GCC diagnostic was not available via the connector;
 this commit addresses the confirmed MSVC issue, not an asserted GCC fix.
 No Gitlink, workflow, local build or apply-format changes.
+
+## 2026-12-18 — EOP-13: explicit exponent promotion in Series
+
+EOP-12 56e47d0 passed Windows, macOS and Sanitizers; Ubuntu, Coverage
+and Format failed. The maintainer's GCC 13 Debug log confirms
+-Werror=sign-promo in SeriesDetail::nonnegative_power_coefficient
+at the pow(c, remaining) call for Bounds<FloatDP> and Bounds<FloatMP>.
+The DegreeType overload of next_series_coefficient supplied an unsigned
+short exponent, which promotes to Int when choosing between Int and Nat.
+Normalize that exponent explicitly to Int at the helper boundary, as
+already used by the signed-integer Series constructors. Every DegreeType
+value fits Int on the supported platforms. Preserve the binomial formula,
+negative-exponent recurrence, public signatures and all existing tests.
+No Gitlink, binding, workflow, local build or apply-format changes.
