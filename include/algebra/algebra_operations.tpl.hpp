@@ -453,7 +453,7 @@ A compose_normed_activation(OP op, const A& x) {
                                    (centre + radius).upper_raw());
     const Series<Bounds<F>> centre_series(op, centre);
     const Series<Bounds<F>> range_series(op, argument_range);
-    const auto truncation_error = mag(range_series[truncation_order]) * pow(mag(argument_range - centre), truncation_order);
+    const auto truncation_error = mag(range_series[truncation_order]) * pow(mag(argument_range - centre), Nat(truncation_order));
 
     const A displacement = x - centre_value;
     A result = x.create();

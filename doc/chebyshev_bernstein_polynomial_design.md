@@ -1932,3 +1932,20 @@ tests, and add direct composition and tanh regressions to exercise the
 shared path independently of sigmoid and softplus. No gitlink changes.
 ACT-14 also failed Format; the maintainer handles apply-format.
 No local build. Verify the new functional CI before Geometry.
+
+## 2026-12-18 — ACT-19: disambiguate the validated activation remainder
+
+The Function ACT-18 macOS Release diagnostic supplied by the maintainer
+reports sixteen ambiguous pow calls in compose_normed_activation:
+Sigmoid and Softplus on each of the eight TaylorModel instantiations
+(validated raw, bounds, upper interval and approximate; DP and MP).
+DegreeType admits competing integral and Natural conversions. Pass Nat
+explicitly to select pow(PositiveUpperBound<F>, Nat), whose implementation
+rounds upward and preserves a positive upper bound. Do not select the
+approximate signed-exponent overload or change the truncation order,
+coefficient recurrence, domain, remainder formula or model dispatch.
+Algebra's formatted parent 2d8484a passed all six workflows, but its
+coverage did not instantiate the concrete Function normed backend.
+Verify Algebra first, then propagate via Geometry and Function; the
+Function gate remains necessary for all sixteen concrete instantiations.
+No test assertion changes, local build, apply-format or gitlink changes.
