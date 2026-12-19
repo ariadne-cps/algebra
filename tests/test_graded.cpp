@@ -22,6 +22,7 @@
  *  along with Ariadne Algebra.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "algebra/differential.hpp"
 #include "algebra/graded.hpp"
 #include "algebra/series.hpp"
 #include "algebra_testing_context.hpp"
@@ -703,6 +704,62 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(empty + scalar));
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(scalar - empty));
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(scalar / empty));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
+    suite.add("nested differential graded branches", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const auto check = [&]<class F>(F zero_value) {
+            using X = Bounds<F>;
+            using D = Differential<X>;
+            using G = Graded<D>;
+            const auto pr = zero_value.precision();
+            const auto make = [&](Int centre, Int slope) {
+                D d = D::constant(1u, 2u, X(centre, pr));
+                d[MultiIndex({1u})] = X(slope, pr);
+                return d;
+            };
+            const G low({make(-2, 1), make(3, -4), make(5, 6)});
+            const G high({make(2, -3), make(-5, 7), make(-8, -9)});
+            const auto equal = [&](const G& actual, const G& expected) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.size(), expected.size());
+                for (SizeType i = 0u; i < expected.size(); ++i) {
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual[i].argument_size(), 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual[i].degree(), 2u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual[i].value().precision(), pr);
+                    for (DegreeType k = 0u; k <= 2u; ++k) {
+                        const MultiIndex index({k});
+                        ARIADNE_TESTING_PROVE_CTX(ctx, actual[i][index] == expected[i][index]);
+                    }
+                }
+            };
+            const G positive({make(2, -1), make(-3, 4), make(-5, -6)});
+            equal(min(low, high), low);
+            equal(max(low, high), high);
+            equal(abs(low), positive);
+            equal(abs(high), high);
+            const ValidatedNumber generic_zero(0);
+            equal(min(generic_zero, low), low);
+            equal(max(low, generic_zero), G({make(0, 0), make(0, 0), make(0, 0)}));
+            G minimum(low.characteristics()), absolute(low.characteristics());
+            for (SizeType i = 0u; i < low.size(); ++i) {
+                compute(minimum, Min{}, low, high);
+                compute(absolute, Abs{}, low);
+            }
+            equal(minimum, low);
+            equal(absolute, positive);
+            const G cusp({make(0, 1), make(2, 3), make(4, 5)});
+            D uncertain = make(0, 1);
+            uncertain[MultiIndex({0u})] = X(F(-1, pr), F(1, pr));
+            const G ambiguous({uncertain, make(2, 3), make(4, 5)});
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)abs(cusp));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)abs(ambiguous));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(low, low));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(cusp, ambiguous));
+            G failed(low.characteristics());
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(failed, Abs{}, ambiguous));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, failed.size(), SizeType(0u));
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));

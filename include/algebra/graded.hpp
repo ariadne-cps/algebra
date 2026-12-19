@@ -1190,23 +1190,31 @@ Void atan(Graded<A>& r, const Graded<A>& a) {
 
 namespace GradedDetail {
 
+/** @brief Return the scalar centre used to select a local smooth branch. */
+template<class A>
+const A& branch_centre(const A& a) { return a; }
+
+/** @brief A nested differential selects its branch at its own scalar centre. */
+template<class X>
+decltype(auto) branch_centre(const Differential<X>& a) { return a.value(); }
+
 /** @brief Select an entire local jet using a proved strict comparison of its constant. */
 template<class OP, class A>
 const Graded<A>& select_branch(OP, const Graded<A>& a, const Graded<A>& b) {
     ARIADNE_PRECONDITION(a.size() != 0u && a.size() == b.size());
     if constexpr (Same<OP, Min>) {
-        if (OperatorDerivativeDetail::strict_branch(a[0] < b[0])) {
+        if (OperatorDerivativeDetail::strict_branch(branch_centre(a[0]) < branch_centre(b[0]))) {
             return a;
         }
-        if (OperatorDerivativeDetail::strict_branch(b[0] < a[0])) {
+        if (OperatorDerivativeDetail::strict_branch(branch_centre(b[0]) < branch_centre(a[0]))) {
             return b;
         }
     } else {
         static_assert(Same<OP, Max>);
-        if (OperatorDerivativeDetail::strict_branch(a[0] > b[0])) {
+        if (OperatorDerivativeDetail::strict_branch(branch_centre(a[0]) > branch_centre(b[0]))) {
             return a;
         }
-        if (OperatorDerivativeDetail::strict_branch(b[0] > a[0])) {
+        if (OperatorDerivativeDetail::strict_branch(branch_centre(b[0]) > branch_centre(a[0]))) {
             return b;
         }
     }
@@ -1217,10 +1225,10 @@ const Graded<A>& select_branch(OP, const Graded<A>& a, const Graded<A>& b) {
 template<class A>
 Bool positive_branch(const Graded<A>& a) {
     ARIADNE_PRECONDITION(a.size() != 0u);
-    if (OperatorDerivativeDetail::strict_branch(a[0] > 0)) {
+    if (OperatorDerivativeDetail::strict_branch(branch_centre(a[0]) > 0)) {
         return true;
     }
-    if (OperatorDerivativeDetail::strict_branch(a[0] < 0)) {
+    if (OperatorDerivativeDetail::strict_branch(branch_centre(a[0]) < 0)) {
         return false;
     }
     throw std::runtime_error("abs graded requires a strict sign");

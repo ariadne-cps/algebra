@@ -2482,3 +2482,25 @@ operations. Do not generate arbitrary degree-specific Python classes.
 Composite Graded<Differential<X>> is not equivalent to scalar Graded and
 needs a separate audit of supported recurrences before exposing it.
 No Gitlinks, workflows, local build or apply-format changes.
+
+## 2026-12-19 — EOP-27: smooth branches of nested differential Graded jets
+
+EOP-26 11eddc6 has 16/18 functional jobs passed at preparation;
+Windows ARM Debug and Release remain in progress. No functional failure
+observed. Inspect downstream Function: src/procedure.cpp explicitly
+instantiates Graded<Differential<FloatDPBounds>> execution, and
+ProcedureDetail still contains rejection branches for Graded operations.
+The nested representation has a concrete downstream use, rather than
+being a purely hypothetical combination of templates. Its scalar centre
+is a Differential value, not an ordered scalar itself. Graded local
+Min/Max/Abs must compare that inner scalar centre and retain the whole
+selected nested jet. Introduce a dedicated branch-centre overload for
+Differential<X>; leave the ordinary scalar path and the conservative
+positive-power convolution fallback unchanged. Test exact independent
+nested coefficients, preservation of inner derivatives and precision,
+generic constant lifting, incremental selection and uncertain/tied centre
+rejection in C++ at DP/MP128. No Python binding or numerical test
+replication in Python; expose a nested representation only after auditing
+its complete supported API. Function procedure dispatch remains a
+separate downstream gate. No Gitlinks, workflows, local build or
+apply-format changes.
