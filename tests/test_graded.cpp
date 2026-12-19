@@ -621,5 +621,91 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("eager graded scalar arithmetic", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using G = Graded<B>;
+            const auto pr = zero_value.precision();
+            const B zero(zero_value), one(1, pr), scalar(2, pr);
+            const G a({one, scalar, B(4, pr), B(8, pr)});
+            const auto equal = [&](const G& actual, const G& expected) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.size(), expected.size());
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.characteristics(), pr);
+                for (SizeType k = 0u; k < expected.size(); ++k) {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected[k], actual[k]));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual[k], expected[k]));
+                }
+            };
+            const auto scalar_arithmetic = [&](const auto& c) {
+                const G sum({B(3, pr), scalar, B(4, pr), B(8, pr)});
+                const G right_difference({-one, scalar, B(4, pr), B(8, pr)});
+                const G left_difference({one, -scalar, B(-4, pr), B(-8, pr)});
+                const G product({scalar, B(4, pr), B(8, pr), B(16, pr)});
+                const G right_quotient({B(0.5_x, pr), one, scalar, B(4, pr)});
+                // 2/(1+2t+4t^2+8t^3) = 2-4t+O(t^4).
+                const G left_quotient({scalar, B(-4, pr), zero, zero});
+                equal(a + c, sum);
+                equal(c + a, sum);
+                equal(a - c, right_difference);
+                equal(c - a, left_difference);
+                equal(a * c, product);
+                equal(c * a, product);
+                equal(a / c, right_quotient);
+                equal(c / a, left_quotient);
+                equal(add(a, c), sum);
+                equal(add(c, a), sum);
+                equal(sub(a, c), right_difference);
+                equal(sub(c, a), left_difference);
+                equal(mul(a, c), product);
+                equal(mul(c, a), product);
+                equal(div(a, c), right_quotient);
+                equal(div(c, a), left_quotient);
+            };
+            scalar_arithmetic(scalar);
+            scalar_arithmetic(ValidatedNumber(2));
+            equal(a * zero, G({zero, zero, zero, zero}));
+            equal(zero / a, G({zero, zero, zero, zero}));
+            equal(scalar / G(one), G(scalar));
+            equal(G(one) - scalar, G(-one));
+            equal(a, G({one, scalar, B(4, pr), B(8, pr)}));
+
+            // The established compound operations update the current
+            // coefficient only, and must not be changed into eager scaling.
+            G prefix(pr);
+            for (SizeType k = 0u; k < a.size(); ++k) {
+                prefix.append(a[k]);
+                prefix += scalar;
+                prefix *= scalar;
+            }
+            equal(prefix, G({B(6, pr), B(4, pr), B(8, pr), B(16, pr)}));
+
+            // Uncertain scalar multiplication must retain all endpoint values.
+            const B uncertain(F(1, pr), F(2, pr));
+            const G enclosure = uncertain * a;
+            for (const B& endpoint: {one, scalar}) {
+                const G expected = a * endpoint;
+                for (SizeType k = 0u; k < a.size(); ++k) {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected[k], enclosure[k]));
+                }
+            }
+
+            using A = Approximation<F>;
+            const Graded<A> approximate({A(1, pr), A(2, pr), A(4, pr), A(8, pr)});
+            const ApproximateNumber generic(2);
+            const auto scaled = generic * approximate;
+            const auto divided = generic / approximate;
+            const auto shifted = generic - approximate;
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, scaled[3u].raw(), F(16, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, divided[1u].raw(), F(-4, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, shifted[2u].raw(), F(-4, pr));
+            const G empty(pr);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(empty + scalar));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(scalar - empty));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(scalar / empty));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

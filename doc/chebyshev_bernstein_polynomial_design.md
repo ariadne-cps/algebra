@@ -2298,3 +2298,28 @@ so that any regression can be localized. Preserve the incremental compound
 update contract; audit downstream ProcedureDetail rejection branches at
 Function's gate. No Gitlinks, bindings, workflow, local build or apply-format
 changes.
+
+## 2026-12-19 — EOP-19: eager Graded scalar arithmetic
+
+EOP-18 878985a passed all five functional workflows (18/18 jobs);
+Format remains deferred to the maintainer's Algebra checkpoint.
+Complete eager scalar Add/Sub/Mul/Div in both operand orders. Add/sub
+modify the constant coefficient as appropriate (scalar-left subtraction
+negates the remaining coefficients); mul/div by a scalar act on every
+coefficient. Scalar-left division uses the quotient recurrence with a
+constant numerator, retaining the underlying coefficient algebra's
+regularity domain. Lift scalar numerators using a zero with compatible
+characteristics before assigning the scalar. Support native coefficients
+and existing generic-number overloads without replacing binary jet
+closure expressions. Keep the existing compound += and *= incremental
+semantics, document their distinction from eager arithmetic and reject
+an empty prefix before accessing its last coefficient.
+
+DP/MP128 regression covers named operations and operators, both operand
+orders, exact independent coefficients through cubic order, zero scalar,
+degree-zero inputs, preservation of input and precision, uncertain
+scalar multiplication, approximate generic arithmetic, streamed compound
+updates and empty-input rejection. No existing tests removed. Downstream
+ProcedureDetail exclusions remain for the Function gate; Python parity
+and tutorials remain separate increments. No Gitlinks, workflows, local
+build or apply-format changes.

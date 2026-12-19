@@ -383,7 +383,7 @@ Void compute(Graded<A>& r, const Min&, const Graded<A>& a, const Graded<A>& b) {
 template<class A>
 Void compute(Graded<A>& r, const Max&, const Graded<A>& a, const Graded<A>& b) { return max(r, a, b); }
 
-/** @brief Add the operand in place. */
+/** @brief Incremental scalar addition: update the constant only at degree zero. */
 template<class A, class B>
 Graded<A>& operator+=(Graded<A>& a, const B& c) {
     ARIADNE_ASSERT(a.size() > 0);
@@ -392,9 +392,10 @@ Graded<A>& operator+=(Graded<A>& a, const B& c) {
     }
     return a;
 }
-/** @brief Multiply by the operand in place. */
+/** @brief Incremental scalar multiplication: scale only the latest coefficient. */
 template<class A, class B>
 Graded<A>& operator*=(Graded<A>& a, const B& c) {
+    ARIADNE_PRECONDITION(a.size() != 0u);
     a.back() *= c;
     return a;
 }
@@ -405,6 +406,12 @@ Graded<A> operator+(const Graded<A>& a, const B& c) { return add(a, c); }
 /** @brief Return the product. */
 template<class A, class B>
 Graded<A> operator*(const Graded<A>& a, const B& c) { return mul(a, c); }
+/** @brief Return a jet minus a scalar. */
+template<class A, class B>
+Graded<A> operator-(const Graded<A>& a, const B& c) { return sub(a, c); }
+/** @brief Return a jet divided by a scalar. */
+template<class A, class B>
+Graded<A> operator/(const Graded<A>& a, const B& c) { return div(a, c); }
 
 /** @brief Return the sum or unary positive value. */
 template<class A>
@@ -438,45 +445,123 @@ inline ClosureExpression<Mul, Graded<A>, Graded<A>> operator*(const Graded<A>& a
 template<class A>
 inline ClosureExpression<Div, Graded<A>, Graded<A>> operator/(const Graded<A>& a1, const Graded<A>& a2) { return div(a1, a2); }
 
-/** @brief Return the sum of the operands. */
+/** @brief Return the sum of the jet and a scalar. */
 template<class A, class B>
 Graded<A> add(const Graded<A>& a, const B& c) {
+    ARIADNE_PRECONDITION(a.size() != 0u);
     Graded<A> r(a);
     r[0] += c;
     return r;
 }
-/** @brief Return the product of the operands. */
+/** @brief Return the difference of the jet and a scalar. */
+template<class A, class B>
+Graded<A> sub(const Graded<A>& a, const B& c) {
+    ARIADNE_PRECONDITION(a.size() != 0u);
+    Graded<A> r(a);
+    r[0] -= c;
+    return r;
+}
+/** @brief Scale all coefficients of a jet. */
 template<class A, class B>
 Graded<A> mul(const Graded<A>& a, const B& c) {
     Graded<A> r(a);
-    r *= c;
+    for (SizeType i = 0u; i < r.size(); ++i) {
+        r[i] *= c;
+    }
+    return r;
+}
+/** @brief Divide all coefficients of a jet by a scalar. */
+template<class A, class B>
+Graded<A> div(const Graded<A>& a, const B& c) {
+    Graded<A> r(a);
+    for (SizeType i = 0u; i < r.size(); ++i) {
+        r[i] = r[i] / c;
+    }
     return r;
 }
 
-/** @brief Return the sum of the operands. */
-template<class A>
-Graded<A> add(const GenericNumericType<A>& c, const Graded<A>& a) {
-    Graded<A> r(a);
-    r[0] += c;
+namespace GradedDetail {
+
+/** @brief Subtract a jet from a scalar by negating all nonconstant coefficients. */
+template<class A, class C>
+Graded<A> scalar_sub(const C& c, const Graded<A>& a) {
+    ARIADNE_PRECONDITION(a.size() != 0u);
+    Graded<A> r(a.characteristics());
+    A constant = create(a[0]);
+    constant = c;
+    r.append(constant - a[0]);
+    for (SizeType i = 1u; i < a.size(); ++i) {
+        r.append(-a[i]);
+    }
     return r;
 }
-/** @brief Return the difference of the operands. */
-template<class A>
-Graded<A> sub(const GenericNumericType<A>&, const Graded<A>&) {
-    ARIADNE_NOT_IMPLEMENTED;
-}
-/** @brief Return the product of the operands. */
-template<class A>
-Graded<A> mul(const GenericNumericType<A>& c, const Graded<A>& a) {
-    Graded<A> r(a);
-    r[0] *= c;
+
+/** @brief Divide a constant numerator by a jet using the regular quotient recurrence. */
+template<class A, class C>
+Graded<A> scalar_div(const C& c, const Graded<A>& a) {
+    ARIADNE_PRECONDITION(a.size() != 0u);
+    Graded<A> r(a.characteristics());
+    A constant = create(a[0]);
+    constant = c;
+    r.append(constant / a[0]);
+    for (SizeType d = 1u; d < a.size(); ++d) {
+        A coefficient = create(a[0]);
+        for (SizeType i = 0u; i < d; ++i) {
+            coefficient -= a[d - i] * r[i];
+        }
+        r.append(coefficient / a[0]);
+    }
     return r;
 }
-/** @brief Return the quotient of the operands. */
+
+} // namespace GradedDetail
+
+/** @brief Return the sum of a generic scalar and the jet. */
 template<class A>
-Graded<A> div(const GenericNumericType<A>&, const Graded<A>&) {
-    ARIADNE_NOT_IMPLEMENTED;
-}
+Graded<A> add(const GenericNumericType<A>& c, const Graded<A>& a) { return add(a, c); }
+/** @brief Return a generic scalar minus the jet. */
+template<class A>
+Graded<A> sub(const GenericNumericType<A>& c, const Graded<A>& a) { return GradedDetail::scalar_sub(c, a); }
+/** @brief Return a generic scalar times the jet. */
+template<class A>
+Graded<A> mul(const GenericNumericType<A>& c, const Graded<A>& a) { return mul(a, c); }
+/** @brief Return a generic scalar divided by the jet. */
+template<class A>
+Graded<A> div(const GenericNumericType<A>& c, const Graded<A>& a) { return GradedDetail::scalar_div(c, a); }
+
+/** @brief Apply add to a native coefficient and the jet. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> add(const C& c, const Graded<A>& a) { return add(a, c); }
+/** @brief Apply sub to a native coefficient and the jet. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> sub(const C& c, const Graded<A>& a) { return GradedDetail::scalar_sub(c, a); }
+/** @brief Apply mul to a native coefficient and the jet. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> mul(const C& c, const Graded<A>& a) { return mul(a, c); }
+/** @brief Apply div to a native coefficient and the jet. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> div(const C& c, const Graded<A>& a) { return GradedDetail::scalar_div(c, a); }
+
+/** @brief Apply add to a native coefficient and the jet. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> operator+(const C& c, const Graded<A>& a) { return add(c, a); }
+/** @brief Apply sub to a native coefficient and the jet. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> operator-(const C& c, const Graded<A>& a) { return sub(c, a); }
+/** @brief Apply mul to a native coefficient and the jet. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> operator*(const C& c, const Graded<A>& a) { return mul(c, a); }
+/** @brief Apply div to a native coefficient and the jet. */
+template<class A, class C>
+    requires Same<A, C> && (!Same<C, GenericNumericType<A>>)
+Graded<A> operator/(const C& c, const Graded<A>& a) { return div(c, a); }
 
 /** @brief Return the sum of the operands. */
 template<class A>
