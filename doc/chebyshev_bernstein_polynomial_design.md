@@ -2553,3 +2553,21 @@ validated numerical regression remains in C++. No production numerical
 algorithm, prior tests, Gitlinks, workflows, local build or apply-format
 changes. Approximate nested instantiations are exercised by the binding
 build and smoke test, not by a duplicate numerical regression.
+
+## 2026-12-19 — EOP-30: elementary algebra tutorials
+
+EOP-29 3464127 passed all five functional workflows (18/18 jobs);
+Format remains deferred to the maintainer's Algebra checkpoint.
+Extend the existing C++ and Python tutorials with matching examples of
+signed integer powers, lazy Series and finite prefixes, strict local
+branch selection and rejection at a cusp, inverse circular functions,
+fixed first/second univariate and multivariate differentials, fixed
+vector Jacobians, scalar Graded time jets and time jets carrying
+parameter derivatives. C++ shows compile-time FiniteSeries storage and
+incremental compute/antidifferentiate; Python uses runtime Series
+prefixes and contrasts eager operations with explicit append methods.
+Keep examples illustrative, not a second numerical regression suite.
+Use DP bounds for these additions, alongside existing DP/MP and
+approximate/validated examples in the tutorial. No production code,
+previous tests, Gitlinks or workflows changed. No local tutorial run
+or apply-format; CI and the final Algebra audit remain required.

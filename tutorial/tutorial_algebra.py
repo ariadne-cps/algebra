@@ -407,5 +407,65 @@ def tutorial_algebra():
     show("softplus(t) jet", softplus(t))
 
 
+    section("Local branches and integer powers")
+
+    half, origin = FloatDPBounds(exact(0.5), dp), FloatDPBounds(0, dp)
+    show("Taylor coefficients of x^(-2) at 1/2",
+         FloatDPBoundsSeries.pow(half, -2).coefficients(3))
+    # Python Series supports runtime degree prefixes, rather than a separate
+    # FiniteSeries class for each C++ compile-time degree.
+    show("finite cubic prefix at zero", FloatDPBoundsSeries.pow(origin, 3).coefficients(3))
+    show("asin(y) jet", asin(y))
+    show("atan(t) jet", atan(t))
+    show("min(x,y) jet", min(x, y))
+    show("abs(-x) jet", abs(-x))
+    try:
+        abs(FloatDPBoundsDifferential.variable(1, 2, origin, 0))
+    except RuntimeError:
+        show("abs at zero", "no strict smooth branch")
+
+    section("Fixed-order differential algebra")
+
+    first_variables = FloatDPBoundsFirstDifferentialVector.variables(centre)
+    second_variables = FloatDPBoundsSecondDifferentialVector.variables(centre)
+    fx, fy = first_variables[0], first_variables[1]
+    sx, sy = second_variables[0], second_variables[1]
+    first = sqr(fx) + fx*fy
+    second = sqr(sx) + sx*sy
+    show("first-order gradient", first.gradient())
+    show("second-order Hessian", second.hessian())
+    show("independent variable Jacobian", second_variables.jacobian())
+    u1 = FloatDPBoundsUnivariateFirstDifferential.variable(half)
+    u2 = FloatDPBoundsUnivariateSecondDifferential.variable(half)
+    show("sigmoid derivative", sigmoid(u1).gradient())
+    show("softplus second derivative", softplus(u2).hessian())
+
+    section("Graded time jets")
+
+    # Python module functions return complete jets. Explicit append methods
+    # provide access to the incremental C++ coefficient recurrences.
+    time = FloatDPBoundsGraded.variable(origin, 3)
+    exponential = exp(time)
+    cube = time**3
+    streamed = FloatDPBoundsGraded(dp)
+    for _ in time.coefficients():
+        streamed.append_exp(time)
+    show("exp(t) coefficients", exponential.coefficients())
+    show("incremental exp(t) coefficients", streamed.coefficients())
+    show("t^3 coefficients", cube.coefficients())
+    show("integral with zero integration constant",
+         antiderivative(exponential, origin).coefficients())
+
+    section("Time jets carrying parameter derivatives")
+
+    parameter = FloatDPBoundsDifferential.variable(1, 2, origin, 0)
+    parameter_time = FloatDPBoundsDifferentialGraded.variable(parameter, 3)
+    response = exp(parameter_time)
+    show("time degree", response.degree())
+    show("parameter degree", response.coefficient_degree())
+    show("coefficient of t^1", response[1])
+    show("parameter gradient of that coefficient", response[1].gradient())
+
+
 if __name__ == "__main__":
     tutorial_algebra()

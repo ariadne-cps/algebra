@@ -522,5 +522,76 @@ int main() {
     std::cout << "sigmoid(t) jet = " << sigmoid(t) << "\n";
     std::cout << "softplus(t) jet = " << softplus(t) << "\n";
 
+    section("Local branches and integer powers");
+
+    using X = FloatDPBounds;
+    const X half(0.5_x, dp), origin(0, dp);
+    const Series<X> inverse_squares(Pow{}, half, -2);
+    const FiniteSeries<X, 3u> cubic(Pow{}, origin, 3);
+    std::cout << "Taylor coefficients of x^(-2) at 1/2 = " << inverse_squares.coefficients(3u) << "\n";
+    std::cout << "Finite cubic coefficients at zero = ["
+              << cubic[0u] << ", " << cubic[1u] << ", "
+              << cubic[2u] << ", " << cubic[3u] << "]\n";
+    std::cout << "asin(y) jet = " << asin(y) << "\n";
+    std::cout << "atan(t) jet = " << atan(t) << "\n";
+    // A strict comparison selects an entire local jet, not just its value.
+    std::cout << "min(x,y) jet = " << min(x, y) << "\n";
+    std::cout << "abs(-x) jet = " << abs(-x) << "\n";
+    try {
+        static_cast<void>(abs(Differential<X>::variable(1u, 2u, origin, 0u)));
+    } catch (const std::runtime_error&) {
+        std::cout << "abs at zero: no strict smooth branch\n";
+    }
+
+    section("Fixed-order differential algebra");
+
+    // Use fixed storage when only first or second derivatives are needed.
+    const auto first_variables = FirstDifferential<X>::variables(centre);
+    const auto second_variables = SecondDifferential<X>::variables(centre);
+    const auto first = sqr(first_variables[0u]) + first_variables[0u] * first_variables[1u];
+    const auto second = sqr(second_variables[0u]) + second_variables[0u] * second_variables[1u];
+    std::cout << "first-order gradient = " << first.gradient() << "\n";
+    std::cout << "second-order Hessian = " << second.hessian() << "\n";
+    std::cout << "independent variable Jacobian = " << second_variables.jacobian() << "\n";
+    const auto u1 = UnivariateFirstDifferential<X>::variable(half);
+    const auto u2 = UnivariateSecondDifferential<X>::variable(half);
+    std::cout << "sigmoid derivative = " << sigmoid(u1).gradient() << "\n";
+    std::cout << "softplus second derivative = " << softplus(u2).hessian() << "\n";
+
+    section("Graded time jets");
+
+    // In C++ compute appends one coefficient at a time; the input may
+    // be a complete jet or a prefix of sufficient length.
+    using G = Graded<X>;
+    const G time = G::variable(origin, 3u);
+    G exponential(time.characteristics());
+    G cube(time.characteristics());
+    while (exponential.size() < time.size()) {
+        compute(exponential, Exp{}, time);
+        compute(cube, Pow{}, time, 3);
+    }
+    std::cout << "exp(t) coefficients = " << exponential << "\n";
+    std::cout << "t^3 coefficients = " << cube << "\n";
+    G integral(origin);
+    while (integral.size() <= exponential.size()) {
+        antidifferentiate(integral, exponential);
+    }
+    std::cout << "integral with zero integration constant = " << integral << "\n";
+
+    section("Time jets carrying parameter derivatives");
+
+    // The inner degree is the parameter derivative order, independently
+    // of the outer time degree. The coefficient of t^1 in exp(s+t)
+    // is itself a differential of exp(s).
+    using D = Differential<X>;
+    using DG = Graded<D>;
+    const DG parameter_time = DG::variable(D::variable(1u, 2u, origin, 0u), 3u);
+    DG response(parameter_time.characteristics());
+    while (response.size() < parameter_time.size()) {
+        compute(response, Exp{}, parameter_time);
+    }
+    std::cout << "coefficient of t^1 = " << response[1u] << "\n";
+    std::cout << "parameter gradient of that coefficient = " << response[1u].gradient() << "\n";
+
     return 0;
 }
