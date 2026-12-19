@@ -2504,3 +2504,30 @@ replication in Python; expose a nested representation only after auditing
 its complete supported API. Function procedure dispatch remains a
 separate downstream gate. No Gitlinks, workflows, local build or
 apply-format changes.
+
+## 2026-12-19 — EOP-28: nested Graded elementary recurrence audit
+
+EOP-27 dcd7c6f passed all five functional workflows (18/18 jobs);
+Format remains deferred to the maintainer's Algebra checkpoint.
+Audit the nested Graded<Differential<Bounds<F>>> coefficient algebra
+used by Function procedure execution. Add a dedicated C++ regression
+at DP and MP128, using the independent expansion of f(c+s+t) with
+inner and outer degree two. Compare all nine coefficients against the
+binomial expansion of analytic Taylor coefficients through total
+order four, preserving inner degree, shape and precision. Cover the
+unary smooth elementary recurrences, signed powers at regular and
+zero centres, binary Add/Sub/Mul/Div, generic mixed arithmetic, sincos
+and time integration preserving the inner derivative. Use explicit
+analytic coefficients rather than a second invocation of Series or
+of the same Graded implementation as the oracle. Constant values of
+acos(0) and log(2) use validated scalar references; check intersection
+and tight difference enclosures. EOP-27 already tests nested strict
+branches and ambiguous-centre rejection. No existing tests changed.
+
+This increment is a regression audit, not a claim that the composite
+API already passes compilation or numerical tests. Leave production
+code unchanged pending the actual CI result. In particular retain the
+conservative nonnegative power fallback for unproved nonzero centres.
+Do not add a Python nested Graded class until the C++ contract passes
+and its user-facing role is settled; keep detailed tests in C++.
+No Gitlinks, workflows, local build or apply-format changes.

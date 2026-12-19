@@ -22,6 +22,8 @@
  *  along with Ariadne Algebra.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <array>
+
 #include "algebra/differential.hpp"
 #include "algebra/graded.hpp"
 #include "algebra/series.hpp"
@@ -760,6 +762,121 @@ int main(int argc, char** argv) {
             G failed(low.characteristics());
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(failed, Abs{}, ambiguous));
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, failed.size(), SizeType(0u));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
+    suite.add("nested differential graded elementary recurrences", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const auto check = [&]<class F>(F zero_value) {
+            using X = Bounds<F>;
+            using D = Differential<X>;
+            using G = Graded<D>;
+            using Coefficients = std::array<X, 5u>;
+            const auto pr = zero_value.precision();
+            const X zero(zero_value), one(1, pr), unit_two(2, pr);
+            const X tolerance(-0x1p-40_x, 0x1p-40_x, pr);
+
+            // The input is c+s+t, truncated to degree two independently
+            // in the inner variable s and the outer time variable t.
+            const G a = G::variable(D::variable(1u, 2u, zero, 0u), 2u);
+            const G b = G::variable(D::variable(1u, 2u, one, 0u), 2u);
+            const auto coefficient = [&](const X& actual, const X& expected) {
+                const X difference = actual - expected;
+                ARIADNE_TESTING_PROVE_CTX(ctx, difference.lower_raw() <= 0);
+                ARIADNE_TESTING_PROVE_CTX(ctx, difference.upper_raw() >= 0);
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(difference, tolerance));
+            };
+            const auto compare = [&](const G& actual, const Coefficients& expected) {
+                constexpr Int binomial[3][3] = {{1, 1, 1}, {1, 2, 3}, {1, 3, 6}};
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.size(), SizeType(3u));
+                for (SizeType i = 0u; i < 3u; ++i) {
+                    const D& d = actual[i];
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.argument_size(), 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.degree(), 2u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.value().precision(), pr);
+                    for (DegreeType k = 0u; k <= 2u; ++k) {
+                        // [t^i s^k] f(c+s+t) = binomial(i+k,k) [z^(i+k)] f(c+z).
+                        coefficient(d[MultiIndex({k})], binomial[i][k] * expected[i+k]);
+                    }
+                }
+            };
+            const auto unary = [&]<class OP>(OP op, const G& input, const Coefficients& expected) {
+                G result(input.characteristics());
+                while (result.size() < input.size()) {
+                    compute(result, op, input);
+                }
+                compare(result, expected);
+            };
+            const auto binary = [&]<class OP>(OP op, const G& left, const G& right,
+                                              const Coefficients& expected) {
+                G result(left.characteristics());
+                while (result.size() < left.size()) {
+                    compute(result, op, left, right);
+                }
+                compare(result, expected);
+            };
+            const auto power = [&](const G& input, Int n, const Coefficients& expected) {
+                G result(input.characteristics());
+                while (result.size() < input.size()) {
+                    compute(result, Pow{}, input, n);
+                }
+                compare(result, expected);
+            };
+
+            // Independent analytic Taylor coefficients through total order four.
+            compare(a, {zero, one, zero, zero, zero});
+            compare(b, {one, one, zero, zero, zero});
+            unary(Nul{}, a, {zero, zero, zero, zero, zero});
+            unary(Pos{}, a, {zero, one, zero, zero, zero});
+            unary(Neg{}, a, {zero, -one, zero, zero, zero});
+            unary(Hlf{}, a, {zero, one/2, zero, zero, zero});
+            unary(Sqr{}, a, {zero, zero, one, zero, zero});
+            unary(Rec{}, b, {one, -one, one, -one, one});
+            unary(Sqrt{}, b, {one, one/2, -one/8, one/16, -X(5, pr)/128});
+            unary(Exp{}, a, {one, one, one/2, one/6, one/24});
+            unary(Log{}, b, {zero, one, -one/2, one/3, -one/4});
+            unary(Sin{}, a, {zero, one, zero, -one/6, zero});
+            unary(Cos{}, a, {one, zero, -one/2, zero, one/24});
+            unary(Tan{}, a, {zero, one, zero, one/3, zero});
+            unary(Tanh{}, a, {zero, one, zero, -one/3, zero});
+            unary(Asin{}, a, {zero, one, zero, one/6, zero});
+            unary(Acos{}, a, {acos(zero), -one, zero, -one/6, zero});
+            unary(Atan{}, a, {zero, one, zero, -one/3, zero});
+            unary(Sigmoid{}, a, {one/2, one/4, zero, -one/48, zero});
+            unary(Softplus{}, a, {log(unit_two), one/2, one/8, zero, -one/192});
+            power(a, 0, {one, zero, zero, zero, zero});
+            power(a, 1, {zero, one, zero, zero, zero});
+            power(a, 3, {zero, zero, zero, one, zero});
+            power(b, -2, {one, -unit_two, X(3, pr), X(-4, pr), X(5, pr)});
+
+            binary(Add{}, a, b, {one, unit_two, zero, zero, zero});
+            binary(Sub{}, b, a, {one, zero, zero, zero, zero});
+            binary(Mul{}, a, b, {zero, one, one, zero, zero});
+            binary(Div{}, a, b, {zero, one, -one, one, -one});
+
+            const ValidatedNumber scalar(2);
+            compare(add(a, scalar), {unit_two, one, zero, zero, zero});
+            compare(sub(scalar, a), {unit_two, -one, zero, zero, zero});
+            compare(mul(scalar, a), {zero, unit_two, zero, zero, zero});
+            compare(div(a, scalar), {zero, one/2, zero, zero, zero});
+            compare(div(scalar, b), {unit_two, -unit_two, unit_two, -unit_two, unit_two});
+
+            G s(a.characteristics()), c(a.characteristics());
+            sincos(s, c, a);
+            compare(s, {zero, one, zero, -one/6, zero});
+            compare(c, {one, zero, -one/2, zero, one/24});
+            // Integrate s+t in t while retaining the inner s coefficient.
+            G integral(D::constant(1u, 2u, zero));
+            while (integral.size() <= a.size()) {
+                antidifferentiate(integral, a);
+            }
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, integral.size(), SizeType(4u));
+            coefficient(integral[1u].value(), zero);
+            coefficient(integral[1u][MultiIndex({1u})], one);
+            coefficient(integral[2u].value(), one/2);
+            coefficient(integral[2u][MultiIndex({1u})], zero);
+            coefficient(integral[3u].value(), zero);
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
