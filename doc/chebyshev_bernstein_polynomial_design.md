@@ -2392,3 +2392,22 @@ API, tests, Gitlinks or workflows. The GCC Python failure is a separate
 unresolved issue: detailed pytest output is unavailable via the
 connector. No local build or apply-format run. Fixed differential
 bindings remain deferred until the Graded binding gate is restored.
+
+## 2026-12-19 — EOP-23: focused Python binding smoke tests
+
+EOP-22 2907cf1 restored every Clang build: all seven Release jobs,
+Coverage and Sanitizers pass (11/18 functional jobs). The seven
+platform Debug jobs fail at Python tests, not C++ compilation.
+The maintainer's pytest log identifies the actual Python error:
+from pyariadne_algebra import * shadows builtins.range with the
+polynomial range overload; range(len(a)) therefore raises TypeError.
+Use builtins.range explicitly. At the maintainer's direction, simplify
+the recent Series, Graded and dynamic differential Python tests to
+binding smoke tests rather than reproducing the numerical C++ suite.
+Exercise all four scalar families, Series factories, Graded unary
+entry points, representative eager/mixed/incremental operations,
+return types, shape, indexing, a simple power coefficient and Python
+exception translation. Retain the original basic API tests. Detailed
+numerical, interval and higher-order checks remain in the untouched
+C++ tests. No production code, Gitlinks, workflows or apply-format
+changes. The fixed-order differential binding work remains gated on CI.
