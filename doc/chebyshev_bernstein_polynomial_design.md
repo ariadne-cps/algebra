@@ -2531,3 +2531,25 @@ conservative nonnegative power fallback for unproved nonzero centres.
 Do not add a Python nested Graded class until the C++ contract passes
 and its user-facing role is settled; keep detailed tests in C++.
 No Gitlinks, workflows, local build or apply-format changes.
+
+## 2026-12-19 — EOP-29: nested differential Graded Python bindings
+
+EOP-28 4099807 passed all five functional workflows (18/18 jobs),
+including the independent mixed Taylor coefficient audit. Format
+remains deferred to the maintainer's Algebra checkpoint. The nested
+Graded<Differential<X>> type is useful for time jets carrying parameter
+derivatives; expose it for all four scalar families alongside scalar
+Graded. Move the shared binding implementation into graded-utilities.hpp
+and instantiate nested classes in a separate translation unit to avoid
+concentrating template instantiations. Retain the scalar names and API.
+Nested classes use the DifferentialGraded suffix; empty construction
+requires argument size, coefficient degree and precision. The outer
+jet degree remains independent of the inner coefficient degree.
+Compare full coefficient characteristics for construction, mutation,
+recurrences and native mixed operations. Generic-number dispatch,
+eager operators and explicit incremental methods retain the existing
+binding semantics. Add a compact Python interface smoke test; the
+validated numerical regression remains in C++. No production numerical
+algorithm, prior tests, Gitlinks, workflows, local build or apply-format
+changes. Approximate nested instantiations are exercised by the binding
+build and smoke test, not by a duplicate numerical regression.

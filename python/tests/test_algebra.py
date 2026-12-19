@@ -127,3 +127,29 @@ def test_graded_jets(number, graded, generic, precision):
         r.append_pow(t, 2)
     with pytest.raises(RuntimeError):
         algebra.abs(t)
+
+
+@pytest.mark.parametrize("number, generic, precision", (
+    (FloatDPApproximation, ApproximateNumber, DoublePrecision()),
+    (FloatMPApproximation, ApproximateNumber, MultiplePrecision(128)),
+    (FloatDPBounds, ValidatedNumber, DoublePrecision()),
+    (FloatMPBounds, ValidatedNumber, MultiplePrecision(128)),
+))
+def test_nested_graded_bindings(number, generic, precision):
+    differential = getattr(algebra, number.__name__ + "Differential")
+    graded = getattr(algebra, number.__name__ + "DifferentialGraded")
+    centre = differential.variable(1, 2, number(exact(0.5), precision), 0)
+    x = graded.variable(centre, 2)
+    assert x.argument_size() == 1
+    assert x.coefficient_degree() == x.degree() == 2
+    assert isinstance(x[0], differential)
+    for result in (algebra.sin(x), x**2, x+x, generic(2)*x, centre+x,
+                   algebra.min(x, generic(1)), builtins.abs(x)):
+        assert isinstance(result, graded)
+        assert len(result) == 3
+    r = graded(1, 2, precision)
+    r.append_sin(x)
+    assert isinstance(r[0], differential)
+    assert len(graded(x.coefficients())) == 3
+    with pytest.raises(ValueError):
+        r.append(differential.variable(2, 2, number(0, precision), 0))
