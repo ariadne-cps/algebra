@@ -104,6 +104,8 @@ void bind_unary(pybind11::module& module, pybind11::class_<Graded<X>>& cls,
         require_nonempty(a);
         G r(a.characteristics());
         if constexpr (Same<OP, Sin> || Same<OP, Cos>) {
+            // The combined recurrence does not need the unary operator object.
+            static_cast<void>(op);
             G s(a.characteristics()), c(a.characteristics());
             sincos(s, c, a);
             if constexpr (Same<OP, Sin>) {

@@ -2375,3 +2375,20 @@ inputs and strict branch rejection without mutation. No previous tests
 removed. Graded<Differential<X>> is not exposed by this scalar binding;
 fixed differential bindings, FiniteSeries policy and tutorial alignment
 remain open. No Gitlinks, workflows, local build or apply-format changes.
+
+## 2026-12-19 — EOP-22: portable Graded unary binding capture
+
+EOP-21 d127828 failed Clang builds on Ubuntu and macOS and the GCC
+Debug Python tests on both Ubuntu architectures. Sanitizers and Coverage
+passed; GCC and MSVC Release passed, MSVC Debug still running at this
+checkpoint. The maintainer supplied the AppleClang diagnostic: eight
+-Werror,-Wunused-lambda-capture errors at graded_submodule.cpp:103,
+for Sin and Cos across the four scalar families. Their specialized eager
+branch computes sincos directly, not through the captured operation.
+Explicitly consume the capture in that branch; preserve the optimized
+combined recurrence and the captured operation in the other branches.
+No change to the incremental dispatch, numerical algorithms, bindings
+API, tests, Gitlinks or workflows. The GCC Python failure is a separate
+unresolved issue: detailed pytest output is unavailable via the
+connector. No local build or apply-format run. Fixed differential
+bindings remain deferred until the Graded binding gate is restored.
