@@ -1251,6 +1251,42 @@ int main(int argc, char** argv) {
         test_fixed_differential_chain_rules<FloatDP>(ctx, dp);
         test_fixed_differential_chain_rules<FloatMP>(ctx, MultiplePrecision(128u));
     });
+    suite.add("fixed first differential factory characteristics", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class X>(const X& value) {
+            const auto c = FirstDifferential<X>::constant(2u, value);
+            const auto v = FirstDifferential<X>::variable(2u, value, 1u);
+            const auto pr = value.precision();
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, c.argument_size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.argument_size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, c.value().precision(), pr);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.value().precision(), pr);
+            for (SizeType i = 0u; i < 2u; ++i) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, c.gradient(i).precision(), pr);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.gradient(i).precision(), pr);
+            }
+            if constexpr (Same<X, FloatDPBounds> || Same<X, FloatMPBounds>) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(c.value(), value));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(value, c.value()));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(v.value(), value));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(value, v.value()));
+                ARIADNE_TESTING_PROVE_CTX(ctx, c.gradient(0u) == 0);
+                ARIADNE_TESTING_PROVE_CTX(ctx, c.gradient(1u) == 0);
+                ARIADNE_TESTING_PROVE_CTX(ctx, v.gradient(0u) == 0);
+                ARIADNE_TESTING_PROVE_CTX(ctx, v.gradient(1u) == 1);
+            } else {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, c.value().raw(), value.raw());
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.value().raw(), value.raw());
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, c.gradient(0u).raw(), 0);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, c.gradient(1u).raw(), 0);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.gradient(0u).raw(), 0);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.gradient(1u).raw(), 1);
+            }
+        };
+        check(FloatDPBounds(2, dp));
+        check(FloatMPBounds(2, MultiplePrecision(128u)));
+        check(FloatDPApproximation(2, dp));
+        check(FloatMPApproximation(2, MultiplePrecision(128u)));
+    });
     suite.add("differential smooth branches", [](Ariadne::Testing::Context& ctx) {
         test_differential_smooth_branches<FloatDP>(ctx, dp);
         test_differential_smooth_branches<FloatMP>(ctx, MultiplePrecision(128u));

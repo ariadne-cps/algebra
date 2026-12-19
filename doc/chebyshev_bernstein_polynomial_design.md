@@ -2411,3 +2411,29 @@ exception translation. Retain the original basic API tests. Detailed
 numerical, interval and higher-order checks remain in the untouched
 C++ tests. No production code, Gitlinks, workflows or apply-format
 changes. The fixed-order differential binding work remains gated on CI.
+
+## 2026-12-19 — EOP-24: fixed-order scalar differential Python bindings
+
+EOP-23 9ea9888 passed all five functional workflows (18/18 jobs);
+Format remains deferred to the maintainer's Algebra checkpoint.
+Expose FirstDifferential, SecondDifferential, UnivariateFirstDifferential
+and UnivariateSecondDifferential for DP/MP bounds and approximations.
+Split multivariate and univariate binding instantiations into separate
+translation units. Share the existing lattice helper with dynamic
+jets; export elementary and mixed arithmetic, signed powers, factories,
+value/gradient and available Hessian access, composition and typed
+constructors. Keep the explicit half_hessian convention of C++
+three-argument second-order constructors. Register univariate classes
+before multivariate composition overloads. Check indices at the boundary.
+
+The C++ FirstDifferential constant/variable factories formerly constructed
+r(as) without a coefficient characteristic, preventing instantiation
+for non-default-constructible MP coefficients. Initialize with nul(c)
+or nul(v) instead, preserving precision and zero gradient. Add focused
+C++ factory regressions at DP and MP128 for bounds and approximation.
+Python smoke tests exercise four families, two orders, constructors,
+representative dispatch, derivative access and exception translation;
+no duplication of C++ numerical tests. Fixed vector specializations and
+Graded<Differential<X>> require separate audit, FiniteSeries policy and
+tutorials remain open. No Gitlinks, workflows, local build or apply-format
+changes.

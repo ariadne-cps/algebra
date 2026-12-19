@@ -58,3 +58,35 @@ def test_differential_operations(number, multi, uni, generic, precision):
             assert result.degree() == x.degree()
         with pytest.raises(RuntimeError):
             algebra.min(x, x)
+
+
+@pytest.mark.parametrize("number, generic, precision", (
+    (FloatDPBounds, ValidatedNumber, DoublePrecision()),
+    (FloatMPBounds, ValidatedNumber, MultiplePrecision(128)),
+    (FloatDPApproximation, ApproximateNumber, DoublePrecision()),
+    (FloatMPApproximation, ApproximateNumber, MultiplePrecision(128)),
+))
+def test_fixed_differential_bindings(number, generic, precision):
+    zero, one = number(0, precision), number(1, precision)
+    for order, family in ((1, "FirstDifferential"), (2, "SecondDifferential")):
+        multi = getattr(algebra, number.__name__ + family)
+        uni = getattr(algebra, number.__name__ + "Univariate" + family)
+        outer = uni.variable(one)
+        for cls, x, constant in ((multi, multi.variable(2, one, 1), multi.constant(2, zero)),
+                                 (uni, uni.variable(one), uni.constant(zero))):
+            assert x.degree() == order
+            assert isinstance(x.value(), number)
+            assert isinstance(constant, cls)
+            assert isinstance(x.gradient(), number) if cls is uni else x.gradient().size() == 2
+            for result in (x+x, x*one, generic(2)*x, pow(x, 2), x**2,
+                           sigmoid(x), asin(x/number(2, precision)),
+                           builtins.abs(x), algebra.min(x, zero),
+                           algebra.max(generic(0), x), compose(outer, x)):
+                assert isinstance(result, cls)
+                assert result.degree() == order
+            if order == 2:
+                assert isinstance(x.hessian(), number) if cls is uni else x.hessian().row_size() == 2
+            with pytest.raises(RuntimeError):
+                algebra.min(x, x)
+        with pytest.raises(IndexError):
+            multi.variable(2, one, 2)

@@ -11,6 +11,8 @@ add_library(pyariadne-algebra-submodule-obj OBJECT
     matrix_functions_submodule.cpp
     polynomial_submodule.cpp
     differentiation_submodule.cpp
+    fixed_univariate_differential_submodule.cpp
+    fixed_differential_submodule.cpp
 )
 target_include_directories(pyariadne-algebra-submodule-obj PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"

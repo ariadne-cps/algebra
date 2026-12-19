@@ -218,13 +218,13 @@ class FirstDifferential
 
     //! \brief A constant differential of degree \a deg in \a as arguments with value \a c.
     static FirstDifferential<X> constant(SizeType as, const X& c) {
-        FirstDifferential<X> r(as);
+        FirstDifferential<X> r(as, nul(c));
         r._value = c;
         return r;
     }
     //! \brief A differential of degree \a deg in \a as arguments representing the quantity \f$v+x_j\f$.
     static FirstDifferential<X> variable(SizeType as, const X& v, SizeType j) {
-        FirstDifferential<X> r(as);
+        FirstDifferential<X> r(as, nul(v));
         r._value = v;
         r._gradient[j] = 1;
         return r;

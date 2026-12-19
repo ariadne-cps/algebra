@@ -37,6 +37,7 @@
 #include "utility/typedefs.hpp"
 
 #include "algebra-utilities.hpp"
+#include "differential-utilities.hpp"
 
 using namespace Ariadne;
 
@@ -77,28 +78,6 @@ template<class D>
 using GradientType = decltype(declval<D>().gradient());
 template<class D>
 using HessianType = decltype(declval<D>().hessian());
-
-/** @brief Export strict local branch operations for native and generic scalar operands. */
-template<class D, class X>
-void define_differential_lattice(pybind11::module& module, pybind11::class_<D>& differential_class) {
-    module.def("abs", [](const D& a) { return abs(a); });
-    differential_class.def("__abs__", [](const D& a) { return abs(a); });
-    module.def("min", [](const D& a, const D& b) { return min(a, b); });
-    module.def("max", [](const D& a, const D& b) { return max(a, b); });
-    module.def("min", [](const D& a, const X& b) { return min(a, b); });
-    module.def("min", [](const X& a, const D& b) { return min(a, b); });
-    module.def("max", [](const D& a, const X& b) { return max(a, b); });
-    module.def("max", [](const X& a, const D& b) { return max(a, b); });
-    if constexpr (HasGenericType<X>) {
-        using Y = typename X::GenericType;
-        if constexpr (!Same<X, Y>) {
-            module.def("min", [](const D& a, const Y& b) { return min(a, b); });
-            module.def("min", [](const Y& a, const D& b) { return min(a, b); });
-            module.def("max", [](const D& a, const Y& b) { return max(a, b); });
-            module.def("max", [](const Y& a, const D& b) { return max(a, b); });
-        }
-    }
-}
 
 template<class DIFF>
 pybind11::class_<DIFF> export_differential(pybind11::module& module, const String& name = python_class_name<DIFF>()) {
