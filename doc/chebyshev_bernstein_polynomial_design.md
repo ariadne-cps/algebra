@@ -2571,3 +2571,31 @@ Use DP bounds for these additions, alongside existing DP/MP and
 approximate/validated examples in the tutorial. No production code,
 previous tests, Gitlinks or workflows changed. No local tutorial run
 or apply-format; CI and the final Algebra audit remain required.
+
+## 2026-12-19 — EOP-31: certified centred normed trigonometric composition
+
+EOP-30 2502fa4 passed all five functional workflows (18/18 jobs).
+The C++ build/check and Python tutorial checks also passed on each of
+the seven Release platform jobs. Format remains deferred.
+The final audit found a concrete flaw in the legacy normed Sin/Cos:
+range reduction about n*pi does not centre the reduced argument at
+zero, but the truncation bound uses only the original radius about
+its average. In particular a nonzero singleton gets zero estimated
+remainder despite a nonzero Taylor displacement. Replace these two
+paths with the existing certified centred elementary composition
+kernel: expand at the actual average and enclose the order-20 Taylor
+coefficient on the full argument range. Tan inherits the corrected
+sine/cosine enclosures through its existing quotient path.
+This replaces the legacy adaptive trigonometric degree selection with
+the common fixed-order path; it is a correctness-first change, not a
+claim of achieving the old tolerance or performance for wide ranges.
+Concrete Function model performance and singular domains remain for
+its downstream gate. Add DP/MP128 pointwise validated tests with
+nonzero singleton and narrow intervals, displaced positive/negative
+centres, both endpoints and MP256 scalar references, requiring
+containment and tight error. Keep previous tests unchanged.
+The audit also identified a separate PrototypeCharacteristics equality
+stub, not an elementary operation, and legacy normed rec/sqrt/log/exp
+and generic composition code requiring further review; do not claim
+full gate closure yet. No Python, Gitlinks, workflows, local build
+or apply-format changes.

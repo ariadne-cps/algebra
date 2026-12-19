@@ -340,84 +340,6 @@ A NormedAlgebraOperations<A>::apply(Exp, const A& x) {
     return z;
 }
 
-// Use special code to utilise sin(x+2pi)=sin(x)
-// and that the power series is of the form x*f(x^2)
-template<class A>
-A NormedAlgebraOperations<A>::apply(Sin, const A& x) {
-    // FIXME: Truncation error may be incorrect
-
-    auto tol = cast_exact(x.tolerance());
-    auto avg = x.average();
-    auto rad = x.radius();
-    Int n = integer_cast<Int>(round(avg / pi));
-
-    // Range reduce; use sin(x)=sin(x-2*n*pi)=sin((2*n+1)*pi-x)
-    A y = (n % 2) ? n * pi - x : x - n * pi;
-
-    A s = sqr(y);
-
-    // Find the required degree
-    Nat deg = 0;
-    auto term_mag = pow(rad, 0u);
-    auto trunc_err = term_mag;
-    do {
-        ++deg;
-        term_mag *= (rad / deg);
-        trunc_err = term_mag * (2u * deg + 2u) / deg;
-    } while (decide(trunc_err > tol));
-
-    // Compute x(1-y/6+y^2/120-y^3/5040+... = x(1-y/6*(1-y/20*(1-y/42*...)
-    A z = x.create_constant(1);
-    for (DegreeType i = 0; i != deg; ++i) {
-        z /= (-Int(2 * (deg - i) * (2 * (deg - i) + 1)));
-        z *= s;
-        z += 1;
-    }
-    z = y * z;
-
-    z += z.create_ball(trunc_err);
-
-    return z;
-}
-
-// Use special code to utilise sin(x+2pi)=sin(x)
-// and that the power series is of the form f(x^2)
-template<class A>
-A NormedAlgebraOperations<A>::apply(Cos, const A& x) {
-    auto tol = cast_exact(x.tolerance());
-    auto avg = x.average();
-    auto rad = x.radius();
-
-    // Range reduce; use cos(x)=cos(x-2*n*pi)=-cos(x-pi)
-    Int n = integer_cast<Int>(round(avg / pi));
-    A y = x - n * pi;
-    int c = (n % 2) ? -1 : +1; // If n is odd, take minus the usual series
-
-    A s = sqr(y);
-
-    // Find the required degree
-    Nat deg = 0;
-    auto term_mag = pow(rad, 0u);
-    auto trunc_err = term_mag;
-    do {
-        ++deg;
-        term_mag *= (rad / deg);
-        trunc_err = term_mag * (2u * deg + 2u) / deg;
-    } while (decide(trunc_err > tol));
-
-    // Compute 1-y/2+y^2/24-y^3/720+... = (1-y/2*(1-y/12*(1-y/30*...)
-    A z = x.create_constant(c);
-    for (DegreeType i = 0; i != deg; ++i) {
-        z /= (-Int(2 * (deg - i) * (2 * (deg - i) - 1)));
-        z *= s;
-        z += c;
-    }
-
-    z += z.create_ball(trunc_err);
-
-    return z;
-}
-
 template<class A>
 A NormedAlgebraOperations<A>::apply(Tan, const A& x) {
     return sin(x) * rec(cos(x));
@@ -467,6 +389,18 @@ A compose_normed_elementary(OP op, const A& x) {
     }
     result += result.create_ball(truncation_error);
     return result;
+}
+
+// Expand about the actual average, not a multiple of pi: the remainder
+// must use the displacement from the same centre as the Taylor series.
+template<class A>
+A NormedAlgebraOperations<A>::apply(Sin, const A& x) {
+    return compose_normed_elementary(Sin{}, x);
+}
+
+template<class A>
+A NormedAlgebraOperations<A>::apply(Cos, const A& x) {
+    return compose_normed_elementary(Cos{}, x);
 }
 
 /** @brief Compose a smooth activation using the common certified elementary kernel. */

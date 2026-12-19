@@ -243,6 +243,50 @@ int main(int argc, char** argv) {
 
         TestAlgebra().test();
     });
+    suite.add("certified normed sine and cosine at displaced centres", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const MultiplePrecision reference_precision(256u);
+            const B tolerance(-0x1p-10_x, 0x1p-10_x, pr);
+            const auto check_op = [&]<class OP>(OP op, const char* name) {
+                // In the old range-reduced formula a singleton at a
+                // nonzero centre was assigned a zero Taylor remainder.
+                // Include centres on both sides of multiples of pi.
+                for (const F& centre: {F(-4, pr), F(-0.5_x, pr), zero_value,
+                                       F(0.5_x, pr), F(1.5_x, pr), F(4, pr)}) {
+                    for (const F& radius: {zero_value, F(0x1p-10_x, pr), F(0.125_x, pr)}) {
+                        for (const F& point: {sub(near, centre, radius), centre,
+                                               add(near, centre, radius)}) {
+                            const P argument(B(point), centre, radius);
+                            const B result = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                            const FloatMPBounds reference = op(FloatMPBounds(B(point), reference_precision));
+                            const FloatMPBounds lifted(result, reference_precision);
+                            if (!refines(reference, lifted)) {
+                                ctx.inspect("operation", name);
+                                ctx.inspect("centre", centre);
+                                ctx.inspect("radius", radius);
+                                ctx.inspect("point", point);
+                                ctx.inspect("composition enclosure", lifted);
+                                ctx.inspect("256-bit scalar reference", reference);
+                            }
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, lifted));
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(result - op(B(point)), tolerance));
+                            if (radius == zero_value) {
+                                ARIADNE_TESTING_PROVE_CTX(ctx, refines(op(B(point)), result));
+                            }
+                        }
+                    }
+                }
+            };
+            check_op(Sin{}, "sin");
+            check_op(Cos{}, "cos");
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     suite.add("certified normed inverse circular composition", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         const auto check = [&]<class F>(F zero_value) {
