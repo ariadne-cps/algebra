@@ -4,6 +4,7 @@ get_target_property(PYTHON_COMMON_SOURCE_DIR pyariadne-python-common SOURCE_DIR)
 
 add_library(pyariadne-algebra-submodule-obj OBJECT
     algebra_submodule.cpp
+    graded_submodule.cpp
     linear_algebra_submodule.cpp
     spectral_submodule.cpp
     invariant_subspace_submodule.cpp

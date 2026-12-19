@@ -163,3 +163,144 @@ def test_basic_and_integer_power_series():
             for interval in ({-1: 1}, {-1: 0}, {0: 1}):
                 with pytest.raises(RuntimeError):
                     series.abs(number(interval, precision))[0]
+
+
+def test_graded_jets():
+    import pyariadne_algebra as algebra
+
+    for number, graded, generic, raw, precision in (
+        (FloatDPApproximation, FloatDPApproximationGraded, ApproximateNumber, FloatDP, DoublePrecision()),
+        (FloatMPApproximation, FloatMPApproximationGraded, ApproximateNumber, FloatMP, MultiplePrecision(128)),
+        (FloatDPBounds, FloatDPBoundsGraded, ValidatedNumber, FloatDP, DoublePrecision()),
+        (FloatMPBounds, FloatMPBoundsGraded, ValidatedNumber, FloatMP, MultiplePrecision(128)),
+    ):
+        def jet(values):
+            return graded([number(value, precision) for value in values])
+
+        def check(actual, expected):
+            assert type(actual) is graded
+            assert len(actual) == actual.size() == len(expected)
+            assert actual.degree() == len(expected) - 1
+            for coefficient, value in zip(actual.coefficients(), expected):
+                assert type(coefficient) is number
+                point = raw(exact(value), precision)
+                if number in (FloatDPBounds, FloatMPBounds):
+                    assert coefficient.lower().raw() == point == coefficient.upper().raw()
+                else:
+                    assert coefficient.raw() == point
+
+        a = jet([1, 2, 4, 8])
+        b = jet([2, -1, 1, 0])
+        zero = number(0, precision)
+        one = number(1, precision)
+        check(graded.constant(one, 0), [1])
+        check(graded.constant(one, 3), [1, 0, 0, 0])
+        check(graded.variable(zero, 3), [0, 1, 0, 0])
+        check(graded(one), [1])
+        check(+a, [1, 2, 4, 8])
+        check(-a, [-1, -2, -4, -8])
+        check(a+b, [3, 1, 5, 8])
+        check(a-b, [-1, 3, 3, 8])
+        check(a*b, [2, 3, 7, 14])
+        check(a/b, [0.5, 1.25, 2.375, 4.5625])
+        for c in (number(2, precision), generic(2)):
+            check(a+c, [3, 2, 4, 8])
+            check(c+a, [3, 2, 4, 8])
+            check(a-c, [-1, 2, 4, 8])
+            check(c-a, [1, -2, -4, -8])
+            check(a*c, [2, 4, 8, 16])
+            check(c*a, [2, 4, 8, 16])
+            check(a/c, [0.5, 1, 2, 4])
+            check(c/a, [2, -4, 0, 0])
+            check(algebra.min(a, c), [1, 2, 4, 8])
+            check(algebra.max(c, a), [2, 0, 0, 0])
+
+        t = graded.variable(zero, 3)
+        check(algebra.pow(t, 3), [0, 0, 0, 1])
+        check(t**0, [1, 0, 0, 0])
+        check(algebra.pow(a, -1), [1, -2, 0, 0])
+        check(algebra.nul(a), [0, 0, 0, 0])
+        check(algebra.hlf(a), [0.5, 1, 2, 4])
+        check(algebra.sqr(t), [0, 0, 1, 0])
+        check(algebra.rec(a), [1, -2, 0, 0])
+        check(algebra.sqrt(jet([1, 2, 1, 0])), [1, 1, 0, 0])
+        check(builtins.abs(-a), [1, 2, 4, 8])
+        check(algebra.min(a, b), [1, 2, 4, 8])
+        check(algebra.max(a, b), [2, -1, 1, 0])
+        check(algebra.cos(graded.constant(zero, 3)), [1, 0, 0, 0])
+        check(algebra.exp(graded.constant(zero, 3)), [1, 0, 0, 0])
+        check(algebra.log(graded.constant(one, 3)), [0, 0, 0, 0])
+
+        # Independent nonlinear coefficients where all expected values are exact.
+        nonlinear = jet([0, 0, 1, 0])
+        check(algebra.sin(nonlinear), [0, 0, 1, 0])
+        check(algebra.tan(nonlinear), [0, 0, 1, 0])
+        check(algebra.tanh(nonlinear), [0, 0, 1, 0])
+        check(algebra.asin(nonlinear), [0, 0, 1, 0])
+        check(algebra.atan(nonlinear), [0, 0, 1, 0])
+        check(algebra.sigmoid(nonlinear), [0.5, 0, 0.25, 0])
+        s, c = algebra.sincos(nonlinear)
+        check(s, [0, 0, 1, 0])
+        check(c, [1, 0, 0, 0])
+        check(algebra.antiderivative(jet([2, 4, 6]), one), [1, 2, 2, 2])
+
+        # Incremental APIs append one coefficient; input can be complete or streamed.
+        r = graded(precision)
+        partial = graded(precision)
+        streamed = graded(precision)
+        for k, coefficient in enumerate(nonlinear.coefficients()):
+            partial.append(coefficient)
+            r.append_sin(nonlinear)
+            streamed.append_sin(partial)
+            assert len(r) == len(streamed) == k+1
+        check(r, [0, 0, 1, 0])
+        check(streamed, [0, 0, 1, 0])
+        product = graded(precision)
+        for k in range(len(a)):
+            product.append_mul(a, b)
+            assert len(product) == k+1
+        check(product, [2, 3, 7, 14])
+        with pytest.raises(ValueError):
+            product.append_mul(a, b)
+        check(product, [2, 3, 7, 14])
+        p = graded(precision)
+        for k in range(len(t)):
+            p.append_pow(t, 3)
+            assert len(p) == k+1
+        check(p, [0, 0, 0, 1])
+        integral = graded(one)
+        integrand = jet([2, 4, 6])
+        for k in range(len(integrand)):
+            integral.append_antiderivative(integrand)
+        check(integral, [1, 2, 2, 2])
+
+        # Access, mutation and invalid inputs.
+        copy = graded(a)
+        copy[-1] = zero
+        check(copy, [1, 2, 4, 0])
+        check(a, [1, 2, 4, 8])
+        assert len(list(a)) == 4
+        with pytest.raises(IndexError):
+            a[len(a)]
+        with pytest.raises(ValueError):
+            graded([])
+        with pytest.raises(ValueError):
+            graded(precision).degree()
+        with pytest.raises(ValueError):
+            graded.variable(zero, 0)
+        with pytest.raises(ValueError):
+            a+graded(one)
+        with pytest.raises(RuntimeError):
+            algebra.abs(t)
+        with pytest.raises(RuntimeError):
+            algebra.min(a, a)
+        failed = graded(precision)
+        with pytest.raises(RuntimeError):
+            failed.append_abs(t)
+        assert len(failed) == 0
+        if number in (FloatDPBounds, FloatMPBounds):
+            uncertain = graded.variable(number({-1: 1}, precision), 3)
+            with pytest.raises(RuntimeError):
+                algebra.abs(uncertain)
+            with pytest.raises(RuntimeError):
+                algebra.max(uncertain, zero)

@@ -2349,3 +2349,29 @@ No previous tests removed. FiniteSeries uses a C++ compile-time degree;
 its Python exposure policy, Graded and fixed differential bindings and
 tutorials remain separate increments. No Gitlinks, workflows, local
 build or apply-format changes.
+
+## 2026-12-19 — EOP-21: scalar Graded bindings in Python
+
+EOP-20 58ea9cf passed all five functional workflows (18/18 jobs);
+Format remains deferred to the maintainer's Algebra checkpoint.
+Expose Graded for DP/MP bounds and approximations in a separate
+binding translation unit. Provide typed coefficient construction,
+constant/variable factories, empty prefixes at explicit precision,
+checked indexing, coefficient copies, append and precision access.
+Expose all unary elementary operations, signed powers, binary arithmetic,
+strict lattice selection, native/generic scalar arithmetic in both
+orders, sincos and antiderivative. Python operators and module functions
+return complete jets; do not bind C++ closure expressions or incremental
+compound operators as Python arithmetic. Explicit append_<operation>
+methods invoke the one-coefficient C++ recurrences instead. Check
+lengths, precision, exhaustion and index bounds at the Python boundary.
+Reserve the maximum DegreeType degree in Python to avoid wraparound in
+existing C++ inclusive loops; this is a binding boundary limitation.
+
+Test four scalar families with independent exact coefficients, eager and
+streamed computation, signed power, mixed operations, degree zero,
+nonlinear elementary functions, integration, copy independence, invalid
+inputs and strict branch rejection without mutation. No previous tests
+removed. Graded<Differential<X>> is not exposed by this scalar binding;
+fixed differential bindings, FiniteSeries policy and tutorial alignment
+remain open. No Gitlinks, workflows, local build or apply-format changes.

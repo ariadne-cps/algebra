@@ -30,6 +30,7 @@ void spectral_submodule(pybind11::module& module);
 void matrix_functions_submodule(pybind11::module& module);
 void polynomial_submodule(pybind11::module& module);
 void differentiation_submodule(pybind11::module& module);
+void graded_submodule(pybind11::module& module);
 
 void algebra_module(pybind11::module& module) {
     algebra_submodule(module);
@@ -38,4 +39,5 @@ void algebra_module(pybind11::module& module) {
     matrix_functions_submodule(module);
     polynomial_submodule(module);
     differentiation_submodule(module);
+    graded_submodule(module);
 }
