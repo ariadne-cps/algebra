@@ -1287,6 +1287,40 @@ int main(int argc, char** argv) {
         check(FloatDPApproximation(2, dp));
         check(FloatMPApproximation(2, MultiplePrecision(128u)));
     });
+    suite.add("fixed differential multi-index access", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using X = Bounds<F>;
+            const auto pr = zero_value.precision();
+            const X value(7, pr);
+            const Covector<X> gradient({X(2, pr), X(3, pr), X(4, pr)});
+            Matrix<X> half_hessian(3u, 3u, X(zero_value));
+            half_hessian[0u][0u] = 5;
+            half_hessian[2u][2u] = 6;
+            half_hessian[0u][2u] = 8;
+            half_hessian[2u][0u] = 8;
+            const FirstDifferential<X> first(value, gradient);
+            const SecondDifferential<X> second(value, gradient, half_hessian);
+            const auto equal = [&](const X& actual, Int expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, actual == X(expected, pr));
+            };
+            equal(first[MultiIndex({0u, 0u, 0u})], 7);
+            equal(first[MultiIndex({1u, 0u, 0u})], 2);
+            equal(first[MultiIndex({0u, 1u, 0u})], 3);
+            equal(first[MultiIndex({0u, 0u, 1u})], 4);
+            equal(second[MultiIndex({0u, 0u, 0u})], 7);
+            equal(second[MultiIndex({0u, 0u, 1u})], 4);
+            equal(second[MultiIndex({2u, 0u, 0u})], 5);
+            equal(second[MultiIndex({0u, 0u, 2u})], 6);
+            // Preserve the established stored half-Hessian entry convention.
+            equal(second[MultiIndex({1u, 0u, 1u})], 8);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)first[MultiIndex({0u, 0u})]);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)first[MultiIndex({2u, 0u, 0u})]);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)second[MultiIndex({0u, 0u})]);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)second[MultiIndex({0u, 0u, 3u})]);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     suite.add("differential smooth branches", [](Ariadne::Testing::Context& ctx) {
         test_differential_smooth_branches<FloatDP>(ctx, dp);
         test_differential_smooth_branches<FloatMP>(ctx, MultiplePrecision(128u));

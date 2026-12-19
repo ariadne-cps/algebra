@@ -88,5 +88,9 @@ def test_fixed_differential_bindings(number, generic, precision):
                 assert isinstance(x.hessian(), number) if cls is uni else x.hessian().row_size() == 2
             with pytest.raises(RuntimeError):
                 algebra.min(x, x)
+        v = multi.variable(2, one, 1)
+        assert isinstance(v[MultiIndex((0, 1))], number)
+        with pytest.raises(IndexError):
+            v[MultiIndex((0,))]
         with pytest.raises(IndexError):
             multi.variable(2, one, 2)

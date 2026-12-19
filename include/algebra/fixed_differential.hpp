@@ -30,6 +30,7 @@
 #define ARIADNE_FIXED_DIFFERENTIAL_HPP
 
 #include <map>
+#include <stdexcept>
 
 #include "algebra/expansion.hpp"
 #include "algebra/fixed_univariate_differential.hpp"
@@ -285,18 +286,19 @@ class FirstDifferential
     const X& operator[](const SizeType& j) const { return this->_gradient[j]; }
     //! \brief The coefficient of \f$x^a\f$ i.e. \f$\prod x_j^{a_j}\f$.
     const X& operator[](const MultiIndex& a) const {
-        ARIADNE_ASSERT_MSG(a.number_of_variables() == this->argument_size(), " d=" << *this << ", a=" << a);
-        if (a.degree() == 0) {
+        if (a.number_of_variables() != this->argument_size() || a.degree() > this->degree()) {
+            throw std::out_of_range("multi-index outside fixed differential shape");
+        }
+        if (a.degree() == 0u) {
             return this->_value;
-        } else if (a.degree() == 1) {
-            for (SizeType j = 0; j != this->argument_size(); ++j) {
-                if (a[j] == 1) {
+        } else if (a.degree() == 1u) {
+            for (SizeType j = 0u; j < this->argument_size(); ++j) {
+                if (a[j] == 1u) {
                     return this->_gradient[j];
                 }
             }
-        } else {
-            ARIADNE_ASSERT_MSG(a.degree() <= 1u, " d=" << *this << ", a=" << a);
         }
+        throw std::out_of_range("invalid fixed differential multi-index");
     }
 
     //! \brief Set the coefficient of the constant term to \a c.
@@ -754,31 +756,33 @@ class SecondDifferential
     const X& operator[](const SizeType& j) const { return this->_gradient[j]; }
     //! \brief The coefficient of \f$x^a\f$ i.e. \f$\prod x_j^{a_j}\f$.
     const X& operator[](const MultiIndex& a) const {
-        ARIADNE_ASSERT_MSG(a.number_of_variables() == this->argument_size(), " d=" << *this << ", a=" << a);
-        if (a.degree() == 0) {
+        if (a.number_of_variables() != this->argument_size() || a.degree() > this->degree()) {
+            throw std::out_of_range("multi-index outside fixed differential shape");
+        }
+        if (a.degree() == 0u) {
             return this->_value;
-        } else if (a.degree() == 1) {
-            for (SizeType j = 0; j != this->argument_size(); ++j) {
-                if (a[j] == 1) {
+        } else if (a.degree() == 1u) {
+            for (SizeType j = 0u; j < this->argument_size(); ++j) {
+                if (a[j] == 1u) {
                     return this->_gradient[j];
                 }
             }
-        } else if (a.degree() == 2) {
-            SizeType j1 = 0;
-            while (a[j1] == 0) {
-                ++j1;
-            }
-            SizeType j2 = j1;
-            if (a[j2] == 1) {
-                ++j2;
-                while (a[j2] == 0) {
-                    ++j2;
+        } else if (a.degree() == 2u) {
+            for (SizeType j = 0u; j < this->argument_size(); ++j) {
+                if (a[j] == 2u) {
+                    return this->_half_hessian[j][j];
+                }
+                if (a[j] == 1u) {
+                    for (SizeType k = j + 1u; k < this->argument_size(); ++k) {
+                        if (a[k] == 1u) {
+                            return this->_half_hessian[j][k];
+                        }
+                    }
+                    break;
                 }
             }
-            return this->_half_hessian[j1][j2];
-        } else {
-            ARIADNE_ASSERT_MSG(a.degree() <= 2, " d=" << *this << ", a=" << a);
         }
+        throw std::out_of_range("invalid fixed differential multi-index");
     }
 
     //! \brief Set the coefficient of the constant term to \a c.

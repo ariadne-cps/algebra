@@ -2437,3 +2437,24 @@ no duplication of C++ numerical tests. Fixed vector specializations and
 Graded<Differential<X>> require separate audit, FiniteSeries policy and
 tutorials remain open. No Gitlinks, workflows, local build or apply-format
 changes.
+
+## 2026-12-19 — EOP-25: total fixed differential multi-index access
+
+EOP-24 168f4ff passed Coverage and Sanitizers (4/18 functional jobs),
+but all 14 platform builds failed. The maintainer's AppleClang log
+identifies eight -Wreturn-type errors at fixed_differential.hpp:300
+and :782, instantiated by the new Python MultiIndex accessors for
+both fixed multivariate orders and four scalar families. Replace
+assert-only invalid-index paths with explicit std::out_of_range
+and use bounded scans for quadratic indices. All control paths now
+return a reference or throw; dimension and degree checks remain
+active even in Release. Preserve valid-index reference semantics,
+including the existing stored half-Hessian entry for mixed indices;
+this commit does not redefine the mixed Taylor coefficient convention.
+
+Add DP/MP128 C++ regression for constant, linear, pure quadratic,
+mixed stored entries, invalid dimension and degree. Python receives
+only a representative indexing/exception smoke check. No existing
+tests removed, no warning suppression, no Gitlinks or workflows
+changed. Other compiler diagnostics not available; full functional
+gate remains pending. No local build or apply-format.
