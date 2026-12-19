@@ -2323,3 +2323,29 @@ updates and empty-input rejection. No existing tests removed. Downstream
 ProcedureDetail exclusions remain for the Function gate; Python parity
 and tutorials remain separate increments. No Gitlinks, workflows, local
 build or apply-format changes.
+
+## 2026-12-19 — EOP-20: Python Series and dynamic differential operations
+
+EOP-19 5636192 passed all five functional workflows (18/18 jobs);
+Format remains deferred to the maintainer's Algebra checkpoint.
+The pinned Numeric define_transcendental helper already exports the
+smooth unary functions and signed pow, while define_arithmetic and
+mixed arithmetic export Python binary operators. It does not expose
+strict Min/Max/Abs for differential objects. Add a reusable local
+binding helper for these operations, including native and generic
+scalar operands in either order and Python's abs protocol. Apply it
+to the two dynamic differential families. The underlying C++ branch
+semantics and numerical algorithms remain unchanged.
+
+Complete the four lazy Series bindings with nul, pos, neg, hlf, sqr,
+signed pow and abs factories; retain reciprocal and add rec alias.
+Use a wide loop index for coefficients to avoid unsigned DegreeType
+wraparound at the largest degree. Test independent exact coefficients
+including zero and negative powers, strict Abs domains, cached prefix
+length and both DP/MP approximate/validated families. Test differential
+branch selection with nontrivial gradient and curvature, both operand
+orders and generic/native constants, exact ties and uncertain centres.
+No previous tests removed. FiniteSeries uses a C++ compile-time degree;
+its Python exposure policy, Graded and fixed differential bindings and
+tutorials remain separate increments. No Gitlinks, workflows, local
+build or apply-format changes.

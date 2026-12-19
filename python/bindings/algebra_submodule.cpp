@@ -147,6 +147,14 @@ pybind11::class_<Series<X>>
     const std::string name = python_template_class_name<X>("Series");
     pybind11::class_<S> series_class(module, name.c_str());
 
+    series_class.def_static("nul", [](const X& c) { return S(Nul(), c); });
+    series_class.def_static("pos", [](const X& c) { return S(Pos(), c); });
+    series_class.def_static("neg", [](const X& c) { return S(Neg(), c); });
+    series_class.def_static("hlf", [](const X& c) { return S(Hlf(), c); });
+    series_class.def_static("sqr", [](const X& c) { return S(Sqr(), c); });
+    series_class.def_static("pow", [](const X& c, Int n) { return S(Pow(), c, n); });
+    series_class.def_static("abs", [](const X& c) { return S(Abs(), c); });
+    series_class.def_static("rec", [](const X& c) { return S(Rec(), c); });
     series_class.def_static("reciprocal", [](const X& c) { return S(Rec(), c); });
     series_class.def_static("sqrt", [](const X& c) { return S(Sqrt(), c); });
     series_class.def_static("exp", [](const X& c) { return S(Exp(), c); });
@@ -164,8 +172,8 @@ pybind11::class_<Series<X>>
     series_class.def("__getitem__", [](const S& s, DegreeType d) { return X(s[d]); });
     series_class.def("coefficients", [](const S& s, DegreeType d) {
         pybind11::list result;
-        for (DegreeType i = 0; i <= d; ++i) {
-            result.append(pybind11::cast(s[i]));
+        for (SizeType i = 0u; i <= static_cast<SizeType>(d); ++i) {
+            result.append(pybind11::cast(s[static_cast<DegreeType>(i)]));
         }
         return result;
     });

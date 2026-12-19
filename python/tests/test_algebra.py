@@ -2,6 +2,8 @@
 
 import builtins
 
+import pytest
+
 from pyariadne_algebra import *
 
 
@@ -108,3 +110,56 @@ def test_inverse_circular_series():
         else:
             assert builtins.abs(a[3].raw().get_d() - 1 / 6) < 1e-14
             assert builtins.abs(b[3].raw().get_d() + 1 / 6) < 1e-14
+
+
+def test_basic_and_integer_power_series():
+    for number, series, raw, precision in (
+        (FloatDPApproximation, FloatDPApproximationSeries, FloatDP, DoublePrecision()),
+        (FloatMPApproximation, FloatMPApproximationSeries, FloatMP, MultiplePrecision(128)),
+        (FloatDPBounds, FloatDPBoundsSeries, FloatDP, DoublePrecision()),
+        (FloatMPBounds, FloatMPBoundsSeries, FloatMP, MultiplePrecision(128)),
+    ):
+        def check(actual, expected):
+            assert type(actual) is number
+            point = raw(exact(expected), precision)
+            if number in (FloatDPBounds, FloatMPBounds):
+                assert actual.lower().raw() == point == actual.upper().raw()
+            else:
+                assert actual.raw() == point
+
+        zero = number(0, precision)
+        positive = number(2, precision)
+        negative = number(-2, precision)
+        for expansion, expected in (
+            (series.nul(positive), [0, 0, 0, 0]),
+            (series.pos(positive), [2, 1, 0, 0]),
+            (series.neg(positive), [-2, -1, 0, 0]),
+            (series.hlf(positive), [1, 0.5, 0, 0]),
+            (series.sqr(negative), [4, -4, 1, 0]),
+            (series.abs(negative), [2, -1, 0, 0]),
+            (series.abs(positive), [2, 1, 0, 0]),
+            (series.pow(negative, 3), [-8, 12, -6, 1]),
+            (series.pow(positive, -2), [0.25, -0.25, 0.1875, -0.125]),
+            (series.rec(positive), [0.5, -0.25, 0.125, -0.0625]),
+            (series.reciprocal(positive), [0.5, -0.25, 0.125, -0.0625]),
+        ):
+            coefficients = expansion.coefficients(3)
+            assert len(coefficients) == len(expected)
+            for k, point in enumerate(expected):
+                check(coefficients[k], point)
+                check(expansion[k], point)
+            # Requesting a shorter prefix after a longer one is still exact in length.
+            assert len(expansion.coefficients(1)) == 2
+
+        for exponent in (0, 1, 2, 5, 9):
+            expansion = series.pow(zero, exponent)
+            for k, coefficient in enumerate(expansion.coefficients(7)):
+                check(coefficient, 1 if k == exponent else 0)
+
+        with pytest.raises(RuntimeError):
+            series.abs(zero).coefficients(3)
+
+        if number in (FloatDPBounds, FloatMPBounds):
+            for interval in ({-1: 1}, {-1: 0}, {0: 1}):
+                with pytest.raises(RuntimeError):
+                    series.abs(number(interval, precision))[0]
