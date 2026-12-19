@@ -94,3 +94,28 @@ def test_fixed_differential_bindings(number, generic, precision):
             v[MultiIndex((0,))]
         with pytest.raises(IndexError):
             multi.variable(2, one, 2)
+
+
+@pytest.mark.parametrize("number, precision", (
+    (FloatDPBounds, DoublePrecision()),
+    (FloatMPBounds, MultiplePrecision(128)),
+    (FloatDPApproximation, DoublePrecision()),
+    (FloatMPApproximation, MultiplePrecision(128)),
+))
+def test_fixed_differential_vectors(number, precision):
+    for order, family in ((1, "FirstDifferential"), (2, "SecondDifferential")):
+        scalar = getattr(algebra, number.__name__ + family)
+        vector = getattr(algebra, number.__name__ + family + "Vector")
+        x = scalar.variable(2, number(1, precision), 0)
+        y = scalar.variable(2, number(2, precision), 1)
+        v = vector([x, y])
+        assert len(v) == v.result_size() == v.argument_size() == 2
+        assert v.degree() == order
+        assert isinstance(v[0], scalar)
+        v[0] = y
+        assert v.value().size() == 2
+        assert v.jacobian().row_size() == 2
+        assert isinstance(vector.variables(v.value()), vector)
+        assert len(vector(0, 2, precision)) == 0
+        with pytest.raises(IndexError):
+            v[2]

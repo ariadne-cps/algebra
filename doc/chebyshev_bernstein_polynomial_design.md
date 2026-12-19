@@ -2458,3 +2458,27 @@ only a representative indexing/exception smoke check. No existing
 tests removed, no warning suppression, no Gitlinks or workflows
 changed. Other compiler diagnostics not available; full functional
 gate remains pending. No local build or apply-format.
+
+## 2026-12-19 — EOP-26: fixed differential vectors
+
+EOP-25 3b02408 passed all five functional workflows (18/18 jobs);
+Format remains deferred to the maintainer's Algebra checkpoint.
+Audit the public Vector<FirstDifferential<X>> and Vector<SecondDifferential<X>>
+specializations: they expose value and Jacobian and are useful in Python
+alongside the dynamic vector representation. Expose both fixed vector
+families for DP/MP bounds and approximations, with precision-aware empty
+and sized constructors, list construction, checked component copies and
+replacement, shape and degree, value/Jacobian and independent variables.
+Do not add vector arithmetic or composition not implemented in the fixed
+vector C++ API. Fix the second-order vector degree (was incorrectly one),
+the first-order vector constructor characteristics, both value() methods
+constructing coefficients without precision, and both const-qualified
+mutating set() methods. Add targeted C++ vector regressions for DP/MP
+bounds, including empty vectors, and compact Python binding smoke tests.
+
+FiniteSeries is a C++ compile-time storage choice; the Python lazy Series
+already provides a runtime-length coefficient prefix with the same unary
+operations. Do not generate arbitrary degree-specific Python classes.
+Composite Graded<Differential<X>> is not equivalent to scalar Graded and
+needs a separate audit of supported recurrences before exposing it.
+No Gitlinks, workflows, local build or apply-format changes.

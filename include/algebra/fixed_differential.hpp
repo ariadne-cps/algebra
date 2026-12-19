@@ -550,7 +550,10 @@ class Vector<FirstDifferential<X>>
     typedef X ScalarType;
 
     /** @brief Construct a \c Vector from rs, as. */
-    Vector(SizeType rs, SizeType as) : _chars(as), _ary(rs, FirstDifferential<X>(as)) {}
+    template<class... PRS>
+        requires Constructible<X, Nat, PRS...>
+    Vector(SizeType rs, SizeType as, PRS... prs)
+        : _chars(as, prs...), _ary(rs, FirstDifferential<X>(as, prs...)) {}
     /** @brief Construct a \c Vector from rs, d. */
     Vector(SizeType rs, const FirstDifferential<X>& d) : _chars(d), _ary(rs, d) {
         for (SizeType i = 0; i != rs; ++i) {
@@ -558,7 +561,7 @@ class Vector<FirstDifferential<X>>
         }
     }
     /** @brief Construct a \c Vector from rs, p. */
-    Vector(SizeType rs, const FirstDifferential<X>* p) : _chars(p[0]), _ary(rs, FirstDifferential<X>(p[0].argument_size())) {
+    Vector(SizeType rs, const FirstDifferential<X>* p) : _chars(p[0]), _ary(rs, FirstDifferential<X>(p[0].argument_size(), p[0].zero_coefficient())) {
         for (SizeType i = 0; i != rs; ++i) {
             (*this)[i] = p[i];
         }
@@ -586,7 +589,7 @@ class Vector<FirstDifferential<X>>
     /** @brief Return the element at the specified index. */
     FirstDifferential<X>& at(SizeType i) { return _ary[i]; }
     /** @brief Replace the selected value. */
-    Void set(SizeType i, const FirstDifferential<X>& d) const { _ary[i] = d; }
+    Void set(SizeType i, const FirstDifferential<X>& d) { _ary[i] = d; }
     /** @brief Return the selected element or component. */
     const FirstDifferential<X>& operator[](SizeType i) const { return _ary[i]; }
     /** @brief Return the selected element or component. */
@@ -603,7 +606,7 @@ class Vector<FirstDifferential<X>>
 
     /** @brief Return the stored value. */
     Vector<X> value() const {
-        Vector<X> r(this->result_size());
+        Vector<X> r(this->result_size(), this->_chars.zero_coefficient());
         for (SizeType i = 0; i != r.size(); ++i) {
             r[i] = (*this)[i].value();
         }
@@ -1073,7 +1076,7 @@ class Vector<SecondDifferential<X>>
     /** @brief Return the number of scalar arguments. */
     SizeType argument_size() const { return this->_chars.argument_size(); }
     /** @brief Return the polynomial or expansion degree. */
-    DegreeType degree() const { return 1u; }
+    DegreeType degree() const { return 2u; }
     /** @brief Return a zero with the element characteristics. */
     SecondDifferential<X> zero_element() const {
         return SecondDifferential<X>(this->argument_size(), this->_chars.zero_coefficient());
@@ -1088,7 +1091,7 @@ class Vector<SecondDifferential<X>>
     /** @brief Return the element at the specified index. */
     SecondDifferential<X>& at(SizeType i) { return _ary[i]; }
     /** @brief Replace the selected value. */
-    Void set(SizeType i, const SecondDifferential<X>& d) const { _ary[i] = d; }
+    Void set(SizeType i, const SecondDifferential<X>& d) { _ary[i] = d; }
     /** @brief Return the selected element or component. */
     const SecondDifferential<X>& operator[](SizeType i) const { return _ary[i]; }
     /** @brief Return the selected element or component. */
@@ -1099,7 +1102,7 @@ class Vector<SecondDifferential<X>>
 
     /** @brief Return the stored value. */
     Vector<X> value() const {
-        Vector<X> r(this->result_size());
+        Vector<X> r(this->result_size(), this->_chars.zero_coefficient());
         for (SizeType i = 0; i != r.size(); ++i) {
             r[i] = (*this)[i].value();
         }

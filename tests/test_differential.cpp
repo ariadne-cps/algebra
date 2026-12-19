@@ -1321,6 +1321,39 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("fixed differential vector characteristics", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using X = Bounds<F>;
+            const auto pr = zero_value.precision();
+            const Vector<X> point({X(2, pr), X(3, pr)});
+            const auto exercise = [&]<class D>(const D& sample) {
+                using DV = Vector<D>;
+                const auto variables = D::variables(point);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, variables.degree(), sample.degree());
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, variables.argument_size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, variables.result_size(), 2u);
+                const auto values = variables.value();
+                const auto jac = variables.jacobian();
+                for (SizeType i = 0u; i < 2u; ++i) {
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, values[i].precision(), pr);
+                    ARIADNE_TESTING_PROVE_CTX(ctx, values[i] == point[i]);
+                    for (SizeType k = 0u; k < 2u; ++k) {
+                        ARIADNE_TESTING_PROVE_CTX(ctx, jac[i][k] == X(i == k ? 1 : 0, pr));
+                    }
+                }
+                DV v(2u, 2u, pr);
+                v.set(0u, variables[1u]);
+                ARIADNE_TESTING_PROVE_CTX(ctx, v.value()[0u] == point[1u]);
+                ARIADNE_TESTING_PROVE_CTX(ctx, v.value()[1u] == X(0, pr));
+                DV empty(0u, 2u, pr);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty.value().size(), 0u);
+            };
+            exercise(FirstDifferential<X>::constant(2u, point[0u]));
+            exercise(SecondDifferential<X>::constant(2u, point[0u]));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     suite.add("differential smooth branches", [](Ariadne::Testing::Context& ctx) {
         test_differential_smooth_branches<FloatDP>(ctx, dp);
         test_differential_smooth_branches<FloatMP>(ctx, MultiplePrecision(128u));

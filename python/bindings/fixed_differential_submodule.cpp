@@ -71,10 +71,65 @@ void export_fixed_multivariate(pybind11::module& module, const char* family) {
     module.def("compose", [](const U& f, const D& g) { return compose(f, g); });
 }
 
+/** @brief Export a vector of fixed-order jets with consistent characteristics. */
+template<class D, class X>
+void export_fixed_vector(pybind11::module& module, const char* family) {
+    using DV = Vector<D>;
+    using PR = typename X::PrecisionType;
+    const auto name = python_template_class_name<X>(family);
+    pybind11::class_<DV> cls(module, name.c_str());
+    cls.def(pybind11::init<DV>());
+    cls.def(pybind11::init<SizeType, SizeType, PR>(), pybind11::arg("result_size"),
+            pybind11::arg("argument_size"), pybind11::arg("precision"));
+    cls.def(pybind11::init([](const List<D>& entries) {
+        if (entries.size() == 0u) {
+            throw pybind11::value_error("empty list requires explicit vector characteristics");
+        }
+        const D& first = entries[0];
+        DV result(entries.size(), first);
+        for (SizeType i = 0u; i < entries.size(); ++i) {
+            if (entries[i].argument_size() != first.argument_size() ||
+                entries[i].value().precision() != first.value().precision()) {
+                throw pybind11::value_error("differential vector characteristics must match");
+            }
+            result.set(i, entries[i]);
+        }
+        return result;
+    }), pybind11::arg("entries"));
+    cls.def("__len__", &DV::size);
+    cls.def("size", &DV::size);
+    cls.def("result_size", &DV::result_size);
+    cls.def("argument_size", &DV::argument_size);
+    cls.def("degree", &DV::degree);
+    cls.def("value", &DV::value);
+    cls.def("jacobian", &DV::jacobian);
+    cls.def("__getitem__", [](const DV& v, SizeType i) {
+        if (i >= v.size()) {
+            throw pybind11::index_error("differential vector index out of range");
+        }
+        return D(v[i]);
+    });
+    cls.def("__setitem__", [](DV& v, SizeType i, const D& d) {
+        if (i >= v.size()) {
+            throw pybind11::index_error("differential vector index out of range");
+        }
+        if (d.argument_size() != v.argument_size() ||
+            d.value().precision() != v[i].value().precision()) {
+            throw pybind11::value_error("differential vector characteristics must match");
+        }
+        v.set(i, d);
+    });
+    cls.def_static("variables", &D::variables);
+    module.def("value", [](const DV& v) { return v.value(); });
+    module.def("jacobian", [](const DV& v) { return v.jacobian(); });
+}
+
 template<class X>
 void export_fixed_multivariate_family(pybind11::module& module) {
     export_fixed_multivariate<FirstDifferential<X>, UnivariateFirstDifferential<X>, X>(module, "FirstDifferential");
     export_fixed_multivariate<SecondDifferential<X>, UnivariateSecondDifferential<X>, X>(module, "SecondDifferential");
+    export_fixed_vector<FirstDifferential<X>, X>(module, "FirstDifferentialVector");
+    export_fixed_vector<SecondDifferential<X>, X>(module, "SecondDifferentialVector");
 }
 
 } // namespace
