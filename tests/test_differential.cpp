@@ -1107,9 +1107,19 @@ void test_fixed_differential_chain_rules(Ariadne::Testing::Context& ctx, typenam
     label(composed_uni_second, "D<R1,2>");
 
     // A branch choice may not silently change the number of variables.
+    const auto other_first_shape = FirstDifferential<X>::constant(1u, three);
     const auto other_shape = SecondDifferential<X>::constant(1u, three);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(composed_first, other_first_shape));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(composed_first, other_first_shape));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(composed_second, other_shape));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(composed_second, other_shape));
+
+    // Both constructors require an entire square half-Hessian of the
+    // same dimension as the gradient.
+    for (const auto& malformed: {Matrix<X>(1u, 2u, zero), Matrix<X>(2u, 1u, zero)}) {
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)SecondDifferential<X>(three, gradient, malformed));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)SecondDifferential<X>(three, gradient, malformed, SeriesTag()));
+    }
 
     composed_first.clear();
     composed_second.clear();

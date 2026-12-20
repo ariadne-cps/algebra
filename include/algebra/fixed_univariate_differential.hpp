@@ -266,12 +266,10 @@ struct AlgebraOperations<UnivariateFirstDifferential<X>, X> {
 
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateFirstDifferential<X> apply(Min, const UnivariateFirstDifferential<X>& x1, const UnivariateFirstDifferential<X>& x2) {
-        ARIADNE_ASSERT_MSG(x1.argument_size() == x2.argument_size(), "x1=" << x1 << " x2=" << x2);
         return DifferentialBranchDetail::minimum(x1, x2);
     }
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateFirstDifferential<X> apply(Max, const UnivariateFirstDifferential<X>& x1, const UnivariateFirstDifferential<X>& x2) {
-        ARIADNE_ASSERT_MSG(x1.argument_size() == x2.argument_size(), "x1=" << x1 << " x2=" << x2);
         return DifferentialBranchDetail::maximum(x1, x2);
     }
     /** @brief Apply the supplied operation to the operands. */
@@ -636,12 +634,10 @@ struct AlgebraOperations<UnivariateSecondDifferential<X>, X> {
 
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateSecondDifferential<X> apply(Min, const UnivariateSecondDifferential<X>& x1, const UnivariateSecondDifferential<X>& x2) {
-        ARIADNE_ASSERT_MSG(x1.argument_size() == x2.argument_size(), "x1=" << x1 << " x2=" << x2);
         return DifferentialBranchDetail::minimum(x1, x2);
     }
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateSecondDifferential<X> apply(Max, const UnivariateSecondDifferential<X>& x1, const UnivariateSecondDifferential<X>& x2) {
-        ARIADNE_ASSERT_MSG(x1.argument_size() == x2.argument_size(), "x1=" << x1 << " x2=" << x2);
         return DifferentialBranchDetail::maximum(x1, x2);
     }
     /** @brief Apply the supplied operation to the operands. */
