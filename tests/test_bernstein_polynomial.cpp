@@ -1610,6 +1610,8 @@ void test_contained_affine_restriction(Testing::Context& ctx, PrecisionType<X> p
     }
     const U identity = power.affine_restrict(zero_value, one);
     const U collapsed = power.affine_restrict(quarter, zero_value);
+    const U restricted_constant = U::constant(0u, -one).affine_restrict(quarter, half);
+    ctx.check([&] { return restricted_constant.degree() == 0u && restricted_constant.precision() == precision && same(restricted_constant[0u], -one); }, "contained restriction preserves the degree-zero coefficient");
     const auto halves = power.subdivide(half);
     const U prefix = power.affine_restrict(zero_value, half);
     const U suffix = power.affine_restrict(half, half);
@@ -1658,6 +1660,10 @@ void test_contained_affine_restriction(Testing::Context& ctx, PrecisionType<X> p
     check_general(three_quarters, half);
     if constexpr (Same<X, FloatBounds<PrecisionType<X>>>) {
         check_general(X(0.25_x, 0.5_x, precision), quarter);
+        check_general(quarter, X(0.25_x, 0.5_x, precision));
+        const X uncertain_constant(1.0_x, 2.0_x, precision);
+        const U restricted_uncertain = U::constant(0u, uncertain_constant).affine_restrict(quarter, half);
+        ctx.check([&] { return same(restricted_uncertain[0u], uncertain_constant); }, "constant restriction preserves the full coefficient interval");
         U uncertain(4u, precision);
         for (SizeType i = 0u; i <= 4u; ++i) {
             uncertain.set_coefficient(i, X(1.0_x, 2.0_x, precision));
