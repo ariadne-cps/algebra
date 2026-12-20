@@ -993,6 +993,45 @@ Void test_small_and_degenerate_cases(PR precision) {
         overflow_disc[1u][0u] = pow(AX(2u, precision), 600);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate(overflow_disc).status == Status::INCONCLUSIVE);
 
+        Matrix<VX> interval_overflow_disc(2u, 2u, vzero);
+        interval_overflow_disc[0u][1u] = pow(VX(2u, precision), 600);
+        interval_overflow_disc[1u][0u] = interval_overflow_disc[0u][1u];
+        const auto uncertain_overflow = validated(interval_overflow_disc);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, uncertain_overflow.status == Status::INCONCLUSIVE && !uncertain_overflow.data);
+
+        // A triangular matrix retains its finite diagonal eigenvalues
+        // even when subtracting its two diagonal entries overflows.
+        const ExactDouble magnitude(std::ldexp(1.0, 1023));
+        const AX large_point(magnitude, precision);
+        const VX large_bounds(magnitude, precision);
+        for (const SizeType row: {0u, 1u}) {
+            const SizeType col = 1u - row;
+            Matrix<AX> triangular_point(2u, 2u, azero);
+            Matrix<VX> triangular_bounds(2u, 2u, vzero);
+            triangular_point[row][row] = large_point;
+            triangular_point[col][col] = -large_point;
+            triangular_point[row][col] = aone;
+            triangular_bounds[row][row] = large_bounds;
+            triangular_bounds[col][col] = -large_bounds;
+            triangular_bounds[row][col] = VX(-1, 1, precision);
+            const auto point_roots = approximate(triangular_point);
+            const auto bounds_roots = validated(triangular_bounds);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, point_roots.status == Status::SUCCESS && point_roots.data);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, bounds_roots.status == Status::SUCCESS && bounds_roots.data);
+            if (point_roots.data && bounds_roots.data) {
+                const auto& point = point_roots.data->eigenvalues;
+                const auto& bounds = bounds_roots.data->eigenvalues;
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, point.size() == 2u && bounds.size() == 2u);
+                if (point.size() == 2u && bounds.size() == 2u) {
+                    const AX expected[2] = {-large_point, large_point};
+                    for (SizeType i = 0u; i != 2u; ++i) {
+                        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, point[i].real_part().raw() == expected[i].raw() && point[i].imaginary_part().raw() == azero.raw());
+                        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, bounds[i].real_part().lower_raw() == expected[i].raw() && bounds[i].real_part().upper_raw() == expected[i].raw() && encloses(bounds[i].imaginary_part(), 0, precision));
+                    }
+                }
+            }
+        }
+
         // Multiplying the large off-diagonal by four first overflows;
         // the product of the two opposite scales is exactly +/-1.
         const ExactDouble near_limit(std::ldexp(1.0, 1022));

@@ -303,9 +303,21 @@ class Spectrum {
             const X& d = A[1u][1u];
             const X discriminant = detail::two_by_two_discriminant<X>(a, b, c, d, _precision);
             if (!this->_finite(discriminant)) {
-                return {Status::INCONCLUSIVE, std::nullopt};
-            }
-            if (this->_positive(discriminant)) {
+                if (!this->_zero(b) && !this->_zero(c)) {
+                    return {Status::INCONCLUSIVE, std::nullopt};
+                }
+                // A triangular matrix has exactly its diagonal spectrum,
+                // even if the diagonal difference or its square overflows.
+                const bool reverse = [&] {
+                    if constexpr (std::is_same_v<P, ValidatedTag>) {
+                        return d.upper_raw() < a.lower_raw();
+                    } else {
+                        return d.raw() < a.raw();
+                    }
+                }();
+                result.eigenvalues.emplace_back(reverse ? d : a, zero);
+                result.eigenvalues.emplace_back(reverse ? a : d, zero);
+            } else if (this->_positive(discriminant)) {
                 const auto [lower, upper] = detail::real_two_by_two_roots<P>(
                     a, b, c, d, sqrt(discriminant), _precision);
                 result.eigenvalues.emplace_back(lower, zero);
