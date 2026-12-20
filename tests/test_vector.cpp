@@ -422,5 +422,13 @@ int main(int argc, char** argv) {
         const Vector<FloatDP> w({3.0_x}, dp);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), join(v, w).size() == 3u);
     });
+    suite.add("covector subtraction requires matching dimensions", [](Ariadne::Testing::Context& ctx) {
+        const Covector<int> left({3, 5});
+        const Covector<int> right({1, 7});
+        const Covector<int> short_operand(1u, 1);
+        const auto difference = left - right;
+        ctx.check([&] { return difference.size() == 2u && difference[0u] == 2 && difference[1u] == -2; }, "matching covectors subtract componentwise");
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, static_cast<void>(short_operand - left));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
