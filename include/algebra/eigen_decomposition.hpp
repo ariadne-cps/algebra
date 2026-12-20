@@ -257,11 +257,24 @@ struct EigenDecompositionData {
     //! established by a successful eigendecomposition. The interval
     //! elimination can therefore be inconclusive even when the spectral
     //! decomposition was certified successfully. No inverse is cached.
-    //! \return A computed inverse, or no value when elimination cannot
-    //! establish a nonzero pivot. In ApproximateTag it is not certified.
+    //! \return A finite inverse, or no value when elimination cannot
+    //! establish a nonzero pivot or produces a nonfinite coefficient.
+    //! In ApproximateTag the inverse is not certified.
     std::optional<Matrix<NumericType>> inverse_eigenvector_matrix() const {
         try {
-            return inverse(eigenvectors);
+            auto result = inverse(eigenvectors);
+            for (SizeType i = 0u; i != result.row_size(); ++i) {
+                for (SizeType j = 0u; j != result.column_size(); ++j) {
+                    if constexpr (std::is_same_v<P, ValidatedTag>) {
+                        if (!finite_ordered_interval(result[i][j])) {
+                            return std::nullopt;
+                        }
+                    } else if (!is_finite(result[i][j].raw())) {
+                        return std::nullopt;
+                    }
+                }
+            }
+            return result;
         } catch (const SingularMatrixException&) {
             return std::nullopt;
         }

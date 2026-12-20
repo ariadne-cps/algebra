@@ -2096,6 +2096,54 @@ Void test_two_coupled_cyclic_blocks(PR precision) {
     check(v);
 }
 
+//! \brief A finite eigenbasis can have an inverse outside the coefficient range.
+Void test_eigenbasis_inverse_overflow() {
+    auto& ctx = AlgebraTesting::context();
+    const auto check = [&]<class P>(P) {
+        using X = FloatType<P, DoublePrecision>;
+        const auto point = [](double value) { return X(ExactDouble(value), dp); };
+        const double gap = std::ldexp(1.0, -500);
+        const auto make_triangular = [&](int exponent) {
+            Matrix<X> matrix(3u, 3u, point(0.0));
+            matrix[1u][1u] = point(gap);
+            matrix[2u][2u] = point(2.0 * gap);
+            matrix[0u][1u] = matrix[1u][2u] = point(std::ldexp(gap, exponent));
+            matrix[0u][2u] = point(-std::ldexp(gap, 2 * exponent));
+            return matrix;
+        };
+        const EigenDecomposition<P, DoublePrecision> solver(dp);
+        // The basis has unit diagonal, equal adjacent entries h, and
+        // zero in the upper corner. Inverting it puts h^2 in that corner.
+        const auto finite = solver(make_triangular(1));
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, finite.status == EigenDecompositionStatus::SUCCESS && finite.real_data());
+        const auto inverse = finite.real_data()->inverse_eigenvector_matrix();
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, inverse.has_value());
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, decide((*inverse)[0u][2u] == point(4.0)));
+
+        const auto input = make_triangular(600);
+        const auto overflow = solver(input);
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, overflow.status == EigenDecompositionStatus::SUCCESS && overflow.real_data());
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !overflow.real_data()->inverse_eigenvector_matrix());
+
+        if constexpr (std::is_same_v<P, ValidatedTag>) {
+            // Combining this block with a rotation would require a
+            // finite inverse for both blocks of the complex basis.
+            Matrix<X> mixed(5u, 5u, point(0.0));
+            for (SizeType i = 0u; i != 3u; ++i) {
+                for (SizeType j = 0u; j != 3u; ++j) {
+                    mixed[i][j] = input[i][j];
+                }
+            }
+            mixed[3u][4u] = point(-1.0);
+            mixed[4u][3u] = point(1.0);
+            const auto combined = detail::validated_independent_eigen_blocks(mixed, dp, true);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, combined.status == EigenDecompositionStatus::INCONCLUSIVE && !combined.data);
+        }
+    };
+    check(ApproximateTag{});
+    check(ValidatedTag{});
+}
+
 //! \brief Guard successful spectral results against intermediate overflow.
 Void test_eigen_intermediate_overflow() {
     using AX = FloatApproximation<DoublePrecision>;
@@ -3251,6 +3299,7 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonfinite_eigen_inputs(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonfinite_eigen_inputs(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_intermediate_overflow());
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigenbasis_inverse_overflow());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_extreme_two_by_two_triangular_eigenbasis());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_uncertain_two_by_two_pivot(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_uncertain_two_by_two_pivot(MultiplePrecision(80u)));

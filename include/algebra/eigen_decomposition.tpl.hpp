@@ -2212,9 +2212,6 @@ Ariadne::EigenDecompositionResult<ValidatedTag, PR>
             for (SizeType j = 0u; j != m; ++j) {
                 eigenvalues.emplace_back(real_data.eigenvalues[j], zero);
                 for (SizeType i = 0u; i != m; ++i) {
-                    if (!finite((*inv)[j][i])) {
-                        return {Status::INCONCLUSIVE, std::nullopt};
-                    }
                     V[component[i]][offset + j] = CX(real_data.eigenvectors[i][j], zero);
                     W[offset + j][component[i]] = CX((*inv)[j][i], zero);
                 }
