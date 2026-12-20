@@ -2511,7 +2511,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 }
                 const auto subresult = this->operator()(
                     block);
-                if (subresult.status != Status::SUCCESS || !subresult.data) {
+                if (subresult.status != Status::SUCCESS) {
                     return {Status::INCONCLUSIVE, std::nullopt};
                 }
                 for (SizeType col = 0u; col != m; ++col) {
@@ -2909,7 +2909,7 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 }
                 const auto triangular = this->operator()(
                     permuted);
-                if (triangular.status == Status::SUCCESS && triangular.data) {
+                if (triangular.status == Status::SUCCESS) {
                     // Undo the row permutation on the eigenvectors. The
                     // eigenvalues are already sorted by the triangular
                     // solver; columns must retain that ordering.
