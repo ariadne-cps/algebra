@@ -195,7 +195,7 @@ class Graded : public UniformList<A> {
     static Graded<A> constant(const A& c, DegreeType deg) {
         A z = nul(c);
         Graded<A> r(c);
-        for (DegreeType d = 1; d <= deg; ++d) {
+        for (SizeType d = 1u; d <= deg; ++d) {
             r.append(z);
         }
         return r;
@@ -206,7 +206,7 @@ class Graded : public UniformList<A> {
         A z = nul(a0);
         Graded<A> r(a0);
         r.append(z + 1);
-        for (DegreeType d = 2; d <= deg; ++d) {
+        for (SizeType d = 2u; d <= deg; ++d) {
             r.append(z);
         }
         return r;

@@ -23,6 +23,7 @@
  */
 
 #include <array>
+#include <limits>
 
 #include "algebra/differential.hpp"
 #include "algebra/graded.hpp"
@@ -252,6 +253,7 @@ class TestGraded {
 
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), apply(Pow(), Graded<X>({4.0_x, 4.0_x, 1.0_x, 0, 0, 0, 0, 0}, pr), 3), (Graded<X>({64.0_x, 192.0_x, 240.0_x, 160.0_x, 60.0_x, 12.0_x, 1.0_x, 0.0_x}, pr)));
 
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), apply(Pow(), Graded<X>::variable(X(0.0_x, pr), 7u), 6), (Graded<X>({0, 0, 0, 0, 0, 0, 1, 0}, pr)));
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), apply(Pow(), Graded<X>::variable(X(2.0_x, pr), 5u), -1), apply(Rec(), Graded<X>::variable(X(2.0_x, pr), 5u)));
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), apply(Pow(), Graded<X>::variable(X(2.0_x, pr), 5u), -6), apply(Rec(), apply(Pow(), Graded<X>::variable(X(2.0_x, pr), 5u), 6)));
     }
@@ -439,6 +441,28 @@ int main(int argc, char** argv) {
             }
             coefficient(enclosure[3u], one);
             coefficient(enclosure[4u], zero);
+            // Definite positive and negative centres use the recurrence.
+            for (const B& centre: {one, -one}) {
+                const auto definite_cube = evaluate(Graded<B>::variable(centre, 5u), 3);
+                const List<B> point{centre, B(3, pr), 3 * centre, one, zero, zero};
+                for (DegreeType k = 0u; k <= 5u; ++k) {
+                    coefficient(definite_cube[k], point[k]);
+                }
+            }
+            // The highest representable degree still fits in the coefficient container.
+            constexpr DegreeType degree_limit = std::numeric_limits<DegreeType>::max();
+            constexpr SizeType coefficient_count = SizeType(degree_limit) + 1u;
+            const auto constant = Graded<B>::constant(one, degree_limit);
+            const auto variable = Graded<B>::variable(one, degree_limit);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, constant.size(), coefficient_count);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, variable.size(), coefficient_count);
+            coefficient(constant[0u], one);
+            coefficient(constant[1u], zero);
+            coefficient(constant[degree_limit], zero);
+            coefficient(variable[0u], one);
+            coefficient(variable[1u], one);
+            coefficient(variable[degree_limit], zero);
+
             const auto inverse = evaluate(Graded<B>::variable(B(2, pr), 4u), -2);
             const List<B> inverse_expected{B(0.25_x, pr), B(-0.25_x, pr), B(0.1875_x, pr),
                                            B(-0.125_x, pr), B(0.078125_x, pr)};
@@ -491,11 +515,12 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, min(high, generic_zero)[0u].precision(), pr);
 
             // Incremental dispatch appends exactly one coefficient per call.
-            G minimum(pr), maximum(pr), absolute(pr);
+            G minimum(pr), maximum(pr), absolute(pr), positive_absolute(pr);
             for (SizeType k = 0u; k < low.size(); ++k) {
                 compute(minimum, Min{}, high, low);
                 compute(maximum, Max{}, low, high);
                 compute(absolute, Abs{}, low);
+                compute(positive_absolute, Abs{}, high);
                 ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, minimum.size(), k + 1u);
                 ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, maximum.size(), k + 1u);
                 ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, absolute.size(), k + 1u);
@@ -503,6 +528,7 @@ int main(int argc, char** argv) {
             equal(minimum, low);
             equal(maximum, high);
             equal(absolute, negative_expected);
+            equal(positive_absolute, high);
 
             const G crossing({B(F(-1, pr), F(1, pr)), one, one});
             const G touching({B(F(-1, pr), zero_value), one, one});
@@ -527,9 +553,15 @@ int main(int argc, char** argv) {
             equal(max(singleton, B(1, pr)), G(one));
 
             using A = Approximation<F>;
-            const Graded<A> approximate({A(-2, pr), A(3, pr)});
-            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, abs(approximate)[1u].raw(), F(-3, pr));
-            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, max(approximate, ApproximateNumber(0))[1u].raw(), zero_value);
+            const Graded<A> approximate_low({A(-2, pr), A(3, pr)});
+            const Graded<A> approximate_high({A(2, pr), A(-5, pr)});
+            const Graded<A> approximate_cusp({A(zero_value), A(1, pr)});
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, abs(approximate_low)[1u].raw(), F(-3, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, abs(approximate_high)[1u].raw(), F(-5, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, max(approximate_low, ApproximateNumber(0))[1u].raw(), zero_value);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, max(approximate_high, approximate_low)[1u].raw(), F(-5, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)abs(approximate_cusp));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(approximate_high, approximate_high));
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
@@ -739,18 +771,22 @@ int main(int argc, char** argv) {
             const G positive({make(2, -1), make(-3, 4), make(-5, -6)});
             equal(min(low, high), low);
             equal(max(low, high), high);
+            equal(max(high, low), high);
             equal(abs(low), positive);
             equal(abs(high), high);
             const ValidatedNumber generic_zero(0);
             equal(min(generic_zero, low), low);
             equal(max(low, generic_zero), G({make(0, 0), make(0, 0), make(0, 0)}));
             G minimum(low.characteristics()), absolute(low.characteristics());
+            G positive_absolute(high.characteristics());
             for (SizeType i = 0u; i < low.size(); ++i) {
                 compute(minimum, Min{}, low, high);
                 compute(absolute, Abs{}, low);
+                compute(positive_absolute, Abs{}, high);
             }
             equal(minimum, low);
             equal(absolute, positive);
+            equal(positive_absolute, high);
             const G cusp({make(0, 1), make(2, 3), make(4, 5)});
             D uncertain = make(0, 1);
             uncertain[MultiIndex({0u})] = X(F(-1, pr), F(1, pr));
@@ -851,7 +887,9 @@ int main(int argc, char** argv) {
             unary(Softplus{}, a, {log(unit_two), one / 2, one / 8, zero, -one / 192});
             power(a, 0, {one, zero, zero, zero, zero});
             power(a, 1, {zero, one, zero, zero, zero});
+            power(a, 2, {zero, zero, one, zero, zero});
             power(a, 3, {zero, zero, zero, one, zero});
+            power(b, 6, {one, X(6, pr), X(15, pr), X(20, pr), X(15, pr)});
             power(b, -2, {one, -unit_two, X(3, pr), X(-4, pr), X(5, pr)});
 
             binary(Add{}, a, b, {one, unit_two, zero, zero, zero});
