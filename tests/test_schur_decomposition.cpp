@@ -795,6 +795,7 @@ Void test_malformed_and_extreme_inputs(PR precision) {
     {
         const Data short_partition{Matrix<AX>::identity(2u, precision), Matrix<AX>(2u, 2u, zero), {1u}};
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !short_partition.reorder_blocks({0u}, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !short_partition.blocks_in_real_disk(zero, one, precision));
     }
     Matrix<AX> rectangular(2u, 3u, zero);
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)solver(rectangular));
@@ -911,6 +912,11 @@ Void test_malformed_and_extreme_inputs(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !good.invariant_subspace_in_real_disk(one, zero, precision));
     {
         auto bad = good;
+        bad.quasi_triangular = rectangular;
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.blocks_in_real_disk(one, AX(10u, precision), precision));
+    }
+    {
+        auto bad = good;
         bad.orthogonal = Matrix<AX>(2u, 3u, zero);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                           !bad.invariant_subspace_in_real_disk(one, AX(10u, precision), precision));
@@ -940,6 +946,15 @@ Void test_malformed_and_extreme_inputs(PR precision) {
         bad.quasi_triangular[1u][0u] = one;
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                           !bad.invariant_subspace_in_real_disk(one, AX(10u, precision), precision));
+    }
+    {
+        // The opposite signs alone are insufficient: [[1,-1],[1,5]] has real roots 3 +/- sqrt(3).
+        auto bad = good;
+        bad.block_sizes = {2u};
+        bad.quasi_triangular[0u][1u] = -one;
+        bad.quasi_triangular[1u][0u] = one;
+        bad.quasi_triangular[1u][1u] = AX(5u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !bad.blocks_in_real_disk(one, AX(10u, precision), precision));
     }
     // A disk containing no eigenvalue selects nothing.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
