@@ -1279,6 +1279,46 @@ void test_tensor_composition(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(compose(p, Vector<U>{U(precision), U(precision)}), zero_value), three);
 }
 
+//! \brief Stored zero modes do not require evaluating an overflowing substitution.
+template<class X>
+void test_sparse_composition(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    auto& ctx = AlgebraTesting::context();
+    constexpr DegreeType limit = std::numeric_limits<DegreeType>::max();
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+    const MultiIndex high_mode{limit, 0u};
+    const U scalar_inner = U::basis(limit, precision);
+    const V tensor_inner = V::basis(high_mode, precision);
+
+    // The omitted quadratic mode would require squaring the maximum-degree inner polynomial.
+    Expansion<UniIndex, X> scalar_terms(SizeOne(), precision);
+    scalar_terms.append(UniIndex(1u), one);
+    scalar_terms.append(UniIndex(2u), zero);
+    const U scalar(scalar_terms);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, scalar.degree(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, compose(scalar, scalar_inner)[limit], one);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, compose(scalar, tensor_inner)[high_mode], one);
+
+    // In s + st + 0 T_2(w), the linear factor is reused and w may have maximum degree.
+    Expansion<MultiIndex, X> tensor_terms(3u, precision);
+    tensor_terms.append(MultiIndex{1u, 0u, 0u}, one);
+    tensor_terms.append(MultiIndex{1u, 1u, 0u}, one);
+    tensor_terms.append(MultiIndex{0u, 0u, 2u}, zero);
+    const V tensor(tensor_terms);
+    const MultiIndex linear_mode{1u, 0u};
+    const U scalar_result = compose(tensor, Vector<U>{U::coordinate(precision), U::constant(two_value), scalar_inner});
+    const V tensor_result = compose(tensor, Vector<V>{V::coordinate(2u, 0u, precision), V::constant(2u, two_value), tensor_inner});
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, tensor.number_of_terms(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, scalar_result.degree(), 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, scalar_result[0u], zero);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, scalar_result[1u], X(3u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, tensor_result.number_of_terms(), 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, tensor_result[linear_mode], X(3u, precision));
+}
+
 //! \brief Check inclusion under tensor composition with uncertain coefficients.
 template<class X>
 void test_validated_tensor_composition(PrecisionType<X> precision) {
@@ -1718,19 +1758,23 @@ int main(int argc, char** argv) {
     suite.add("tensor outer composition approximate DP", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_tensor_composition<FloatDPApproximation>(dp);
+        test_sparse_composition<FloatDPApproximation>(dp);
     });
     suite.add("tensor outer composition approximate MP128", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_tensor_composition<FloatMPApproximation>(MultiplePrecision(128u));
+        test_sparse_composition<FloatMPApproximation>(MultiplePrecision(128u));
     });
     suite.add("tensor outer composition validated DP", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_tensor_composition<FloatDPBounds>(dp);
+        test_sparse_composition<FloatDPBounds>(dp);
         test_validated_tensor_composition<FloatDPBounds>(dp);
     });
     suite.add("tensor outer composition validated MP128", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_tensor_composition<FloatMPBounds>(MultiplePrecision(128u));
+        test_sparse_composition<FloatMPBounds>(MultiplePrecision(128u));
         test_validated_tensor_composition<FloatMPBounds>(MultiplePrecision(128u));
     });
     suite.add("affine restriction approximate DP", [](Ariadne::Testing::Context& ctx) {
