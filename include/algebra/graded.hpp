@@ -29,6 +29,7 @@
 #ifndef ARIADNE_GRADED_HPP
 #define ARIADNE_GRADED_HPP
 
+#include <limits>
 #include <stdexcept>
 
 #include "algebra/vector.hpp"
@@ -964,7 +965,6 @@ Void sincos_prefix(Graded<A>& s, Graded<A>& c, const Graded<A>& a, DegreeType d)
     // f[n+1](t)=df[n](t)/dt, s[n+1]=ds[n](t)/dt, c[n+1]=dc[n](t)/dt
     // Then s[n]=+Sum_{m=1}^{n} (m*f[m]*c[n-m])/n
     // Then c[n]=-Sum_{m=1}^{n} (m*f[m]*s[n-m])/n
-    ARIADNE_PRECONDITION(static_cast<SizeType>(d) < a.size());
     ARIADNE_PRECONDITION(s.size() == 0 && c.size() == 0);
     A z = create(a[0]);
     for (SizeType i = 0u; i <= d; ++i) {
@@ -991,6 +991,7 @@ Void sincos_prefix(Graded<A>& s, Graded<A>& c, const Graded<A>& a, DegreeType d)
 template<class A>
 Void sincos(Graded<A>& s, Graded<A>& c, const Graded<A>& a) {
     ARIADNE_PRECONDITION(a.size() != 0u);
+    ARIADNE_PRECONDITION(&s != &c);
     GradedDetail::sincos_prefix(s, c, a, a.degree());
 }
 
@@ -1379,6 +1380,7 @@ Void Graded<A>::operator=(const ClosureExpression<AntiDiff, Graded<A>>& expr) {
 template<class A>
 Void antidifferentiate(Graded<A>& r, const Graded<A>& a) {
     ARIADNE_PRECONDITION(r.size() != 0u && r.size() <= a.size());
+    ARIADNE_PRECONDITION(r.size() <= std::numeric_limits<DegreeType>::max());
     r.append(a[r.size() - 1u] / (r.degree() + 1u));
 }
 

@@ -504,6 +504,17 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, quotient.size(), sparse.size());
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, quotient[degree_limit], two);
 
+        // The last representable antiderivative coefficient is valid.
+        // Appending one more would wrap the public degree to zero.
+        G derivative(sparse), integral(prefix);
+        derivative[degree_limit - 1u] = X(degree_limit, dp);
+        integral[1u] = one;
+        antidifferentiate(integral, derivative);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, integral.degree(), degree_limit);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, integral[degree_limit], one);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, antidifferentiate(integral, derivative));
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, integral.size(), derivative.size());
+
         std::ostringstream generic_stream;
         generic_stream << sparse;
         ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, generic_stream.str().ends_with("*t^" + degree_text + "}"), true);
@@ -712,6 +723,16 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, sincos(no_output, cosine, nonlinear));
             G second_output(pr);
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, sincos(no_output, second_output, empty));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, sincos(no_output, no_output, nonlinear));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)make_graded_variable(one, 0u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(no_output += scalar));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(no_output *= scalar));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)sub(no_output, scalar));
+            if constexpr (std::is_same_v<F, FloatMP>) {
+                const G incompatible(B(1, MultiplePrecision(80u)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(no_output, Mul{}, a, incompatible));
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(no_output, Div{}, a, incompatible));
+            }
             equal(complete, a);
             equal(sine, sine_expected);
             equal(cosine, cosine_expected);
