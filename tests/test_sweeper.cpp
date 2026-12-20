@@ -23,6 +23,8 @@
  */
 
 #include <cmath>
+#include <sstream>
+#include <stdexcept>
 
 #include "algebra/expansion.hpp"
 #include "algebra/sweeper.hpp"
@@ -34,6 +36,16 @@
 using namespace Ariadne;
 
 namespace {
+
+class BudgetWithoutEarlyTail : public SweeperMixin<BudgetWithoutEarlyTail, FloatDP> {
+  public:
+    DoublePrecision precision() const { return dp; }
+    Bool discard(const MultiIndex&, const FloatDP&) const { return false; }
+    std::optional<FloatDP> ordinary_sweep_budget() const override { return FloatDP(1u, dp); }
+
+  private:
+    Void _write(OutputStream& os) const override { os << "BudgetWithoutEarlyTail"; }
+};
 
 Void test_threshold_sweeper() {
     MultiplePrecision multiple_precision(128);
@@ -555,6 +567,229 @@ Void test_sweeper_capabilities(PR precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx(), null_error.raw(), zero);
 }
 
+template<class PR>
+Void test_degree_threshold_boundary(Ariadne::Testing::Context& ctx, PR pr) {
+    using F = Float<PR>;
+    using E = FloatError<PR>;
+    using namespace SweepingDetail;
+    const DegreeThresholdSweeper<F> policy(pr, 2u, F(0.25_x, pr), F(0.5_x, pr));
+    const SweeperInterface<F>& interface = policy;
+    const Sweeper<F> sweeper(interface);
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, sweeper.precision(), pr);
+    std::ostringstream description;
+    description << sweeper;
+    ARIADNE_TESTING_PROVE_CTX(ctx, description.str().find("degree_cutoff=2") != std::string::npos);
+
+    Expansion<MultiIndex, F> terms(1u, pr);
+    terms.append(MultiIndex({0u}), F(0.125_x, pr));
+    terms.append(MultiIndex({1u}), F(0.25_x, pr));
+    terms.append(MultiIndex({2u}), F(0.25_x, pr));
+    terms.append(MultiIndex({3u}), F(0.5_x, pr));
+    E error(0.125_x, pr);
+    Diagnostics<PR> diagnostics(pr);
+    {
+        const Scope<PR> scope(&diagnostics);
+        sweeper.sweep(terms, error);
+    }
+    // Both thresholds are strict, including the one selected at the cutoff.
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, terms.size() == 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.front().index(), MultiIndex({1u}));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.back().index(), MultiIndex({3u}));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, error.raw(), F(0.5_x, pr));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, diagnostics.bucket(Reason::Magnitude).terms, 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, diagnostics.bucket(Reason::Magnitude).charge.raw(), F(0.375_x, pr));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, diagnostics.bucket(Reason::Degree).terms, 0u);
+
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)DegreeThresholdSweeper<F>(pr, 2u, F(-1, pr), F(0u, pr)));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)DegreeThresholdSweeper<F>(pr, 2u, F(0u, pr), F(-1, pr)));
+}
+
+template<class PR>
+Void test_sweeper_retuning_contract(Ariadne::Testing::Context& ctx, PR pr) {
+    using F = Float<PR>;
+    const F zero(0u, pr), budget(0.5_x, pr);
+    const ErrorBudgetSweeper<F> budget_policy(pr, 2u, budget);
+    const SweeperInterface<F>& interface = budget_policy;
+    const Sweeper<F> budgeted(interface);
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, budget_policy.precision(), pr);
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, budget_policy.degree(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, budget_policy.budget(), budget);
+    std::ostringstream description;
+    description << budgeted;
+    ARIADNE_TESTING_PROVE_CTX(ctx, description.str().find("ErrorBudgetSweeper( degree=2") != std::string::npos);
+    const Sweeper<F> degree_only = GradedPolicySweeper<F>(pr, 2u);
+    const Sweeper<F> threshold = GradedPolicySweeper<F>(pr, 2u, GradedSweepMode::Threshold, budget);
+    const Sweeper<F> graded_budget = GradedPolicySweeper<F>(pr, 2u, GradedSweepMode::ErrorBudget, budget);
+    for (const F& invalid: {F(-1, pr), F::inf(pr)}) {
+        ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::invalid_argument, (void)threshold.with_absolute_sweep_threshold(invalid));
+        ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::invalid_argument, (void)budgeted.with_ordinary_sweep_budget(invalid));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)ErrorBudgetSweeper<F>(pr, 2u, invalid));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)GradedPolicySweeper<F>(pr, 2u, GradedSweepMode::Threshold, invalid));
+    }
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)GradedPolicySweeper<F>(pr, 2u, static_cast<GradedSweepMode>(3), zero));
+    ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::invalid_argument, (void)degree_only.with_absolute_sweep_threshold(zero));
+    ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::invalid_argument, (void)threshold.with_ordinary_sweep_budget(zero));
+    ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::invalid_argument, (void)graded_budget.degree_only_trial());
+
+    const auto retuned = budgeted.with_ordinary_sweep_budget(zero);
+    ARIADNE_TESTING_PROVE_CTX(ctx, retuned.hard_degree_cap() == DegreeType{2u});
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, retuned.ordinary_sweep_budget().has_value());
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, *retuned.ordinary_sweep_budget(), zero);
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, budgeted.ordinary_sweep_budget().has_value());
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, *budgeted.ordinary_sweep_budget(), budget);
+    for (const auto& [policy, label]: {
+             std::pair{  degree_only,      "degree-only"},
+             std::pair{    threshold, "sweep_threshold="},
+             std::pair{graded_budget,          "budget="}
+    }) {
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, policy.precision(), pr);
+        std::ostringstream settings;
+        settings << policy;
+        ARIADNE_TESTING_PROVE_CTX(ctx, settings.str().find(label) != std::string::npos);
+    }
+    Expansion<MultiIndex, F> terms(1u, pr);
+    terms.append(MultiIndex({0u}), budget);
+    FloatError<PR> error(0.125_x, pr);
+    ARIADNE_TESTING_PROVE_CTX(ctx, !degree_only.try_sweep_budgeted_early_tail(terms, error, budget));
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, terms.size() == 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.front().coefficient(), budget);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, error.raw(), F(0.125_x, pr));
+}
+
+Void test_sweeping_precision_contract(Ariadne::Testing::Context& ctx) {
+    using namespace SweepingDetail;
+    const MultiplePrecision model_precision(128u), other_precision(96u);
+    const FloatMP foreign_zero(0u, other_precision);
+    const FloatMP threshold(0.25_x, model_precision);
+    const Sweeper<FloatMP> sweeper = ThresholdSweeper<FloatMP>(model_precision, threshold);
+    ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::invalid_argument, (void)sweeper.with_absolute_sweep_threshold(foreign_zero));
+    ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::invalid_argument, (void)sweeper.with_ordinary_sweep_budget(foreign_zero));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)ErrorBudgetSweeper<FloatMP>(model_precision, 2u, foreign_zero));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)GradedPolicySweeper<FloatMP>(model_precision, 2u, GradedSweepMode::Threshold, foreign_zero));
+
+    Expansion<MultiIndex, FloatMP> terms(1u, model_precision);
+    terms.append(MultiIndex({0u}), FloatMP(0.125_x, model_precision));
+    FloatMPError error(0u, model_precision);
+    Diagnostics<MultiplePrecision> other(other_precision);
+    {
+        const Scope<MultiplePrecision> scope(&other);
+        sweeper.sweep(terms, error);
+    }
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.size(), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, error.raw(), FloatMP(0.125_x, model_precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, other.precision_mismatches, 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, other.sweeps, 0u);
+}
+
+Void test_incomplete_budget_policy(Ariadne::Testing::Context& ctx) {
+    const Sweeper<FloatDP> sweeper = BudgetWithoutEarlyTail();
+    Expansion<MultiIndex, FloatDP> terms(1u, dp);
+    terms.append(MultiIndex({0u}), FloatDP(1u, dp));
+    FloatDPError error(0.25_x, dp);
+    ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::logic_error, (void)sweeper.try_sweep_budgeted_early_tail(terms, error, FloatDP(0.125_x, dp)));
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, terms.size() == 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.front().coefficient(), FloatDP(1u, dp));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, error.raw(), FloatDP(0.25_x, dp));
+}
+
+template<class PR>
+Void test_standard_policy_diagnostics(Ariadne::Testing::Context& ctx, PR pr) {
+    using F = Float<PR>;
+    using E = FloatError<PR>;
+    using namespace SweepingDetail;
+    Expansion<MultiIndex, FloatBounds<PR>> source(1u, pr);
+    source.append(MultiIndex({0u}), FloatBounds<PR>(0u, pr));
+    source.append(MultiIndex({1u}), FloatBounds<PR>(0.5_x, pr));
+    source.append(MultiIndex({2u}), FloatBounds<PR>(0.25_x, pr));
+
+    const auto check = [&](const SweeperInterface<F>& policy, const char* name, SizeType retained, Reason reason, SizeType removed, const F& charge) {
+        const Sweeper<F> handle(policy);
+        std::ostringstream settings;
+        settings << handle;
+        ARIADNE_TESTING_PROVE_CTX(ctx, settings.str().starts_with(name));
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, handle.precision(), pr);
+        Expansion<MultiIndex, FloatBounds<PR>> terms(source);
+        E error(0u, pr);
+        Diagnostics<PR> diagnostics(pr);
+        {
+            const Scope<PR> scope(&diagnostics);
+            handle.sweep(terms, error);
+        }
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, terms.size(), retained);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, error.raw(), charge);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, diagnostics.bucket(reason).terms, removed);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, diagnostics.bucket(reason).charge.raw(), charge);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, diagnostics.sweeps, 1u);
+    };
+
+    const TrivialSweeper<F> trivial(pr);
+    check(trivial, "TrivialSweeper", 3u, Reason::Other, 0u, F(0u, pr));
+    check(NullSweeper<F>(pr), "NullSweeper", 2u, Reason::Other, 1u, F(0u, pr));
+    check(AffineSweeper<F>(pr), "AffineSweeper", 2u, Reason::Degree, 1u, F(0.25_x, pr));
+    check(GradedSweeper<F>(pr, 1u), "GradedSweeper", 2u, Reason::Degree, 1u, F(0.25_x, pr));
+    check(GradedThresholdSweeper<F>(pr, 2u, F(0.5_x, pr)), "GradedThresholdSweeper",
+          1u, Reason::Magnitude, 2u, F(0.25_x, pr));
+    check(GradedPolicySweeper<F>(pr, 2u, GradedSweepMode::Threshold, F(0.5_x, pr)), "GradedPolicySweeper",
+          1u, Reason::Magnitude, 2u, F(0.25_x, pr));
+
+    const SweeperInterface<F>& trivial_interface = trivial;
+    Expansion<MultiIndex, FloatApproximation<PR>> approximate(1u, pr);
+    approximate.append(MultiIndex({0u}), FloatApproximation<PR>(0u, pr));
+    approximate.append(MultiIndex({1u}), FloatApproximation<PR>(0.5_x, pr));
+    approximate.append(MultiIndex({2u}), FloatApproximation<PR>(0.25_x, pr));
+    trivial_interface.sweep(approximate);
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, approximate.size() == source.size());
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, approximate.front().index(), MultiIndex({0u}));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, approximate.front().coefficient().raw(), F(0u, pr));
+}
+
+template<class PR>
+Void test_relative_diagnostics(Ariadne::Testing::Context& ctx, PR pr) {
+    using F = Float<PR>;
+    using E = FloatError<PR>;
+    using namespace SweepingDetail;
+    const Sweeper<F> policy = RelativeThresholdSweeper<F>(pr, F(0.25_x, pr));
+    Expansion<MultiIndex, F> source(1u, pr);
+    source.append(MultiIndex({0u}), F(0.125_x, pr));
+    source.append(MultiIndex({1u}), F(1u, pr));
+    auto verify = [&](auto terms) {
+        Diagnostics<PR> diagnostics(pr);
+        E error(0u, pr);
+        const Scope<PR> scope(&diagnostics);
+        policy.sweep(terms, error);
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, terms.size() == 1u);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.front().index(), MultiIndex({1u}));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, error.raw(), F(0.125_x, pr));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, diagnostics.bucket(Reason::Other).terms, 1u);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, diagnostics.bucket(Reason::Other).charge.raw(), F(0.125_x, pr));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, diagnostics.sweeps, 1u);
+    };
+    verify(source);
+    const Expansion<MultiIndex, FloatBounds<PR>> bounds(source);
+    verify(bounds);
+    verify(Expansion<MultiIndex, FloatUpperInterval<PR>>(bounds));
+}
+
+template<class PR>
+Void test_budget_candidate_order(Ariadne::Testing::Context& ctx, PR pr) {
+    using F = Float<PR>;
+    const F infinity = F::inf(pr);
+    const Sweeper<F> sweeper = ErrorBudgetSweeper<F>(pr, 3u, F(0.25_x, pr));
+    Expansion<MultiIndex, F> terms(1u, pr);
+    terms.append(MultiIndex({0u}), F(0.125_x, pr));
+    terms.append(MultiIndex({1u}), F(0.25_x, pr));
+    terms.append(MultiIndex({2u}), infinity);
+    FloatError<PR> error(0u, pr);
+    sweeper.sweep(terms, error);
+    // The greater candidate was individually affordable but cannot be
+    // charged after the smaller term. The unbounded term remains.
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, terms.size() == 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.front().index(), MultiIndex({1u}));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.back().index(), MultiIndex({2u}));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.back().coefficient(), infinity);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, error.raw(), F(0.125_x, pr));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -574,6 +809,26 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_graded_policy_sweeper(MultiplePrecision(128)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sweeper_capabilities(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_sweeper_capabilities(MultiplePrecision(128)));
+    });
+    suite.add("strict degree thresholds", [](Ariadne::Testing::Context& ctx) {
+        test_degree_threshold_boundary(ctx, dp);
+        test_degree_threshold_boundary(ctx, MultiplePrecision(128u));
+    });
+    suite.add("retuning contract", [](Ariadne::Testing::Context& ctx) {
+        test_sweeper_retuning_contract(ctx, dp);
+        test_sweeper_retuning_contract(ctx, MultiplePrecision(128u));
+    });
+    suite.add("precision contract", test_sweeping_precision_contract);
+    suite.add("incomplete budget policy", test_incomplete_budget_policy);
+    suite.add("diagnostics for standard policies", [](Ariadne::Testing::Context& ctx) {
+        test_standard_policy_diagnostics(ctx, dp);
+        test_standard_policy_diagnostics(ctx, MultiplePrecision(128u));
+        test_relative_diagnostics(ctx, dp);
+        test_relative_diagnostics(ctx, MultiplePrecision(128u));
+    });
+    suite.add("budget candidate order and nonfinite weights", [](Ariadne::Testing::Context& ctx) {
+        test_budget_candidate_order(ctx, dp);
+        test_budget_candidate_order(ctx, MultiplePrecision(128u));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
