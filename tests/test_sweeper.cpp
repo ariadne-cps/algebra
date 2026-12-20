@@ -793,12 +793,12 @@ Void test_relative_diagnostics(Ariadne::Testing::Context& ctx, PR pr) {
 template<class PR>
 Void test_budget_candidate_order(Ariadne::Testing::Context& ctx, PR pr) {
     using F = Float<PR>;
-    const F infinity = F::inf(pr);
+    const F infinite_coefficient = F::inf(pr);
     const Sweeper<F> sweeper = ErrorBudgetSweeper<F>(pr, 3u, F(0.25_x, pr));
     Expansion<MultiIndex, F> terms(1u, pr);
     terms.append(MultiIndex({0u}), F(0.125_x, pr));
     terms.append(MultiIndex({1u}), F(0.25_x, pr));
-    terms.append(MultiIndex({2u}), infinity);
+    terms.append(MultiIndex({2u}), infinite_coefficient);
     Expansion<MultiIndex, FloatApproximation<PR>> approximate(terms);
     FloatError<PR> error(0u, pr);
     sweeper.sweep(terms, error);
@@ -807,7 +807,7 @@ Void test_budget_candidate_order(Ariadne::Testing::Context& ctx, PR pr) {
     ARIADNE_TESTING_REQUIRE_CTX(ctx, terms.size() == 2u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.front().index(), MultiIndex({1u}));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.back().index(), MultiIndex({2u}));
-    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.back().coefficient(), infinity);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, terms.back().coefficient(), infinite_coefficient);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, error.raw(), F(0.125_x, pr));
 
     SweepingDetail::Diagnostics<PR> diagnostics(pr);
