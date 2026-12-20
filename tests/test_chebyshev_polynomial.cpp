@@ -989,6 +989,63 @@ void test_native_calculus(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), high_tensor[high_index], one);
 }
 
+//! \brief Calculus discards exact zeros and anchors both signs of odd modes.
+template<class X>
+void test_sparse_calculus(PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    auto& ctx = AlgebraTesting::context();
+    const X zero(0u, precision);
+    const X one(1u, precision);
+    const X two_value(2u, precision);
+    const X three(3u, precision);
+
+    // d(T_3 - 3 T_1)/dx = 6 T_2. The explicitly stored T_4 is zero.
+    Expansion<UniIndex, X> scalar_terms(SizeOne(), precision);
+    scalar_terms.append(UniIndex(1u), -three);
+    scalar_terms.append(UniIndex(3u), one);
+    scalar_terms.append(UniIndex(4u), zero);
+    const U scalar(scalar_terms);
+    const U scalar_derivative = derivative(scalar);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, scalar.number_of_terms(), 3u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, scalar_derivative.number_of_terms(), 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, scalar_derivative[2u], X(6u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, antiderivative(scalar).degree(), 4u);
+
+    const MultiIndex i11{1u, 1u};
+    const MultiIndex i21{2u, 1u};
+    const MultiIndex i31{3u, 1u};
+    const MultiIndex i41{4u, 1u};
+    Expansion<MultiIndex, X> tensor_terms(2u, precision);
+    tensor_terms.append(i11, -three);
+    tensor_terms.append(i31, one);
+    tensor_terms.append(i41, zero);
+    const V tensor(tensor_terms);
+    const V tensor_derivative = derivative(tensor, 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, tensor_derivative.number_of_terms(), 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, tensor_derivative[i21], X(6u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, antiderivative(tensor, 0u).degree(), 5u);
+
+    // Integral of 2 T_3 + 3 T_1 is (T_4 + T_2)/4 with no constant mode.
+    const X quarter(0.25_x, precision);
+    const U primitive = antiderivative(two_value * U::basis(3u, precision) + three * U::basis(1u, precision));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, primitive.number_of_terms(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, primitive[2u], quarter);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, primitive[4u], quarter);
+    const V tensor_primitive = antiderivative(two_value * V::basis(i31, precision) + three * V::basis(i11, precision), 0u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, tensor_primitive.number_of_terms(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, tensor_primitive[i21], quarter);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, tensor_primitive[i41], quarter);
+
+    // Integral of 24 T_5 is 2 T_6 - 3 T_4 + 5. The weights include a rounding step.
+    const U fifth = antiderivative(X(24u, precision) * U::basis(5u, precision));
+    const X tolerance(0x1p-45_x, precision);
+    ARIADNE_ALGEBRA_DECIDED_REL_CTX(ctx, abs(fifth[0u] - X(5u, precision)), <, tolerance);
+    ARIADNE_ALGEBRA_DECIDED_REL_CTX(ctx, abs(fifth[4u] + three), <, tolerance);
+    ARIADNE_ALGEBRA_DECIDED_REL_CTX(ctx, abs(fifth[6u] - two_value), <, tolerance);
+    ARIADNE_ALGEBRA_DECIDED_REL_CTX(ctx, abs(evaluate(fifth, zero)), <, tolerance);
+}
+
 //! \brief Coefficient uncertainty survives native differentiation and integration.
 template<class X>
 void test_validated_native_calculus(PrecisionType<X> precision) {
@@ -1621,19 +1678,23 @@ int main(int argc, char** argv) {
     suite.add("native calculus approximate DP", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_native_calculus<FloatDPApproximation>(dp);
+        test_sparse_calculus<FloatDPApproximation>(dp);
     });
     suite.add("native calculus approximate MP128", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_native_calculus<FloatMPApproximation>(MultiplePrecision(128u));
+        test_sparse_calculus<FloatMPApproximation>(MultiplePrecision(128u));
     });
     suite.add("native calculus validated DP", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_native_calculus<FloatDPBounds>(dp);
+        test_sparse_calculus<FloatDPBounds>(dp);
         test_validated_native_calculus<FloatDPBounds>(dp);
     });
     suite.add("native calculus validated MP128", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_native_calculus<FloatMPBounds>(MultiplePrecision(128u));
+        test_sparse_calculus<FloatMPBounds>(MultiplePrecision(128u));
         test_validated_native_calculus<FloatMPBounds>(MultiplePrecision(128u));
     });
     suite.add("univariate outer composition approximate DP", [](Ariadne::Testing::Context& ctx) {
