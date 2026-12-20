@@ -1089,6 +1089,44 @@ Void test_small_and_degenerate_cases(PR precision) {
         check_triangular(std::ldexp(1.0, 1023));
         check_triangular(std::ldexp(1.0, -600));
 
+        // The rotation has eigenvalues +/-i*s and the symmetric pair
+        // has eigenvalues +/-s, even when s*s is below the binary64 range.
+        for (const double scale: {std::ldexp(1.0, -600), 0x1p-1074}) {
+            const AX point_scale(ExactDouble(scale), precision);
+            const VX bounds_scale(ExactDouble(scale), precision);
+            for (const Int sign: {-1, 1}) {
+                Matrix<AX> dense_point(2u, 2u, azero);
+                Matrix<VX> dense_bounds(2u, 2u, vzero);
+                dense_point[0u][1u] = AX(sign, precision) * point_scale;
+                dense_point[1u][0u] = point_scale;
+                dense_bounds[0u][1u] = VX(sign, precision) * bounds_scale;
+                dense_bounds[1u][0u] = bounds_scale;
+                const auto point = approximate(dense_point);
+                const auto bounds = validated(dense_bounds);
+                ARIADNE_TESTING_REQUIRE_CTX(ctx, point.status == Status::SUCCESS && point.data);
+                ARIADNE_TESTING_REQUIRE_CTX(ctx, bounds.status == Status::SUCCESS && bounds.data);
+                ARIADNE_TESTING_REQUIRE_CTX(ctx, point.data->eigenvalues.size() == 2u && bounds.data->eigenvalues.size() == 2u);
+                for (SizeType i = 0u; i != 2u; ++i) {
+                    const AX expected = i == 0u ? -point_scale : point_scale;
+                    const auto& p = point.data->eigenvalues[i];
+                    const auto& v = bounds.data->eigenvalues[i];
+                    const AX point_real = sign < 0 ? azero : expected;
+                    const AX point_imag = sign < 0 ? expected : azero;
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, p.real_part().raw() == point_real.raw() && p.imaginary_part().raw() == point_imag.raw());
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(VX(point_real.raw()), v.real_part()));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(VX(point_imag.raw()), v.imaginary_part()));
+                }
+            }
+        }
+
+        // Independently varying tiny couplings can still span both real
+        // and nonreal spectra. Scaling cannot certify a uniform sign.
+        const FloatDP radius(ExactDouble(std::ldexp(1.0, -600)), precision);
+        Matrix<VX> ambiguous_tiny(2u, 2u, vzero);
+        ambiguous_tiny[0u][1u] = VX(-radius, radius);
+        ambiguous_tiny[1u][0u] = VX(radius);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, validated(ambiguous_tiny).status == Status::INCONCLUSIVE);
+
         // Multiplying the large off-diagonal by four first overflows;
         // the product of the two opposite scales is exactly +/-1.
         const ExactDouble near_limit(std::ldexp(1.0, 1022));
@@ -1190,6 +1228,13 @@ Void test_small_and_degenerate_cases(PR precision) {
                                                       encloses(root.imaginary_part(), 0, precision));
             }
         }
+
+        // A finite dense matrix can have a real eigenvalue just beyond
+        // the largest finite coefficient. Bounds must reject that output.
+        Matrix<VX> unrepresentable_roots(2u, 2u, vone);
+        unrepresentable_roots[0u][0u] = unrepresentable_roots[1u][1u] = VX(FloatDP::max(precision));
+        const auto rejected_root = validated(unrepresentable_roots);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejected_root.status == Status::INCONCLUSIVE && !rejected_root.data);
 
         // A weighted three-cycle has p(t)=t^3-h^3. The matrix and
         // its roots are finite, but its certified coefficients overflow.

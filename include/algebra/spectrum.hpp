@@ -316,6 +316,30 @@ class Spectrum {
                 result.eigenvalues.emplace_back(reverse ? a : d, zero);
                 return {Status::SUCCESS, std::move(result)};
             }
+            if constexpr (std::is_same_v<PR, DoublePrecision>) {
+                const auto magnitude = [](const X& value) {
+                    if constexpr (std::is_same_v<P, ValidatedTag>) {
+                        return abs(value).upper_raw();
+                    } else {
+                        return abs(value).raw();
+                    }
+                };
+                const auto maximum = std::max({magnitude(a), magnitude(b), magnitude(c), magnitude(d)});
+                if (maximum <= FloatDP(ExactDouble(0x1p-511), _precision)) {
+                    // Scaling by 2^768 puts the nonzero binary64 entries
+                    // between 2^-306 and 2^257. Their products are in range,
+                    // and the scaled matrix is above this threshold.
+                    const X up_scale(ExactDouble(0x1p768), _precision);
+                    const X down_scale(ExactDouble(0x1p-768), _precision);
+                    auto scaled = (*this)(A * up_scale);
+                    if (scaled.status == Status::SUCCESS) {
+                        for (auto& root: scaled.data->eigenvalues) {
+                            root = root * down_scale;
+                        }
+                    }
+                    return scaled;
+                }
+            }
             const X discriminant = detail::two_by_two_discriminant<X>(a, b, c, d, _precision);
             if (!this->_finite(discriminant)) {
                 return {Status::INCONCLUSIVE, std::nullopt};
