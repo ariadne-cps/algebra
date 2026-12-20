@@ -147,9 +147,9 @@ class MatrixPhiFunctions {
         if (n == 0u) {
             return {Status::UNSUPPORTED_DIMENSION, std::nullopt};
         }
-        // Bound the total entry count of the requested matrices. The
+        // Bound the storage size of the requested matrices. The
         // augmented backend checks its larger work matrix separately.
-        const SizeType limit = std::numeric_limits<SizeType>::max();
+        const SizeType limit = _entry_limit;
         if (n > limit / n || maximum_order >= limit / (n * n)) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
@@ -183,13 +183,14 @@ class MatrixPhiFunctions {
     using Exponential = MatrixExponential<P, PR>;
     using Raw = typename X::RawType;
     using Status = MatrixExponentialStatus;
+    static constexpr SizeType _entry_limit = std::numeric_limits<SizeType>::max() / sizeof(X);
 
     //! \brief Reference backend via the exponential of a block matrix.
     ResultType _augmented(const Matrix<X>& A, SizeType block_count,
                           const Exponential& exponential) const {
         const SizeType n = A.row_size();
         const SizeType dimension = n * block_count;
-        if (dimension > std::numeric_limits<SizeType>::max() / dimension) {
+        if (dimension > _entry_limit / dimension) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
         const X zero(0u, _precision);

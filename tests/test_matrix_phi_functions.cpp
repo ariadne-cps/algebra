@@ -356,6 +356,74 @@ void test_phi_limits(PR precision) {
     }
 }
 
+//! \brief Exercise the approximate entry points with independent matrix identities.
+template<class PR>
+void test_approximate_phi_contracts(PR precision) {
+    using X = FloatApproximation<PR>;
+    using Raw = typename X::RawType;
+    using Status = MatrixExponentialStatus;
+    using Method = MatrixPhiFunctionsMethod;
+    auto& ctx = AlgebraTesting::context();
+    const X zero(0u, precision), one(1u, precision);
+    const Matrix<X> empty(0u, 0u, zero);
+    const Matrix<X> rectangular(2u, 3u, zero);
+    const Matrix<X> zeros(2u, 2u, zero);
+    Matrix<X> nonfinite(zeros);
+    nonfinite[0u][1u] = X(Raw::inf(precision));
+    const auto rejects = [](const auto& result) {
+        return result.status == Status::INCONCLUSIVE && !result.data;
+    };
+
+    Matrix<X> lower(2u, 2u, zero);
+    lower[0u][0u] = lower[1u][1u] = lower[1u][0u] = one;
+    Matrix<X> rotation(2u, 2u, zero);
+    rotation[0u][1u] = -one;
+    rotation[1u][0u] = one;
+
+    const auto close = [](const X& actual, double expected) {
+        return std::abs(actual.get_d() - expected) < 1e-12;
+    };
+    for (const Method method: {Method::DIRECT, Method::AUGMENTED}) {
+        const MatrixPhiFunctions<ApproximateTag, PR> phi(precision, method);
+        const auto unsupported = phi(empty, 1u);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, unsupported.status == Status::UNSUPPORTED_DIMENSION && !unsupported.data);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)phi(rectangular, 1u));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(phi(nonfinite, 0u)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(phi(nonfinite, 1u)));
+        if (method == Method::AUGMENTED) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejects(phi(zeros, std::numeric_limits<unsigned>::max())));
+        }
+
+        // For N^2=0, exp(I+N)=e(I+N) and phi_1(I+N)=(e-1)I+N.
+        const auto only_exp = phi(lower, 0u);
+        const auto lower_phi = phi(lower, 1u);
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, only_exp.status == Status::SUCCESS && only_exp.data && only_exp.data->size() == 1u);
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, lower_phi.status == Status::SUCCESS && lower_phi.data && lower_phi.data->size() == 2u);
+        const auto& exponential = (*only_exp.data)[0u];
+        const auto& first = (*lower_phi.data)[1u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, close(exponential[0u][0u], std::exp(1.0)) &&
+                                                   close(exponential[1u][0u], std::exp(1.0)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, first[0u][1u].raw() == zero.raw() &&
+                                                   close(first[0u][0u], std::expm1(1.0)) &&
+                                                   close(first[1u][1u], std::expm1(1.0)) &&
+                                                   close(first[1u][0u], 1.0));
+
+        // For J^2=-I, phi_1(J)=sin(1)I+(1-cos(1))J.
+        const auto rotation_phi = phi(rotation, 1u);
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, rotation_phi.status == Status::SUCCESS && rotation_phi.data &&
+                                             rotation_phi.data->size() == 2u);
+        const auto& rotated = (*rotation_phi.data)[1u];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, close(rotated[0u][0u], std::sin(1.0)) &&
+                                                   close(rotated[1u][1u], std::sin(1.0)) &&
+                                                   close(rotated[0u][1u], std::cos(1.0) - 1.0) &&
+                                                   close(rotated[1u][0u], 1.0 - std::cos(1.0)));
+    }
+
+    const auto bad_method = static_cast<Method>(-1);
+    const MatrixPhiFunctions<ApproximateTag, PR> unknown(precision, bad_method);
+    ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::invalid_argument, unknown(zeros, 1u));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -383,6 +451,11 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_phi_limits(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_phi_limits(MultiplePrecision(80u)));
+    });
+    suite.add("approximate phi contracts", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(ctx, test_approximate_phi_contracts(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(ctx, test_approximate_phi_contracts(MultiplePrecision(80u)));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
