@@ -26,7 +26,9 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
 #include "algebra/covector.hpp"
@@ -1066,6 +1068,56 @@ void test_fixed_differential_chain_rules(Ariadne::Testing::Context& ctx, typenam
     coefficient(quotient.value(), X(0.5_x, pr));
     coefficient(quotient.gradient(0u), zero);
     coefficient(quotient.gradient(1u), X(0.625_x, pr));
+
+    // (3+u+2v+u²)² = 9+6u+12v+7u²+4uv+4v² through degree two.
+    const X three(3, pr), six(6, pr), nine(9, pr);
+    auto composed_first = compose(UnivariateFirstDifferential<X>(nine, six), FirstDifferential<X>(three, gradient));
+    auto composed_second = compose(UnivariateSecondDifferential<X>(nine, six, one), SecondDifferential<X>(three, gradient, half_hessian));
+    const auto composed_uni_first = compose(UnivariateFirstDifferential<X>(nine, six), UnivariateFirstDifferential<X>(three, coefficient_two));
+    const auto composed_uni_second = compose(UnivariateSecondDifferential<X>(nine, six, one), UnivariateSecondDifferential<X>(three, coefficient_two, one));
+    coefficient(composed_first.value(), nine);
+    coefficient(composed_first.gradient(0u), six);
+    coefficient(composed_first.gradient(1u), X(12, pr));
+    coefficient(composed_second.value(), nine);
+    const auto& second_result = as_const(composed_second);
+    coefficient(second_result[0u], six);
+    coefficient(second_result[1u], X(12, pr));
+    const auto hessian = second_result.hessian();
+    coefficient(hessian[0u][0u], X(14, pr));
+    coefficient(hessian[0u][1u], X(4, pr));
+    coefficient(hessian[1u][0u], X(4, pr));
+    coefficient(hessian[1u][1u], X(8, pr));
+    coefficient(composed_uni_first.value(), nine);
+    coefficient(composed_uni_first.gradient(), X(12, pr));
+    coefficient(composed_uni_second.value(), nine);
+    coefficient(composed_uni_second.gradient(), X(12, pr));
+    coefficient(composed_uni_second.hessian(), X(20, pr));
+
+    const auto label = [&](const auto& jet, const char* prefix) {
+        std::ostringstream stream;
+        stream << jet;
+        ARIADNE_TESTING_PROVE_CTX(ctx, stream.str().starts_with(prefix));
+        return stream.str();
+    };
+    const auto first_description = label(composed_first, "D<R2,1>");
+    ARIADNE_TESTING_PROVE_CTX(ctx, first_description.find(",1:") != std::string::npos);
+    const auto second_description = label(composed_second, "D<R2,2>");
+    ARIADNE_TESTING_PROVE_CTX(ctx, second_description.find(",1,1:") != std::string::npos);
+    label(composed_uni_first, "D<R1,1>");
+    label(composed_uni_second, "D<R1,2>");
+
+    // A branch choice may not silently change the number of variables.
+    const auto other_shape = SecondDifferential<X>::constant(1u, three);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(composed_second, other_shape));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(composed_second, other_shape));
+
+    composed_first.clear();
+    composed_second.clear();
+    coefficient(composed_first.value(), zero);
+    coefficient(composed_first.gradient(1u), zero);
+    coefficient(composed_second.value(), zero);
+    coefficient(composed_second.gradient(1u), zero);
+    coefficient(composed_second.hessian()[0u][1u], zero);
 }
 
 template<class F>
@@ -1316,6 +1368,11 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)first[MultiIndex({2u, 0u, 0u})]);
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)second[MultiIndex({0u, 0u})]);
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)second[MultiIndex({0u, 0u, 3u})]);
+            // Each exponent is representable, but their total exceeds
+            // the range of DegreeType and must not alias a stored term.
+            constexpr DegreeType largest = std::numeric_limits<DegreeType>::max();
+            ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::out_of_range, (void)first[MultiIndex({largest, 1u, 0u})]);
+            ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::out_of_range, (void)second[MultiIndex({largest, 1u, 0u})]);
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));

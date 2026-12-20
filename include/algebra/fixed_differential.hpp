@@ -29,6 +29,7 @@
 #ifndef ARIADNE_FIXED_DIFFERENTIAL_HPP
 #define ARIADNE_FIXED_DIFFERENTIAL_HPP
 
+#include <array>
 #include <map>
 #include <stdexcept>
 
@@ -52,6 +53,33 @@ class Series;
 
 /** @brief Tag selecting series. */
 struct SeriesTag {};
+
+namespace FixedDifferentialDetail {
+
+// Record at most Order variable directions, repeating a direction for a
+// pure quadratic term. Checking each exponent before adding it avoids
+// overflow of the degree type used by MultiIndex::degree().
+template<SizeType Order>
+std::array<SizeType, Order> coefficient_directions(const MultiIndex& index, SizeType argument_size) {
+    if (index.number_of_variables() != argument_size) {
+        throw std::out_of_range("multi-index outside fixed differential shape");
+    }
+    std::array<SizeType, Order> directions;
+    directions.fill(argument_size);
+    SizeType used = 0u;
+    for (SizeType j = 0u; j != argument_size; ++j) {
+        const SizeType exponent = index[j];
+        if (exponent > Order - used) {
+            throw std::out_of_range("multi-index outside fixed differential shape");
+        }
+        for (SizeType power = 0u; power != exponent; ++power) {
+            directions[used++] = j;
+        }
+    }
+    return directions;
+}
+
+} // namespace FixedDifferentialDetail
 
 template<class X>
 class SecondDifferential;
@@ -286,19 +314,9 @@ class FirstDifferential
     const X& operator[](const SizeType& j) const { return this->_gradient[j]; }
     //! \brief The coefficient of \f$x^a\f$ i.e. \f$\prod x_j^{a_j}\f$.
     const X& operator[](const MultiIndex& a) const {
-        if (a.number_of_variables() != this->argument_size() || a.degree() > this->degree()) {
-            throw std::out_of_range("multi-index outside fixed differential shape");
-        }
-        if (a.degree() == 0u) {
-            return this->_value;
-        } else if (a.degree() == 1u) {
-            for (SizeType j = 0u; j < this->argument_size(); ++j) {
-                if (a[j] == 1u) {
-                    return this->_gradient[j];
-                }
-            }
-        }
-        throw std::out_of_range("invalid fixed differential multi-index");
+        const SizeType n = this->argument_size();
+        const auto [j] = FixedDifferentialDetail::coefficient_directions<1u>(a, n);
+        return j == n ? this->_value : this->_gradient[j];
     }
 
     //! \brief Set the coefficient of the constant term to \a c.
@@ -759,33 +777,12 @@ class SecondDifferential
     const X& operator[](const SizeType& j) const { return this->_gradient[j]; }
     //! \brief The coefficient of \f$x^a\f$ i.e. \f$\prod x_j^{a_j}\f$.
     const X& operator[](const MultiIndex& a) const {
-        if (a.number_of_variables() != this->argument_size() || a.degree() > this->degree()) {
-            throw std::out_of_range("multi-index outside fixed differential shape");
-        }
-        if (a.degree() == 0u) {
+        const SizeType n = this->argument_size();
+        const auto [j, k] = FixedDifferentialDetail::coefficient_directions<2u>(a, n);
+        if (j == n) {
             return this->_value;
-        } else if (a.degree() == 1u) {
-            for (SizeType j = 0u; j < this->argument_size(); ++j) {
-                if (a[j] == 1u) {
-                    return this->_gradient[j];
-                }
-            }
-        } else if (a.degree() == 2u) {
-            for (SizeType j = 0u; j < this->argument_size(); ++j) {
-                if (a[j] == 2u) {
-                    return this->_half_hessian[j][j];
-                }
-                if (a[j] == 1u) {
-                    for (SizeType k = j + 1u; k < this->argument_size(); ++k) {
-                        if (a[k] == 1u) {
-                            return this->_half_hessian[j][k];
-                        }
-                    }
-                    break;
-                }
-            }
         }
-        throw std::out_of_range("invalid fixed differential multi-index");
+        return k == n ? this->_gradient[j] : this->_half_hessian[j][k];
     }
 
     //! \brief Set the coefficient of the constant term to \a c.
