@@ -29,6 +29,7 @@
 #include "algebra/differential.hpp"
 #include "algebra/fixed_differential.hpp"
 #include "algebra/fixed_univariate_differential.hpp"
+
 #include "differential-utilities.hpp"
 
 using namespace Ariadne;
@@ -48,8 +49,7 @@ void export_fixed_multivariate(pybind11::module& module, const char* family) {
         if (j >= as) {
             throw pybind11::index_error("differential variable index out of range");
         }
-        return D::variable(as, value, j);
-    }, pybind11::arg("argument_size"), pybind11::arg("value"), pybind11::arg("index"));
+        return D::variable(as, value, j); }, pybind11::arg("argument_size"), pybind11::arg("value"), pybind11::arg("index"));
     cls.def("gradient", [](const D& d) { return Covector<X>(d.gradient()); });
     cls.def("gradient", [](const D& d, SizeType j) {
         if (j >= d.argument_size()) {
@@ -82,20 +82,21 @@ void export_fixed_vector(pybind11::module& module, const char* family) {
     cls.def(pybind11::init<SizeType, SizeType, PR>(), pybind11::arg("result_size"),
             pybind11::arg("argument_size"), pybind11::arg("precision"));
     cls.def(pybind11::init([](const List<D>& entries) {
-        if (entries.size() == 0u) {
-            throw pybind11::value_error("empty list requires explicit vector characteristics");
-        }
-        const D& first = entries[0];
-        DV result(entries.size(), first);
-        for (SizeType i = 0u; i < entries.size(); ++i) {
-            if (entries[i].argument_size() != first.argument_size() ||
-                entries[i].value().precision() != first.value().precision()) {
-                throw pybind11::value_error("differential vector characteristics must match");
-            }
-            result.set(i, entries[i]);
-        }
-        return result;
-    }), pybind11::arg("entries"));
+                if (entries.size() == 0u) {
+                    throw pybind11::value_error("empty list requires explicit vector characteristics");
+                }
+                const D& first = entries[0];
+                DV result(entries.size(), first);
+                for (SizeType i = 0u; i < entries.size(); ++i) {
+                    if (entries[i].argument_size() != first.argument_size() ||
+                        entries[i].value().precision() != first.value().precision()) {
+                        throw pybind11::value_error("differential vector characteristics must match");
+                    }
+                    result.set(i, entries[i]);
+                }
+                return result;
+            }),
+            pybind11::arg("entries"));
     cls.def("__len__", &DV::size);
     cls.def("size", &DV::size);
     cls.def("result_size", &DV::result_size);

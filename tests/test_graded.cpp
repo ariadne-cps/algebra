@@ -350,7 +350,7 @@ int main(int argc, char** argv) {
             // convolution, not just the scalar derivative or linear case.
             const Graded<B> a({zero, coefficient_two, one, zero, zero});
             const auto check_nonlinear = [&]<class OP>(OP op, const B& constant, const B& sign,
-                                                     const B& cubic, const B& quartic) {
+                                                       const B& cubic, const B& quartic) {
                 const auto result = evaluate(op, a);
                 coefficient(result[0u], constant);
                 coefficient(result[1u], sign * coefficient_two);
@@ -788,7 +788,11 @@ int main(int argc, char** argv) {
                 ARIADNE_TESTING_PROVE_CTX(ctx, refines(difference, tolerance));
             };
             const auto compare = [&](const G& actual, const Coefficients& expected) {
-                constexpr Int binomial[3][3] = {{1, 1, 1}, {1, 2, 3}, {1, 3, 6}};
+                constexpr Int binomial[3][3] = {
+                    {1, 1, 1},
+                    {1, 2, 3},
+                    {1, 3, 6}
+                };
                 ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.size(), SizeType(3u));
                 for (SizeType i = 0u; i < 3u; ++i) {
                     const D& d = actual[i];
@@ -797,7 +801,7 @@ int main(int argc, char** argv) {
                     ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.value().precision(), pr);
                     for (DegreeType k = 0u; k <= 2u; ++k) {
                         // [t^i s^k] f(c+s+t) = binomial(i+k,k) [z^(i+k)] f(c+z).
-                        coefficient(d[MultiIndex({k})], binomial[i][k] * expected[i+k]);
+                        coefficient(d[MultiIndex({k})], binomial[i][k] * expected[i + k]);
                     }
                 }
             };
@@ -830,21 +834,21 @@ int main(int argc, char** argv) {
             unary(Nul{}, a, {zero, zero, zero, zero, zero});
             unary(Pos{}, a, {zero, one, zero, zero, zero});
             unary(Neg{}, a, {zero, -one, zero, zero, zero});
-            unary(Hlf{}, a, {zero, one/2, zero, zero, zero});
+            unary(Hlf{}, a, {zero, one / 2, zero, zero, zero});
             unary(Sqr{}, a, {zero, zero, one, zero, zero});
             unary(Rec{}, b, {one, -one, one, -one, one});
-            unary(Sqrt{}, b, {one, one/2, -one/8, one/16, -X(5, pr)/128});
-            unary(Exp{}, a, {one, one, one/2, one/6, one/24});
-            unary(Log{}, b, {zero, one, -one/2, one/3, -one/4});
-            unary(Sin{}, a, {zero, one, zero, -one/6, zero});
-            unary(Cos{}, a, {one, zero, -one/2, zero, one/24});
-            unary(Tan{}, a, {zero, one, zero, one/3, zero});
-            unary(Tanh{}, a, {zero, one, zero, -one/3, zero});
-            unary(Asin{}, a, {zero, one, zero, one/6, zero});
-            unary(Acos{}, a, {acos(zero), -one, zero, -one/6, zero});
-            unary(Atan{}, a, {zero, one, zero, -one/3, zero});
-            unary(Sigmoid{}, a, {one/2, one/4, zero, -one/48, zero});
-            unary(Softplus{}, a, {log(unit_two), one/2, one/8, zero, -one/192});
+            unary(Sqrt{}, b, {one, one / 2, -one / 8, one / 16, -X(5, pr) / 128});
+            unary(Exp{}, a, {one, one, one / 2, one / 6, one / 24});
+            unary(Log{}, b, {zero, one, -one / 2, one / 3, -one / 4});
+            unary(Sin{}, a, {zero, one, zero, -one / 6, zero});
+            unary(Cos{}, a, {one, zero, -one / 2, zero, one / 24});
+            unary(Tan{}, a, {zero, one, zero, one / 3, zero});
+            unary(Tanh{}, a, {zero, one, zero, -one / 3, zero});
+            unary(Asin{}, a, {zero, one, zero, one / 6, zero});
+            unary(Acos{}, a, {acos(zero), -one, zero, -one / 6, zero});
+            unary(Atan{}, a, {zero, one, zero, -one / 3, zero});
+            unary(Sigmoid{}, a, {one / 2, one / 4, zero, -one / 48, zero});
+            unary(Softplus{}, a, {log(unit_two), one / 2, one / 8, zero, -one / 192});
             power(a, 0, {one, zero, zero, zero, zero});
             power(a, 1, {zero, one, zero, zero, zero});
             power(a, 3, {zero, zero, zero, one, zero});
@@ -859,13 +863,13 @@ int main(int argc, char** argv) {
             compare(add(a, scalar), {unit_two, one, zero, zero, zero});
             compare(sub(scalar, a), {unit_two, -one, zero, zero, zero});
             compare(mul(scalar, a), {zero, unit_two, zero, zero, zero});
-            compare(div(a, scalar), {zero, one/2, zero, zero, zero});
+            compare(div(a, scalar), {zero, one / 2, zero, zero, zero});
             compare(div(scalar, b), {unit_two, -unit_two, unit_two, -unit_two, unit_two});
 
             G s(a.characteristics()), c(a.characteristics());
             sincos(s, c, a);
-            compare(s, {zero, one, zero, -one/6, zero});
-            compare(c, {one, zero, -one/2, zero, one/24});
+            compare(s, {zero, one, zero, -one / 6, zero});
+            compare(c, {one, zero, -one / 2, zero, one / 24});
             // Integrate s+t in t while retaining the inner s coefficient.
             G integral(D::constant(1u, 2u, zero));
             while (integral.size() <= a.size()) {
@@ -874,7 +878,7 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, integral.size(), SizeType(4u));
             coefficient(integral[1u].value(), zero);
             coefficient(integral[1u][MultiIndex({1u})], one);
-            coefficient(integral[2u].value(), one/2);
+            coefficient(integral[2u].value(), one / 2);
             coefficient(integral[2u][MultiIndex({1u})], zero);
             coefficient(integral[3u].value(), zero);
         };

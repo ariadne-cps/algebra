@@ -780,10 +780,8 @@ namespace GradedDetail {
 template<class A>
 Bool nonzero_constant(const A& a) {
     if constexpr (requires { a > 0; a < 0; }) {
-        if constexpr (std::is_same_v<decltype(a > 0), ApproximateKleenean>
-                      || requires { definitely(a > 0); definitely(a < 0); }) {
-            return OperatorDerivativeDetail::strict_branch(a > 0)
-                   || OperatorDerivativeDetail::strict_branch(a < 0);
+        if constexpr (std::is_same_v<decltype(a > 0), ApproximateKleenean> || requires { definitely(a > 0); definitely(a < 0); }) {
+            return OperatorDerivativeDetail::strict_branch(a > 0) || OperatorDerivativeDetail::strict_branch(a < 0);
         } else {
             return false;
         }

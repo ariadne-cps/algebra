@@ -330,7 +330,8 @@ int main(int argc, char** argv) {
                     coefficient(lazy[k], expected);
                     coefficient(finite[k], expected);
                     coefficient(next_series_coefficient(Pow{}, k, zero, static_cast<DegreeType>(n),
-                                                        static_cast<const B*>(nullptr)), expected);
+                                                        static_cast<const B*>(nullptr)),
+                                expected);
                     ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, approximate[k].raw(), expected.lower_raw());
                 }
             }
@@ -380,7 +381,8 @@ int main(int argc, char** argv) {
                 const FiniteSeries<B, 5u> finite(Abs{}, centre);
                 const B sign = centre.upper_raw() < 0 ? -one : one;
                 for (DegreeType k = 0u; k <= 5u; ++k) {
-                    const B expected = k == 0u ? abs(centre) : k == 1u ? sign : zero;
+                    const B expected = k == 0u ? abs(centre) : k == 1u ? sign
+                                                                       : zero;
                     equal(lazy[k], expected);
                     equal(finite[k], expected);
                 }

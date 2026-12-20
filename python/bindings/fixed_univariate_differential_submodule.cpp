@@ -29,6 +29,7 @@
 #include "algebra/differential.hpp"
 #include "algebra/fixed_differential.hpp"
 #include "algebra/fixed_univariate_differential.hpp"
+
 #include "differential-utilities.hpp"
 
 using namespace Ariadne;

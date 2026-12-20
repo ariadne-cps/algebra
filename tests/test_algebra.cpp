@@ -259,7 +259,7 @@ int main(int argc, char** argv) {
                                        F(0.5_x, pr), F(1.5_x, pr), F(4, pr)}) {
                     for (const F& radius: {zero_value, F(0x1p-10_x, pr), F(0.125_x, pr)}) {
                         for (const F& point: {sub(near, centre, radius), centre,
-                                               add(near, centre, radius)}) {
+                                              add(near, centre, radius)}) {
                             const P argument(B(point), centre, radius);
                             const B result = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
                             const FloatMPBounds reference = op(FloatMPBounds(B(point), reference_precision));
@@ -304,7 +304,7 @@ int main(int argc, char** argv) {
             const auto check_regular = [&]<class OP>(OP op, const char* name) {
                 for (const F& centre_value: {F(-0.25_x, pr), zero_value, F(0.25_x, pr)}) {
                     for (const F& point_value: {sub(near, centre_value, radius_value), centre_value,
-                                               add(near, centre_value, radius_value)}) {
+                                                add(near, centre_value, radius_value)}) {
                         const P argument(B(point_value), centre_value, radius_value);
                         const P result = NormedAlgebraOperations<P>::apply(op, argument);
                         const B expected = op(B(point_value));
@@ -312,8 +312,7 @@ int main(int argc, char** argv) {
                         const FloatMPBounds reference = op(FloatMPBounds(B(point_value), reference_precision));
                         const FloatMPBounds lifted_scalar(expected, reference_precision);
                         const FloatMPBounds lifted_result(result.enclosure(), reference_precision);
-                        if (!refines(reference, lifted_scalar) || !refines(reference, lifted_result)
-                            || !refines(expected, result.enclosure()) || !refines(difference, tolerance)) {
+                        if (!refines(reference, lifted_scalar) || !refines(reference, lifted_result) || !refines(expected, result.enclosure()) || !refines(difference, tolerance)) {
                             ctx.inspect("operation", name);
                             ctx.inspect("precision in bits", Same<F, FloatDP> ? 53u : 128u);
                             ctx.inspect("centre", centre_value);

@@ -1136,7 +1136,6 @@ void test_differential_smooth_branches(Ariadne::Testing::Context& ctx, typename 
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(crossing, generic_uncertain));
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(generic_uncertain, crossing));
 
-
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(low, low));
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)max(high, high));
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(crossing, overlap));

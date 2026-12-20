@@ -982,8 +982,8 @@ struct AlgebraOperations<SecondDifferential<X>, X> {
         const X value = pow(x._value, n);
         const X slope = n > 0 ? n * pow(x._value, n - 1) : n * (value / x._value);
         const X half_curvature = n > 0
-            ? hlf(n * ((n - 1) * pow(x._value, n - 2)))
-            : hlf((nul(x._value) + n - 1) * (slope / x._value));
+                                   ? hlf(n * ((n - 1) * pow(x._value, n - 2)))
+                                   : hlf((nul(x._value) + n - 1) * (slope / x._value));
         return SecondDifferential<X>(value, slope * x._gradient,
                                      slope * x._half_hessian + half_curvature * outer(x._gradient), SeriesTag());
     }

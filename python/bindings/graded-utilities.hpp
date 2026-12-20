@@ -33,8 +33,9 @@
 
 #include "algebra/differential.hpp"
 #include "algebra/graded.hpp"
-#include "algebra-utilities.hpp"
 #include "pybind11.hpp"
+
+#include "algebra-utilities.hpp"
 
 using namespace Ariadne;
 
@@ -230,8 +231,9 @@ void export_graded(pybind11::module& module) {
     cls.def(pybind11::init<G>());
     if constexpr (Traits::nested) {
         cls.def(pybind11::init([](SizeType as, DegreeType d, PR pr) {
-            return G(get_characteristics(X(as, d, pr)));
-        }), pybind11::arg("argument_size"), pybind11::arg("coefficient_degree"), pybind11::arg("precision"));
+                    return G(get_characteristics(X(as, d, pr)));
+                }),
+                pybind11::arg("argument_size"), pybind11::arg("coefficient_degree"), pybind11::arg("precision"));
         cls.def("argument_size", [](const G& a) { return a.characteristics().argument_size(); });
         cls.def("coefficient_degree", [](const G& a) { return a.characteristics().degree(); });
         cls.def("precision", [](const G& a) { return a.characteristics().coefficient_characteristics(); });
@@ -241,29 +243,28 @@ void export_graded(pybind11::module& module) {
     }
     cls.def(pybind11::init<const X&>(), pybind11::arg("constant"));
     cls.def(pybind11::init([](const List<X>& values) {
-        if (values.size() == 0u || values.size() > graded_size_limit) {
-            throw pybind11::value_error("coefficient list must have a supported nonzero length");
-        }
-        G r(get_characteristics(values[0]));
-        for (const X& value: values) {
-            if (get_characteristics(value) != r.characteristics()) {
-                throw pybind11::value_error("graded coefficient characteristics must match");
-            }
-            r.append(value);
-        }
-        return r;
-    }), pybind11::arg("coefficients"));
+                if (values.size() == 0u || values.size() > graded_size_limit) {
+                    throw pybind11::value_error("coefficient list must have a supported nonzero length");
+                }
+                G r(get_characteristics(values[0]));
+                for (const X& value: values) {
+                    if (get_characteristics(value) != r.characteristics()) {
+                        throw pybind11::value_error("graded coefficient characteristics must match");
+                    }
+                    r.append(value);
+                }
+                return r;
+            }),
+            pybind11::arg("coefficients"));
     cls.def_static("constant", [](const X& c, DegreeType d) {
         require_degree(d);
-        return G::constant(c, d);
-    }, pybind11::arg("value"), pybind11::arg("degree"));
+        return G::constant(c, d); }, pybind11::arg("value"), pybind11::arg("degree"));
     cls.def_static("variable", [](const X& c, DegreeType d) {
         require_degree(d);
         if (d == 0u) {
             throw pybind11::value_error("variable requires positive degree");
         }
-        return G::variable(c, d);
-    }, pybind11::arg("centre"), pybind11::arg("degree"));
+        return G::variable(c, d); }, pybind11::arg("centre"), pybind11::arg("degree"));
     cls.def("size", [](const G& a) { return a.size(); });
     cls.def("__len__", [](const G& a) { return a.size(); });
     cls.def("degree", [](const G& a) { require_nonempty(a); return a.degree(); });
@@ -363,6 +364,5 @@ void export_graded(pybind11::module& module) {
 }
 
 } // namespace
-
 
 #endif // ARIADNE_PYTHON_GRADED_UTILITIES_HPP
