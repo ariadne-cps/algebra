@@ -681,18 +681,12 @@ struct SchurDecompositionData {
                 return std::nullopt;
             }
             const X zero(0u, precision);
-            const X one(1u, precision);
             const X two_value(2u, precision);
             if (!(radius.raw() > zero.raw())) {
                 return std::nullopt;
             }
-            X scale(one);
-            if (abs(center).raw() > scale.raw()) {
-                scale = abs(center);
-            }
-            if (radius.raw() > scale.raw()) {
-                scale = radius;
-            }
+            // A positive radius supplies a nonzero scale even when all other entries vanish.
+            X scale = max(radius, abs(center));
             for (SizeType i = 0u; i != n; ++i) {
                 for (SizeType j = 0u; j != n; ++j) {
                     const X entry = quasi_triangular[i][j];

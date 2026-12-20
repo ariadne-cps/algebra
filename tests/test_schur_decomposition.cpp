@@ -1318,6 +1318,35 @@ Void test_malformed_and_extreme_inputs(PR precision) {
     }
 }
 
+template<class PR>
+void test_schur_disk_scaling(PR precision) {
+    using AX = FloatApproximation<PR>;
+    using Data = SchurDecompositionData<ApproximateTag, PR>;
+    auto& ctx = AlgebraTesting::context();
+    const AX zero(0u, precision);
+    const AX two_value(2u, precision);
+    const AX three(3u, precision);
+    const std::vector<SizeType> selected_pair{0u};
+    for (const int exponent: {0, -600, 600}) {
+        const AX unit(ExactDouble(std::ldexp(1.0, exponent)), precision);
+        Matrix<AX> T(3u, 3u, zero);
+        T[0u][1u] = -unit;
+        T[1u][0u] = unit;
+        T[2u][2u] = three * unit;
+        const Data factors{
+            Matrix<AX>::identity(3u, precision), T, {2u, 1u}
+        };
+
+        const auto inside = factors.blocks_in_real_disk(zero, two_value * unit, precision);
+        if (inside != selected_pair) {
+            ctx.inspect("binary exponent", exponent);
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, inside == selected_pair);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !factors.blocks_in_real_disk(zero, unit, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, !factors.blocks_in_real_disk(zero, unit / two_value, precision));
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1350,6 +1379,11 @@ int main(int argc, char** argv) {
         AlgebraTesting::CaseScope capture(ctx);
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_malformed_and_extreme_inputs(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_malformed_and_extreme_inputs(MultiplePrecision(80u)));
+    });
+    suite.add("real-centered disk selection across scales", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_schur_disk_scaling(dp);
+        test_schur_disk_scaling(MultiplePrecision(80u));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
