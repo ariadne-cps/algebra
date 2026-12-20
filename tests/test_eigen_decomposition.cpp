@@ -2856,6 +2856,78 @@ Void test_extreme_two_by_two_triangular_eigenbasis() {
     ARIADNE_TESTING_PROVE_CTX(ctx, refines(basis->eigenvectors[0u][1u], expected));
 }
 
+//! \brief Recover both kinds of eigenbasis at a scale where the unscaled discriminant underflows.
+Void test_tiny_dense_eigenbasis() {
+    auto& ctx = AlgebraTesting::context();
+    const auto check = [&]<class P>(P) {
+        using X = FloatType<P, DoublePrecision>;
+        using CX = Complex<X>;
+        const X zero(0u, dp);
+        const X scale(ExactDouble(0x1p-600), dp);
+        const EigenDecomposition<P, DoublePrecision> solver(dp);
+        const auto matches = [&](const X& normalized, Int expected) {
+            if constexpr (std::is_same_v<P, ValidatedTag>) {
+                return encloses(normalized, expected, dp);
+            } else {
+                return std::abs(normalized.get_d() - static_cast<double>(expected)) < 1e-12;
+            }
+        };
+        Matrix<X> input(2u, 2u, zero);
+        input[0u][1u] = input[1u][0u] = scale;
+        const auto real_result = solver(input);
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, real_result.status == EigenDecompositionStatus::SUCCESS && real_result.real_data());
+        const auto& real = *real_result.real_data();
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, matches(real.eigenvalues[0u] / scale, -1));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, matches(real.eigenvalues[1u] / scale, 1));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, real.inverse_eigenvector_matrix().has_value());
+        for (SizeType col = 0u; col != 2u; ++col) {
+            const X relative_root = real.eigenvalues[col] / scale;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              matches(real.eigenvectors[1u][col] - relative_root * real.eigenvectors[0u][col], 0));
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                              matches(real.eigenvectors[0u][col] - relative_root * real.eigenvectors[1u][col], 0));
+        }
+
+        input[0u][1u] = -scale;
+        const auto complex_result = solver(input);
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, complex_result.status == EigenDecompositionStatus::SUCCESS && complex_result.complex_data());
+        const auto& complex = *complex_result.complex_data();
+        SizeType positive = 0u, negative = 0u;
+        for (SizeType col = 0u; col != 2u; ++col) {
+            const CX relative_root = complex.eigenvalues[col] / scale;
+            positive += matches(relative_root.imaginary_part(), 1) ? 1u : 0u;
+            negative += matches(relative_root.imaginary_part(), -1) ? 1u : 0u;
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, matches(relative_root.real_part(), 0));
+            const CX residuals[] = {
+                -complex.eigenvectors[1u][col] - relative_root * complex.eigenvectors[0u][col],
+                complex.eigenvectors[0u][col] - relative_root * complex.eigenvectors[1u][col]};
+            for (const CX& residual: residuals) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, matches(residual.real_part(), 0) && matches(residual.imaginary_part(), 0));
+            }
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, positive == 1u && negative == 1u);
+
+        // This dense nonzero block has square zero and only one
+        // independent eigenvector at its repeated eigenvalue.
+        input[0u][0u] = input[0u][1u] = scale;
+        input[1u][0u] = input[1u][1u] = -scale;
+        const auto defective = solver(input);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, defective.status == EigenDecompositionStatus::INCONCLUSIVE &&
+                                                   !defective.data);
+    };
+    check(ApproximateTag{});
+    check(ValidatedTag{});
+
+    // An inverted interval is invalid even at a scale where the valid
+    // entries would otherwise qualify for normalization.
+    const FloatDP tiny(ExactDouble(0x1p-600), dp);
+    Matrix<FloatDPBounds> inverted(2u, 2u, FloatDPBounds(0u, dp));
+    inverted[0u][1u] = FloatDPBounds(tiny, -tiny);
+    inverted[1u][0u] = FloatDPBounds(tiny);
+    const auto rejected = EigenDecomposition<ValidatedTag, DoublePrecision>(dp)(inverted);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejected.status == EigenDecompositionStatus::INCONCLUSIVE && !rejected.data);
+}
+
 //! \brief The second chart remains valid when the first off-diagonal entry may vanish.
 template<class PR>
 Void test_uncertain_two_by_two_pivot(PR precision) {
@@ -3304,6 +3376,7 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_intermediate_overflow());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigenbasis_inverse_overflow());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_extreme_two_by_two_triangular_eigenbasis());
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_tiny_dense_eigenbasis());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_uncertain_two_by_two_pivot(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_uncertain_two_by_two_pivot(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_jacobi_and_analytic_overflow());

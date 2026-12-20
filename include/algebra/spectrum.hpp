@@ -29,6 +29,8 @@
 #define ARIADNE_SPECTRUM_HPP
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <optional>
 #include <set>
 #include <type_traits>
@@ -69,6 +71,62 @@ struct SpectrumResult {
 };
 
 namespace detail {
+
+//! \brief Move a small dense binary64 block into range for the quadratic formula.
+template<class X>
+std::optional<std::pair<Matrix<X>, X>> scale_small_binary64_block(const Matrix<X>& matrix,
+                                                                  DoublePrecision precision) {
+    if (matrix.row_size() != 2u || matrix.column_size() != 2u) {
+        return std::nullopt;
+    }
+    const FloatDP zero(0u, precision);
+    const FloatDP limit(ExactDouble(0x1p-511), precision);
+    const auto magnitude = [](const X& value) {
+        if constexpr (std::is_same_v<X, FloatDPBounds>) {
+            return abs(value).upper_raw();
+        } else {
+            return abs(value).raw();
+        }
+    };
+    int smallest_exponent = std::numeric_limits<int>::max();
+    int largest_exponent = std::numeric_limits<int>::min();
+    const auto include_exponent = [&](const FloatDP& absolute) {
+        if (absolute != zero) {
+            const int exponent = std::ilogb(absolute.get_d());
+            smallest_exponent = std::min(smallest_exponent, exponent);
+            largest_exponent = std::max(largest_exponent, exponent);
+        }
+    };
+    for (SizeType i = 0u; i != 2u; ++i) {
+        for (SizeType j = 0u; j != 2u; ++j) {
+            const X& value = matrix[i][j];
+            if constexpr (std::is_same_v<X, FloatDPBounds>) {
+                if (!finite_ordered_interval(value)) {
+                    return std::nullopt;
+                }
+            }
+            if (!(magnitude(value) <= limit)) {
+                return std::nullopt;
+            }
+            if constexpr (std::is_same_v<X, FloatDPBounds>) {
+                include_exponent(abs(value.lower_raw()));
+                include_exponent(abs(value.upper_raw()));
+            } else {
+                include_exponent(abs(value.raw()));
+            }
+        }
+    }
+    if (magnitude(matrix[0u][1u]) == zero || magnitude(matrix[1u][0u]) == zero) {
+        return std::nullopt;
+    }
+    // Aim for unit scale and keep every nonzero scaled endpoint at
+    // least 2^-510. The largest scaled magnitude stays below 2^54.
+    // Clamping the shift keeps the power of two itself representable.
+    const int shift = std::min(1023, std::max(-largest_exponent, -510 - smallest_exponent));
+    const X up_scale(ExactDouble(std::ldexp(1.0, shift)), precision);
+    const X down_scale(ExactDouble(std::ldexp(1.0, -shift)), precision);
+    return std::pair{matrix * up_scale, down_scale};
+}
 
 //! \brief Ordered roots of a 2-by-2 matrix with strictly positive discriminant.
 //! \details Recover the small root from the product when the trace has a
@@ -317,21 +375,9 @@ class Spectrum {
                 return {Status::SUCCESS, std::move(result)};
             }
             if constexpr (std::is_same_v<PR, DoublePrecision>) {
-                const auto magnitude = [](const X& value) {
-                    if constexpr (std::is_same_v<P, ValidatedTag>) {
-                        return abs(value).upper_raw();
-                    } else {
-                        return abs(value).raw();
-                    }
-                };
-                const auto maximum = std::max({magnitude(a), magnitude(b), magnitude(c), magnitude(d)});
-                if (maximum <= FloatDP(ExactDouble(0x1p-511), _precision)) {
-                    // Scaling by 2^768 puts the nonzero binary64 entries
-                    // between 2^-306 and 2^257. Their products are in range,
-                    // and the scaled matrix is above this threshold.
-                    const X up_scale(ExactDouble(0x1p768), _precision);
-                    const X down_scale(ExactDouble(0x1p-768), _precision);
-                    auto scaled = (*this)(A * up_scale);
+                if (const auto block = detail::scale_small_binary64_block(A, _precision)) {
+                    const auto& [matrix, down_scale] = *block;
+                    auto scaled = (*this)(matrix);
                     if (scaled.status == Status::SUCCESS) {
                         for (auto& root: scaled.data->eigenvalues) {
                             root = root * down_scale;

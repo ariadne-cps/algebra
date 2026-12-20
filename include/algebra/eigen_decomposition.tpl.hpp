@@ -50,6 +50,23 @@ Ariadne::EigenDecompositionResult<P, PR>
     using RealData = typename ResultType::RealData;
     using ComplexData = typename ResultType::ComplexData;
     using Data = typename ResultType::Data;
+    if constexpr (std::is_same_v<PR, DoublePrecision>) {
+        if (const auto block = scale_small_binary64_block(A, precision)) {
+            const auto& [matrix, down_scale] = *block;
+            auto scaled = eigen_decomposition_impl<P, PR>(matrix, precision, allow_approximate_squarefree);
+            if (scaled.status == EigenDecompositionStatus::SUCCESS) {
+                // Scaling the matrix by a positive constant preserves the
+                // eigenvectors and the inverse basis.
+                std::visit([&](auto& factors) {
+                    for (SizeType i = 0u; i != factors.eigenvalues.size(); ++i) {
+                        factors.eigenvalues[i] = factors.eigenvalues[i] * down_scale;
+                    }
+                },
+                           *scaled.data);
+            }
+            return scaled;
+        }
+    }
     // Schur factors may be moved on failed real basis construction.
     // The validated dense path also shares its numerical midpoint seeds
     // with the complex certificate. No cache escapes this call.
