@@ -102,6 +102,9 @@ inline Bool compatible(const FloatDP&, const FloatDP&) { return true; }
 /** @brief Test whether validated coefficients have compatible precision. */
 template<class F>
 inline Bool compatible(const Bounds<F>& a, const Bounds<F>& b) { return a.precision() == b.precision(); }
+/** @brief Test whether rounded coefficients have compatible precision. */
+template<class F>
+inline Bool compatible(const Rounded<F>& a, const Rounded<F>& b) { return a.precision() == b.precision(); }
 /** @brief Test whether approximate coefficients have compatible precision. */
 template<class F>
 inline Bool compatible(const Approximation<F>& a, const Approximation<F>& b) { return a.precision() == b.precision(); }
@@ -235,7 +238,7 @@ OutputStream& Graded<A>::_write(OutputStream& os) const {
     }
     os << "G[" << g.degree() << "]{";
     os << "(" << g[0] << ")";
-    for (DegreeType i = 1; i <= g.degree(); ++i) {
+    for (SizeType i = 1u; i < g.size(); ++i) {
         os << " + (" << g[i] << ")*t";
         if (i > 1) {
             os << "^" << i;
@@ -258,7 +261,7 @@ inline OutputStream& Graded<FloatDP>::_write(OutputStream& os) const {
         os << g[0];
         nonzero = true;
     }
-    for (DegreeType i = 1; i <= g.degree(); ++i) {
+    for (SizeType i = 1u; i < g.size(); ++i) {
         if (g[i] > 0) {
             if (nonzero) {
                 os << "+";
@@ -728,8 +731,8 @@ Void mul(Graded<A>& r, const Graded<A>& a1, const Graded<A>& a2) {
     ARIADNE_ASSERT(compatible(a1[0], a2[0]));
     r.append(create(a1[0]));
     DegreeType d = r.degree();
-    for (DegreeType i = 0; i <= d; ++i) {
-        r[d] += a1[i] * a2[cast_sign<DegreeType>(d - i)];
+    for (SizeType i = 0u; i <= d; ++i) {
+        r[d] += a1[i] * a2[d - i];
     }
 }
 
@@ -753,8 +756,8 @@ Void sqr(Graded<A>& r, const Graded<A>& a) {
     ARIADNE_PRECONDITION(r.size() + 1u <= a.size());
     r.append(create(a[0]));
     DegreeType d = r.degree();
-    for (DegreeType i = 0; i <= d; ++i) {
-        r[d] += a[i] * a[cast_sign<DegreeType>(d - i)];
+    for (SizeType i = 0u; i <= d; ++i) {
+        r[d] += a[i] * a[d - i];
     }
 }
 
@@ -964,19 +967,21 @@ Void sincos_prefix(Graded<A>& s, Graded<A>& c, const Graded<A>& a, DegreeType d)
     ARIADNE_PRECONDITION(static_cast<SizeType>(d) < a.size());
     ARIADNE_PRECONDITION(s.size() == 0 && c.size() == 0);
     A z = create(a[0]);
-    for (DegreeType i = 0; i <= d; ++i) {
+    for (SizeType i = 0u; i <= d; ++i) {
         s.append(z);
         c.append(z);
     }
     s[0] = sin(a[0]);
     c[0] = cos(a[0]);
-    for (DegreeType i = 1; i <= d; ++i) {
-        for (DegreeType j = 1; j <= i; ++j) {
-            s[i] += j * a[j] * c[cast_sign<DegreeType>(i - j)];
-            c[i] += j * a[j] * s[cast_sign<DegreeType>(i - j)];
+    for (SizeType i = 1u; i <= d; ++i) {
+        for (SizeType j = 1u; j <= i; ++j) {
+            const auto weight = static_cast<DegreeType>(j);
+            s[i] += weight * a[j] * c[i - j];
+            c[i] += weight * a[j] * s[i - j];
         }
-        s[i] /= (+i);
-        c[i] /= (-i);
+        const auto order = static_cast<Int>(i);
+        s[i] /= order;
+        c[i] /= -order;
     }
 }
 
@@ -1019,7 +1024,8 @@ Void tan(Graded<A>& r, const Graded<A>& a) {
         return;
     }
     A coefficient = create(a[0]);
-    for (DegreeType k = 1u; k <= d; ++k) {
+    for (SizeType index = 1u; index <= d; ++index) {
+        const auto k = static_cast<DegreeType>(index);
         const DegreeType n = cast_sign<DegreeType>(d - k);
         A q = create(a[0]);
         if (n == 0u) {
@@ -1047,7 +1053,8 @@ Void tanh(Graded<A>& r, const Graded<A>& a) {
     }
 
     A coefficient = create(a[0]);
-    for (DegreeType k = 1u; k <= d; ++k) {
+    for (SizeType index = 1u; index <= d; ++index) {
+        const auto k = static_cast<DegreeType>(index);
         DegreeType n = cast_sign<DegreeType>(d - k);
         A q = create(a[0]);
         if (n == 0u) {
@@ -1072,7 +1079,8 @@ Void sigmoid(Graded<A>& r, const Graded<A>& a) {
         return;
     }
     A coefficient = create(a[0]);
-    for (DegreeType k = 1u; k <= d; ++k) {
+    for (SizeType index = 1u; index <= d; ++index) {
+        const auto k = static_cast<DegreeType>(index);
         const DegreeType n = cast_sign<DegreeType>(d - k);
         A q = r[n];
         for (DegreeType i = 0u; i <= n; ++i) {
@@ -1098,7 +1106,8 @@ Void softplus(Graded<A>& r, const Graded<A>& a) {
         sigmoid(logistic, a);
     }
     A coefficient = create(a[0]);
-    for (DegreeType k = 1u; k <= d; ++k) {
+    for (SizeType index = 1u; index <= d; ++index) {
+        const auto k = static_cast<DegreeType>(index);
         coefficient += k * a[k] * logistic[cast_sign<DegreeType>(d - k)];
     }
     r[d] = coefficient / d;
@@ -1156,7 +1165,8 @@ Void inverse_circular(OP op, Graded<A>& r, const Graded<A>& a) {
         rec(inverse, denominator);
     }
     A coefficient = create(a[0]);
-    for (DegreeType k = 1u; k <= d; ++k) {
+    for (SizeType index = 1u; index <= d; ++index) {
+        const auto k = static_cast<DegreeType>(index);
         coefficient += k * a[k] * inverse[cast_sign<DegreeType>(d - k)];
     }
     if constexpr (Same<OP, Acos>) {

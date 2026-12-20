@@ -24,6 +24,8 @@
 
 #include <array>
 #include <limits>
+#include <sstream>
+#include <string>
 
 #include "algebra/differential.hpp"
 #include "algebra/graded.hpp"
@@ -473,6 +475,39 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("maximum-degree graded output and convolution", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        constexpr DegreeType degree_limit = std::numeric_limits<DegreeType>::max();
+        const FloatDP raw_one(1, dp);
+        Graded<FloatDP> compact(degree_limit, dp);
+        compact[degree_limit] = raw_one;
+        std::ostringstream compact_stream;
+        compact_stream << compact;
+        const std::string degree_text = std::to_string(degree_limit);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, compact_stream.str(), "G[" + degree_text + "]{t^" + degree_text + "}");
+
+        using X = RoundedFloatDP;
+        using G = Graded<X>;
+        const X one(1, dp), two(2, dp), four(4, dp);
+        auto sparse = G::constant(one, degree_limit);
+        sparse[degree_limit] = two;
+        const G prefix = G::constant(one, static_cast<DegreeType>(degree_limit - 1u));
+        G product(prefix), square(prefix), quotient(prefix);
+        // (1+2t^d)^2 has constant coefficient 1 and coefficient 4 at degree d.
+        compute(product, Mul{}, sparse, sparse);
+        compute(square, Sqr{}, sparse);
+        compute(quotient, Div{}, product, sparse);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, product.size(), sparse.size());
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, square.size(), sparse.size());
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, product[degree_limit], four);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, square[degree_limit], four);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, quotient.size(), sparse.size());
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, quotient[degree_limit], two);
+
+        std::ostringstream generic_stream;
+        generic_stream << sparse;
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, generic_stream.str().ends_with("*t^" + degree_text + "}"), true);
+    });
     suite.add("strict local graded branches", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         const auto check = [&]<class F>(F zero_value) {
@@ -647,11 +682,41 @@ int main(int argc, char** argv) {
             const G empty = create_graded(one);
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty.size(), SizeType(0u));
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty.characteristics(), pr);
-            G complete(a);
-            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(complete, Neg{}, a));
-            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(complete, Add{}, a, b));
-            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(complete, Sin{}, a));
+            G complete(a), no_output(pr);
+            const auto reject_unary = [&](auto op) {
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(complete, op, a));
+            };
+            const auto reject_unary_prefixes = [&](auto... ops) {
+                (reject_unary(ops), ...);
+            };
+            reject_unary_prefixes(Nul{}, Pos{}, Neg{}, Hlf{}, Rec{}, Sqr{}, Sqrt{}, Exp{}, Log{},
+                                  Sin{}, Cos{}, Tan{}, Tanh{}, Sigmoid{}, Softplus{},
+                                  Asin{}, Acos{}, Atan{}, Abs{});
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(complete, Pow{}, a, 3));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(complete, Min{}, a, b));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(complete, Max{}, a, b));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, antidifferentiate(no_output, a));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)G::variable(one, 0u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)min(empty, scalar));
+
+            const auto reject_binary = [&](auto op) {
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(complete, op, a, b));
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute(no_output, op, a, empty));
+            };
+            reject_binary(Add{});
+            reject_binary(Sub{});
+            reject_binary(Mul{});
+            reject_binary(Div{});
+
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, sincos(sine, no_output, nonlinear));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, sincos(no_output, cosine, nonlinear));
+            G second_output(pr);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, sincos(no_output, second_output, empty));
             equal(complete, a);
+            equal(sine, sine_expected);
+            equal(cosine, cosine_expected);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, no_output.size(), SizeType(0u));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, second_output.size(), SizeType(0u));
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
