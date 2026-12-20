@@ -711,8 +711,13 @@ void test_univariate_basis_conversion(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), monomial_constant[UniIndex(0u)], X(-3, precision));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), U::from_monomial(monomial_constant)[0u], X(-3, precision));
 
-    // T_4(x) = 8*x^4 - 8*x^2 + 1.
-    const M t4 = U::basis(4u, precision).to_monomial();
+    // T_4(x) = 8*x^4 - 8*x^2 + 1 even when a higher zero mode is stored.
+    Expansion<UniIndex, X> scalar_terms(SizeOne(), precision);
+    scalar_terms.append(UniIndex(4u), one);
+    scalar_terms.append(UniIndex(5u), zero_value);
+    const U scalar(scalar_terms);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), scalar.degree(), 5u);
+    const M t4 = scalar.to_monomial();
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), t4.number_of_terms(), 3u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), t4[UniIndex(4u)], X(8u, precision));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), t4[UniIndex(2u)], X(-8, precision));
@@ -811,7 +816,12 @@ void test_tensor_basis_conversion(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), V::from_monomial(scalar)[MultiIndex::zero(0u)], X(-3, precision));
 
     // T_2(x) T_3(y) = 8*x^2*y^3 - 6*x^2*y - 4*y^3 + 3*y.
-    const V tensor = V::basis(i23, precision);
+    const MultiIndex zero_mode{1u, 4u};
+    Expansion<MultiIndex, X> tensor_terms(2u, precision);
+    tensor_terms.append(i23, one);
+    tensor_terms.append(zero_mode, zero_value);
+    const V tensor(tensor_terms);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), tensor.number_of_terms(), 2u);
     const M monomial = tensor.to_monomial();
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), monomial.number_of_terms(), 4u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), monomial[i23], X(8u, precision));
@@ -841,6 +851,7 @@ void test_tensor_basis_conversion(PrecisionType<X> precision) {
     sparse.expansion().append(i23, one);
     sparse.expansion().append(i21, X(2u, precision));
     sparse.expansion().append(i23, one);
+    sparse.expansion().append(zero_mode, zero_value);
     const V converted = V::from_monomial(sparse);
     const Vector<X> point{X(0.5_x, precision), X(-0.5_x, precision)};
     const X expected(2.6875_x, precision);
@@ -848,7 +859,7 @@ void test_tensor_basis_conversion(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), power_evaluate(converted.to_monomial().expansion(), point), expected);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), converted.degree(), 5u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), converted.precision(), precision);
-    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), sparse.number_of_terms(), 4u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), sparse.number_of_terms(), 5u);
     // Exercise ordering of the converted terms in existing merge arithmetic.
     const V shifted = converted + V::constant(2u, one);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), evaluate(shifted, point), expected + one);
