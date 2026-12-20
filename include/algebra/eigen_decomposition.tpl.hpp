@@ -2129,7 +2129,7 @@ Ariadne::EigenDecompositionResult<ValidatedTag, PR>
         }
         auto result = EigenDecomposition<ValidatedTag, PR>(precision)(
             block);
-        if (result.status != Status::SUCCESS || !result.data) {
+        if (result.status != Status::SUCCESS) {
             return {Status::INCONCLUSIVE, std::nullopt};
         }
         has_complex = has_complex || result.complex_data() != nullptr;
@@ -2636,6 +2636,8 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 }
             }
 
+            // The condensation graph is acyclic. Each iteration has an
+            // unplaced zero-indegree component and appends exactly one.
             std::vector<SizeType> order;
             std::vector<bool> placed(count, false);
             for (SizeType k = 0u; k != count; ++k) {
@@ -2655,194 +2657,192 @@ typename RealEigenDecomposition<P, PR>::ResultType
                 }
             }
 
-            if (order.size() == count) {
-                bool viable = true;
-                std::vector<ResultType> solved_blocks;
+            bool viable = true;
+            std::vector<ResultType> solved_blocks;
+            for (SizeType k = 0u; k != count && viable; ++k) {
+                const auto& indices = components[order[k]];
+                const SizeType m = indices.size();
+                Matrix<X> diagonal_block(m, m, zero);
+                for (SizeType row = 0u; row != m; ++row) {
+                    for (SizeType col = 0u; col != m; ++col) {
+                        diagonal_block[row][col] =
+                            M[indices[row]][indices[col]];
+                    }
+                }
+                auto answer = this->operator()(
+                    diagonal_block);
+                if (answer.status != Status::SUCCESS) {
+                    viable = false;
+                } else {
+                    solved_blocks.push_back(std::move(answer));
+                }
+            }
+
+            if (viable) {
+                SizeType output_col = 0u;
                 for (SizeType k = 0u; k != count && viable; ++k) {
                     const auto& indices = components[order[k]];
-                    const SizeType m = indices.size();
-                    Matrix<X> diagonal_block(m, m, zero);
-                    for (SizeType row = 0u; row != m; ++row) {
-                        for (SizeType col = 0u; col != m; ++col) {
-                            diagonal_block[row][col] =
-                                M[indices[row]][indices[col]];
+                    const auto& data = *solved_blocks[k].data;
+                    for (SizeType eigen_col = 0u;
+                         eigen_col != indices.size() && viable; ++eigen_col) {
+                        const X lambda = data.eigenvalues[eigen_col];
+                        Vector<X> lifted(n, zero);
+                        for (SizeType row = 0u; row != indices.size(); ++row) {
+                            lifted[indices[row]] =
+                                data.eigenvectors[row][eigen_col];
                         }
-                    }
-                    auto answer = this->operator()(
-                        diagonal_block);
-                    if (answer.status != Status::SUCCESS) {
-                        viable = false;
-                    } else {
-                        solved_blocks.push_back(std::move(answer));
-                    }
-                }
 
-                if (viable) {
-                    SizeType output_col = 0u;
-                    for (SizeType k = 0u; k != count && viable; ++k) {
-                        const auto& indices = components[order[k]];
-                        const auto& data = *solved_blocks[k].data;
-                        for (SizeType eigen_col = 0u;
-                             eigen_col != indices.size() && viable; ++eigen_col) {
-                            const X lambda = data.eigenvalues[eigen_col];
-                            Vector<X> lifted(n, zero);
-                            for (SizeType row = 0u; row != indices.size(); ++row) {
-                                lifted[indices[row]] =
-                                    data.eigenvectors[row][eigen_col];
+                        // For an upper block-triangular matrix, an
+                        // eigenvector of block k is lifted into blocks
+                        // preceding k via (B_i-lambda*I)v_i = -sum A_ij*v_j.
+                        for (SizeType previous = k; previous > 0u && viable;) {
+                            --previous;
+                            const auto& earlier = components[order[previous]];
+                            const SizeType m = earlier.size();
+                            Matrix<X> shifted(m, m, zero);
+                            Vector<X> rhs(m, zero);
+                            for (SizeType row = 0u; row != m; ++row) {
+                                const SizeType original = earlier[row];
+                                for (SizeType col = 0u; col != m; ++col) {
+                                    shifted[row][col] =
+                                        M[original][earlier[col]];
+                                }
+                                shifted[row][row] -= lambda;
+                                for (SizeType col = 0u; col != n; ++col) {
+                                    // All components in the current block
+                                    // are still zero; only later blocks
+                                    // contribute to the right-hand side.
+                                    rhs[row] += M[original][col] * lifted[col];
+                                }
                             }
 
-                            // For an upper block-triangular matrix, an
-                            // eigenvector of block k is lifted into blocks
-                            // preceding k via (B_i-lambda*I)v_i = -sum A_ij*v_j.
-                            for (SizeType previous = k; previous > 0u && viable;) {
-                                --previous;
-                                const auto& earlier = components[order[previous]];
-                                const SizeType m = earlier.size();
-                                Matrix<X> shifted(m, m, zero);
-                                Vector<X> rhs(m, zero);
+                            try {
+                                const Matrix<X> shifted_inverse = inverse(shifted);
                                 for (SizeType row = 0u; row != m; ++row) {
-                                    const SizeType original = earlier[row];
+                                    X entry(zero);
                                     for (SizeType col = 0u; col != m; ++col) {
-                                        shifted[row][col] =
-                                            M[original][earlier[col]];
+                                        entry -= shifted_inverse[row][col] * rhs[col];
                                     }
-                                    shifted[row][row] -= lambda;
-                                    for (SizeType col = 0u; col != n; ++col) {
-                                        // All components in the current block
-                                        // are still zero; only later blocks
-                                        // contribute to the right-hand side.
-                                        rhs[row] += M[original][col] * lifted[col];
-                                    }
+                                    lifted[earlier[row]] = entry;
                                 }
-
-                                try {
-                                    const Matrix<X> shifted_inverse = inverse(shifted);
-                                    for (SizeType row = 0u; row != m; ++row) {
-                                        X entry(zero);
-                                        for (SizeType col = 0u; col != m; ++col) {
-                                            entry -= shifted_inverse[row][col] * rhs[col];
-                                        }
-                                        lifted[earlier[row]] = entry;
-                                    }
-                                } catch (const SingularMatrixException&) {
-                                    // A singular shifted block may still
-                                    // admit a solution when the coupling
-                                    // has zero projection onto every
-                                    // eigenspace with eigenvalue lambda.
-                                    // Use its already certified eigenbasis,
-                                    // not a pseudoinverse of an interval
-                                    // matrix. Unproved compatibility is
-                                    // inconclusive and falls through.
-                                    const auto& earlier_data =
-                                        *solved_blocks[previous].data;
-                                    const auto inverse_basis =
-                                        earlier_data.inverse_eigenvector_matrix();
-                                    if (!inverse_basis) {
-                                        viable = false;
-                                    } else {
-                                        Vector<X> coefficients(m, zero);
-                                        for (SizeType eig = 0u; eig != m; ++eig) {
-                                            X projection(zero);
-                                            for (SizeType row = 0u; row != m; ++row) {
-                                                projection +=
-                                                    (*inverse_basis)[eig][row] * rhs[row];
-                                            }
-                                            const X difference =
-                                                earlier_data.eigenvalues[eig] - lambda;
-                                            if (this->_nonzero(difference)) {
-                                                coefficients[eig] = -projection / difference;
-                                            } else if (this->_zero(difference) &&
-                                                       this->_zero(projection)) {
-                                                // Compatible repeated exact
-                                                // eigenvalue: set this free
-                                                // eigenvector coordinate to 0.
-                                                coefficients[eig] = zero;
-                                            } else {
-                                                viable = false;
-                                                break;
-                                            }
-                                        }
-                                        if (viable) {
-                                            for (SizeType row = 0u; row != m; ++row) {
-                                                X entry(zero);
-                                                for (SizeType eig = 0u; eig != m; ++eig) {
-                                                    entry += earlier_data.eigenvectors[row][eig] *
-                                                             coefficients[eig];
-                                                }
-                                                lifted[earlier[row]] = entry;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if (viable) {
-                                values[output_col] = lambda;
-                                for (SizeType row = 0u; row != n; ++row) {
-                                    vectors[row][output_col] = lifted[row];
-                                }
-                                ++output_col;
-                            }
-                        }
-                    }
-                }
-
-                if (viable) {
-                    // Preserve the documented ascending order for *every*
-                    // member of an interval family. Overlapping independent
-                    // eigenvalue ranges cannot be assigned fixed columns.
-                    std::vector<SizeType> eigen_order;
-                    for (SizeType col = 0u; col != n && viable; ++col) {
-                        const X& current = values[col];
-                        SizeType position = 0u;
-                        for (; position != eigen_order.size(); ++position) {
-                            const X& previous = values[eigen_order[position]];
-                            if constexpr (std::is_same_v<P, ValidatedTag>) {
-                                if (current.upper_raw() < previous.lower_raw()) {
-                                    break;
-                                }
-                                const bool strictly_after =
-                                    current.lower_raw() > previous.upper_raw();
-                                const bool same_point =
-                                    current.lower_raw() == current.upper_raw() &&
-                                    previous.lower_raw() == previous.upper_raw() &&
-                                    current.lower_raw() == previous.lower_raw();
-                                if (!strictly_after && !same_point) {
+                            } catch (const SingularMatrixException&) {
+                                // A singular shifted block may still
+                                // admit a solution when the coupling
+                                // has zero projection onto every
+                                // eigenspace with eigenvalue lambda.
+                                // Use its already certified eigenbasis,
+                                // not a pseudoinverse of an interval
+                                // matrix. Unproved compatibility is
+                                // inconclusive and falls through.
+                                const auto& earlier_data =
+                                    *solved_blocks[previous].data;
+                                const auto inverse_basis =
+                                    earlier_data.inverse_eigenvector_matrix();
+                                if (!inverse_basis) {
                                     viable = false;
-                                    break;
+                                } else {
+                                    Vector<X> coefficients(m, zero);
+                                    for (SizeType eig = 0u; eig != m; ++eig) {
+                                        X projection(zero);
+                                        for (SizeType row = 0u; row != m; ++row) {
+                                            projection +=
+                                                (*inverse_basis)[eig][row] * rhs[row];
+                                        }
+                                        const X difference =
+                                            earlier_data.eigenvalues[eig] - lambda;
+                                        if (this->_nonzero(difference)) {
+                                            coefficients[eig] = -projection / difference;
+                                        } else if (this->_zero(difference) &&
+                                                   this->_zero(projection)) {
+                                            // Compatible repeated exact
+                                            // eigenvalue: set this free
+                                            // eigenvector coordinate to 0.
+                                            coefficients[eig] = zero;
+                                        } else {
+                                            viable = false;
+                                            break;
+                                        }
+                                    }
+                                    if (viable) {
+                                        for (SizeType row = 0u; row != m; ++row) {
+                                            X entry(zero);
+                                            for (SizeType eig = 0u; eig != m; ++eig) {
+                                                entry += earlier_data.eigenvectors[row][eig] *
+                                                         coefficients[eig];
+                                            }
+                                            lifted[earlier[row]] = entry;
+                                        }
+                                    }
                                 }
-                            } else if (current.raw() < previous.raw()) {
-                                break;
                             }
                         }
                         if (viable) {
-                            eigen_order.insert(eigen_order.begin() +
-                                                   static_cast<std::ptrdiff_t>(position),
-                                               col);
-                        }
-                    }
-
-                    if (viable) {
-                        Vector<X> sorted_values(n, zero);
-                        Matrix<X> sorted_vectors(n, n, zero);
-                        for (SizeType col = 0u; col != n; ++col) {
-                            const SizeType source = eigen_order[col];
-                            sorted_values[col] = values[source];
+                            values[output_col] = lambda;
                             for (SizeType row = 0u; row != n; ++row) {
-                                sorted_vectors[row][col] = vectors[row][source];
+                                vectors[row][output_col] = lifted[row];
                             }
+                            ++output_col;
                         }
-                        // Before lifting, each diagonal block supplies an
-                        // invertible basis. Lifting only adds components in
-                        // earlier blocks; hence the full basis is invertible.
-                        return {
-                            Status::SUCCESS, EigenDecompositionData<P, PR>{
-                                                                           std::move(sorted_values), std::move(sorted_vectors)}
-                        };
                     }
                 }
-                // An inconclusive block or shifted inverse must not block
-                // the existing generic dense eigendecomposition fallback.
             }
+
+            if (viable) {
+                // Preserve the documented ascending order for *every*
+                // member of an interval family. Overlapping independent
+                // eigenvalue ranges cannot be assigned fixed columns.
+                std::vector<SizeType> eigen_order;
+                for (SizeType col = 0u; col != n && viable; ++col) {
+                    const X& current = values[col];
+                    SizeType position = 0u;
+                    for (; position != eigen_order.size(); ++position) {
+                        const X& previous = values[eigen_order[position]];
+                        if constexpr (std::is_same_v<P, ValidatedTag>) {
+                            if (current.upper_raw() < previous.lower_raw()) {
+                                break;
+                            }
+                            const bool strictly_after =
+                                current.lower_raw() > previous.upper_raw();
+                            const bool same_point =
+                                current.lower_raw() == current.upper_raw() &&
+                                previous.lower_raw() == previous.upper_raw() &&
+                                current.lower_raw() == previous.lower_raw();
+                            if (!strictly_after && !same_point) {
+                                viable = false;
+                                break;
+                            }
+                        } else if (current.raw() < previous.raw()) {
+                            break;
+                        }
+                    }
+                    if (viable) {
+                        eigen_order.insert(eigen_order.begin() +
+                                               static_cast<std::ptrdiff_t>(position),
+                                           col);
+                    }
+                }
+
+                if (viable) {
+                    Vector<X> sorted_values(n, zero);
+                    Matrix<X> sorted_vectors(n, n, zero);
+                    for (SizeType col = 0u; col != n; ++col) {
+                        const SizeType source = eigen_order[col];
+                        sorted_values[col] = values[source];
+                        for (SizeType row = 0u; row != n; ++row) {
+                            sorted_vectors[row][col] = vectors[row][source];
+                        }
+                    }
+                    // Before lifting, each diagonal block supplies an
+                    // invertible basis. Lifting only adds components in
+                    // earlier blocks; hence the full basis is invertible.
+                    return {
+                        Status::SUCCESS, EigenDecompositionData<P, PR>{
+                                                                       std::move(sorted_values), std::move(sorted_vectors)}
+                    };
+                }
+            }
+            // An inconclusive block or shifted inverse must not block
+            // the existing generic dense eigendecomposition fallback.
         }
     }
 

@@ -2699,8 +2699,11 @@ Void test_eigen_seed_cache(PR precision) {
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                       repeated_public.status == Status::SUCCESS && repeated_public.real_data());
     std::optional<SchurDecompositionData<ApproximateTag, PR>> schur_cache;
+    detail::RealEigenSeedCache<PR> point_seeds;
     const auto point_result = detail::RealEigenDecomposition<ApproximateTag, PR>(precision)(
-        repeated_point, &schur_cache);
+        repeated_point, &schur_cache, &point_seeds);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
+                                      point_seeds.independent_components && point_seeds.independent_components->empty());
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                       point_result.status == Status::INCONCLUSIVE && !point_result.data && schur_cache);
     if (schur_cache) {

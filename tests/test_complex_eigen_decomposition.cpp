@@ -539,6 +539,10 @@ Void test_unified_eigen_decomposition(PR precision) {
     certified[0u][0u] = VX(1u, precision);
     certified[1u][1u] = VX(3u, precision);
     const EigenDecomposition<ValidatedTag, PR> validated(precision);
+    const auto validated_empty = validated(Matrix<VX>(0u, 0u, VX(0u, precision)));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      validated_empty.status == Status::UNSUPPORTED_DIMENSION &&
+                                          !validated_empty.real_data() && !validated_empty.complex_data());
     const auto valid_result = validated(certified);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       valid_result.status == Status::SUCCESS &&
@@ -1269,6 +1273,35 @@ Void test_validated_complex_basis(PR precision) {
     const auto real_only = detail::validated_independent_eigen_blocks(real_partition, precision, false);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       real_only.status == Status::INCONCLUSIVE && !real_only.data);
+
+    // Discover a lower and an upper triangular block with interleaved
+    // coordinates. Equal singleton eigenvalues in separate blocks retain
+    // independent vectors and a common ascending order.
+    Matrix<X> opposite_orientation(4u, 4u, zero);
+    opposite_orientation[0u][0u] = opposite_orientation[1u][1u] = X(3u, precision);
+    opposite_orientation[2u][2u] = opposite_orientation[3u][3u] = one;
+    opposite_orientation[2u][0u] = opposite_orientation[1u][3u] = one;
+    const auto equal_roots = detail::validated_independent_eigen_blocks(opposite_orientation, precision, true);
+    auto& ctx = AlgebraTesting::context();
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, equal_roots.status == Status::SUCCESS && equal_roots.real_data());
+    const auto& factors = *equal_roots.real_data();
+    const Matrix<X> residual = opposite_orientation * factors.eigenvectors -
+                               factors.eigenvectors * factors.diagonal_matrix();
+    for (SizeType col = 0u; col != 4u; ++col) {
+        const X expected(col < 2u ? 1u : 3u, precision);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, contains(factors.eigenvalues[col], expected));
+        for (SizeType row = 0u; row != 4u; ++row) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, contains(residual[row][col], zero));
+        }
+    }
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, factors.inverse_eigenvector_matrix().has_value());
+
+    // Independently varying one of the repeated roots removes the fixed
+    // order, even though each block still has its own valid basis.
+    opposite_orientation[1u][1u] = X(2, 4, precision);
+    const auto overlapping_roots = detail::validated_independent_eigen_blocks(opposite_orientation, precision, true);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, overlapping_roots.status == Status::INCONCLUSIVE &&
+                                               !overlapping_roots.data);
 
     const Matrix<X> empty(0u, 0u, zero);
     const auto empty_simple = detail::validated_simple_complex_eigen_decomposition(empty, precision);
