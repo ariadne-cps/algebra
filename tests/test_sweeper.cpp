@@ -23,6 +23,7 @@
  */
 
 #include <cmath>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 
@@ -603,6 +604,14 @@ Void test_degree_threshold_boundary(Ariadne::Testing::Context& ctx, PR pr) {
 
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)DegreeThresholdSweeper<F>(pr, 2u, F(-1, pr), F(0u, pr)));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)DegreeThresholdSweeper<F>(pr, 2u, F(0u, pr), F(-1, pr)));
+    const F indeterminate_threshold = F::nan(pr);
+    const F zero(0u, pr);
+    const ApproximateDouble indeterminate_double(std::numeric_limits<double>::quiet_NaN());
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)ThresholdSweeper<F>(pr, indeterminate_threshold));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)ThresholdSweeper<F>(pr, indeterminate_double));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)DegreeThresholdSweeper<F>(pr, 2u, indeterminate_threshold, zero));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)DegreeThresholdSweeper<F>(pr, 2u, zero, indeterminate_threshold));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)GradedThresholdSweeper<F>(pr, 2u, indeterminate_threshold));
 }
 
 template<class PR>

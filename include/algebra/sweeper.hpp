@@ -329,10 +329,12 @@ class ThresholdSweeper : public SweeperMixin<ThresholdSweeper<F>, F> {
   public:
     /** @brief Construct a \c ThresholdSweeper from precision, sweep_threshold. */
     ThresholdSweeper(PR precision, F sweep_threshold)
-        : _coefficient_precision(precision), _sweep_threshold(sweep_threshold) { ARIADNE_PRECONDITION(sweep_threshold >= 0); }
+        : _coefficient_precision(precision), _sweep_threshold(sweep_threshold) {
+        ARIADNE_PRECONDITION(sweep_threshold >= nul(sweep_threshold));
+    }
     /** @brief Construct a \c ThresholdSweeper from precision, sweep_threshold. */
     ThresholdSweeper(PR precision, ApproximateDouble sweep_threshold)
-        : _coefficient_precision(precision), _sweep_threshold(cast_exact(sweep_threshold), precision) { ARIADNE_PRECONDITION(cast_exact(sweep_threshold) >= 0); }
+        : ThresholdSweeper(precision, F(cast_exact(sweep_threshold), precision)) {}
     /** @brief Return the working precision. */
     inline PR precision() const { return _coefficient_precision; }
     /** @brief Return the coefficient-removal threshold. */
@@ -368,8 +370,8 @@ class DegreeThresholdSweeper : public SweeperMixin<DegreeThresholdSweeper<F>, F>
           _degree_cutoff(degree_cutoff),
           _low_degree_threshold(low_degree_threshold),
           _high_degree_threshold(high_degree_threshold) {
-        ARIADNE_PRECONDITION(low_degree_threshold >= 0);
-        ARIADNE_PRECONDITION(high_degree_threshold >= 0);
+        ARIADNE_PRECONDITION(low_degree_threshold >= nul(low_degree_threshold));
+        ARIADNE_PRECONDITION(high_degree_threshold >= nul(high_degree_threshold));
     }
     /** @brief Return the working precision. */
     inline PR precision() const { return _coefficient_precision; }
@@ -508,7 +510,9 @@ class GradedThresholdSweeper : public SweeperMixin<GradedThresholdSweeper<F>, F>
   public:
     /** @brief Construct a \c GradedThresholdSweeper from precision, degree, sweep_threshold. */
     GradedThresholdSweeper(PR precision, DegreeType degree, F sweep_threshold)
-        : _coefficient_precision(precision), _sweep_threshold(sweep_threshold), _degree(degree) { ARIADNE_PRECONDITION(sweep_threshold >= 0); }
+        : _coefficient_precision(precision), _sweep_threshold(sweep_threshold), _degree(degree) {
+        ARIADNE_PRECONDITION(sweep_threshold >= nul(sweep_threshold));
+    }
     /** @brief Return the polynomial or expansion degree. */
     DegreeType degree() const { return this->_degree; }
     /** @brief Return the coefficient-removal threshold. */
