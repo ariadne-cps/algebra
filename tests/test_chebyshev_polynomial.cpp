@@ -440,6 +440,12 @@ void test_degree_limits(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), unchanged.degree(), limit);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), unchanged[limit], one);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), unchanged[0u], zero_value);
+    constexpr SizeType outside = static_cast<SizeType>(limit) + 1u;
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), static_cast<void>(top[outside]));
+    U edited_top = top;
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), edited_top.set_coefficient(outside, zero_value));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), edited_top.number_of_terms(), 1u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), edited_top[limit], one);
 
     const MultiIndex top_index{limit, 0u};
     const MultiIndex overflow_index{limit, 1u};
