@@ -966,6 +966,59 @@ Void test_small_and_degenerate_cases(PR precision) {
         }
     }
 
+    // A dense symmetric pair exercises both signs of the trace in the
+    // stable quadratic formula. The roots are exactly centre +/- 1.
+    for (const Int centre: {-3, 3}) {
+        Matrix<AX> dense_point(2u, 2u, aone);
+        Matrix<VX> dense_bounds(2u, 2u, vone);
+        dense_point[0u][0u] = dense_point[1u][1u] = AX(centre, precision);
+        dense_bounds[0u][0u] = dense_bounds[1u][1u] = VX(centre, precision);
+        const auto point = approximate(dense_point);
+        const auto enclosure = validated(dense_bounds);
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, point.status == Status::SUCCESS && point.data);
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, enclosure.status == Status::SUCCESS && enclosure.data);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, point.data->eigenvalues[0u].real_part().raw() == AX(centre - 1, precision).raw());
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, point.data->eigenvalues[1u].real_part().raw() == AX(centre + 1, precision).raw());
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(enclosure.data->eigenvalues[0u].real_part(), centre - 1, precision));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(enclosure.data->eigenvalues[1u].real_part(), centre + 1, precision));
+    }
+
+    // The full spectrum exists with multiplicity even for a defective
+    // dense matrix. This shift of a square-zero matrix has two roots at 3.
+    Matrix<AX> defective_point(2u, 2u, aone);
+    Matrix<VX> defective_bounds(2u, 2u, vone);
+    defective_point[0u][0u] = AX(2u, precision);
+    defective_point[1u][1u] = AX(4u, precision);
+    defective_point[1u][0u] = -aone;
+    defective_bounds[0u][0u] = VX(2u, precision);
+    defective_bounds[1u][1u] = VX(4u, precision);
+    defective_bounds[1u][0u] = -vone;
+    const auto repeated_point = approximate(defective_point);
+    const auto repeated_bounds = validated(defective_bounds);
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, repeated_point.status == Status::SUCCESS && repeated_point.data);
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, repeated_bounds.status == Status::SUCCESS && repeated_bounds.data);
+    for (const auto& root: repeated_point.data->eigenvalues) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, root.real_part().raw() == AX(3u, precision).raw() && root.imaginary_part().raw() == azero.raw());
+    }
+    for (const auto& root: repeated_bounds.data->eigenvalues) {
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(root.real_part(), 3, precision) && encloses(root.imaginary_part(), 0, precision));
+    }
+
+    // A fixed labelling by coordinate remains valid for overlapping
+    // diagonal ranges of a triangular interval family.
+    Matrix<VX> overlapping_diagonal(2u, 2u, vzero);
+    overlapping_diagonal[0u][0u] = VX(0, 2, precision);
+    overlapping_diagonal[1u][1u] = VX(1, 3, precision);
+    overlapping_diagonal[0u][1u] = vone;
+    const auto overlapping_roots = validated(overlapping_diagonal);
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, overlapping_roots.status == Status::SUCCESS && overlapping_roots.data);
+    for (SizeType i = 0u; i != 2u; ++i) {
+        const auto& root = overlapping_roots.data->eigenvalues[i];
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(overlapping_diagonal[i][i], root.real_part()));
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(root.real_part(), overlapping_diagonal[i][i]));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses(root.imaginary_part(), 0, precision));
+    }
+
     // Uncertain discriminant (interval straddling zero) is inconclusive.
     Matrix<VX> uncertain(2u, 2u, vzero);
     uncertain[0u][1u] = vone;
@@ -999,38 +1052,42 @@ Void test_small_and_degenerate_cases(PR precision) {
         const auto uncertain_overflow = validated(interval_overflow_disc);
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, uncertain_overflow.status == Status::INCONCLUSIVE && !uncertain_overflow.data);
 
-        // A triangular matrix retains its finite diagonal eigenvalues
-        // even when subtracting its two diagonal entries overflows.
-        const ExactDouble magnitude(std::ldexp(1.0, 1023));
-        const AX large_point(magnitude, precision);
-        const VX large_bounds(magnitude, precision);
-        for (const SizeType row: {0u, 1u}) {
-            const SizeType col = 1u - row;
-            Matrix<AX> triangular_point(2u, 2u, azero);
-            Matrix<VX> triangular_bounds(2u, 2u, vzero);
-            triangular_point[row][row] = large_point;
-            triangular_point[col][col] = -large_point;
-            triangular_point[row][col] = aone;
-            triangular_bounds[row][row] = large_bounds;
-            triangular_bounds[col][col] = -large_bounds;
-            triangular_bounds[row][col] = VX(-1, 1, precision);
-            const auto point_roots = approximate(triangular_point);
-            const auto bounds_roots = validated(triangular_bounds);
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, point_roots.status == Status::SUCCESS && point_roots.data);
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, bounds_roots.status == Status::SUCCESS && bounds_roots.data);
-            if (point_roots.data && bounds_roots.data) {
-                const auto& point = point_roots.data->eigenvalues;
-                const auto& bounds = bounds_roots.data->eigenvalues;
-                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, point.size() == 2u && bounds.size() == 2u);
-                if (point.size() == 2u && bounds.size() == 2u) {
-                    const AX expected[2] = {-large_point, large_point};
-                    for (SizeType i = 0u; i != 2u; ++i) {
-                        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, point[i].real_part().raw() == expected[i].raw() && point[i].imaginary_part().raw() == azero.raw());
-                        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, bounds[i].real_part().lower_raw() == expected[i].raw() && bounds[i].real_part().upper_raw() == expected[i].raw() && encloses(bounds[i].imaginary_part(), 0, precision));
+        // The large diagonal difference overflows and the small one
+        // squares to zero in binary64. Both diagonal roots remain exact.
+        const auto check_triangular = [&](double value) {
+            const ExactDouble magnitude(value);
+            const AX magnitude_point(magnitude, precision);
+            const VX magnitude_bounds(magnitude, precision);
+            for (const SizeType row: {0u, 1u}) {
+                const SizeType col = 1u - row;
+                Matrix<AX> triangular_point(2u, 2u, azero);
+                Matrix<VX> triangular_bounds(2u, 2u, vzero);
+                triangular_point[row][row] = magnitude_point;
+                triangular_point[col][col] = -magnitude_point;
+                triangular_point[row][col] = aone;
+                triangular_bounds[row][row] = magnitude_bounds;
+                triangular_bounds[col][col] = -magnitude_bounds;
+                triangular_bounds[row][col] = VX(-1, 1, precision);
+                const auto point_roots = approximate(triangular_point);
+                const auto bounds_roots = validated(triangular_bounds);
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, point_roots.status == Status::SUCCESS && point_roots.data);
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, bounds_roots.status == Status::SUCCESS && bounds_roots.data);
+                if (point_roots.data && bounds_roots.data) {
+                    const auto& point = point_roots.data->eigenvalues;
+                    const auto& bounds = bounds_roots.data->eigenvalues;
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, point.size() == 2u && bounds.size() == 2u);
+                    if (point.size() == 2u && bounds.size() == 2u) {
+                        const AX expected[2] = {-magnitude_point, magnitude_point};
+                        for (SizeType i = 0u; i != 2u; ++i) {
+                            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, point[i].real_part().raw() == expected[i].raw() && point[i].imaginary_part().raw() == azero.raw());
+                            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, bounds[i].real_part().lower_raw() == expected[i].raw() && bounds[i].real_part().upper_raw() == expected[i].raw() && encloses(bounds[i].imaginary_part(), 0, precision));
+                        }
                     }
                 }
             }
-        }
+        };
+        check_triangular(std::ldexp(1.0, 1023));
+        check_triangular(std::ldexp(1.0, -600));
 
         // Multiplying the large off-diagonal by four first overflows;
         // the product of the two opposite scales is exactly +/-1.
@@ -1105,6 +1162,16 @@ Void test_small_and_degenerate_cases(PR precision) {
                 ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx,
                                                   root.real_part().raw() == large_trace.raw() && root.imaginary_part().raw() == azero.raw());
             }
+        }
+
+        // A dense rotation shifted by the same large centre has
+        // representable roots even though the trace overflows.
+        overflow_trace[0u][1u] = -aone;
+        overflow_trace[1u][0u] = aone;
+        const auto shifted_rotation = approximate(overflow_trace);
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, shifted_rotation.status == Status::SUCCESS && shifted_rotation.data);
+        for (const auto& root: shifted_rotation.data->eigenvalues) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, root.real_part().raw() == large_trace.raw() && abs(root.imaginary_part()).raw() == aone.raw());
         }
 
         // A positive discriminant also works with an overflowing trace.
