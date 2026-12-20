@@ -2889,23 +2889,35 @@ Void test_tiny_dense_eigenbasis() {
         }
 
         input[0u][1u] = -scale;
-        const auto complex_result = solver(input);
-        ARIADNE_TESTING_REQUIRE_CTX(ctx, complex_result.status == EigenDecompositionStatus::SUCCESS && complex_result.complex_data());
-        const auto& complex = *complex_result.complex_data();
-        SizeType positive = 0u, negative = 0u;
-        for (SizeType col = 0u; col != 2u; ++col) {
-            const CX relative_root = complex.eigenvalues[col] / scale;
-            positive += matches(relative_root.imaginary_part(), 1) ? 1u : 0u;
-            negative += matches(relative_root.imaginary_part(), -1) ? 1u : 0u;
-            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, matches(relative_root.real_part(), 0));
-            const CX residuals[] = {
-                -complex.eigenvectors[1u][col] - relative_root * complex.eigenvectors[0u][col],
-                complex.eigenvectors[0u][col] - relative_root * complex.eigenvectors[1u][col]};
-            for (const CX& residual: residuals) {
-                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, matches(residual.real_part(), 0) && matches(residual.imaginary_part(), 0));
+        for (const Int centre: {-1, 0, 1}) {
+            const X center(centre, dp);
+            input[0u][0u] = input[1u][1u] = center;
+            const auto roots = Spectrum<P, DoublePrecision>(dp)(input);
+            ARIADNE_TESTING_REQUIRE_CTX(ctx, roots.status == SpectralStatus::SUCCESS && roots.data);
+            for (SizeType i = 0u; i != 2u; ++i) {
+                const auto& root = roots.data->eigenvalues[i];
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, matches((root.real_part() - center) / scale, 0));
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, matches(root.imaginary_part() / scale, i == 0u ? -1 : 1));
             }
+            const auto complex_result = solver(input);
+            ARIADNE_TESTING_REQUIRE_CTX(ctx, complex_result.status == EigenDecompositionStatus::SUCCESS && complex_result.complex_data());
+            const auto& complex = *complex_result.complex_data();
+            SizeType positive = 0u, negative = 0u;
+            for (SizeType col = 0u; col != 2u; ++col) {
+                const CX relative_root((complex.eigenvalues[col].real_part() - center) / scale,
+                                       complex.eigenvalues[col].imaginary_part() / scale);
+                positive += matches(relative_root.imaginary_part(), 1) ? 1u : 0u;
+                negative += matches(relative_root.imaginary_part(), -1) ? 1u : 0u;
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, matches(relative_root.real_part(), 0));
+                const CX residuals[] = {
+                    -complex.eigenvectors[1u][col] - relative_root * complex.eigenvectors[0u][col],
+                    complex.eigenvectors[0u][col] - relative_root * complex.eigenvectors[1u][col]};
+                for (const CX& residual: residuals) {
+                    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, matches(residual.real_part(), 0) && matches(residual.imaginary_part(), 0));
+                }
+            }
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, positive == 1u && negative == 1u);
         }
-        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, positive == 1u && negative == 1u);
 
         // This dense nonzero block has square zero and only one
         // independent eigenvector at its repeated eigenvalue.
@@ -2926,6 +2938,64 @@ Void test_tiny_dense_eigenbasis() {
     inverted[1u][0u] = FloatDPBounds(tiny);
     const auto rejected = EigenDecomposition<ValidatedTag, DoublePrecision>(dp)(inverted);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, rejected.status == EigenDecompositionStatus::INCONCLUSIVE && !rejected.data);
+
+    // Each entry must be admissible before a matrix can be translated
+    // or scaled. Check both diagonal and off-diagonal positions.
+    for (SizeType i = 0u; i != 2u; ++i) {
+        for (SizeType j = 0u; j != 2u; ++j) {
+            Matrix<FloatDPApproximation> nonfinite(2u, 2u, FloatDPApproximation(tiny));
+            nonfinite[i][j] = FloatDPApproximation(FloatDP::nan(dp));
+            const auto approximate = EigenDecomposition<ApproximateTag, DoublePrecision>(dp)(nonfinite);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, approximate.status == EigenDecompositionStatus::INCONCLUSIVE &&
+                                                       !approximate.data);
+            Matrix<FloatDPBounds> unordered(2u, 2u, FloatDPBounds(tiny));
+            unordered[i][j] = FloatDPBounds(tiny, -tiny);
+            const auto validated = EigenDecomposition<ValidatedTag, DoublePrecision>(dp)(unordered);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, validated.status == EigenDecompositionStatus::INCONCLUSIVE &&
+                                                       !validated.data);
+        }
+    }
+    const Matrix<FloatDPBounds> rectangular(2u, 3u, FloatDPBounds(tiny));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx,
+                                         (void)(EigenDecomposition<ValidatedTag, DoublePrecision>(dp)(rectangular)));
+
+    // Identical non-singleton ranges are independent diagonal entries.
+    // Equal diagonals permit a conjugate pair, while diagonals 1 and 2
+    // give two real roots. A shared translation would be unsound.
+    Matrix<FloatDPBounds> independent(2u, 2u, FloatDPBounds(0u, dp));
+    independent[0u][0u] = independent[1u][1u] = FloatDPBounds(1, 2, dp);
+    independent[0u][1u] = FloatDPBounds(-tiny);
+    independent[1u][0u] = FloatDPBounds(tiny);
+    const auto mixed_spectra = Spectrum<ValidatedTag, DoublePrecision>(dp)(independent);
+    const auto mixed_bases = EigenDecomposition<ValidatedTag, DoublePrecision>(dp)(independent);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, mixed_spectra.status == SpectralStatus::INCONCLUSIVE &&
+                                               !mixed_spectra.data);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, mixed_bases.status == EigenDecompositionStatus::INCONCLUSIVE &&
+                                               !mixed_bases.data);
+
+    // Distinct exact diagonals use the original quadratic path and
+    // retain the two separated real roots at this precision.
+    Matrix<FloatDPApproximation> separated(2u, 2u, FloatDPApproximation(0u, dp));
+    separated[0u][0u] = FloatDPApproximation(1u, dp);
+    separated[1u][1u] = FloatDPApproximation(2u, dp);
+    separated[0u][1u] = FloatDPApproximation(-tiny);
+    separated[1u][0u] = FloatDPApproximation(tiny);
+    const auto separated_roots = Spectrum<ApproximateTag, DoublePrecision>(dp)(separated);
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, separated_roots.status == SpectralStatus::SUCCESS && separated_roots.data);
+    for (SizeType i = 0u; i != 2u; ++i) {
+        const auto& root = separated_roots.data->eigenvalues[i];
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, root.real_part().raw() == separated[i][i].raw() &&
+                                                   root.imaginary_part().raw() == FloatDP(0u, dp));
+    }
+
+    // One restored real root would be strictly beyond the largest finite
+    // binary64 value. Both validated interfaces must reject that result.
+    Matrix<FloatDPBounds> overflow(2u, 2u, FloatDPBounds(tiny));
+    overflow[0u][0u] = overflow[1u][1u] = FloatDPBounds(FloatDP::max(dp));
+    const auto eigenvalues = Spectrum<ValidatedTag, DoublePrecision>(dp)(overflow);
+    const auto eigenbasis = EigenDecomposition<ValidatedTag, DoublePrecision>(dp)(overflow);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, eigenvalues.status == SpectralStatus::INCONCLUSIVE && !eigenvalues.data);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, eigenbasis.status == EigenDecompositionStatus::INCONCLUSIVE && !eigenbasis.data);
 }
 
 //! \brief The second chart remains valid when the first off-diagonal entry may vanish.

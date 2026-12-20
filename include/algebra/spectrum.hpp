@@ -72,10 +72,26 @@ struct SpectrumResult {
 
 namespace detail {
 
-//! \brief Move a small dense binary64 block into range for the quadratic formula.
 template<class X>
-std::optional<std::pair<Matrix<X>, X>> scale_small_binary64_block(const Matrix<X>& matrix,
-                                                                  DoublePrecision precision) {
+bool finite_binary64_entry(const X& value) {
+    if constexpr (std::is_same_v<X, FloatDPBounds>) {
+        return finite_ordered_interval(value);
+    } else {
+        return is_finite(value.raw());
+    }
+}
+
+template<class X>
+struct NormalizedBinary64Block {
+    Matrix<X> matrix;
+    X inverse_scale;
+    X translation;
+};
+
+//! \brief Move a dense binary64 block with small spectral offsets into range.
+template<class X>
+std::optional<NormalizedBinary64Block<X>> normalize_small_binary64_block(
+    const Matrix<X>& matrix, DoublePrecision precision) {
     if (matrix.row_size() != 2u || matrix.column_size() != 2u) {
         return std::nullopt;
     }
@@ -88,6 +104,41 @@ std::optional<std::pair<Matrix<X>, X>> scale_small_binary64_block(const Matrix<X
             return abs(value).raw();
         }
     };
+    const X& b = matrix[0u][1u];
+    const X& c = matrix[1u][0u];
+    if (!finite_binary64_entry(b) || !finite_binary64_entry(c)) {
+        return std::nullopt;
+    }
+    const FloatDP b_magnitude = magnitude(b);
+    const FloatDP c_magnitude = magnitude(c);
+    if (b_magnitude == zero || c_magnitude == zero || b_magnitude > limit || c_magnitude > limit) {
+        return std::nullopt;
+    }
+    const X& a = matrix[0u][0u];
+    const X& d = matrix[1u][1u];
+    if (!finite_binary64_entry(a) || !finite_binary64_entry(d)) {
+        return std::nullopt;
+    }
+    const bool translate = magnitude(a) > limit || magnitude(d) > limit;
+    const auto same_point = [&] {
+        if constexpr (std::is_same_v<X, FloatDPBounds>) {
+            return a.lower_raw() == a.upper_raw() && d.lower_raw() == d.upper_raw() &&
+                   a.lower_raw() == d.lower_raw();
+        } else {
+            return a.raw() == d.raw();
+        }
+    };
+    if (translate && !same_point()) {
+        return std::nullopt;
+    }
+    const X scalar_zero(0u, precision);
+    Matrix<X> centered(matrix);
+    if (translate) {
+        // A common exact diagonal translates the spectrum and preserves
+        // the eigenvectors. Remove it before squaring the small offsets.
+        centered[0u][0u] = centered[1u][1u] = scalar_zero;
+    }
+
     int smallest_exponent = std::numeric_limits<int>::max();
     int largest_exponent = std::numeric_limits<int>::min();
     const auto include_exponent = [&](const FloatDP& absolute) {
@@ -99,15 +150,7 @@ std::optional<std::pair<Matrix<X>, X>> scale_small_binary64_block(const Matrix<X
     };
     for (SizeType i = 0u; i != 2u; ++i) {
         for (SizeType j = 0u; j != 2u; ++j) {
-            const X& value = matrix[i][j];
-            if constexpr (std::is_same_v<X, FloatDPBounds>) {
-                if (!finite_ordered_interval(value)) {
-                    return std::nullopt;
-                }
-            }
-            if (!(magnitude(value) <= limit)) {
-                return std::nullopt;
-            }
+            const X& value = centered[i][j];
             if constexpr (std::is_same_v<X, FloatDPBounds>) {
                 include_exponent(abs(value.lower_raw()));
                 include_exponent(abs(value.upper_raw()));
@@ -116,16 +159,32 @@ std::optional<std::pair<Matrix<X>, X>> scale_small_binary64_block(const Matrix<X
             }
         }
     }
-    if (magnitude(matrix[0u][1u]) == zero || magnitude(matrix[1u][0u]) == zero) {
-        return std::nullopt;
-    }
     // Aim for unit scale and keep every nonzero scaled endpoint at
     // least 2^-510. The largest scaled magnitude stays below 2^54.
     // Clamping the shift keeps the power of two itself representable.
     const int shift = std::min(1023, std::max(-largest_exponent, -510 - smallest_exponent));
     const X up_scale(ExactDouble(std::ldexp(1.0, shift)), precision);
     const X down_scale(ExactDouble(std::ldexp(1.0, -shift)), precision);
-    return std::pair{matrix * up_scale, down_scale};
+    return NormalizedBinary64Block<X>{centered * up_scale, down_scale, translate ? a : scalar_zero};
+}
+
+//! \brief Restore eigenvalues to the original scale and require finite output.
+template<class Roots, class X>
+bool restore_binary64_eigenvalues(Roots& values, const NormalizedBinary64Block<X>& block) {
+    for (SizeType i = 0u; i != values.size(); ++i) {
+        auto& root = values[i];
+        root = root * block.inverse_scale + block.translation;
+        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(root)>, Complex<X>>) {
+            // Scaling by a finite factor below one preserves the finite
+            // imaginary part. Translation affects only the real part.
+            if (!finite_binary64_entry(root.real_part())) {
+                return false;
+            }
+        } else if (!finite_binary64_entry(std::as_const(values)[i])) {
+            return false;
+        }
+    }
+    return true;
 }
 
 //! \brief Ordered roots of a 2-by-2 matrix with strictly positive discriminant.
@@ -375,13 +434,11 @@ class Spectrum {
                 return {Status::SUCCESS, std::move(result)};
             }
             if constexpr (std::is_same_v<PR, DoublePrecision>) {
-                if (const auto block = detail::scale_small_binary64_block(A, _precision)) {
-                    const auto& [matrix, down_scale] = *block;
-                    auto scaled = (*this)(matrix);
-                    if (scaled.status == Status::SUCCESS) {
-                        for (auto& root: scaled.data->eigenvalues) {
-                            root = root * down_scale;
-                        }
+                if (const auto block = detail::normalize_small_binary64_block(A, _precision)) {
+                    auto scaled = (*this)(block->matrix);
+                    if (scaled.status == Status::SUCCESS &&
+                        !detail::restore_binary64_eigenvalues(scaled.data->eigenvalues, *block)) {
+                        return {Status::INCONCLUSIVE, std::nullopt};
                     }
                     return scaled;
                 }

@@ -51,18 +51,16 @@ Ariadne::EigenDecompositionResult<P, PR>
     using ComplexData = typename ResultType::ComplexData;
     using Data = typename ResultType::Data;
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
-        if (const auto block = scale_small_binary64_block(A, precision)) {
-            const auto& [matrix, down_scale] = *block;
-            auto scaled = eigen_decomposition_impl<P, PR>(matrix, precision, allow_approximate_squarefree);
+        if (const auto block = normalize_small_binary64_block(A, precision)) {
+            auto scaled = eigen_decomposition_impl<P, PR>(block->matrix, precision, allow_approximate_squarefree);
             if (scaled.status == EigenDecompositionStatus::SUCCESS) {
-                // Scaling the matrix by a positive constant preserves the
-                // eigenvectors and the inverse basis.
-                std::visit([&](auto& factors) {
-                    for (SizeType i = 0u; i != factors.eigenvalues.size(); ++i) {
-                        factors.eigenvalues[i] = factors.eigenvalues[i] * down_scale;
-                    }
+                const bool finite = std::visit([&](auto& factors) {
+                    return restore_binary64_eigenvalues(factors.eigenvalues, *block);
                 },
-                           *scaled.data);
+                                               *scaled.data);
+                if (!finite) {
+                    return {EigenDecompositionStatus::INCONCLUSIVE, std::nullopt};
+                }
             }
             return scaled;
         }
