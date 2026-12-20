@@ -449,6 +449,11 @@ void test_basis_conversion(Testing::Context& ctx, PrecisionType<X> precision) {
     const P linear = B::coordinate(precision).to_monomial();
     const B raised = B::from_monomial(linear, 4u);
     ctx.check([&] { return raised.degree() == 4u && same(raised[1u], X(0.25_x, precision)) && same(raised[3u], X(0.75_x, precision)); }, "explicit target degree");
+    P square(SizeOne(), zero_value);
+    square.expansion().append(UniIndex(2u), one);
+    square.expansion().append(UniIndex(1u), zero_value);
+    const B square_basis = B::from_monomial(square);
+    ctx.check([&] { return square.number_of_terms() == 2u && square_basis.degree() == 2u && same(square_basis[1u], zero_value) && same(square_basis[2u], one) && same(square_basis(half), X(0.25_x, precision)); }, "explicit zero monomial preserves the square");
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::from_monomial(p, 1u));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::from_monomial(empty, std::numeric_limits<SizeType>::max()));
     ctx.check([&] { return same(p[UniIndex(2u)], two_value) && same(b[2u], one); }, "conversion preserves sources");
@@ -1372,13 +1377,14 @@ void test_tensor_basis_conversion(Testing::Context& ctx, PrecisionType<X> precis
     const MultiIndex y_index{0u, 1u, 0u};
     const Vector<X> point{half, quarter, one};
     M sparse(3u, zero_value);
-    // Unsorted source with a repeated mixed index: 1 + 2*u^2*v - v.
+    // Unsorted source with a repeated mixed index and an explicit zero: 1 + 2*u^2*v - v.
     sparse.expansion().append(origin, one);
     sparse.expansion().append(mixed, one);
     sparse.expansion().append(y_index, -one);
     sparse.expansion().append(mixed, one);
+    sparse.expansion().append(MultiIndex{1u, 0u, 0u}, zero_value);
     const B p = B::from_monomial(sparse);
-    ctx.check([&] { return p.degrees() == mixed && p.number_of_terms() == 6u && p.precision() == precision && sparse.number_of_terms() == 4u; }, "componentwise stored degree and source independence");
+    ctx.check([&] { return p.degrees() == mixed && p.number_of_terms() == 6u && p.precision() == precision && sparse.number_of_terms() == 5u; }, "componentwise stored degree and source independence");
     ctx.check([&] { return same(p[origin], one) && same(p[y_index], zero_value) && same(p[MultiIndex{1u, 1u, 0u}], zero_value) && same(p[mixed], two_value) && same(p(point), X(0.875_x, precision)); }, "analytic tensor Bernstein coefficients");
     const M restored = p.to_monomial();
     ctx.check([&] { return restored.number_of_terms() == 3u && restored.argument_size() == 3u && same(restored[origin], one) && same(restored[mixed], two_value) && same(restored[y_index], -one); }, "duplicate accumulation and exact zero omission");
