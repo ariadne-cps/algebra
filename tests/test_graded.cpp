@@ -648,6 +648,13 @@ int main(int argc, char** argv) {
             unary(Pos{}, a, a);
             unary(Neg{}, a, G({-one, -scalar, B(-4, pr), B(-8, pr)}));
             unary(Hlf{}, a, G({B(0.5_x, pr), one, scalar, B(4, pr)}));
+            const G at_zero({zero, one, zero, zero});
+            const G at_one({one, one, zero, zero});
+            unary(Exp{}, at_zero, G({one, one, one / 2, one / 6}));
+            unary(Log{}, at_one, G({zero, one, -one / 2, one / 3}));
+            unary(Tanh{}, at_zero, G({zero, one, zero, -one / 3}));
+            unary(Sigmoid{}, at_zero, G({one / 2, one / 4, zero, -one / 48}));
+            unary(Softplus{}, at_zero, G({log(scalar), one / 2, one / 8, zero}));
             const G nonlinear({zero, scalar, one, zero});
             const G sine_expected({zero, scalar, one, B(-4, pr) / 3});
             const G cosine_expected({one, zero, -scalar, -scalar});
