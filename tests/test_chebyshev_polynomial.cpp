@@ -1513,6 +1513,7 @@ template<class X>
 void test_chebyshev_simplification(PrecisionType<X> precision) {
     using U = UnivariateChebyshevPolynomial<X>;
     using V = MultivariateChebyshevPolynomial<X>;
+    using Raw = typename X::RawType;
     const X zero_value(0u, precision);
     const X one(1u, precision);
     const X quarter(0.25_x, precision);
@@ -1524,6 +1525,9 @@ void test_chebyshev_simplification(PrecisionType<X> precision) {
     p.set_coefficient(2u, -quarter);
     p.set_coefficient(5u, one);
     const U original = p;
+    const MagType<X> indeterminate_cutoff(Raw::nan(precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), p.sweep(indeterminate_cutoff));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p, original);
     ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), p.truncate(2u), mag(one));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p.degree(), 2u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), p.number_of_terms(), 3u);
@@ -1551,6 +1555,11 @@ void test_chebyshev_simplification(PrecisionType<X> precision) {
     q.set_coefficient(quadratic, -quarter);
     q.set_coefficient(constant, eighth);
     const V original_tensor = q;
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), q.sweep(indeterminate_cutoff));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.number_of_terms(), original_tensor.number_of_terms());
+    for (auto term: original_tensor.expansion()) {
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q[term.index()], term.coefficient());
+    }
     ARIADNE_ALGEBRA_DECIDED_SAME_CTX(AlgebraTesting::context(), q.truncate(2u), mag(one));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.degree(), 2u);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), q.number_of_terms(), 3u);

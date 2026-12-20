@@ -677,6 +677,7 @@ void test_validated_degree_reduction(Testing::Context& ctx, PrecisionType<X> pre
 template<class X>
 void test_sweeping(Testing::Context& ctx, PrecisionType<X> precision) {
     using B = UnivariateBernsteinPolynomial<X>;
+    using Raw = typename X::RawType;
     const X zero_value(0u, precision);
     const X one(1u, precision);
     const X half(0.5_x, precision);
@@ -688,6 +689,9 @@ void test_sweeping(Testing::Context& ctx, PrecisionType<X> precision) {
     p.set_coefficient(2u, one);
     p.set_coefficient(3u, -eighth);
     const B original = p;
+    const MagType<X> indeterminate_cutoff(Raw::nan(precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.sweep(indeterminate_cutoff));
+    ctx.check([&] { return p.degree() == original.degree() && same(p[1u], original[1u]) && same(p[2u], original[2u]); }, "invalid cutoff preserves the scalar coefficients");
     const auto discarded = p.sweep(mag(quarter));
     ctx.check([&] { return same(discarded, mag(quarter)); }, "maximum discarded magnitude, not sum");
     ctx.check([&] { return p.degree() == 4u && p.number_of_terms() == 5u && p.precision() == precision; }, "dense degree and precision preserved");
@@ -1887,6 +1891,7 @@ void test_indexed_arity(Testing::Context& ctx, PrecisionType<X> precision) {
 template<class X>
 void test_tensor_sweeping(Testing::Context& ctx, PrecisionType<X> precision) {
     using B = MultivariateBernsteinPolynomial<X>;
+    using Raw = typename X::RawType;
     const X zero_value(0u, precision);
     const X one(1u, precision);
     const X half(0.5_x, precision);
@@ -1898,6 +1903,9 @@ void test_tensor_sweeping(Testing::Context& ctx, PrecisionType<X> precision) {
     p.set_coefficient(MultiIndex{2u, 0u, 0u}, -quarter);
     p.set_coefficient(MultiIndex{1u, 0u, 1u}, one);
     const B original = p;
+    const MagType<X> indeterminate_cutoff(Raw::nan(precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.sweep(indeterminate_cutoff));
+    ctx.check([&] { return p.degrees() == original.degrees() && same(p[MultiIndex{2u, 0u, 0u}], -quarter) && same(p[MultiIndex{1u, 0u, 1u}], one); }, "invalid cutoff preserves the tensor coefficients");
     const auto discarded = p.sweep(mag(quarter));
     ctx.check([&] { return same(discarded, mag(quarter)); }, "maximum discarded magnitude, not sum");
     ctx.check([&] { return p.degrees() == degrees && p.number_of_terms() == 6u && p.precision() == precision; }, "anisotropic dense shape and precision preserved");

@@ -975,12 +975,13 @@ auto BernsteinPolynomial<I, X>::affine_restrict(const Argument<X>& offset, const
 
 template<class I, class X>
 auto BernsteinPolynomial<I, X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
-    ARIADNE_PRECONDITION(cutoff.raw() >= 0);
+    const auto& bound = cutoff.raw();
+    ARIADNE_PRECONDITION(bound >= nul(bound));
     const X zero = this->zero_coefficient();
     auto discarded = mag(zero);
     for (X& coefficient: _coefficients) {
         const auto magnitude = mag(coefficient);
-        if (magnitude.raw() <= cutoff.raw()) {
+        if (magnitude.raw() <= bound) {
             if (magnitude.raw() > discarded.raw()) {
                 discarded = magnitude;
             }

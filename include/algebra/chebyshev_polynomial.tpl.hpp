@@ -702,12 +702,13 @@ auto ChebyshevPolynomial<I, X>::truncate(DegreeType max_degree) -> MagType<X> {
 
 template<class I, class X>
 auto ChebyshevPolynomial<I, X>::sweep(const MagType<X>& cutoff) -> MagType<X> {
-    ARIADNE_PRECONDITION(cutoff.raw() >= 0);
+    const auto& bound = cutoff.raw();
+    ARIADNE_PRECONDITION(bound >= nul(bound));
     ChebyshevPolynomial<I, X> retained(_terms.argument_size(), this->precision());
     MagType<X> discarded = mag(this->zero_coefficient());
     for (auto term: this->_terms) {
         const auto magnitude = mag(term.coefficient());
-        if (magnitude.raw() <= cutoff.raw()) {
+        if (magnitude.raw() <= bound) {
             discarded += magnitude;
         } else {
             retained._terms.append(term.index(), term.coefficient());
