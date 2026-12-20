@@ -3062,6 +3062,46 @@ typename RealEigenDecomposition<P, PR>::ResultType
     const X& d = M[1u][1u];
     const X two_value(2u, _precision);
 
+    const bool upper_triangular = this->_zero(c);
+    if (upper_triangular || this->_zero(b)) {
+        // The eigenvalues are the diagonal entries. Triangular
+        // substitution avoids squaring their difference and dividing by
+        // the off-diagonal entry, which may contain zero.
+        const SizeType fixed_row = upper_triangular ? 0u : 1u;
+        const SizeType other_row = 1u - fixed_row;
+        const X& fixed_value = M[fixed_row][fixed_row];
+        const X& other_value = M[other_row][other_row];
+        X gap = other_value - fixed_value;
+        X coupling = M[fixed_row][other_row];
+        const bool finite_gap = [&] {
+            if constexpr (std::is_same_v<P, ValidatedTag>) {
+                return finite_ordered_interval(gap);
+            } else {
+                return is_finite(gap.raw());
+            }
+        }();
+        if (!finite_gap) {
+            // Halve before subtracting when the full difference overflows.
+            // Scale the numerator by the same factor to retain the quotient.
+            gap = other_value / two_value - fixed_value / two_value;
+            coupling = coupling / two_value;
+        }
+        const bool fixed_first = this->_positive(gap);
+        if (!fixed_first && !this->_negative(gap)) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
+        const SizeType fixed_col = fixed_first ? 0u : 1u;
+        const SizeType other_col = 1u - fixed_col;
+        values[fixed_col] = fixed_value;
+        values[other_col] = other_value;
+        vectors[fixed_row][fixed_col] = one;
+        vectors[other_row][other_col] = one;
+        vectors[fixed_row][other_col] = coupling / gap;
+        return {
+            Status::SUCCESS, EigenDecompositionData<P, PR>{std::move(values), std::move(vectors)}
+        };
+    }
+
     const X discriminant = two_by_two_discriminant<X>(a, b, c, d, _precision);
     if (!this->_positive(discriminant)) {
         return {Status::INCONCLUSIVE, std::nullopt};
@@ -3075,9 +3115,12 @@ typename RealEigenDecomposition<P, PR>::ResultType
     // Use a provably nonzero pivot. Work with the diagonal-centered
     // eigenvalue directly, since subtracting a from the rounded lambda
     // could lose the entire offset and make both columns identical.
-    const bool first_pivot = this->_nonzero(b);
-    if (!first_pivot && !this->_nonzero(c)) {
-        return {Status::INCONCLUSIVE, std::nullopt};
+    bool first_pivot = true;
+    if constexpr (std::is_same_v<P, ValidatedTag>) {
+        first_pivot = this->_nonzero(b);
+        if (!first_pivot && !this->_nonzero(c)) {
+            return {Status::INCONCLUSIVE, std::nullopt};
+        }
     }
     const SizeType pivot = first_pivot ? 0u : 1u;
     const SizeType component = 1u - pivot;

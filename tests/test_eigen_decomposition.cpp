@@ -2742,6 +2742,92 @@ Void test_jacobi_multiprecision() {
     }
 }
 
+//! \brief Triangular eigenpairs remain representable at extreme binary64 scales.
+Void test_extreme_two_by_two_triangular_eigenbasis() {
+    auto& ctx = AlgebraTesting::context();
+    const auto check = [&]<class P, class PR>(P, PR precision, double lower, double upper,
+                                              double coupling, double component, SizeType pivot) {
+        using X = FloatType<P, PR>;
+        const auto point = [&](double value) { return X(ExactDouble(value), precision); };
+        const auto encloses_point = [&](const X& actual, double expected) {
+            const X reference = point(expected);
+            if constexpr (std::is_same_v<P, ValidatedTag>) {
+                return actual.lower_raw() <= reference.lower_raw() &&
+                       actual.upper_raw() >= reference.upper_raw();
+            } else {
+                return actual.raw() == reference.raw();
+            }
+        };
+        Matrix<X> input(2u, 2u, point(0.0));
+        input[0u][0u] = point(lower);
+        input[1u][1u] = point(upper);
+        input[pivot][1u - pivot] = point(coupling);
+        const auto result = EigenDecomposition<P, PR>(precision)(input);
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, result.status == EigenDecompositionStatus::SUCCESS);
+        const auto* basis = result.real_data();
+        ARIADNE_TESTING_REQUIRE_CTX(ctx, basis != nullptr);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses_point(basis->eigenvalues[0u], lower));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses_point(basis->eigenvalues[1u], upper));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses_point(basis->eigenvectors[0u][0u], 1.0));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses_point(basis->eigenvectors[1u][1u], 1.0));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses_point(basis->eigenvectors[pivot][1u - pivot], component));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, encloses_point(basis->eigenvectors[1u - pivot][pivot], 0.0));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(ctx, basis->inverse_eigenvector_matrix().has_value());
+    };
+
+    // The difference between the large diagonal entries overflows.
+    // Squaring the small diagonal difference underflows.
+    const double extent = std::ldexp(1.0, 1023);
+    const double small = std::ldexp(1.0, -600);
+    for (const SizeType pivot: {0u, 1u}) {
+        const double sign = pivot == 0u ? 1.0 : -1.0;
+        check(ApproximateTag{}, dp, -extent, extent, extent, sign * 0.5, pivot);
+        check(ValidatedTag{}, dp, -extent, extent, extent, sign * 0.5, pivot);
+        check(ApproximateTag{}, dp, 0.0, small, small, sign, pivot);
+        check(ValidatedTag{}, dp, 0.0, small, small, sign, pivot);
+        check(ApproximateTag{}, MultiplePrecision(80u), -2.0, 2.0, 2.0, sign * 0.5, pivot);
+        check(ValidatedTag{}, MultiplePrecision(80u), -2.0, 2.0, 2.0, sign * 0.5, pivot);
+    }
+
+    // A band of couplings containing zero still admits a uniform
+    // triangular normalization when the diagonal ranges are separated.
+    using X = FloatDPBounds;
+    Matrix<X> family(2u, 2u, X(0u, dp));
+    family[0u][0u] = X(-3, -2, dp);
+    family[1u][1u] = X(2, 3, dp);
+    family[0u][1u] = X(-1, 1, dp);
+    const auto result = EigenDecomposition<ValidatedTag, DoublePrecision>(dp)(family);
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, result.status == EigenDecompositionStatus::SUCCESS);
+    const auto* basis = result.real_data();
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, basis != nullptr);
+    const X expected(-0.25_x, 0.25_x, dp);
+    ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, basis->eigenvectors[0u][1u]));
+    ARIADNE_TESTING_PROVE_CTX(ctx, refines(basis->eigenvectors[0u][1u], expected));
+}
+
+//! \brief The second chart remains valid when the first off-diagonal entry may vanish.
+template<class PR>
+Void test_uncertain_two_by_two_pivot(PR precision) {
+    using X = FloatBounds<PR>;
+    auto& ctx = AlgebraTesting::context();
+    const X zero(0u, precision), one(1u, precision), two(2u, precision);
+    Matrix<X> family(2u, 2u, zero);
+    family[0u][1u] = X(0, 1, precision);
+    family[1u][0u] = one;
+    family[1u][1u] = X(4u, precision);
+    const auto result = EigenDecomposition<ValidatedTag, PR>(precision)(family);
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, result.status == EigenDecompositionStatus::SUCCESS);
+    const auto* basis = result.real_data();
+    ARIADNE_TESTING_REQUIRE_CTX(ctx, basis != nullptr);
+    const X root = sqrt(X(5u, precision));
+    ARIADNE_TESTING_PROVE_CTX(ctx, refines(two - root, basis->eigenvalues[0u]));
+    ARIADNE_TESTING_PROVE_CTX(ctx, refines(two + root, basis->eigenvalues[1u]));
+    ARIADNE_TESTING_PROVE_CTX(ctx, refines(zero, basis->eigenvectors[0u][1u]));
+    ARIADNE_TESTING_PROVE_CTX(ctx, refines(root - two, basis->eigenvectors[0u][1u]));
+    ARIADNE_TESTING_PROVE_CTX(ctx, refines(basis->eigenvectors[1u][0u], one));
+    ARIADNE_TESTING_PROVE_CTX(ctx, refines(basis->eigenvectors[1u][1u], one));
+}
+
 //! \brief Jacobi and 2x2-analytic overflow/inconclusive paths in binary64.
 Void test_eigen_jacobi_and_analytic_overflow() {
     using AX = FloatApproximation<DoublePrecision>;
@@ -3165,6 +3251,9 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonfinite_eigen_inputs(dp));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_nonfinite_eigen_inputs(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_intermediate_overflow());
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_extreme_two_by_two_triangular_eigenbasis());
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_uncertain_two_by_two_pivot(dp));
+        ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_uncertain_two_by_two_pivot(MultiplePrecision(80u)));
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_eigen_jacobi_and_analytic_overflow());
         ARIADNE_TESTING_EXPECT_NO_THROW_CTX(AlgebraTesting::context(), test_stage_rejection_paths());
     });
