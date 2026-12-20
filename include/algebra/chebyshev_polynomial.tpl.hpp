@@ -112,7 +112,6 @@ Q ChebyshevPolynomial<I, X>::_compose_univariate(const UnivariateChebyshevPolyno
 template<class I, class X>
 template<class Q>
 Q ChebyshevPolynomial<I, X>::_compose_tensor(const MultivariateChebyshevPolynomial<X>& p, const Vector<Q>& inner, Q zero) {
-    ARIADNE_PRECONDITION(p.argument_size() == inner.size());
     const auto pr = zero.precision();
     Q result = zero;
     std::vector<std::map<DegreeType, Q>> cache(inner.size());
@@ -793,10 +792,9 @@ auto ChebyshevPolynomial<I, X>::apply(Mul, ChebyshevPolynomial cm, const X& s) -
 
 template<class I, class X>
 auto ChebyshevPolynomial<I, X>::apply(Add, const ChebyshevPolynomial& cm1, const ChebyshevPolynomial& cm2) -> ChebyshevPolynomial<I, X> {
-    if constexpr (Same<I, MultiIndex>) {
-        ARIADNE_PRECONDITION(cm1.argument_size() == cm2.argument_size());
-    }
-    ChebyshevPolynomial<I, X> cmr(cm1._terms.argument_size(), min(cm1.precision(), cm2.precision()));
+    const auto dimension = cm1._terms.argument_size();
+    ARIADNE_PRECONDITION(dimension == cm2._terms.argument_size());
+    ChebyshevPolynomial<I, X> cmr(dimension, min(cm1.precision(), cm2.precision()));
     auto iter1 = cm1._terms.begin();
     auto iter2 = cm2._terms.begin();
     while (iter1 != cm1._terms.end() && iter2 != cm2._terms.end()) {

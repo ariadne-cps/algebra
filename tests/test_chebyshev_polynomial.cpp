@@ -351,6 +351,7 @@ void test_native_coefficients(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), multivariate[mixed_index], two_value);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), multivariate(argument), X(2.25_dy, precision));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), (multivariate + V::coordinate(2u, 0u, precision))(argument), X(2.75_dy, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), multivariate + V::coordinate(1u, 0u, precision));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), V(multivariate.expansion())(argument), X(2.25_dy, precision));
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), V(multivariate_terms)(argument), X(1.25_dy, precision));
     const MultiIndex invalid_index = MultiIndex::zero(3u);
