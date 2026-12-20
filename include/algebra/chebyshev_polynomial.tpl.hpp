@@ -215,11 +215,10 @@ Expansion<MultiIndex, X> ChebyshevPolynomial<I, X>::_convert_tensor_basis(const 
             }
             auto [entry, inserted] = cache.try_emplace(basis_degree);
             if (inserted) {
+                // Both scalar conversions return only nonzero coefficients.
                 const auto converted = convert_basis(basis_degree);
                 for (auto coefficient: converted.expansion()) {
-                    if (not same(coefficient.coefficient(), zero)) {
-                        entry->second.emplace_back(static_cast<DegreeType>(coefficient.index()), coefficient.coefficient());
-                    }
+                    entry->second.emplace_back(static_cast<DegreeType>(coefficient.index()), coefficient.coefficient());
                 }
             }
             factors.emplace_back(i, &entry->second);
@@ -270,7 +269,7 @@ auto ChebyshevPolynomial<I, X>::from_monomial(const Polynomial<I, X>& p) -> Cheb
         std::vector<X> next(basis_degree + 1u, zero);
         std::vector<X> converted(basis_degree + 1u, zero);
         power[0u] = X(1u, zero.precision());
-        for (SizeType k = 0u; k <= basis_degree; ++k) {
+        for (SizeType k = 0u;; ++k) {
             if (not same(coefficients[k], zero)) {
                 for (SizeType j = 0u; j <= k; ++j) {
                     if (not same(power[j], zero)) {
@@ -328,8 +327,9 @@ auto ChebyshevPolynomial<I, X>::to_monomial() const -> Polynomial<I, X> {
         std::vector<X> converted(basis_degree + 1u, zero);
         current[0u] = X(1u, zero.precision());
         auto iter = _terms.begin();
-        for (SizeType k = 0u; k <= basis_degree; ++k) {
-            if (iter != _terms.end() && iter->index() == k) {
+        for (SizeType k = 0u;; ++k) {
+            // The final stored term has index basis_degree, where the loop stops.
+            if (iter->index() == k) {
                 if (not same(iter->coefficient(), zero)) {
                     for (SizeType j = 0u; j <= k; ++j) {
                         if (not same(current[j], zero)) {
