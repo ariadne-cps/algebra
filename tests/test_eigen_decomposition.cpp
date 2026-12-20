@@ -781,10 +781,20 @@ Void test_block_diagonal_spectrum(PR precision) {
     v[1u][3u] = VX(1u, precision);
     v[3u][1u] = VX(1u, precision);
 
-    const auto point = approximate(a);
+    const std::vector<std::vector<SizeType>> components{
+        {0u, 2u},
+        {1u, 3u}
+    };
+    detail::RealEigenSeedCache<PR> point_seeds;
+    detail::RealEigenSeedCache<PR> interval_seeds;
+    const auto point = approximate(a, nullptr, &point_seeds);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       point.status == EigenDecompositionStatus::SUCCESS);
-    const auto certified = validated(v);
+    const auto certified = validated(v, nullptr, &interval_seeds);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      point_seeds.independent_components == components);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      interval_seeds.independent_components == components);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       certified.status == EigenDecompositionStatus::SUCCESS);
     if (point.data && certified.data) {
@@ -869,6 +879,11 @@ Void test_block_diagonal_spectrum(PR precision) {
     v[0u][0u] = VX(1u, precision);
     v[2u][2u] = VX(1u, precision);
     v[2u][0u] = vzero;
+    a[0u][0u] = AX(1u, precision);
+    a[2u][2u] = AX(1u, precision);
+    a[2u][0u] = azero;
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      approximate(a).status == EigenDecompositionStatus::INCONCLUSIVE);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       validated(v).status == EigenDecompositionStatus::INCONCLUSIVE);
 }
@@ -945,15 +960,40 @@ Void test_repeated_triangular_spectrum(PR precision) {
     }
 
     // Transposition exercises the distinct lower-triangular recurrence.
+    Matrix<AX> lower_approx(3u, 3u, azero);
     Matrix<VX> lower_validated(3u, 3u, vzero);
     for (SizeType row = 0u; row != 3u; ++row) {
         for (SizeType col = 0u; col != 3u; ++col) {
+            lower_approx[row][col] = upper_approx[col][row];
             lower_validated[row][col] = upper_validated[col][row];
         }
     }
     const auto lower_result = validated(lower_validated);
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
                                       lower_result.status == EigenDecompositionStatus::SUCCESS);
+
+    const auto lower_point = approximate(lower_approx);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      lower_point.status == EigenDecompositionStatus::SUCCESS &&
+                                          lower_point.data.has_value());
+    if (lower_point.data) {
+        const auto residual = lower_approx * lower_point.data->eigenvectors -
+                              lower_point.data->eigenvectors * lower_point.data->diagonal_matrix();
+        const Int expected[3] = {1, 1, 2};
+        for (SizeType col = 0u; col != 3u; ++col) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                              lower_point.data->eigenvalues[col].raw() ==
+                                                  AX(expected[col], precision).raw());
+            for (SizeType row = 0u; row != 3u; ++row) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                                  abs(residual[row][col]).get_d() < 1e-12);
+            }
+        }
+    }
+    // Changing the last coefficient prevents cancellation at the repeated eigenvalue.
+    lower_approx[2u][0u] = AX(2u, precision);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+                                      approximate(lower_approx).status == EigenDecompositionStatus::INCONCLUSIVE);
 
     // Different independent interval diagonal entries that happen to use
     // the same bounds do not represent a guaranteed repeated eigenvalue.
@@ -2313,6 +2353,20 @@ Void test_similarity_point_products(PR precision) {
     equal(detail::similarity_point_product(bounds, point, false, precision), bounds * point);
     // The designated operand is not a point matrix: preserve generic evaluation.
     equal(detail::similarity_point_product(point, bounds, false, precision), point * bounds);
+
+    const Raw raw_infinity = Raw::inf(precision);
+    const Raw bound(1u, precision);
+    const Matrix<X> finite_point(1u, 1u, X(2u, precision));
+    for (const X& ray: {X(-raw_infinity, bound), X(bound, raw_infinity)}) {
+        const Matrix<X> unbounded(1u, 1u, ray);
+        equal(detail::similarity_point_product(finite_point, unbounded, true, precision),
+              finite_point * unbounded);
+        equal(detail::similarity_point_product(unbounded, finite_point, false, precision),
+              unbounded * finite_point);
+    }
+    const Matrix<X> infinite_point(1u, 1u, X(raw_infinity));
+    equal(detail::similarity_point_product(infinite_point, finite_point, true, precision),
+          infinite_point * finite_point);
 
     if constexpr (std::is_same_v<PR, DoublePrecision>) {
         // Both operands are finite, but the result needs an infinite
