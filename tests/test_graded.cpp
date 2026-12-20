@@ -483,7 +483,7 @@ int main(int argc, char** argv) {
         compact[degree_limit] = raw_one;
         std::ostringstream compact_stream;
         compact_stream << compact;
-        const std::string degree_text = std::to_string(degree_limit);
+        const std::string degree_text = std::to_string(static_cast<unsigned>(degree_limit));
         ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, compact_stream.str(), "G[" + degree_text + "]{t^" + degree_text + "}");
 
         using X = RoundedFloatDP;
