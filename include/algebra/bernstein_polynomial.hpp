@@ -523,7 +523,7 @@ class BernsteinPolynomial {
     /** @brief Lift a univariate polynomial to a one-axis tensor without basis conversion. */
     static MultivariateBernsteinPolynomial<X> _lift(const UnivariateBernsteinPolynomial<X>& p);
 
-    /** @brief Construct a lower-degree candidate along one axis using native fibre reduction. */
+    /** @brief Construct a candidate with a strictly lower degree along one axis. */
     BernsteinPolynomial _reduce_axis(SizeType coordinate, SizeType target_degree) const;
 
     /** @brief Apply native calculus to independent strided fibres. */

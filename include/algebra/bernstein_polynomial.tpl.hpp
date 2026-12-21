@@ -462,10 +462,7 @@ template<class I, class X>
 auto BernsteinPolynomial<I, X>::_reduce_axis(SizeType coordinate, SizeType target_degree) const -> BernsteinPolynomial<I, X> {
     const SizeType stride = _axis_stride(coordinate);
     const SizeType n = _axis_degree(_degrees, coordinate);
-    ARIADNE_PRECONDITION(target_degree <= n);
-    if (target_degree == n) {
-        return *this;
-    }
+    ARIADNE_PRECONDITION(target_degree < n);
     I target(_degrees);
     _axis_degree(target, coordinate) = static_cast<DegreeType>(target_degree);
     BernsteinPolynomial<I, X> result(target, this->precision());
@@ -500,7 +497,7 @@ auto BernsteinPolynomial<I, X>::_reduce_degrees(const I& target_degrees) const -
     }
     auto candidate = *this;
     for (SizeType k = 0u; k < argument_size(); ++k) {
-        if (_axis_degree(target_degrees, k) != candidate.degree(k)) {
+        if (_axis_degree(target_degrees, k) < candidate.degree(k)) {
             candidate = candidate._reduce_axis(k, _axis_degree(target_degrees, k));
         }
     }
