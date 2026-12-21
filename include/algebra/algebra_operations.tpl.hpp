@@ -203,47 +203,15 @@ inline Int pow2(Nat k) { return 1 << k; }
 inline Int powm1(Nat k) { return (k % 2) ? -1 : +1; }
 } // namespace
 
-template<class A>
-A NormedAlgebraOperations<A>::apply(Sqrt, const A& x) {
-    // Use a special routine to minimise errors
-    // Given range [rl,ru], rescale by constant a such that rl/a=1-d; ru/a=1+d
-    auto tol = cast_exact(x.tolerance());
-    auto avg = cast_exact(x.average());
-    auto rad = cast_exact(x.radius());
-    auto pr = avg.precision();
-
-    if (avg <= rad) {
-        ARIADNE_THROW(DomainException, "sqrt(A x)", "x=" << x);
-    }
-
-    auto eps = mag(rad) / abs(avg);
-    ARIADNE_DEBUG_ASSERT(decide(eps < 1));
-
-    Series<X> sqrt_series = Series<X>(Sqrt(), X(1, pr));
-    Nat d = integer_cast<Nat>(log((1 - eps) * tol) / log(eps) + 1);
-
-    auto trunc_err = pow(eps, d) / cast_positive(1 - eps) * mag(sqrt_series[static_cast<DegreeType>(d)]);
-    ARIADNE_DEBUG_ASSERT(0 <= trunc_err.raw());
-
-    A y = x / avg - 1;
-    A z = x.create();
-    z += sqrt_series[static_cast<DegreeType>(d - 1)];
-    for (Nat i = 0; i != d; ++i) {
-        z = sqrt_series[static_cast<DegreeType>(d - i - 1)] + z * y;
-    }
-    z += z.create_ball(trunc_err);
-    z *= sqrt(avg);
-    return z;
-}
-
 namespace {
 
 // With 0 <= rho < 1 and d >= 1, the normalized reciprocal tail is
-// bounded by rho^d/(1-rho), and the logarithmic tail by that bound/d.
-// Use only outward scalar arithmetic to select the first omitted degree.
+// bounded by rho^d/(1-rho), and the logarithmic and square-root tails
+// by that bound/d. Use only outward scalar arithmetic to select the
+// first omitted degree.
 template<class F>
 std::optional<std::pair<Nat, F>> normed_geometric_tail(const F& rho, F tolerance,
-                                                     bool logarithmic) {
+                                                     bool divide_by_degree) {
     const auto pr = rho.precision();
     const F zero_value(0, pr), one(1, pr);
     if (rho >= one)
@@ -259,7 +227,7 @@ std::optional<std::pair<Nat, F>> normed_geometric_tail(const F& rho, F tolerance
     const F gap = sub(down, one, rho);
     const auto bound = [&](Nat d) -> F {
         F error = div(up, pow(up, rho, d), gap);
-        if (logarithmic)
+        if (divide_by_degree)
             error = div(up, error, F(d, down, pr));
         return error;
     };
@@ -306,6 +274,54 @@ A normed_geometric_range(OP op, const A& x, const F& avg, const F& rad) {
 }
 
 } // namespace
+
+template<class A>
+A NormedAlgebraOperations<A>::apply(Sqrt, const A& x) {
+    const auto avg = cast_exact(x.average());
+    const auto rad = cast_exact(x.radius());
+    using F = std::remove_cvref_t<decltype(avg)>;
+    const auto pr = avg.precision();
+    const F zero_value(0, pr);
+
+    // Unlike log, sqrt is defined on the closed nonnegative domain.
+    // The full normed range, not just its centre, must be nonnegative.
+    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value || avg < rad) {
+        ARIADNE_THROW(DomainException, "sqrt(A x)", "x=" << x);
+    }
+    A z = x.create();
+    if (rad == zero_value) {
+        z += sqrt(static_cast<X>(avg));
+        return z;
+    }
+    if (avg == rad)
+        return normed_geometric_range(Sqrt{}, x, avg, rad);
+
+    // sqrt(a+h)=sqrt(a)*sqrt(1+h/a). For c_k=binom(1/2,k),
+    // |c_1|=1/2 and |c_(k+1)|/|c_k|=(k-1/2)/(k+1)<=k/(k+1).
+    // Hence |c_k|<=1/(2*k)<=1/k for k>=1. The shared geometric
+    // tail bound rho^d/(d*(1-rho)) is conservative for sqrt as well.
+    const F rho = div(up, rad, avg);
+    const auto tail = normed_geometric_tail(rho, cast_exact(x.tolerance()), true);
+    if (!tail)
+        return normed_geometric_range(Sqrt{}, x, avg, rad);
+    const auto [d, error] = *tail;
+
+    // Retain exactly degrees 0,...,d-1. In particular, do not insert
+    // the leading coefficient a second time in the first Horner step.
+    const Series<X> coefficients(Sqrt{}, X(1, pr));
+    Nat k = d - 1u;
+    z += coefficients[static_cast<DegreeType>(k)];
+    if (k != 0u) {
+        const A y = x / avg - X(1, pr);
+        while (k != 0u) {
+            --k;
+            z = coefficients[static_cast<DegreeType>(k)] + z * y;
+        }
+    }
+    z += z.create_ball(Error<F>(error));
+    z *= sqrt(static_cast<X>(avg));
+    return z;
+}
 
 template<class A>
 A NormedAlgebraOperations<A>::apply(Rec, const A& x) {

@@ -105,6 +105,10 @@ class PointwiseNormedProbe {
         b._value = a - b._value;
         return b;
     }
+    PointwiseNormedProbe& operator*=(const B& factor) {
+        _value *= factor;
+        return *this;
+    }
     PointwiseNormedProbe& operator/=(const F& divisor) {
         _value /= B(divisor);
         return *this;
@@ -394,6 +398,87 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Rec{}, zero_argument));
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Log{}, zero_argument));
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Log{}, negative_argument));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
+    suite.add("certified normed square root", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const MultiplePrecision rp(256u);
+        using R = FloatMPBounds;
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const F one(1, pr);
+            const B accuracy(-0x1p-6_x, 0x1p-6_x, pr);
+
+            // Independent inclusion oracle: for a nonnegative point v,
+            // l<=sqrt(v)<=u iff u>=0, u^2>=v and either l<=0 or l^2<=v.
+            // Squaring lifted p<=128 endpoints is exact at MP256 for
+            // these finite dyadic test points. No reference sqrt call
+            // is required to establish containment.
+            const auto check_inclusion = [&](const B& enclosure, const F& point) {
+                const R result(enclosure, rp);
+                const R v(B(point), rp);
+                const auto& l = result.lower_raw();
+                const auto& u = result.upper_raw();
+                const FloatMP zero_reference(0, rp);
+                ARIADNE_TESTING_PROVE_CTX(ctx, is_finite(l) && is_finite(u));
+                ARIADNE_TESTING_PROVE_CTX(ctx, u >= zero_reference);
+                ARIADNE_TESTING_PROVE_CTX(ctx, mul(down, u, u) >= v.upper_raw());
+                if (l > zero_reference) {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, mul(up, l, l) <= v.lower_raw());
+                }
+            };
+            for (const F& centre: {F(0.5_x, pr), one, F(4, pr)}) {
+                for (const F& rad: {zero_value, F(0.125_x, pr), F(0.25_x, pr)}) {
+                    for (const F& tol: {zero_value, F(0x1p-8_x, pr), F(0x1p-10_x, pr)}) {
+                        for (const F& point: {sub(near, centre, rad), centre, add(near, centre, rad)}) {
+                            const P argument(B(point), centre, rad, tol);
+                            const B result = NormedAlgebraOperations<P>::apply(Sqrt{}, argument).enclosure();
+                            check_inclusion(result, point);
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(result - sqrt(B(point)), accuracy));
+                            if (rad == zero_value) {
+                                ARIADNE_TESTING_PROVE_CTX(ctx, refines(sqrt(B(point)), result));
+                                ARIADNE_TESTING_PROVE_CTX(ctx, refines(result, sqrt(B(point))));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // With a loose hint the first omitted degree is one: the
+            // constant polynomial plus its certified tail still encloses
+            // both endpoints, without entering Horner.
+            const F small_radius(0.125_x, pr);
+            for (const F& point: {sub(near, one, small_radius), add(near, one, small_radius)}) {
+                const P argument(B(point), one, small_radius, one);
+                check_inclusion(NormedAlgebraOperations<P>::apply(Sqrt{}, argument).enclosure(), point);
+            }
+
+            // At the closed boundary zero, use a full-range enclosure
+            // without evaluating singular derivatives. Also exercise the
+            // degree-budget fallback just inside the positive domain.
+            for (const F& rad: {next(down, one), one}) {
+                const B range(sub(down, one, rad), add(up, one, rad));
+                for (const F& point: {range.lower_raw(), one, range.upper_raw()}) {
+                    const P argument(B(point), one, rad);
+                    const B result = NormedAlgebraOperations<P>::apply(Sqrt{}, argument).enclosure();
+                    check_inclusion(result, point);
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(sqrt(range), result));
+                }
+            }
+            const P zero_argument(B(zero_value), zero_value, zero_value);
+            const B zero_result = NormedAlgebraOperations<P>::apply(Sqrt{}, zero_argument).enclosure();
+            ARIADNE_TESTING_PROVE_CTX(ctx, zero_result.lower_raw() == zero_value && zero_result.upper_raw() == zero_value);
+
+            const P negative_argument(B(neg(one)), neg(one), zero_value);
+            const P crosses_zero(B(zero_value), zero_value, one);
+            const P positive_centre_negative_range(B(one), one, F(2, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Sqrt{}, negative_argument));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Sqrt{}, crosses_zero));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Sqrt{}, positive_centre_negative_range));
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));

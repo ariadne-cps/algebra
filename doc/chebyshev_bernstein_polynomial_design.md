@@ -2642,3 +2642,41 @@ remain a downstream gate; resource extremes of native scalar arithmetic
 are not addressed here. No Gitlinks, workflows, Python or apply-format
 changes. Sqrt, generic composition, Exp, Tan and remaining Algebra audit
 are separate increments; no propagation beyond Algebra.
+
+
+## 2026-12-21 — EOP-78: certified normalized square-root composition
+
+EOP-77 14312a8 passed all five functional workflows; Format failed and
+remains deferred to the maintainer's Algebra checkpoint. The old Sqrt
+Horner loop inserted the leading coefficient twice and failed on zero
+radius through logarithmic degree selection. Repair with the shared
+outward geometric degree selection from EOP-77. For c_k=binom(1/2,k),
+|c_1|=1/2 and |c_(k+1)|/|c_k|=(k-1/2)/(k+1)<=k/(k+1), hence
+|c_k|<=1/(2*k) by induction. With rho=RU(r/a)<1 and d the first omitted
+degree, sum_{k>=d}|c_k|rho^k <= rho^d/(2*d*(1-rho)) <=
+rho^d/(d*(1-rho)). Use the latter conservative outward bound and retain
+exactly degrees 0,...,d-1; multiply by the scalar sqrt(a) enclosure only
+after adding the normalized tail ball. The hint is normalized as before,
+not an absolute guarantee on the final scaled model. The geometric
+helper's boolean name now describes division by degree, with no change
+to the Rec or Log arithmetic. At zero radius, evaluate the native scalar
+sqrt, including sqrt(0). Reject ranges with a-r<0. At a=r>0, where a
+smooth Taylor certificate is unavailable, use the existing full-range
+difference ball; also use it when the degree budget is exceeded or rho
+rounds to one. This deliberately sacrifices tightness and nonconstant
+model information but preserves enclosure on the closed domain. No
+singular derivative evaluation at zero; no scalar kernel changes.
+
+Extend the existing pointwise probe with scalar multiplication. Add
+DP/MP128 tests over displaced points, multiple centres/radii/hints,
+zero radius, d=1, near-zero positive degree-budget fallback, domain
+boundary and negative-range rejection. Independent containment oracle:
+for v>=0, l<=sqrt(v)<=u iff u>=0, u^2>=v and l<=0 or l^2<=v. Lift
+dyadic endpoints to MP256 and use directed squaring (not sqrt) for the
+inclusion proof. Native scalar sqrt is used separately for tightness,
+singleton agreement and full-range fallback comparison. No prior tests
+removed or weakened. Native compilation and CI pending; concrete
+Function models, extreme scalar arithmetic resource limits and general
+performance are not established by this probe. No Gitlinks, workflows,
+Python or apply-format changes. Next: generic composition, Exp, Tan and
+remaining Algebra audit before propagation to Geometry.
