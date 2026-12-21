@@ -649,42 +649,43 @@ Differential<X> Differential<X>::_compose(const UnivariateDifferential<X>& x, co
     return r;
 }
 
+namespace DifferentialCompositionDetail {
+
+/** @brief Form the displacement jet without modifying the caller's vector.
+ *  @details The constant coefficients are structurally zero, not differences
+ *  of independent interval-valued centres. Preserve absent sparse constants.
+ */
+template<class X>
+Vector<Differential<X>> displacement(const Vector<Differential<X>>& y) {
+    Vector<Differential<X>> w(y);
+    for (SizeType i = 0; i != w.size(); ++i) {
+        auto& component = w[i];
+        if (!component.expansion().empty() && component.begin()->index().degree() == 0) {
+            component.begin()->coefficient() = 0;
+        }
+    }
+    return w;
+}
+
+} // namespace DifferentialCompositionDetail
+
 template<class X>
 Differential<X> Differential<X>::_compose(const Differential<X>& x, const Vector<Differential<X>>& y) {
-    Vector<Differential<X>>& ync = const_cast<Vector<Differential<X>>&>(y);
-    X zero(y.zero_element().zero_coefficient());
-    Vector<X> yv(y.size(), zero);
-    DegreeType deg = min(x.degree(), y.degree());
-    for (SizeType i = 0; i != ync.result_size(); ++i) {
-        yv[i] = ync[i].value();
-        ync[i].set_value(zero);
-    }
-    Differential<X> r = _evaluate(x, ync);
-    r.set_degree(deg);
-    for (SizeType i = 0; i != ync.result_size(); ++i) {
-        ync[i].set_value(yv[i]);
-    }
+    const auto w = DifferentialCompositionDetail::displacement(y);
+    Differential<X> r = _evaluate(x, w);
+    r.set_degree(min(x.degree(), y.degree()));
     return r;
 }
 
 template<class X>
 Vector<Differential<X>> Differential<X>::_compose(const Vector<Differential<X>>& x, const Vector<Differential<X>>& y) {
-    // std::cerr<<"compose(DV x, DV y)\n x="<<x<<"\n y="<<y<<std::endl;
-    X zero(y.zero_element().zero_coefficient());
-    Vector<Differential<X>>& ync = const_cast<Vector<Differential<X>>&>(y);
-    Vector<X> yv(y.size(), zero);
-    DegreeType deg = min(x.degree(), y.degree());
-    for (SizeType i = 0; i != ync.result_size(); ++i) {
-        yv[i] = ync[i].value();
-        ync[i].set_value(zero);
-    }
+    const auto w = DifferentialCompositionDetail::displacement(y);
+    const DegreeType deg = min(x.degree(), y.degree());
     Vector<Differential<X>> r(x.size(), y.argument_size(), deg, y.zero_coefficient());
     for (SizeType i = 0; i != x.result_size(); ++i) {
-        r[i] = _evaluate(x[i], y);
-        r[i].set_degree(deg);
-    }
-    for (SizeType i = 0; i != ync.result_size(); ++i) {
-        ync[i].set_value(yv[i]);
+        Differential<X> component = _evaluate(x[i], w);
+        component.set_degree(deg);
+        r[i] = component;
     }
     return r;
 }
@@ -815,12 +816,7 @@ Void Vector<Differential<X>>::set_degree(DegreeType deg) {
 
 template<class X>
 Vector<Differential<X>> Vector<Differential<X>>::_compose(const Vector<Differential<X>>& x, const Vector<Differential<X>>& y) {
-    Vector<Differential<X>> r(x.size(), y.zero_element());
-    r.set_degree(min(x.degree(), y.degree()));
-    for (SizeType i = 0; i != r.size(); ++i) {
-        r[i] = compose(x[i], y);
-    }
-    return r;
+    return Differential<X>::_compose(x, y);
 }
 
 template<class X>

@@ -3030,3 +3030,46 @@ loops, assertions and mathematical oracles. No warning suppression,
 production code change or dependency change. Format remains deferred.
 No native local build; verify all functional workflows on the new SHA
 before advancing. No apply-format or Geometry propagation.
+
+
+## 2026-12-21 — EOP-86: immutable multivariate composition and common vector path
+
+EOP-85 final correction 0dff8d7 passed all five functional workflows:
+Ubuntu 50900687594, macOS 50900687809, Windows 50900687478,
+Coverage 50900687673, Sanitizers 50900687626. Format 50900687599
+failed before the maintainer checkpoint. Resume the audit.
+
+The scalar and static vector Differential::_compose overloads cast
+away const on the inner vector, temporarily replacing its constant
+coefficients. In addition to undefined behaviour for truly const
+operands and data races, exceptions could leave the input altered;
+aliasing the outer jet with the inner vector could erase outer constants
+before evaluation. The public Vector::_compose separately looped over
+scalar compose, mutating the inner vector once per output, and built the
+result using the inner degree before changing individual element degrees,
+leaving the vector's stored characteristics potentially inconsistent.
+The static vector path assigned the untruncated result into a constrained
+component before lowering its degree, potentially rejecting mixed degrees.
+
+Form one local displacement vector with structural zeros only in
+existing constant coefficients; preserve absent sparse constants. Both
+scalar and vector paths use the existing _evaluate kernel, without
+changing its degree-zero and dimension preconditions. For vector
+composition, create the result directly with min(outer degree,inner
+degree), truncate each computed component before restricted assignment,
+and delegate the public Vector::_compose to the static Differential
+vector path. All three entry points use one displacement implementation;
+no change to the separate univariate-series Horner implementation.
+The existing polynomial evaluation strategy is retained; no new
+optimization or performance claim. The general Vector::set_degree
+contract is not changed by this composition-specific fix.
+
+New DP/MP128 independent polynomial coefficient checks for aliased
+const inputs with non-singleton centres, both vector entry points and
+scalar composition, mixed-degree truncation in both directions,
+vector/element degree metadata and precision, sparse zero constants,
+and exception paths with dimension or degree-zero violations. Verify
+inputs unchanged after successful and rejected compositions. Existing
+tests and assertions preserved by exact inverse edits. Native build and
+CI pending; no local timing measurement, Gitlink, workflow, Python or
+apply-format changes. Keep Geometry propagation and F3 suspended.

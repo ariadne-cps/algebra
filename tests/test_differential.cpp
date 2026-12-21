@@ -1424,5 +1424,129 @@ int main(int argc, char** argv) {
         test_differential_smooth_branches<FloatDP>(ctx, dp);
         test_differential_smooth_branches<FloatMP>(ctx, MultiplePrecision(128u));
     });
+    suite.add("multivariate composition preserves const operands and vector shape", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using X = Bounds<F>;
+            using D = Differential<X>;
+            using V = Vector<D>;
+            const auto pr = zero_value.precision();
+            const X zero(0, pr);
+            const MultiIndex i00({0u, 0u}), i10({1u, 0u}), i01({0u, 1u});
+            const MultiIndex i20({2u, 0u}), i11({1u, 1u}), i02({0u, 2u});
+            const auto equal = [&](const X& actual, const X& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), pr);
+            };
+            const X c(2, 3, pr), d(-2, -1, pr);
+            // g0 = c + 2*u + v; g1 = d + u - v + u*v.
+            D g0(2u, 2u, zero), g1(2u, 2u, zero);
+            g0[i00] = c;
+            g0[i10] = X(2, pr);
+            g0[i01] = X(1, pr);
+            g1[i00] = d;
+            g1[i10] = X(1, pr);
+            g1[i01] = X(-1, pr);
+            g1[i11] = X(1, pr);
+            const V inner({g0, g1});
+            const auto unchanged = [&] {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, inner.degree(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, inner.argument_size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, inner.result_size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, inner[0u].expansion().size(), g0.expansion().size());
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, inner[1u].expansion().size(), g1.expansion().size());
+                const D& first = g0;
+                const D& second = g1;
+                for (const MultiIndex& index: {i00, i10, i01, i20, i11, i02}) {
+                    equal(inner[0u][index], first[index]);
+                    equal(inner[1u][index], second[index]);
+                }
+            };
+            // Outer and inner deliberately alias. Composition uses
+            // g0(z0,z1), g1(z0,z1) with z = g - g(0) structurally.
+            // Independent expansion to degree two:
+            // r0 = c + 5*u + v + u*v,
+            // r1 = d + u + 2*v + 2*u^2 - 2*u*v - v^2.
+            const auto first_coefficients = [&](const D& r, DegreeType degree) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r.degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r.argument_size(), 2u);
+                equal(r[i00], c);
+                equal(r[i10], X(5, pr));
+                equal(r[i01], X(1, pr));
+                if (degree >= 2u) {
+                    equal(r[i20], zero);
+                    equal(r[i11], X(1, pr));
+                    equal(r[i02], zero);
+                }
+            };
+            const auto vector_coefficients = [&](const V& r, DegreeType degree) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r.degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r.element_characteristics().degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r.result_size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r.argument_size(), 2u);
+                first_coefficients(r[0u], degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r[1u].degree(), degree);
+                equal(r[1u][i00], d);
+                equal(r[1u][i10], X(1, pr));
+                equal(r[1u][i01], X(2, pr));
+                if (degree >= 2u) {
+                    equal(r[1u][i20], X(2, pr));
+                    equal(r[1u][i11], X(-2, pr));
+                    equal(r[1u][i02], X(-1, pr));
+                }
+            };
+            first_coefficients(compose(inner[0u], inner), DegreeType{2u});
+            unchanged();
+            vector_coefficients(compose(inner, inner), DegreeType{2u});
+            unchanged();
+            vector_coefficients(D::_compose(inner, inner), DegreeType{2u});
+            unchanged();
+
+            // Both mixed-degree directions must agree with the
+            // first-order truncation, including the vector metadata.
+            D low0(g0), low1(g1);
+            low0.set_degree(1u);
+            low1.set_degree(1u);
+            const V low({low0, low1});
+            vector_coefficients(compose(low, inner), DegreeType{1u});
+            vector_coefficients(compose(inner, low), DegreeType{1u});
+            vector_coefficients(D::_compose(low, inner), DegreeType{1u});
+            vector_coefficients(D::_compose(inner, low), DegreeType{1u});
+            unchanged();
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, low.degree(), 1u);
+            equal(low[0u][i00], c);
+            equal(low[1u][i00], d);
+
+            // The input can contain structurally absent constants.
+            const D sparse(2u, 2u, zero);
+            const V sparse_inner({g0, sparse});
+            const D sparse_result = compose(g0, sparse_inner);
+            equal(sparse_result[i00], c);
+            equal(sparse_result[i10], X(4, pr));
+            equal(sparse_result[i01], X(2, pr));
+            equal(sparse_result[i20], zero);
+            equal(sparse_result[i11], zero);
+            equal(sparse_result[i02], zero);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, sparse_inner[1u].expansion().size(), 0u);
+
+            // Preserve the established dimension and degree-zero
+            // rejection contracts without mutating operands on failure.
+            const D wrong(1u, 2u, zero);
+            const D constant(2u, 0u, zero);
+            const V wrong_vector({wrong}), constant_vector({constant});
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)compose(wrong, inner));
+            unchanged();
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)compose(constant, inner));
+            unchanged();
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)compose(wrong_vector, inner));
+            unchanged();
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)compose(constant_vector, inner));
+            unchanged();
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)compose(wrong, sparse_inner));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, sparse_inner[1u].expansion().size(), 0u);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
