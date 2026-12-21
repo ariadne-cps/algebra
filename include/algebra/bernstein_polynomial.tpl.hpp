@@ -513,10 +513,15 @@ auto BernsteinPolynomial<I, X>::_reduce_degrees(const I& target_degrees) const -
 template<class I, class X>
 auto BernsteinPolynomial<I, X>::_subdivide_axis(SizeType coordinate, const X& split) const -> std::pair<BernsteinPolynomial<I, X>, BernsteinPolynomial<I, X>> {
     const SizeType stride = _axis_stride(coordinate);
+    using Raw = typename X::RawType;
+    const Raw zero(0u, split.precision());
+    const Raw one(1u, split.precision());
     if constexpr (Same<X, FloatBounds<PrecisionType>>) {
-        ARIADNE_PRECONDITION(split.lower_raw() >= 0 && split.upper_raw() <= 1);
+        const auto& lower = split.lower_raw();
+        const auto& upper = split.upper_raw();
+        ARIADNE_PRECONDITION(zero <= lower && lower <= upper && upper <= one);
     } else {
-        ARIADNE_PRECONDITION(split.raw() >= 0 && split.raw() <= 1);
+        ARIADNE_PRECONDITION(zero <= split.raw() && split.raw() <= one);
     }
     const auto pr = min(this->precision(), split.precision());
     const X point(split, pr);

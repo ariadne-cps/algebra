@@ -111,6 +111,7 @@ void test_validated(Testing::Context& ctx, PrecisionType<X> precision) {
 template<class X>
 void test_elevation_subdivision(Testing::Context& ctx, PrecisionType<X> precision) {
     using B = UnivariateBernsteinPolynomial<X>;
+    using Raw = typename X::RawType;
     const X zero_value(0u, precision);
     const X one(1u, precision);
     const X half(0.5_x, precision);
@@ -151,6 +152,7 @@ void test_elevation_subdivision(Testing::Context& ctx, PrecisionType<X> precisio
     ctx.check([&] { return same(p[1u], -one) && left.precision() == precision && right.precision() == precision; }, "source and precision");
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.subdivide(-quarter));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.subdivide(one + quarter));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.subdivide(X(Raw::nan(precision))));
 }
 
 /** @brief Verify outward elevation and native subdivision certificates. */
@@ -175,6 +177,7 @@ void test_validated_elevation_subdivision(Testing::Context& ctx, PrecisionType<X
     const X child_range(0.0_x, 1.0_x, precision);
     ctx.check([&] { return same(left.range(), child_range) && same(right.range(), child_range); }, "subdivision sharpens original hull");
     const X uncertain_split(0.25_x, 0.75_x, precision);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.subdivide(X(1, 0, precision)));
     const auto [uncertain_left, uncertain_right] = p.subdivide(uncertain_split);
     for (const X& split_point: {X(0.25_x, precision), half, X(0.75_x, precision)}) {
         const auto [exact_left, exact_right] = p.subdivide(split_point);
