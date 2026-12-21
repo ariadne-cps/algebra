@@ -22,6 +22,10 @@
  *  along with Ariadne Algebra.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <optional>
+#include <string>
+#include <utility>
+
 #include "algebra/algebra.hpp"
 #include "algebra/algebra_operations.tpl.hpp"
 #include "algebra/differential.hpp"
@@ -926,19 +930,32 @@ int main(int argc, char** argv) {
         check(FloatMP(0, MultiplePrecision(128u)));
     });
     suite.add("certified elementary singleton and wide-range composition", [](Ariadne::Testing::Context& ctx) {
-        AlgebraTesting::CaseScope capture(ctx);
+        // Do not redirect the live ConsoleReporter output in this case.
+        // Keep the CHECK/progress stream visible while diagnosing slow calls.
         const MultiplePrecision rp(256u);
+        const auto timed = [&]<class Callable>(const std::string& label, Callable&& operation) {
+            ctx.note(label);
+            std::optional<decltype(operation())> result;
+            ctx.measure(label, [&] { result.emplace(operation()); });
+            return std::move(*result);
+        };
         const auto check = [&]<class F>(F zero_value) {
             using B = Bounds<F>;
             using P = PointwiseNormedProbe<F>;
             const auto pr = zero_value.precision();
             const F one(1, pr);
-            const auto check_singletons = [&]<class OP>(OP op, bool inverse_circular) {
+            const std::string precision = Same<F, FloatDP> ? "DP" : "MP128";
+            const auto check_singletons = [&]<class OP>(OP op, const char* name, bool inverse_circular) {
+                const std::string label = precision + " " + name + " singleton";
+                ctx.note(label);
                 for (const F& c: {neg(one), F(-0.5_x, pr), zero_value,
                                    F(0.5_x, pr), one}) {
                     const P argument(B(c), c, zero_value);
-                    const B enclosure = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
-                    const B reference = op(B(c));
+                    ctx.inspect("centre", c);
+                    const B enclosure = timed(label + " composition", [&] {
+                        return NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                    });
+                    const B reference = timed(label + " scalar reference", [&] { return op(B(c)); });
                     ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, enclosure));
                     ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure, reference));
                 }
@@ -948,8 +965,11 @@ int main(int argc, char** argv) {
                     // elementary value is finite.
                     for (const F& c: {F(-1024, pr), F(1024, pr)}) {
                         const P argument(B(c), c, zero_value);
-                        const B enclosure = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
-                        const B reference = op(B(c));
+                        ctx.inspect("extreme centre", c);
+                        const B enclosure = timed(label + " extreme composition", [&] {
+                            return NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                        });
+                        const B reference = timed(label + " extreme scalar reference", [&] { return op(B(c)); });
                         ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, enclosure));
                         ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure, reference));
                     }
@@ -957,55 +977,68 @@ int main(int argc, char** argv) {
                 const P invalid(B(zero_value), zero_value, neg(one));
                 ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(op, invalid));
             };
-            check_singletons(Sin{}, false);
-            check_singletons(Cos{}, false);
-            check_singletons(Atan{}, false);
-            check_singletons(Sigmoid{}, false);
-            check_singletons(Softplus{}, false);
-            check_singletons(Asin{}, true);
-            check_singletons(Acos{}, true);
+            check_singletons(Sin{}, "sin", false);
+            check_singletons(Cos{}, "cos", false);
+            check_singletons(Atan{}, "atan", false);
+            check_singletons(Sigmoid{}, "sigmoid", false);
+            check_singletons(Softplus{}, "softplus", false);
+            check_singletons(Asin{}, "asin", true);
+            check_singletons(Acos{}, "acos", true);
 
             // Wide ranges: require the informative constant image
             // rather than a huge or nonfinite twentieth-order remainder.
-            const auto check_wide = [&]<class OP>(OP op) {
+            const auto check_wide = [&]<class OP>(OP op, const char* name) {
+                const std::string label = precision + " " + name + " wide range";
                 const F rad(1024, pr);
-                const B image = op(B(neg(rad), rad));
+                const B image = timed(label + " scalar image", [&] { return op(B(neg(rad), rad)); });
                 for (const F& p: {neg(rad), zero_value, rad}) {
                     const P argument(B(p), zero_value, rad);
-                    const B result = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                    ctx.inspect("point", p);
+                    const B result = timed(label + " composition", [&] {
+                        return NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                    });
                     ARIADNE_TESTING_PROVE_CTX(ctx, refines(image, result));
                     ARIADNE_TESTING_PROVE_CTX(ctx, refines(result, image));
-                    const FloatMPBounds ref = op(FloatMPBounds(B(p), rp));
+                    const FloatMPBounds ref = timed(label + " MP256 reference", [&] {
+                        return op(FloatMPBounds(B(p), rp));
+                    });
                     ARIADNE_TESTING_PROVE_CTX(ctx, refines(ref, FloatMPBounds(result, rp)));
                 }
             };
-            check_wide(Sin{});
-            check_wide(Cos{});
-            check_wide(Atan{});
-            check_wide(Sigmoid{});
-            check_wide(Softplus{});
+            check_wide(Sin{}, "sin");
+            check_wide(Cos{}, "cos");
+            check_wide(Atan{}, "atan");
+            check_wide(Sigmoid{}, "sigmoid");
+            check_wide(Softplus{}, "softplus");
 
             // Strictly interior inverse-circular domains can still
             // have an uninformative derivative certificate near +/-1.
             const F gap(TwoExp(-20), pr);
             const F rad = sub(near, gap, F(TwoExp(-40), pr));
             const F positive_centre = sub(near, one, gap);
-            const auto check_near_endpoint = [&]<class OP>(OP op) {
+            const auto check_near_endpoint = [&]<class OP>(OP op, const char* name) {
+                const std::string label = precision + " " + name + " near endpoint";
                 for (const F& c: {neg(positive_centre), positive_centre}) {
+                    ctx.inspect("centre", c);
                     const B range(sub(down, c, rad), add(up, c, rad));
-                    const B image = op(range);
+                    const B image = timed(label + " scalar image", [&] { return op(range); });
                     for (const F& p: {range.lower_raw(), c, range.upper_raw()}) {
                         const P argument(B(p), c, rad);
-                        const B result = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                        ctx.inspect("point", p);
+                        const B result = timed(label + " composition", [&] {
+                            return NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                        });
                         ARIADNE_TESTING_PROVE_CTX(ctx, refines(image, result));
                         ARIADNE_TESTING_PROVE_CTX(ctx, refines(result, image));
-                        const FloatMPBounds ref = op(FloatMPBounds(B(p), rp));
+                        const FloatMPBounds ref = timed(label + " MP256 reference", [&] {
+                            return op(FloatMPBounds(B(p), rp));
+                        });
                         ARIADNE_TESTING_PROVE_CTX(ctx, refines(ref, FloatMPBounds(result, rp)));
                     }
                 }
             };
-            check_near_endpoint(Asin{});
-            check_near_endpoint(Acos{});
+            check_near_endpoint(Asin{}, "asin");
+            check_near_endpoint(Acos{}, "acos");
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));

@@ -2910,3 +2910,33 @@ arithmetic require downstream concrete-model and performance checks.
 No native local build, benchmark, Gitlinks, workflows, Python or
 apply-format changes. The graded concept/characteristics audit is a
 separate increment. No Geometry propagation yet.
+
+
+## 2026-12-21 — EOP-84 follow-up: diagnose anomalous test_algebra runtime
+
+The maintainer reported macOS test_algebra passing in 426.17 seconds and
+provided full-mode progress ending at the RUN notification for case 11,
+"certified elementary singleton and wide-range composition". GitHub
+workflow metadata independently shows the preceding EOP-83 macOS Debug
+C++ test step (50877974574) taking 5 seconds and the EOP-84 step
+(50883476266) taking 397 seconds, a substantial regression. These are
+step durations, not an isolated operation benchmark; the exact slow
+scalar or composition operation has not been measured. At preparation,
+EOP-84 macOS was green, Format failed and the other functional workflows
+were still running. Suspend EOP-85 and all downstream propagation.
+
+The last case used CaseScope, which redirects the console streams and
+can buffer the live CHECK messages until the end of the case. Remove
+that redirection only for this case. Add live notes and measured elapsed
+time diagnostics for composition, native scalar reference/image and
+MP256 oracle calls, labelled by operator, precision and domain category;
+inspect each relevant centre/point. Preserve every assertion, input,
+loop, precision and oracle call, including extreme and near-endpoint
+cases. No production code change, time-based pass/fail criterion, test
+reduction, dependency or workflow modification. This is diagnostic
+instrumentation, not a performance fix. Direct full-mode execution of
+test_algebra will expose the exact stage; no native build or timing
+was possible locally. Publish this narrow follow-up to the affected
+increment even while its remaining CI is running, rather than proceed
+to the next functional increment. Require measured attribution and a
+verified fix before resuming the Algebra gate.
