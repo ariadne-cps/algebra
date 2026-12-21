@@ -925,5 +925,90 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("certified elementary singleton and wide-range composition", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const MultiplePrecision rp(256u);
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const F one(1, pr);
+            const auto check_singletons = [&]<class OP>(OP op, bool inverse_circular) {
+                for (const F& c: {neg(one), F(-0.5_x, pr), zero_value,
+                                   F(0.5_x, pr), one}) {
+                    const P argument(B(c), c, zero_value);
+                    const B enclosure = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                    const B reference = op(B(c));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, enclosure));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure, reference));
+                }
+                if (!inverse_circular) {
+                    // Higher derivative recurrences at large centres
+                    // need not be representable even when the scalar
+                    // elementary value is finite.
+                    for (const F& c: {F(-1024, pr), F(1024, pr)}) {
+                        const P argument(B(c), c, zero_value);
+                        const B enclosure = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                        const B reference = op(B(c));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, enclosure));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure, reference));
+                    }
+                }
+                const P invalid(B(zero_value), zero_value, neg(one));
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(op, invalid));
+            };
+            check_singletons(Sin{}, false);
+            check_singletons(Cos{}, false);
+            check_singletons(Atan{}, false);
+            check_singletons(Sigmoid{}, false);
+            check_singletons(Softplus{}, false);
+            check_singletons(Asin{}, true);
+            check_singletons(Acos{}, true);
+
+            // Wide ranges: require the informative constant image
+            // rather than a huge or nonfinite twentieth-order remainder.
+            const auto check_wide = [&]<class OP>(OP op) {
+                const F rad(1024, pr);
+                const B image = op(B(neg(rad), rad));
+                for (const F& p: {neg(rad), zero_value, rad}) {
+                    const P argument(B(p), zero_value, rad);
+                    const B result = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(image, result));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(result, image));
+                    const FloatMPBounds ref = op(FloatMPBounds(B(p), rp));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(ref, FloatMPBounds(result, rp)));
+                }
+            };
+            check_wide(Sin{});
+            check_wide(Cos{});
+            check_wide(Atan{});
+            check_wide(Sigmoid{});
+            check_wide(Softplus{});
+
+            // Strictly interior inverse-circular domains can still
+            // have an uninformative derivative certificate near +/-1.
+            const F gap(TwoExp(-20), pr);
+            const F rad = sub(near, gap, F(TwoExp(-40), pr));
+            const F positive_centre = sub(near, one, gap);
+            const auto check_near_endpoint = [&]<class OP>(OP op) {
+                for (const F& c: {neg(positive_centre), positive_centre}) {
+                    const B range(sub(down, c, rad), add(up, c, rad));
+                    const B image = op(range);
+                    for (const F& p: {range.lower_raw(), c, range.upper_raw()}) {
+                        const P argument(B(p), c, rad);
+                        const B result = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(image, result));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(result, image));
+                        const FloatMPBounds ref = op(FloatMPBounds(B(p), rp));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(ref, FloatMPBounds(result, rp)));
+                    }
+                }
+            };
+            check_near_endpoint(Asin{});
+            check_near_endpoint(Acos{});
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

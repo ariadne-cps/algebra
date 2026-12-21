@@ -577,43 +577,89 @@ A NormedAlgebraOperations<A>::apply(Tanh, const A& x) {
     return result;
 }
 
-/** @brief Compose an elementary function with a certified Taylor remainder.
- *  @details The order-20 derivative divided by 20! is enclosed on the
- *  entire argument range. Unlike the legacy _compose3, no monotonicity
- *  assumption on higher derivatives is needed. Inverse sine and cosine
- *  on a closed domain touching an endpoint instead use a constant range
- *  enclosure, since the Taylor derivative bound need not be finite.
+/** @brief Compose a supported elementary function with a certified Taylor remainder.
+ *  @details The first omitted normalized derivative is enclosed on the
+ *  full normed range. A singleton, a closed inverse-circular endpoint
+ *  or an uninformative/unrepresentable derivative certificate uses
+ *  the validated scalar image instead.
  */
 template<class OP, class A>
 A compose_normed_elementary(OP op, const A& x) {
-    constexpr DegreeType truncation_order = 20u;
-    const auto centre_value = cast_exact(x.average());
-    using F = std::remove_cvref_t<decltype(centre_value)>;
-    const Bounds<F> centre(centre_value);
-    const Bounds<F> radius(cast_exact(x.radius()));
-    const Bounds<F> argument_range((centre - radius).lower_raw(),
-                                   (centre + radius).upper_raw());
-    if constexpr (Same<OP, Asin> || Same<OP, Acos>) {
-        if (argument_range.lower_raw() < -1 || argument_range.upper_raw() > 1) {
-            throw std::domain_error("inverse circular composition requires an argument range within [-1,1]");
-        }
-        if (argument_range.lower_raw() == -1 || argument_range.upper_raw() == 1) {
-            A result = x.create();
-            result += op(argument_range);
-            return result;
-        }
-    }
-    const Series<Bounds<F>> centre_series(op, centre);
-    const Series<Bounds<F>> range_series(op, argument_range);
-    const auto truncation_error = mag(range_series[truncation_order]) * pow(mag(argument_range - centre), Nat(truncation_order));
+    constexpr DegreeType order = 20u;
+    const auto avg = cast_exact(x.average());
+    const auto rad = cast_exact(x.radius());
+    using F = std::remove_cvref_t<decltype(avg)>;
+    const auto pr = avg.precision();
+    const F zero_value(0, pr), one(1, pr);
+    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value)
+        throw std::domain_error("elementary composition requires a finite centre and nonnegative finite radius");
 
-    const A displacement = x - centre_value;
-    A result = x.create();
-    result += centre_series[truncation_order - 1u];
-    for (DegreeType i = truncation_order - 1u; i != 0u; --i) {
-        result = centre_series[i - 1u] + displacement * result;
+    const Bounds<F> centre(avg);
+    const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
+    const auto finite_ordered = [](const Bounds<F>& b) {
+        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
+               b.lower_raw() <= b.upper_raw();
+    };
+    if constexpr (Same<OP, Asin> || Same<OP, Acos>) {
+        if (argument_range.lower_raw() < -1 || argument_range.upper_raw() > 1)
+            throw std::domain_error("inverse circular composition requires an argument range within [-1,1]");
     }
-    result += result.create_ball(truncation_error);
+
+    const Bounds<F> image = op(argument_range);
+    if (!finite_ordered(image))
+        throw std::domain_error("elementary composition requires a finite ordered scalar image");
+    const auto fallback = [&]() -> A {
+        A result = x.create();
+        result += image;
+        return result;
+    };
+    if (rad == zero_value || !finite_ordered(argument_range))
+        return fallback();
+    if constexpr (Same<OP, Asin> || Same<OP, Acos>) {
+        if (argument_range.lower_raw() == -1 || argument_range.upper_raw() == 1)
+            return fallback();
+    }
+
+    const F width = sub(up, image.upper_raw(), image.lower_raw());
+    const F rho = mag(argument_range - centre).raw();
+    if (width == zero_value || !is_finite(rho))
+        return fallback();
+
+    const Series<Bounds<F>> range_series(op, argument_range);
+    // Inspect coefficients as they are generated. Do not feed a
+    // nonfinite derivative enclosure into subsequent recurrences.
+    for (DegreeType k = 1u; k <= order; ++k) {
+        if (!finite_ordered(range_series[k]))
+            return fallback();
+    }
+
+    // Multiply the derivative bound by the displacement factors with
+    // outward rounding. Forming rho^order first can overflow even
+    // when the product with the derivative coefficient is finite.
+    // For rho>=1, an intermediate bound already exceeding the image
+    // width cannot become smaller in subsequent multiplications.
+    F error = mag(range_series[order]).raw();
+    for (DegreeType k = 0u; k < order; ++k) {
+        if (rho >= one && error >= width)
+            return fallback();
+        error = mul(up, error, rho);
+        if (!is_finite(error))
+            return fallback();
+    }
+    if (error >= width)
+        return fallback();
+
+    const Series<Bounds<F>> centre_series(op, centre);
+    for (DegreeType k = 0u; k < order; ++k) {
+        if (!finite_ordered(centre_series[k]))
+            return fallback();
+    }
+    const A displacement = x - avg;
+    A result = x.create();
+    result += centre_series[order - 1u];
+    for (DegreeType k = order - 1u; k != 0u; --k)
+        result = centre_series[k - 1u] + displacement * result;
+    result += result.create_ball(Error<F>(error));
     return result;
 }
 

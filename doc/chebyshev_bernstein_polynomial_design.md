@@ -2871,3 +2871,42 @@ checks. Preserve all earlier assertions. No Gitlinks, workflows,
 Python, local native build, benchmark or apply-format changes. Next:
 audit the remaining normed elementary paths and graded traits before
 the Algebra gate; no Geometry propagation yet.
+
+
+## 2026-12-21 — EOP-84: finite certified shared elementary composition
+
+EOP-83 3bd4124 passed all five functional workflows; Format failed and
+remains deferred. Audit the shared normed Sin, Cos, Asin, Acos, Atan,
+Sigmoid and Softplus path. It previously evaluated order-20 derivatives
+even for singletons, did not validate the normed centre/radius, and
+could add a nonfinite or excessively wide remainder. Validate finite
+centre and nonnegative finite radius before forming the outward range.
+Retain strict inverse-circular domain rejection and the closed-endpoint
+scalar fallback. Obtain a finite ordered validated scalar image; reject
+if unavailable. A singleton uses this image directly, without higher
+derivatives. For rounded unbounded ranges with a finite scalar image,
+use the image directly. For regular ranges, generate the derivative
+coefficients incrementally, checking each for finite ordered endpoints.
+Accumulate the outward remainder bound by multiplying its coefficient
+magnitude by the displacement radius twenty times, rather than forming
+a possibly overflowing radius power first. For radius >=1 a partial
+bound at least the scalar image width can never decrease; stop and
+return the image. Fall back on nonfinite certificates or a final bound
+at least the image width, and also check all centre coefficients before
+Horner. This width comparison is a usefulness heuristic; the constant
+image sacrifices dependence and does not guarantee the tolerance.
+No change to the scalar kernels or Series recurrence formulas. No
+claim of complete exception/resource coverage of arbitrary generators.
+
+Add DP/MP128 pointwise regressions for all seven operators, including
+singleton equality, negative radius rejection, large centres for the
+unrestricted operators, wide-range constant fallback for the five
+unrestricted operators, and near-endpoint strictly interior Asin/Acos
+ranges. Use MP256 scalar references for containment of fallback images;
+these share Numeric's kernels but not the algebraic composition.
+Earlier independent mathematical oracles and narrow-range assertions
+remain unchanged. The additional image evaluation and changed remainder
+arithmetic require downstream concrete-model and performance checks.
+No native local build, benchmark, Gitlinks, workflows, Python or
+apply-format changes. The graded concept/characteristics audit is a
+separate increment. No Geometry propagation yet.
