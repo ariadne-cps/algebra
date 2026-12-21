@@ -2680,3 +2680,40 @@ Function models, extreme scalar arithmetic resource limits and general
 performance are not established by this probe. No Gitlinks, workflows,
 Python or apply-format changes. Next: generic composition, Exp, Tan and
 remaining Algebra audit before propagation to Geometry.
+
+
+## 2026-12-21 — EOP-79: certified centred generic analytic composition
+
+EOP-78 d821877 passed all five functional workflows; Format failed and
+remains deferred. The legacy _compose dispatcher calls _compose3,
+whose centre series was evaluated at tm rather than tm-c. Even an
+exact quadratic at a displaced centre could therefore violate inclusion
+with a zero certified remainder. Replace this path with the standard
+Taylor formula retaining orders 0,...,19, using the order-20 coefficient
+enclosure on the hull of the full argument range and centre and
+multiplying its magnitude by the twentieth power of the maximum
+absolute displacement. Horner uses tm-c. This requires a valid interval
+series derivative enclosure, not monotonicity of that derivative.
+Use tm.create() and its native error ball; remove the obsolete fixed
+warning threshold (not an accuracy certificate). Check finite ordered
+range, centre value and remainder coefficient; reject nonfinite
+remainder bounds rather than silently certify a NaN. A singleton at
+the centre uses just its scalar coefficient, so singular higher
+derivatives are not evaluated unnecessarily. The existing AnalyticFunction
+series interface is DP-only; no new MP generic API or precision
+conversion is introduced. The older non-dispatched _compose1 and
+_compose2 helpers are unchanged; their contract and downstream usage
+remain for review. Function's separate TaylorModel compose implementation
+is not changed by this increment and requires its own downstream audit.
+
+Instantiate the actual constrained _compose3 and _compose dispatcher
+on the existing DP pointwise probe (explicit test-only normed trait).
+Test exact quadratic evaluation with displaced centres, both signs of
+argument displacement and zero radius; check both endpoints equal
+independent exact dyadic multiplication. Test sine/cosine across
+extrema and narrow/wider ranges with MP256 scalar enclosures and
+accuracy checks, and singleton sqrt(0) without higher derivatives.
+These tests exercise the centered dispatch, not the separate normed
+Sin/Cos entry points. No previous test assertions changed. No local
+native build, Gitlink, workflow, Python or apply-format changes.
+Next: Exp, Tan and remaining Algebra audit before Geometry.

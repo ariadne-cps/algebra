@@ -143,44 +143,53 @@ Error<F> error_bound(const Bounds<F>& b, const Bounds<F>& c) {
     return Error<F>(max(b.upper() - c.lower(), c.upper() - b.lower()));
 }
 
-// Compose using the Taylor formula with a constant truncation error. This method
-// is usually better than _compose1 since there is no blow-up of the trunction
-// error. This method is better than _compose2 since the truncation error is
-// assumed at the ends of the intervals
-/** @brief Compose a ternary differential expansion. */
+/** @brief Compose a DP analytic series with a normed algebra element.
+ *  @details For nonconstant arguments, the series generator must provide
+ *  an enclosure of f^(20)/20! on the hull of the centre and argument range.
+ *  No monotonicity of the derivative is required.
+ */
 template<ANormedAlgebra A>
 A _compose3(const AnalyticFunction& fn, const A& tm, FloatDP) {
-    static const Nat DEGREE = 20;
-    static const ExactDouble TRUNCATION_ERROR = 1e-8_pr;
-    Nat d = DEGREE;
-    FloatDP c = tm.value();
-    FloatDPBounds r = tm.range();
-    Series<FloatDPBounds> centre_series = fn.series(FloatDPBounds(c));
-    Series<FloatDPBounds> range_series = fn.series(r);
+    constexpr DegreeType order = 20u;
+    const FloatDP c = tm.value();
+    const FloatDPBounds r = tm.range();
+    if (!is_finite(c) || !is_finite(r.lower_raw()) ||
+        !is_finite(r.upper_raw()) || r.lower_raw() > r.upper_raw())
+        throw std::domain_error("analytic composition requires a finite ordered range and centre");
 
-    // std::cerr<<"c="<<c<<" r="<<r<<" r-c="<<r-c<<" e="<<mag(r-c)<<"\n";
-    // std::cerr<<"cs[d]="<<centre_series[d]<<" rs[d]="<<range_series[d]<<"\n";
-    // std::cerr<<"cs="<<centre_series<<"\nrs="<<range_series<<"\n";
-    FloatDPError se = error_bound(range_series[d], centre_series[d]);
-    FloatDPError e = error_bound(r, c);
-    FloatDPError p = pow(e, d);
-    // std::cerr<<"se="<<se<<" e="<<e<<" p="<<p<<std::endl;
-    //  FIXME: Here we assume the dth derivative of f is monotone increasing
-    FloatDP truncation_error = (se * p).raw();
-    // std::cerr<<"te="<<truncation_error<<"\n";
-    if (truncation_error > TRUNCATION_ERROR) {
-        ARIADNE_WARN("Truncation error estimate " << truncation_error
-                                                  << " is greater than maximum allowable truncation error " << TRUNCATION_ERROR);
+    const FloatDPBounds centre(c);
+    const Series<FloatDPBounds> centre_series = fn.series(centre);
+    const auto& constant = centre_series[0u];
+    if (!is_finite(constant.lower_raw()) || !is_finite(constant.upper_raw()) ||
+        constant.lower_raw() > constant.upper_raw())
+        throw std::domain_error("analytic composition requires a finite centre value");
+
+    A res = tm.create();
+    if (r.lower_raw() == c && r.upper_raw() == c) {
+        res += constant;
+        return res;
     }
 
-    A x = tm;
-    A res(tm.argument_size(), tm.accuracy_ptr());
-    res += centre_series[d];
-    for (Nat i = 0; i != d; ++i) {
-        res = centre_series[d - i - 1] + x * res;
-        // res.sweep(eps);
-    }
-    res += FloatDPBounds(-truncation_error, +truncation_error);
+    // Taylor's theorem uses the whole segment from c to each argument,
+    // even if the algebra's range enclosure does not itself contain c.
+    const FloatDPBounds hull(r.lower_raw() < c ? r.lower_raw() : c,
+                             r.upper_raw() > c ? r.upper_raw() : c);
+    const Series<FloatDPBounds> range_series = fn.series(hull);
+    const auto& coefficient = range_series[order];
+    if (!is_finite(coefficient.lower_raw()) || !is_finite(coefficient.upper_raw()) ||
+        coefficient.lower_raw() > coefficient.upper_raw())
+        throw std::domain_error("analytic composition requires a finite Taylor coefficient enclosure");
+    const auto truncation_error = mag(coefficient) * pow(mag(hull - centre), Nat(order));
+    if (!is_finite(truncation_error.raw()))
+        throw std::overflow_error("analytic composition Taylor remainder overflow");
+
+    // Retain orders 0,...,19. Horner must use exactly the displacement
+    // associated with the coefficients and with the remainder bound.
+    const A displacement = tm - c;
+    res += centre_series[order - 1u];
+    for (DegreeType k = order - 1u; k != 0u; --k)
+        res = centre_series[k - 1u] + displacement * res;
+    res += res.create_ball(Error<FloatDP>(truncation_error));
     return res;
 }
 

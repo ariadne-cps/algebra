@@ -76,6 +76,8 @@ class PointwiseNormedProbe {
                          const F& tolerance_value)
         : _value(value), _centre(centre_value), _radius(radius_value), _tolerance(tolerance_value) {}
     const F& average() const { return _centre; }
+    const F& value() const { return _centre; }
+    B range() const { return B(sub(down, _centre, _radius), add(up, _centre, _radius)); }
     const F& radius() const { return _radius; }
     const F& tolerance() const { return _tolerance; }
     const B& enclosure() const { return _value; }
@@ -147,6 +149,13 @@ class TranscendentalAlgebraInterfaceStub : public TranscendentalAlgebraInterface
 };
 
 } // namespace
+
+namespace Ariadne {
+
+template<>
+struct IsNormedAlgebra<PointwiseNormedProbe<FloatDP>> : True {};
+
+} // namespace Ariadne
 
 class TestAlgebra {
     using X = FloatDPApproximation;
@@ -482,6 +491,63 @@ int main(int argc, char** argv) {
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
+    });
+    suite.add("certified generic analytic composition at displaced centres", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        using B = FloatDPBounds;
+        using P = PointwiseNormedProbe<FloatDP>;
+        const FloatDP zero_value(0, dp);
+        const MultiplePrecision rp(256u);
+
+        // Independent exact polynomial oracle: for the dyadic points
+        // below, both p and p*p are exactly representable. The old
+        // uncentred Horner path evaluates (p+c)^2, not p^2.
+        const AnalyticFunction square(Sqr{});
+        for (const FloatDP& c: {FloatDP(-2, dp), FloatDP(-0.5_x, dp),
+                               zero_value, FloatDP(0.5_x, dp), FloatDP(2, dp)}) {
+            for (const FloatDP& rad: {zero_value, FloatDP(0.125_x, dp), FloatDP(0.5_x, dp)}) {
+                for (const FloatDP& p: {sub(near, c, rad), c, add(near, c, rad)}) {
+                    const P argument(B(p), c, rad);
+                    const FloatDP expected = mul(near, p, p);
+                    const B direct = _compose3(square, argument, zero_value).enclosure();
+                    const B dispatched = _compose(square, argument, zero_value).enclosure();
+                    ARIADNE_TESTING_PROVE_CTX(ctx, direct.lower_raw() == expected && direct.upper_raw() == expected);
+                    ARIADNE_TESTING_PROVE_CTX(ctx, dispatched.lower_raw() == expected && dispatched.upper_raw() == expected);
+                }
+            }
+        }
+
+        // At nonzero displaced centres and over ranges crossing extrema
+        // the order-20 sine/cosine coefficient need not be monotone.
+        // Scalar MP256 enclosures are independent of this Taylor path.
+        const B accuracy(-0x1p-10_x, 0x1p-10_x, dp);
+        const auto check_op = [&]<class OP>(OP op) {
+            const AnalyticFunction function(op);
+            for (const FloatDP& c: {FloatDP(-2, dp), FloatDP(-0.5_x, dp),
+                                   FloatDP(0.5_x, dp), FloatDP(1.5_x, dp), FloatDP(2, dp)}) {
+                for (const FloatDP& rad: {zero_value, FloatDP(0.125_x, dp), FloatDP(1, dp)}) {
+                    for (const FloatDP& p: {sub(near, c, rad), c, add(near, c, rad)}) {
+                        const P argument(B(p), c, rad);
+                        const B enclosure = _compose(function, argument, zero_value).enclosure();
+                        const FloatMPBounds reference = op(FloatMPBounds(B(p), rp));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, FloatMPBounds(enclosure, rp)));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure - op(B(p)), accuracy));
+                        if (rad == zero_value) {
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(op(B(p)), enclosure));
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure, op(B(p))));
+                        }
+                    }
+                }
+            }
+        };
+        check_op(Sin{});
+        check_op(Cos{});
+
+        // A singleton at the closed square-root boundary is well defined
+        // and must not request the singular higher derivatives there.
+        const P singleton(B(zero_value), zero_value, zero_value);
+        const B result = _compose(AnalyticFunction(Sqrt{}), singleton, zero_value).enclosure();
+        ARIADNE_TESTING_PROVE_CTX(ctx, result.lower_raw() == zero_value && result.upper_raw() == zero_value);
     });
     suite.add("certified normed inverse circular composition", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
