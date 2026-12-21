@@ -36,31 +36,71 @@
 
 namespace Ariadne {
 
-/** @brief Compile-time predicate testing whether a type is normed algebra. */
+/** @brief Compile-time opt-in predicate for normed composition. */
 template<class A>
 struct IsNormedAlgebra : False {};
-/** @brief Compile-time predicate testing whether a type is graded algebra. */
+/** @brief Compile-time opt-in predicate for fixed-degree series composition.
+ *  @details The generic path requires whole-jet arithmetic preserving the
+ *  truncation degree. Incremental Graded<A> append/update semantics do
+ *  not satisfy this contract merely because the type is named Graded.
+ */
 template<class A>
 struct IsGradedAlgebra : False {};
+
+template<class X>
+class Differential;
+template<class X>
+class UnivariateDifferential;
+
+/** @brief Dynamic multivariate jets with matching series coefficient type. */
+template<class X>
+    requires Same<X, typename X::NumericType>
+struct IsGradedAlgebra<Differential<X>> : True {};
+
+/** @brief Dynamic univariate jets support fixed-degree series composition. */
+template<class X>
+struct IsGradedAlgebra<UnivariateDifferential<X>> : True {};
 
 template<class A>
 concept ANormedAlgebra = IsNormedAlgebra<A>::value;
 template<class A>
-concept AGradedAlgebra = IsNormedAlgebra<A>::value;
+concept AGradedAlgebra = IsGradedAlgebra<A>::value;
 
-/** @brief Compose the outer object with the inner object. */
+namespace GradedCompositionDetail {
+
+// Reuse the native jet implementations rather than subtracting an
+// interval-valued constant from itself in the generic Horner path.
+template<class X>
+Differential<X> native_compose(const Series<X>& x, const Differential<X>& y) {
+    return Differential<X>::_compose(x, y);
+}
+
+template<class X>
+UnivariateDifferential<X> native_compose(const Series<X>& x, const UnivariateDifferential<X>& y) {
+    return compose(x, y); // ADL selects the native hidden friend.
+}
+
+} // namespace GradedCompositionDetail
+
+/** @brief Compose a series expanded at the value of a fixed-degree jet. */
 template<AGradedAlgebra A>
 A compose(const Series<typename A::NumericType>& x, const A& y) {
-    Nat d = y.degree();
-
-    A w = y - y.value();
-    A r = y.create();
-    r += x[d];
-    for (Nat n = 1; n <= d; ++n) {
-        r = r * w;
-        r += x[d - n];
+    if constexpr (requires { GradedCompositionDetail::native_compose(x, y); }) {
+        return GradedCompositionDetail::native_compose(x, y);
+    } else {
+        // Preserve the generic protocol for explicitly opted-in external
+        // types. Their subtraction and creation must preserve the jet
+        // semantics and characteristics.
+        Nat d = y.degree();
+        A w = y - y.value();
+        A r = y.create();
+        r += x[d];
+        for (Nat n = 1; n <= d; ++n) {
+            r = r * w;
+            r += x[d - n];
+        }
+        return r;
     }
-    return r;
 }
 
 /** @brief Return a bound on the approximation error. */

@@ -2940,3 +2940,50 @@ was possible locally. Publish this narrow follow-up to the affected
 increment even while its remaining CI is running, rather than proceed
 to the next functional increment. Require measured attribution and a
 verified fix before resuming the Algebra gate.
+
+
+## 2026-12-21 — EOP-85: distinguish graded and normed composition contracts
+
+The maintainer confirmed the local runtime recovery after propagation of
+the bounded FloatMP double-angle reconstruction (Algebra a9ec937).
+All five functional workflows passed: macOS 50893419276, Ubuntu
+50893419218, Windows 50893419157, Coverage 50893419231, Sanitizers
+50893419268; Format 50893419153 failed as expected before the maintainer
+checkpoint. The macOS Debug C++ test step took 7 seconds, versus 397 s
+at EOP-84 cd41ef4 and 5 s at EOP-83. These are aggregate CI durations,
+not per-operation benchmark results. Numeric cleanup 1b383b6 and Interval
+d98f53e are both six-workflow green. Resume the Algebra campaign; retain
+all wide-range regressions and diagnostic timings.
+
+AGradedAlgebra erroneously tested IsNormedAlgebra. Correct the predicate
+and explicitly opt in dynamic multivariate Differential<X> when its
+NumericType agrees with X, and UnivariateDifferential<X>. The contract
+of this particular trait is fixed-degree, whole-jet series composition,
+not merely having a degree() member. Incremental Graded<A> updates or
+appends individual coefficients and cannot be passed to the generic
+Horner implementation; fixed first/second jets retain their own finite
+composition APIs. Retain the prior generic Horner protocol for external
+types that explicitly opt into the graded trait. For the native dynamic
+jets route the free Series compose entry through the existing native
+composition algorithms instead of subtracting an interval centre from
+itself. No changes to the normed trait or the normed numerical kernels.
+
+The native univariate composition previously const_cast the inner
+constant coefficient, temporarily overwriting the caller's object. This
+is unsafe for genuinely const inputs, aliasing of outer and inner jets,
+exceptions and concurrent readers. Form the displacement in a local
+copy and preserve the original operands. Retain truncation at the
+minimum available degree and existing Horner coefficient convention.
+This does not change the separate multivariate vector composition
+implementation; its const_cast paths warrant their own audit.
+
+DP/MP128 compile-time positive and negative trait checks; runtime
+composition of degree 0,1,2,4 jets at exact zero, exact nonzero and
+interval-valued centres using analytic quadratic coefficient oracles.
+Check degree, dimension, precision, both input operands unchanged,
+structurally sparse zero, and self-aliasing in the native finite
+univariate overload. All previous test source preserved by inverse
+edits. No local native build, performance benchmark, Gitlinks,
+workflows, Python or apply-format changes. Next inspect remaining
+characteristics/const-correctness issues before the Algebra gate.
+No Geometry propagation yet.

@@ -163,16 +163,17 @@ UnivariateDifferential<X> UnivariateDifferential<X>::_compose(const Series<X>& x
 template<class X>
 UnivariateDifferential<X> UnivariateDifferential<X>::_compose(const UnivariateDifferential<X>& x, const UnivariateDifferential<X>& y) {
     DegreeType d = std::min(x.degree(), y.degree());
-    X y0 = y[0];
-    X z = Ariadne::create_zero(y0);
-    const_cast<X&>(y[0]) = z;
+    X z = Ariadne::create_zero(y[0]);
+    // The argument may genuinely be const, shared, or alias the outer
+    // expansion. Clear only a local copy of its constant coefficient.
+    UnivariateDifferential<X> w = y;
+    w[0] = z;
     UnivariateDifferential<X> r(d, z);
     r[0] = x[d];
     for (DegreeType n = 1; n <= d; ++n) {
-        r = r * y;
+        r = r * w;
         r[0] += x[static_cast<SizeType>(d - n)];
     }
-    const_cast<X&>(y[0]) = y0;
     return r;
 }
 

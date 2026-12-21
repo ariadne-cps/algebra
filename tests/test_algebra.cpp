@@ -29,6 +29,7 @@
 #include "algebra/algebra.hpp"
 #include "algebra/algebra_operations.tpl.hpp"
 #include "algebra/differential.hpp"
+#include "algebra/graded.hpp"
 #include "algebra_testing_context.hpp"
 
 using namespace Ariadne;
@@ -171,6 +172,18 @@ namespace Ariadne {
 
 template<>
 struct IsNormedAlgebra<PointwiseNormedProbe<FloatDP>> : True {};
+
+static_assert(ANormedAlgebra<PointwiseNormedProbe<FloatDP>>);
+static_assert(!AGradedAlgebra<PointwiseNormedProbe<FloatDP>>);
+static_assert(AGradedAlgebra<Differential<FloatDPBounds>>);
+static_assert(AGradedAlgebra<Differential<FloatMPBounds>>);
+static_assert(AGradedAlgebra<UnivariateDifferential<FloatDPBounds>>);
+static_assert(AGradedAlgebra<UnivariateDifferential<FloatMPBounds>>);
+static_assert(!ANormedAlgebra<Differential<FloatDPBounds>>);
+static_assert(!ANormedAlgebra<UnivariateDifferential<FloatMPBounds>>);
+static_assert(!AGradedAlgebra<Graded<FloatDPBounds>>);
+static_assert(!AGradedAlgebra<Graded<Differential<FloatMPBounds>>>);
+static_assert(!AGradedAlgebra<FloatDPBounds>);
 
 } // namespace Ariadne
 
@@ -1039,6 +1052,87 @@ int main(int argc, char** argv) {
             };
             check_near_endpoint(Asin{}, "asin");
             check_near_endpoint(Acos{}, "acos");
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
+    suite.add("graded series dispatch and immutable differential characteristics", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using D = Differential<B>;
+            using U = UnivariateDifferential<B>;
+            const auto pr = zero_value.precision();
+            const B zero(0, pr);
+            const auto equal = [&](const B& actual, const B& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+            };
+
+            // Independent coefficients of (c+3*t+2*t^2)^2.
+            // Interval-valued c must not be subtracted from itself
+            // as independent intervals when clearing the jet constant.
+            for (const B& c: {zero, B(2, pr), B(1, 2, pr)}) {
+                const B expected[] = {sqr(c), 6 * c, B(9, pr) + 4 * c,
+                                      B(12, pr), B(4, pr)};
+                for (DegreeType degree: {0u, 1u, 2u, 4u}) {
+                    D multivariate(1u, degree, zero);
+                    U univariate(degree, zero);
+                    multivariate.set_value(c);
+                    univariate[0u] = c;
+                    if (degree >= 1u) {
+                        multivariate[MultiIndex({1u})] = B(3, pr);
+                        univariate[1u] = B(3, pr);
+                    }
+                    if (degree >= 2u) {
+                        multivariate[MultiIndex({2u})] = B(2, pr);
+                        univariate[2u] = B(2, pr);
+                    }
+
+                    // A truly const operand makes mutation through
+                    // const_cast invalid, not just undesirable.
+                    const D d(multivariate);
+                    const U u(univariate);
+                    const Series<B> square(Sqr{}, c);
+                    const D dr = Ariadne::compose<D>(square, d);
+                    const U ur = Ariadne::compose<U>(square, u);
+                    const U native = compose(square, u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, dr.argument_size(), 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, ur.argument_size(), 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, dr.degree(), degree);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, ur.degree(), degree);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, native.degree(), degree);
+                    for (DegreeType k = 0u; k <= degree; ++k) {
+                        const MultiIndex index({k});
+                        equal(dr[index], expected[k]);
+                        equal(ur[k], expected[k]);
+                        equal(native[k], expected[k]);
+                        equal(d[index], multivariate[index]);
+                        equal(u[k], univariate[k]);
+                        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, dr[index].precision(), pr);
+                        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, ur[k].precision(), pr);
+                    }
+                }
+            }
+
+            // The sparse zero jet need not have a stored constant.
+            const D empty(1u, 4u, zero);
+            const D composed = Ariadne::compose<D>(Series<B>(Sqr{}, zero), empty);
+            for (DegreeType k = 0u; k <= 4u; ++k)
+                equal(composed[MultiIndex({k})], zero);
+
+            // The native finite-jet overload also permits aliasing its
+            // outer and inner arguments. The outer coefficients must
+            // remain intact while the displacement is constructed.
+            const U self(2u, {B(2, pr), B(3, pr), B(1, pr)});
+            const U alias = compose(self, self);
+            // 2 + 3*(3*t+t^2) + (3*t+t^2)^2, truncated at t^2.
+            equal(alias[0u], B(2, pr));
+            equal(alias[1u], B(9, pr));
+            equal(alias[2u], B(12, pr));
+            equal(self[0u], B(2, pr));
+            equal(self[1u], B(3, pr));
+            equal(self[2u], B(1, pr));
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
