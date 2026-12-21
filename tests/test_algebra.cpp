@@ -625,6 +625,71 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("certified normed tangent on pole-free branches", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const MultiplePrecision rp(256u);
+        using R = FloatMPBounds;
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const B accuracy(-0x1p-10_x, 0x1p-10_x, pr);
+            // The scalar reference uses sine/cosine division, not the
+            // tangent series recurrence. Cover several distinct branches,
+            // both signs of displacement and nonzero singletons.
+            const auto reference = [&](const F& p) -> R {
+                const R v(B(p), rp);
+                return sin(v) / cos(v);
+            };
+            for (const F& c: {F(-4, pr), F(-2, pr), F(-1, pr), zero_value,
+                               F(1, pr), F(2, pr), F(4, pr)}) {
+                for (const F& rad: {zero_value, F(0x1p-5_x, pr), F(0.125_x, pr)}) {
+                    for (const F& p: {sub(near, c, rad), c, add(near, c, rad)}) {
+                        const P argument(B(p), c, rad);
+                        const B enclosure = NormedAlgebraOperations<P>::apply(Tan{}, argument).enclosure();
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference(p), R(enclosure, rp)));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure - tan(B(p)), accuracy));
+                        if (rad == zero_value) {
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(tan(B(p)), enclosure));
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure, tan(B(p))));
+                        }
+                    }
+                }
+            }
+
+            // Near each side of the positive and negative poles the
+            // high-order Taylor remainder is much wider than the scalar
+            // range. Use the latter instead of rejecting a valid branch.
+            for (const F& c: {F(-1.578125_x, pr), F(-1.5625_x, pr),
+                               F(1.5625_x, pr), F(1.578125_x, pr)}) {
+                const F rad = (c == F(1.5625_x, pr) || c == F(-1.5625_x, pr))
+                    ? F(0x1p-7_x, pr) : F(0x1.ep-8_x, pr);
+                const B image = tan(B(sub(down, c, rad), add(up, c, rad)));
+                ARIADNE_TESTING_PROVE_CTX(ctx, is_finite(image.lower_raw()) && is_finite(image.upper_raw()));
+                for (const F& p: {sub(near, c, rad), c, add(near, c, rad)}) {
+                    const P argument(B(p), c, rad);
+                    const B enclosure = NormedAlgebraOperations<P>::apply(Tan{}, argument).enclosure();
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference(p), R(enclosure, rp)));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(image, enclosure));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure, image));
+                }
+            }
+
+            // Reject ranges crossing a pole, including a range covering
+            // several poles where checking endpoints alone is insufficient.
+            const F rad(0.125_x, pr);
+            for (const F& c: {F(-1.5_x, pr), F(1.5_x, pr)}) {
+                const P argument(B(c), c, rad);
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Tan{}, argument));
+            }
+            const P multiple_poles(B(zero_value), zero_value, F(4, pr));
+            const P invalid_radius(B(zero_value), zero_value, neg(rad));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Tan{}, multiple_poles));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Tan{}, invalid_radius));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     suite.add("certified normed inverse circular composition", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         const auto check = [&]<class F>(F zero_value) {

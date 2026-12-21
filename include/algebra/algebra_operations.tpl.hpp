@@ -495,7 +495,60 @@ A NormedAlgebraOperations<A>::apply(Exp, const A& x) {
 
 template<class A>
 A NormedAlgebraOperations<A>::apply(Tan, const A& x) {
-    return sin(x) * rec(cos(x));
+    constexpr DegreeType order = 20u;
+    const auto avg = cast_exact(x.average());
+    const auto rad = cast_exact(x.radius());
+    using F = std::remove_cvref_t<decltype(avg)>;
+    const F zero_value(0, avg.precision());
+    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value)
+        throw std::domain_error("tan composition requires a finite centre and nonnegative finite radius");
+
+    const Bounds<F> centre(avg);
+    const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
+    // Numeric's interval tangent uses the certified critical-sector
+    // mask. A pole, an unresolved reduction or an unbounded scalar
+    // result cannot provide a finite analytic composition certificate.
+    const Bounds<F> image = tan(argument_range);
+    const auto finite_ordered = [](const Bounds<F>& b) {
+        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
+               b.lower_raw() <= b.upper_raw();
+    };
+    if (!finite_ordered(image))
+        throw std::domain_error("tan composition requires a certified finite pole-free range");
+
+    // In particular, do not request high derivatives at a singleton
+    // arbitrarily close to a pole.
+    const auto fallback = [&]() -> A {
+        A result = x.create();
+        result += image;
+        return result;
+    };
+    if (rad == zero_value)
+        return fallback();
+
+    // On a single pole-free branch the Taylor coefficient recurrence
+    // follows t'=1+t^2. The interval coefficient of order 20 encloses
+    // the normalized derivative on the complete segment from the centre.
+    const Series<Bounds<F>> range_series(Tan{}, argument_range);
+    const auto& coefficient = range_series[order];
+    if (!finite_ordered(coefficient))
+        return fallback();
+    const auto error = mag(coefficient) * pow(mag(argument_range - centre), Nat(order));
+    if (!is_finite(error.raw()) || error.raw() >= mag(image).raw())
+        return fallback();
+
+    const Series<Bounds<F>> centre_series(Tan{}, centre);
+    for (DegreeType k = 0u; k < order; ++k) {
+        if (!finite_ordered(centre_series[k]))
+            return fallback();
+    }
+    const A displacement = x - avg;
+    A result = x.create();
+    result += centre_series[order - 1u];
+    for (DegreeType k = order - 1u; k != 0u; --k)
+        result = centre_series[k - 1u] + displacement * result;
+    result += result.create_ball(error);
+    return result;
 }
 
 template<class A>

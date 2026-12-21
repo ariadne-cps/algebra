@@ -2755,3 +2755,39 @@ exp(0) is exact. Native scalar exp used separately for tightness and
 singleton/fallback checks. No previous assertions changed. No local C++
 build, Gitlinks, workflows, Python or apply-format changes. Next Tan and
 remaining Algebra audit before propagation to Geometry.
+
+
+## 2026-12-21 — EOP-81: certified normed tangent on pole-free branches
+
+EOP-80 87722d4 passed all five functional workflows; Format failed and
+remains deferred. The old normed Tan path computed sin(x)*rec(cos(x)).
+Even on a pole-free argument interval the enclosure of the composed
+cosine model can lose separation from zero. Certify the domain directly
+with Numeric's interval tangent, whose critical-sector mask tests for
+odd multiples of pi/2. Reject invalid centre/radius and any nonfinite or
+unordered scalar image (a pole, unresolved reduction or unbounded
+scalar enclosure); this is a conservative certificate, not a claim
+that every rejected range contains a pole. Singletons use the scalar
+image directly without singular high-order derivatives.
+
+For a finite pole-free range, the Series<Tan> recurrence follows
+t'=1+t^2, so the interval order-20 coefficient encloses the normalized
+derivative over the full argument range. Use degrees 0,...,19 at the
+actual centre and bound the remainder by mag(C20)*mag(range-centre)^20.
+Use outward arithmetic and check coefficient and remainder finiteness.
+If the remainder is not finite or is at least mag(tan(range)), or a
+centre coefficient is not finite and ordered, retain the validated
+constant scalar image. This sacrifices dependence and does not promise
+the model's tolerance near a pole. The comparison to image magnitude
+is a conservative usefulness heuristic, not a new domain condition.
+No scalar kernel or generic Series recurrence changes.
+
+Add DP/MP128 pointwise regressions, with MP256 sine/cosine division
+as a reference independent of the tangent recurrence, native scalar
+tangent for tightness and singleton equality, exact scalar-range fallback
+on both sides of positive/negative poles, rejection across single and
+multiple poles and negative radius. Previous assertions unchanged.
+No local native build, performance benchmark, Gitlinks, workflows,
+Python or apply-format changes. Concrete Function model instantiations
+and performance still require downstream audit. Next: review remaining
+normed operations and legacy composition helpers before Algebra gate.
