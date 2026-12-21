@@ -1094,19 +1094,25 @@ int main(int argc, char** argv) {
                     const D d(multivariate);
                     const U u(univariate);
                     const Series<B> square(Sqr{}, c);
-                    const D dr = Ariadne::compose<D>(square, d);
-                    const U ur = Ariadne::compose<U>(square, u);
+                    const D dr = Ariadne::compose_graded<D>(square, d);
+                    const U ur = Ariadne::compose_graded<U>(square, u);
+                    const D compatibility_d = Ariadne::compose(square, d);
+                    const U compatibility_u = Ariadne::compose(square, u);
                     const U native = compose(square, u);
                     ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, dr.argument_size(), 1u);
                     ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, ur.argument_size(), 1u);
                     ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, dr.degree(), degree);
                     ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, ur.degree(), degree);
                     ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, native.degree(), degree);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, compatibility_d.degree(), degree);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, compatibility_u.degree(), degree);
                     for (DegreeType k = 0u; k <= degree; ++k) {
                         const MultiIndex index({k});
                         equal(dr[index], expected[k]);
                         equal(ur[k], expected[k]);
                         equal(native[k], expected[k]);
+                        equal(compatibility_d[index], expected[k]);
+                        equal(compatibility_u[k], expected[k]);
                         equal(d[index], multivariate[index]);
                         equal(u[k], univariate[k]);
                         ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, dr[index].precision(), pr);
@@ -1117,7 +1123,7 @@ int main(int argc, char** argv) {
 
             // The sparse zero jet need not have a stored constant.
             const D empty(1u, 4u, zero);
-            const D composed = Ariadne::compose<D>(Series<B>(Sqr{}, zero), empty);
+            const D composed = Ariadne::compose_graded<D>(Series<B>(Sqr{}, zero), empty);
             for (DegreeType k = 0u; k <= 4u; ++k)
                 equal(composed[MultiIndex({k})], zero);
 

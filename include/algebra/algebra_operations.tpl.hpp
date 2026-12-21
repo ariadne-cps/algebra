@@ -82,9 +82,13 @@ UnivariateDifferential<X> native_compose(const Series<X>& x, const UnivariateDif
 
 } // namespace GradedCompositionDetail
 
-/** @brief Compose a series expanded at the value of a fixed-degree jet. */
+/** @brief Compose a series expanded at the value of a fixed-degree jet.
+ *  @details The distinct name permits explicit selection by jet type
+ *  without substituting it as the coefficient type of unrelated
+ *  differential/vector compose overloads.
+ */
 template<AGradedAlgebra A>
-A compose(const Series<typename A::NumericType>& x, const A& y) {
+A compose_graded(const Series<typename A::NumericType>& x, const A& y) {
     if constexpr (requires { GradedCompositionDetail::native_compose(x, y); }) {
         return GradedCompositionDetail::native_compose(x, y);
     } else {
@@ -101,6 +105,12 @@ A compose(const Series<typename A::NumericType>& x, const A& y) {
         }
         return r;
     }
+}
+
+/** @brief Compatibility entry point with the jet type deduced from y. */
+template<AGradedAlgebra A>
+A compose(const Series<typename A::NumericType>& x, const A& y) {
+    return compose_graded<A>(x, y);
 }
 
 /** @brief Return a bound on the approximation error. */

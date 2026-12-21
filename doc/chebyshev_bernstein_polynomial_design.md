@@ -2987,3 +2987,31 @@ edits. No local native build, performance benchmark, Gitlinks,
 workflows, Python or apply-format changes. Next inspect remaining
 characteristics/const-correctness issues before the Algebra gate.
 No Geometry propagation yet.
+
+
+### EOP-85 follow-up: isolate explicit graded composition from the overload set
+
+The maintainer provided the complete macOS AppleClang C++20 build log
+for 1c8dd51: eight errors for DP/MP bounds at test_algebra.cpp:1098,
+Ariadne::compose<U>(square,u). Explicit template argument U is also
+substituted as the coefficient type of unrelated vector/differential
+compose templates during overload resolution. This instantiates
+Vector<Differential<U>> and SortedExpansion<MultiIndex,U,...>, whose
+EqualityType requires an unsupported equality on UnivariateDifferential.
+The error is not a failed numerical oracle or a missing equality
+operator needed by the intended composition.
+
+Expose the fixed-degree series dispatcher under the distinct name
+compose_graded, with the old deduced compose overload forwarding to
+it. Explicit selection of the jet type uses compose_graded<A>, not
+compose<A> in the heterogeneous overload set. Preserve native dispatch,
+traits, local-copy univariate composition and the generic external
+opt-in protocol. Do not invent equality for unsupported nested jets.
+Exercise both explicitly selected dispatchers, both deduced qualified
+compatibility overloads, and native univariate ADL against the same
+independent quadratic coefficients, with all prior degree, precision,
+interval centre, sparse zero, immutability and alias assertions intact.
+No test weakened; inverse edits verified. At diagnosis macOS, Windows,
+Coverage and Sanitizers failed, Format failed and Ubuntu was running.
+No local native build, Gitlink, workflow, Python or apply-format changes.
+Require CI before moving to the multivariate const-correctness audit.
