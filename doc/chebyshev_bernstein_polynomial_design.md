@@ -2717,3 +2717,41 @@ These tests exercise the centered dispatch, not the separate normed
 Sin/Cos entry points. No previous test assertions changed. No local
 native build, Gitlink, workflow, Python or apply-format changes.
 Next: Exp, Tan and remaining Algebra audit before Geometry.
+
+
+## 2026-12-21 — EOP-80: certified exponential range scaling
+
+The EOP-79 functional CI had Ubuntu, macOS, Coverage and Sanitizers
+success at preparation; Windows three jobs passed, ARM Debug still
+running. Format remains deferred. The old exponential path normalized
+x-a by 2^s but multiplied the radius by 2^s, then used a degree search
+without a representable-degree bound. Set scale=2^s>=r and rho=RU(r/scale)
+<=1, retaining the normalized exponential's degrees 0,...,d-1 with
+remainder <= exp(rho)*rho^d/d! < 3*rho^d/d!. Accumulate rho^d/d! upward
+using a downward scalar conversion of d. Horner uses the same normalized
+displacement. Zero radius is a direct native scalar evaluation; zero
+hint uses 2^-52. Reject negative/nonfinite hints for nonconstant input
+and invalid centre/radius. Use the existing DegreeType limit for the
+outer polynomial budget (not a bound on the final multivariate model's
+degree); cap both scaling and the first omitted order, with a conservative
+constant-range fallback if the budget or arithmetic progress is exhausted.
+The fallback requires finite upper scalar exp enclosure, otherwise throws
+explicitly. It preserves inclusion but not tolerance or dependence.
+Multiply by exp(a/scale) before squaring so the identity
+exp(x)=[exp(a/scale)*exp((x-a)/scale)]^scale avoids separately forming
+exp(x-a) and exp(a), which can overflow and underflow even if their
+product is finite. Validated scalar and model operations must account for
+all arithmetic errors. The normalized hint is not a guarantee of absolute
+final error; near representational limits or with wide input polynomials,
+concrete model tightness, resource use and overflow remain downstream
+checks. No scalar Numeric change.
+
+Add DP/MP128 pointwise regressions, including zero/positive hints,
+singletons, no scaling and powers-of-two scaling, both displacement signs,
+d=1, invalid hint, and large negative-centre range fallback. The independent
+MP256 oracle evaluates a 64-term outward Taylor series at p/8, adds the
+rigorous 2^-190 tail radius (3/64! < 2^-190), then squares three times;
+exp(0) is exact. Native scalar exp used separately for tightness and
+singleton/fallback checks. No previous assertions changed. No local C++
+build, Gitlinks, workflows, Python or apply-format changes. Next Tan and
+remaining Algebra audit before propagation to Geometry.

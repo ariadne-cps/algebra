@@ -549,6 +549,82 @@ int main(int argc, char** argv) {
         const B result = _compose(AnalyticFunction(Sqrt{}), singleton, zero_value).enclosure();
         ARIADNE_TESTING_PROVE_CTX(ctx, result.lower_raw() == zero_value && result.upper_raw() == zero_value);
     });
+    suite.add("certified normed exponential with range scaling", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const MultiplePrecision rp(256u);
+        using R = FloatMPBounds;
+
+        // Independent scalar oracle for |p|<=5: Taylor of exp(p/8)
+        // through order 63, followed by three interval squarings.
+        // On |p/8|<=1, 3/64! < 2^-190. All arithmetic is outward.
+        // Treat exp(0)=1 exactly to avoid adding artificial oracle width.
+        const auto reference_exp = [&](const R& p) -> R {
+            const R one(1, rp);
+            if (p.lower_raw() == 0 && p.upper_raw() == 0)
+                return one;
+            const R t = p / R(8, rp);
+            R term = one;
+            R sum = one;
+            for (Nat k = 1u; k < 64u; ++k) {
+                term = term * t / R(k, rp);
+                sum += term;
+            }
+            const FloatMP error(TwoExp(-190), rp);
+            sum += R(neg(error), error);
+            for (Nat k = 0u; k < 3u; ++k)
+                sum = sum * sum;
+            return sum;
+        };
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const F one(1, pr);
+            const B accuracy(-0x1p-10_x, 0x1p-10_x, pr);
+            for (const F& c: {neg(one), zero_value, one}) {
+                for (const F& rad: {zero_value, F(0.125_x, pr), one, F(2, pr), F(4, pr)}) {
+                    for (const F& tol: {zero_value, F(0x1p-24_x, pr), F(0x1p-36_x, pr)}) {
+                        for (const F& p: {sub(near, c, rad), c, add(near, c, rad)}) {
+                            const P argument(B(p), c, rad, tol);
+                            const B result = NormedAlgebraOperations<P>::apply(Exp{}, argument).enclosure();
+                            const R reference = reference_exp(R(B(p), rp));
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, R(result, rp)));
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(result - exp(B(p)), accuracy));
+                            if (rad == zero_value) {
+                                ARIADNE_TESTING_PROVE_CTX(ctx, refines(exp(B(p)), result));
+                                ARIADNE_TESTING_PROVE_CTX(ctx, refines(result, exp(B(p))));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Degree one means the constant polynomial plus its tail.
+            const F small_radius(0.125_x, pr);
+            for (const F& p: {neg(small_radius), small_radius}) {
+                const P argument(B(p), zero_value, small_radius, one);
+                const B result = NormedAlgebraOperations<P>::apply(Exp{}, argument).enclosure();
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference_exp(R(B(p), rp)), R(result, rp)));
+            }
+
+            // A large negative centre and radius have a finite exp
+            // range even though exp(radius) overflows at DP. The
+            // outer degree budget selects the full-range fallback.
+            const F wide_radius(65536u, pr);
+            const F wide_centre = neg(wide_radius);
+            const B range(sub(down, wide_centre, wide_radius), zero_value);
+            for (const F& p: {range.lower_raw(), wide_centre, zero_value}) {
+                const P argument(B(p), wide_centre, wide_radius);
+                const B result = NormedAlgebraOperations<P>::apply(Exp{}, argument).enclosure();
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(exp(range), result));
+            }
+
+            const P invalid_hint(B(zero_value), zero_value, one, neg(one));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Exp{}, invalid_hint));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     suite.add("certified normed inverse circular composition", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         const auto check = [&]<class F>(F zero_value) {

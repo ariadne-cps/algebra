@@ -407,47 +407,89 @@ A NormedAlgebraOperations<A>::apply(Log, const A& x) {
     return z;
 }
 
-// Use special code to utilise exp(ax+b)=exp(x)^a*exp(b)
 template<class A>
 A NormedAlgebraOperations<A>::apply(Exp, const A& x) {
-    auto avg = x.average();
-    auto rad = x.radius();
-    auto tol = cast_exact(x.tolerance());
+    const auto avg = cast_exact(x.average());
+    const auto rad = cast_exact(x.radius());
+    using F = std::remove_cvref_t<decltype(avg)>;
+    const auto pr = avg.precision();
+    const F zero_value(0, pr), one(1, pr);
 
-    // Scale to unit interval
-    Nat sfp = 0; // A number such that 2^sfp>rad(x.range())
-    while (decide(Dyadic(Ariadne::exp2(static_cast<int>(sfp))) < rad)) {
-        ++sfp;
+    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value)
+        throw std::domain_error("exp composition requires a finite centre and nonnegative finite radius");
+    A z = x.create();
+    if (rad == zero_value) {
+        z += exp(static_cast<X>(avg));
+        return z;
     }
-    Dyadic sf = Ariadne::exp2(static_cast<int>(sfp));
-    A y = (x - avg) / sf;
-    auto yrad = rad * mag((avg - avg) + sf);
+    F tol = cast_exact(x.tolerance());
+    if (tol == zero_value)
+        tol = F(0x1p-52_x, pr);
+    if (!is_finite(tol) || tol < zero_value)
+        throw std::invalid_argument("invalid normed composition tolerance");
 
-    // Find the required degree
-    Nat deg = 0;
-    auto term_mag = pow(yrad, 0u);
-    auto trunc_err = term_mag;
-    do {
-        ++deg;
-        term_mag *= (yrad / deg);
-        trunc_err = term_mag * (2u * deg + 2u) / deg;
-    } while (decide(trunc_err > tol));
-
-    A z = x.create_constant(1);
-    for (Nat i = 0; i != deg; ++i) {
-        z /= (deg - i);
-        z = y * z + 1;
+    // If the outer polynomial would exceed its representable degree,
+    // a constant validated range enclosure is preferable to an
+    // unbounded series or squaring loop.
+    const auto fallback = [&]() -> A {
+        const F upper = exp(up, add(up, avg, rad));
+        if (!is_finite(upper))
+            throw std::overflow_error("exp composition range exceeds finite scalar enclosure");
+        return normed_geometric_range(Exp{}, x, avg, rad);
+    };
+    constexpr Nat max_degree = std::numeric_limits<DegreeType>::max();
+    Nat multiplier = 1u;
+    Nat squarings = 0u;
+    F scale = one;
+    while (rad > scale) {
+        if (multiplier > max_degree / 2u)
+            return fallback();
+        multiplier *= 2u;
+        ++squarings;
+        scale = F(multiplier, pr); // exact power of two
     }
-    z += z.create_ball(trunc_err);
+    const F rho = div(up, rad, scale);
+    const Nat max_terms = max_degree / multiplier;
 
-    // Square r a total of sfp times
-    for (Nat i = 0; i != sfp; ++i) {
+    // For |y| <= rho <= 1, Taylor's theorem bounds the first omitted
+    // order d by exp(rho)*rho^d/d! < 3*rho^d/d!. Accumulate this
+    // majorant using upward operations, not a rounded logarithmic
+    // estimate. The tolerance is for the normalized exponential.
+    Nat d = 1u;
+    F term = rho;
+    const F three(3, pr);
+    F error = mul(up, three, term);
+    while (error > tol) {
+        if (d == max_terms)
+            return fallback();
+        ++d;
+        const F next_term = div(up, mul(up, term, rho), F(d, down, pr));
+        if (next_term >= term)
+            return fallback(); // no progress at this scalar precision
+        term = next_term;
+        error = mul(up, three, term);
+    }
+
+    const Series<X> coefficients(Exp{}, X(0, pr));
+    Nat k = d - 1u;
+    z += coefficients[static_cast<DegreeType>(k)];
+    if (k != 0u) {
+        const A y = (x - avg) / scale;
+        while (k != 0u) {
+            --k;
+            z = coefficients[static_cast<DegreeType>(k)] + y * z;
+        }
+    }
+    z += z.create_ball(Error<F>(error));
+
+    // exp(x)=[exp(avg/scale)*exp((x-avg)/scale)]^scale.
+    // Include the centre before squaring, rather than multiplying a
+    // potentially overflowing exp(x-avg) by an underflowing exp(avg).
+    // Scalar/model roundoff and error propagation are handled by the
+    // algebra's validated arithmetic.
+    z *= exp(static_cast<X>(avg) / static_cast<X>(scale));
+    for (Nat s = 0u; s < squarings; ++s)
         z = z * z;
-    }
-
-    // Multiply by exp(xv)
-    z *= exp(avg);
-
     return z;
 }
 
