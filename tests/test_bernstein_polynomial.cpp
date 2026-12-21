@@ -75,6 +75,7 @@ void test_native(Testing::Context& ctx, PrecisionType<X> precision) {
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p[3u]);
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.set_coefficient(3u, one));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::basis(2u, 3u, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.degree(1u));
     if constexpr (std::numeric_limits<SizeType>::max() > std::numeric_limits<DegreeType>::max()) {
         const SizeType excessive_degree = static_cast<SizeType>(std::numeric_limits<DegreeType>::max()) + 1u;
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B(excessive_degree, precision));
@@ -883,6 +884,7 @@ void test_tensor_native(Testing::Context& ctx, PrecisionType<X> precision) {
     const MultiIndex invalid{3u, 0u, 0u};
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.set_coefficient(invalid, one));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::basis(degrees, invalid, precision));
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::basis(degrees, MultiIndex::zero(2u), precision));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.degree(3u));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, B::coordinate(0u, 0u, precision));
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p(Vector<X>(2u, zero_value)));
