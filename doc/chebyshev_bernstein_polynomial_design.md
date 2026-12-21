@@ -3015,3 +3015,18 @@ No test weakened; inverse edits verified. At diagnosis macOS, Windows,
 Coverage and Sanitizers failed, Format failed and Ubuntu was running.
 No local native build, Gitlink, workflow, Python or apply-format changes.
 Require CI before moving to the multivariate const-correctness audit.
+
+
+### EOP-85 follow-up: explicitly typed degree regression inputs
+
+The compose_graded follow-up 9a4b388 passed macOS (50897108286),
+Ubuntu (50897108367), Coverage (50897108356) and Sanitizers
+(50897108306). Windows (50897108321) failed: the maintainer supplied
+MSVC C4244 at test_algebra.cpp:1078, elevated to C2220 by /WX.
+The initializer list {0u,1u,2u,4u} deduces unsigned int, whereas
+DegreeType is narrower on this platform. Construct the four list
+elements explicitly as DegreeType, retaining the exact same degrees,
+loops, assertions and mathematical oracles. No warning suppression,
+production code change or dependency change. Format remains deferred.
+No native local build; verify all functional workflows on the new SHA
+before advancing. No apply-format or Geometry propagation.

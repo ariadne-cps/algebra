@@ -1075,7 +1075,7 @@ int main(int argc, char** argv) {
             for (const B& c: {zero, B(2, pr), B(1, 2, pr)}) {
                 const B expected[] = {sqr(c), 6 * c, B(9, pr) + 4 * c,
                                       B(12, pr), B(4, pr)};
-                for (DegreeType degree: {0u, 1u, 2u, 4u}) {
+                for (DegreeType degree: {DegreeType{0u}, DegreeType{1u}, DegreeType{2u}, DegreeType{4u}}) {
                     D multivariate(1u, degree, zero);
                     U univariate(degree, zero);
                     multivariate.set_value(c);
