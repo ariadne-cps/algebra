@@ -2599,3 +2599,46 @@ stub, not an elementary operation, and legacy normed rec/sqrt/log/exp
 and generic composition code requiring further review; do not claim
 full gate closure yet. No Python, Gitlinks, workflows, local build
 or apply-format changes.
+
+
+## 2026-12-21 — EOP-77: certified normalized reciprocal and logarithm composition
+
+Algebra 1c9fb59 passed all six workflows after propagation of Numeric
+c0d6010 through Interval cc25a89. EOP-31 sine/cosine tests are preserved.
+Resume the static audit recorded at plan 0.173. For reciprocal set
+ y=1-x/a; the retained geometric terms all have coefficient +1. For
+logarithm set y=x/a-1; the kth coefficient is (-1)^(k+1)/k. Use d as
+the first omitted degree for both, so the last retained degree is d-1.
+The previous leading signs and degree conventions did not agree with
+these identities. At zero radius, evaluate the native scalar enclosure
+at the centre; no degree search or logarithm of zero.
+
+For finite r>=0 with r<|a| (rec) or r<a (log), take rho=RU(r/|a|)
+and gap=RD(1-rho)>0. Outward bounds are RU(RU(rho^d)/gap) for the
+normalized reciprocal and that quantity divided upward by a downward
+conversion of d for log. The reciprocal ball is added before dividing
+by a, preserving the original normalized tolerance convention. Find a
+certified acceptable d by exponential search and bisection, not by
+rounding an uncertain logarithmic estimate to an integer. A zero
+sweeping threshold selects the same 2^-52 default hint as the legacy
+TaylorModel no-hint case; it is not a demand for a zero infinite-series
+remainder. Negative/nonfinite hints are rejected. If rho rounds to one
+or the hint cannot be attained within the representable DegreeType
+budget, use the scalar centre plus a validated full-range difference
+ball. This is safe but deliberately does not promise the hint or
+nonconstant model quality near a pole. No change to scalar kernels.
+
+Extend the existing pointwise validated probe without replacing any
+previous assertions. DP/MP128, 256-bit reciprocal arithmetic reference
+and an independent 96-term outward atanh series for log on [1/2,3],
+with exact 2^-190 tail radius (log(1) treated exactly). Test both signs
+of reciprocal centre, endpoints and centre, radii including zero, both
+signs of displacement, positive and zero hints, accuracy, singleton
+agreement, degree-budget fallback and rejected domains. The oracle
+uses Numeric basic arithmetic, not Numeric log or the normed series;
+no claim of independent implementation of all arithmetic. No native
+build/test performed locally. Function concrete model instantiations
+remain a downstream gate; resource extremes of native scalar arithmetic
+are not addressed here. No Gitlinks, workflows, Python or apply-format
+changes. Sqrt, generic composition, Exp, Tan and remaining Algebra audit
+are separate increments; no propagation beyond Algebra.

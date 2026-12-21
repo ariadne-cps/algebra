@@ -65,20 +65,26 @@ class PointwiseNormedProbe {
     B _value;
     F _centre;
     F _radius;
+    F _tolerance;
 
   public:
     using NumericType = B;
     PointwiseNormedProbe(const B& value, const F& centre_value, const F& radius_value)
-        : _value(value), _centre(centre_value), _radius(radius_value) {}
+        : PointwiseNormedProbe(value, centre_value, radius_value,
+                               F(0x1p-10_x, centre_value.precision())) {}
+    PointwiseNormedProbe(const B& value, const F& centre_value, const F& radius_value,
+                         const F& tolerance_value)
+        : _value(value), _centre(centre_value), _radius(radius_value), _tolerance(tolerance_value) {}
     const F& average() const { return _centre; }
     const F& radius() const { return _radius; }
+    const F& tolerance() const { return _tolerance; }
     const B& enclosure() const { return _value; }
     PointwiseNormedProbe create() const {
-        return PointwiseNormedProbe(B(0, _centre.precision()), _centre, _radius);
+        return PointwiseNormedProbe(B(0, _centre.precision()), _centre, _radius, _tolerance);
     }
     template<class R>
     PointwiseNormedProbe create_ball(const R& error) const {
-        return PointwiseNormedProbe(B(neg(error.raw()), error.raw()), _centre, _radius);
+        return PointwiseNormedProbe(B(neg(error.raw()), error.raw()), _centre, _radius, _tolerance);
     }
     PointwiseNormedProbe& operator+=(const B& coefficient) {
         _value += coefficient;
@@ -90,6 +96,25 @@ class PointwiseNormedProbe {
     friend PointwiseNormedProbe operator-(PointwiseNormedProbe a, const F& b) {
         a._value -= B(b);
         return a;
+    }
+    friend PointwiseNormedProbe operator-(PointwiseNormedProbe a, const B& b) {
+        a._value -= b;
+        return a;
+    }
+    friend PointwiseNormedProbe operator-(const B& a, PointwiseNormedProbe b) {
+        b._value = a - b._value;
+        return b;
+    }
+    PointwiseNormedProbe& operator/=(const F& divisor) {
+        _value /= B(divisor);
+        return *this;
+    }
+    friend PointwiseNormedProbe operator/(PointwiseNormedProbe a, const F& divisor) {
+        a /= divisor;
+        return a;
+    }
+    friend OutputStream& operator<<(OutputStream& os, const PointwiseNormedProbe& x) {
+        return os << x._value;
     }
     friend PointwiseNormedProbe operator*(PointwiseNormedProbe a, const PointwiseNormedProbe& b) {
         a._value *= b._value;
@@ -283,6 +308,92 @@ int main(int argc, char** argv) {
             };
             check_op(Sin{}, "sin");
             check_op(Cos{}, "cos");
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
+    suite.add("certified normed reciprocal and logarithm", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const MultiplePrecision rp(256u);
+        using R = FloatMPBounds;
+        // Independent log oracle: log(v)=2*atanh((v-1)/(v+1)).
+        // For v in [1/2,3], |t|<=1/2, so the omitted terms after
+        // k=95 have total magnitude < 2^-190. All arithmetic is outward.
+        const auto reference_log = [&](const R& v) -> R {
+            const R one(1, rp);
+            if (v.lower_raw() == one.lower_raw() && v.upper_raw() == one.upper_raw())
+                return R(0, rp);
+            const R t = (v - one) / (v + one);
+            const R t2 = t * t;
+            R power = t;
+            R sum(0, rp);
+            for (Nat k = 0u; k < 96u; ++k) {
+                sum += power / R(2u * k + 1u, rp);
+                power *= t2;
+            }
+            const FloatMP error(TwoExp(-190), rp);
+            return R(2, rp) * sum + R(neg(error), error);
+        };
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const F one(1, pr);
+            const B accuracy(-0x1p-6_x, 0x1p-6_x, pr);
+            // The dyadic radii and hints exercise both parities of the
+            // first omitted degree, positive/negative reciprocal centres,
+            // both signs of displacement, a constant and a zero hint.
+            for (const F& centre: {F(-2, pr), F(-1, pr), one, F(2, pr)}) {
+                for (const F& rad: {zero_value, F(0.125_x, pr), F(0.25_x, pr), F(0.5_x, pr)}) {
+                    for (const F& tol: {zero_value, F(0x1p-8_x, pr), F(0x1p-10_x, pr)}) {
+                        for (const F& point: {sub(near, centre, rad), centre, add(near, centre, rad)}) {
+                            const P argument(B(point), centre, rad, tol);
+                            const R v(B(point), rp);
+                            const B reciprocal = NormedAlgebraOperations<P>::apply(Rec{}, argument).enclosure();
+                            const R reciprocal_reference = R(1, rp) / v;
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(reciprocal_reference, R(reciprocal, rp)));
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(reciprocal - rec(B(point)), accuracy));
+                            if (rad == zero_value) {
+                                ARIADNE_TESTING_PROVE_CTX(ctx, refines(rec(B(point)), reciprocal));
+                                ARIADNE_TESTING_PROVE_CTX(ctx, refines(reciprocal, rec(B(point))));
+                            }
+                            if (centre > zero_value) {
+                                const B logarithm = NormedAlgebraOperations<P>::apply(Log{}, argument).enclosure();
+                                const R log_reference = reference_log(v);
+                                ARIADNE_TESTING_PROVE_CTX(ctx, refines(log_reference, R(logarithm, rp)));
+                                ARIADNE_TESTING_PROVE_CTX(ctx, refines(logarithm - log(B(point)), accuracy));
+                                if (rad == zero_value) {
+                                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(log(B(point)), logarithm));
+                                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(logarithm, log(B(point))));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Degree-budget fallback: a range approaching zero, but
+            // not containing it, must remain valid without a huge jet.
+            const F rad = next(down, one);
+            const B range(sub(down, one, rad), add(up, one, rad));
+            for (const F& point: {range.lower_raw(), one, range.upper_raw()}) {
+                const P argument(B(point), one, rad);
+                const B reciprocal = NormedAlgebraOperations<P>::apply(Rec{}, argument).enclosure();
+                const B logarithm = NormedAlgebraOperations<P>::apply(Log{}, argument).enclosure();
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(rec(range), reciprocal));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(log(range), logarithm));
+            }
+
+            for (const F& centre: {neg(one), zero_value, one}) {
+                const P touches_zero(B(centre), centre, one);
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Rec{}, touches_zero));
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Log{}, touches_zero));
+            }
+            const P zero_argument(B(zero_value), zero_value, zero_value);
+            const P negative_argument(B(neg(one)), neg(one), zero_value);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Rec{}, zero_argument));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Log{}, zero_argument));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Log{}, negative_argument));
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));

@@ -25,7 +25,10 @@
 /** @file algebra/algebra_operations.tpl.hpp
  *  @brief Template implementations of common algebra operations.
  */
+#include <limits>
+#include <optional>
 #include <stdexcept>
+#include <utility>
 
 #include "algebra/operations.hpp"
 #include "algebra/series.hpp"
@@ -233,65 +236,148 @@ A NormedAlgebraOperations<A>::apply(Sqrt, const A& x) {
     return z;
 }
 
+namespace {
+
+// With 0 <= rho < 1 and d >= 1, the normalized reciprocal tail is
+// bounded by rho^d/(1-rho), and the logarithmic tail by that bound/d.
+// Use only outward scalar arithmetic to select the first omitted degree.
+template<class F>
+std::optional<std::pair<Nat, F>> normed_geometric_tail(const F& rho, F tolerance,
+                                                     bool logarithmic) {
+    const auto pr = rho.precision();
+    const F zero_value(0, pr), one(1, pr);
+    if (rho >= one)
+        return std::nullopt;
+    // A zero sweeping threshold means no coefficient discarding, not
+    // an exact finite expansion of a non-polynomial function. Match
+    // the default series hint used by TaylorModel when none is supplied.
+    if (tolerance == zero_value)
+        tolerance = F(0x1p-52_x, pr);
+    if (!is_finite(tolerance) || tolerance < zero_value)
+        throw std::invalid_argument("invalid normed composition tolerance");
+
+    const F gap = sub(down, one, rho);
+    const auto bound = [&](Nat d) -> F {
+        F error = div(up, pow(up, rho, d), gap);
+        if (logarithmic)
+            error = div(up, error, F(d, down, pr));
+        return error;
+    };
+
+    // The representable polynomial degree bounds the search. If the
+    // hint cannot be attained within it, retain a certified range rather
+    // than overflow a degree or construct an unbounded recurrence.
+    constexpr Nat max_terms = std::numeric_limits<DegreeType>::max();
+    Nat lo = 0u, hi = 1u;
+    F error = bound(hi);
+    while (error > tolerance) {
+        if (hi == max_terms)
+            return std::nullopt;
+        lo = hi;
+        hi = hi > max_terms / 2u ? max_terms : hi * 2u;
+        error = bound(hi);
+    }
+    while (hi - lo > 1u) {
+        const Nat mid = lo + (hi - lo) / 2u;
+        const F candidate = bound(mid);
+        if (candidate <= tolerance) {
+            hi = mid;
+            error = candidate;
+        } else {
+            lo = mid;
+        }
+    }
+    return std::pair<Nat, F>(hi, error);
+}
+
+// A sound, deliberately less informative fallback when the degree
+// budget cannot attain the hint. Retain the scalar centre and enclose
+// the difference to every value of the full argument range.
+template<class OP, class A, class F>
+A normed_geometric_range(OP op, const A& x, const F& avg, const F& rad) {
+    using X = typename A::NumericType;
+    const Bounds<F> centre(avg);
+    const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
+    const auto error = mag(op(argument_range) - op(centre));
+    A result = x.create();
+    result += op(static_cast<X>(avg));
+    result += result.create_ball(error);
+    return result;
+}
+
+} // namespace
+
 template<class A>
 A NormedAlgebraOperations<A>::apply(Rec, const A& x) {
-    // Use a special routine to minimise errors
-    // Given range [rl,ru], rescale by constant a such that rl/a=1-d; ru/a=1+d
-    auto tol = cast_exact(x.tolerance());
-    auto avg = cast_exact(x.average());
-    auto rad = cast_exact(x.radius());
+    const auto avg = cast_exact(x.average());
+    const auto rad = cast_exact(x.radius());
+    using F = std::remove_cvref_t<decltype(avg)>;
+    const auto pr = avg.precision();
+    const F zero_value(0, pr);
+    const F magnitude = avg < zero_value ? neg(avg) : avg;
 
-    if (decide(rad >= abs(avg))) {
+    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value || rad >= magnitude) {
         ARIADNE_THROW(DivideByZeroException, "rec(A x)", "x=" << x << ", avg=" << avg << ", rad=" << rad);
     }
-
-    auto eps = mag(rad) / abs(avg);
-    ARIADNE_DEBUG_ASSERT(decide(eps < 1));
-
-    // Compute the degree and truncation error
-    Nat d = integer_cast<Nat>((log((1 - eps) * tol) / log(eps)) + 1);
-    auto te = pow(eps, d) / cast_positive(1 - eps);
-
-    A y = 1 - x / avg;
     A z = x.create();
-    z += (d % 2 ? -1 : +1);
-    for (Nat i = 0; i != d; ++i) {
-        z = 1 + z * y;
+    if (rad == zero_value) {
+        z += rec(static_cast<X>(avg));
+        return z;
     }
+    const F rho = div(up, rad, magnitude);
+    const auto tail = normed_geometric_tail(rho, cast_exact(x.tolerance()), false);
+    if (!tail)
+        return normed_geometric_range(Rec{}, x, avg, rad);
+    const auto [d, error] = *tail;
 
-    z += z.create_ball(te);
+    // y=1-x/avg. Keep precisely terms 0,...,d-1 of sum y^k.
+    // Every coefficient is +1, including the leading coefficient.
+    z += X(1, pr);
+    if (d > 1u) {
+        const A y = X(1, pr) - x / avg;
+        for (Nat k = 1u; k < d; ++k)
+            z = X(1, pr) + z * y;
+    }
+    z += z.create_ball(Error<F>(error));
     z /= avg;
     return z;
 }
 
 template<class A>
 A NormedAlgebraOperations<A>::apply(Log, const A& x) {
-    // Use a special routine to minimise errors
-    // Given range [rl,ru], rescale by constant a such that rl/a=1-d; ru/a=1+d
-    auto tol = cast_exact(x.tolerance());
-    auto avg = cast_exact(x.average());
-    auto rad = cast_exact(x.radius());
-    auto pr = avg.precision();
+    const auto avg = cast_exact(x.average());
+    const auto rad = cast_exact(x.radius());
+    using F = std::remove_cvref_t<decltype(avg)>;
+    const auto pr = avg.precision();
+    const F zero_value(0, pr);
 
-    if (avg <= rad) {
+    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value || avg <= rad) {
         ARIADNE_THROW(DomainException, "log(A x)", "x=" << x);
     }
-
-    auto eps = mag(rad) / abs(avg);
-    ARIADNE_DEBUG_ASSERT(decide(eps < 1));
-
-    Nat d = integer_cast<Nat>(log((1 - eps) * tol) / log(eps) + 1);
-    auto trunc_err = pow(eps, d) / cast_positive(1 - eps) / d;
-
-    A y = x / avg - 1;
     A z = x.create();
-    z += X(d % 2 ? -1 : +1, pr) / d;
-    for (Nat i = 1; i != d; ++i) {
-        z = X((d - i) % 2 ? +1 : -1, pr) / (d - i) + z * y;
+    if (rad == zero_value) {
+        z += log(static_cast<X>(avg));
+        return z;
     }
-    z = z * y;
+    const F rho = div(up, rad, avg);
+    const auto tail = normed_geometric_tail(rho, cast_exact(x.tolerance()), true);
+    if (!tail)
+        return normed_geometric_range(Log{}, x, avg, rad);
+    const auto [d, error] = *tail;
 
-    z += z.create_ball(trunc_err);
+    // y=x/avg-1. Retain degrees 1,...,d-1 of log(1+y).
+    // For every k >= 1 the coefficient is (-1)^(k+1)/k.
+    if (d > 1u) {
+        const A y = x / avg - X(1, pr);
+        Nat k = d - 1u;
+        z += X(k % 2u ? 1 : -1, pr) / k;
+        while (k > 1u) {
+            --k;
+            z = X(k % 2u ? 1 : -1, pr) / k + z * y;
+        }
+        z = z * y;
+    }
+    z += z.create_ball(Error<F>(error));
     z += log(static_cast<X>(avg));
     return z;
 }
