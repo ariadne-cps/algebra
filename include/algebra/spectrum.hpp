@@ -111,8 +111,15 @@ std::optional<NormalizedBinary64Block<X>> normalize_small_binary64_block(
     }
     const FloatDP b_magnitude = magnitude(b);
     const FloatDP c_magnitude = magnitude(c);
-    if (b_magnitude == zero || c_magnitude == zero || b_magnitude > limit || c_magnitude > limit) {
+    if (b_magnitude == zero || c_magnitude == zero) {
         return std::nullopt;
+    }
+    if (b_magnitude > limit || c_magnitude > limit) {
+        // A highly asymmetric pair can still lose its product to underflow.
+        const int product_exponent = std::ilogb(b_magnitude.get_d()) + std::ilogb(c_magnitude.get_d());
+        if (product_exponent >= std::numeric_limits<double>::min_exponent - 1) {
+            return std::nullopt;
+        }
     }
     const X& a = matrix[0u][0u];
     const X& d = matrix[1u][1u];
@@ -159,10 +166,11 @@ std::optional<NormalizedBinary64Block<X>> normalize_small_binary64_block(
             }
         }
     }
-    // Aim for unit scale and keep every nonzero scaled endpoint at
-    // least 2^-510. The largest scaled magnitude stays below 2^54.
-    // Clamping the shift keeps the power of two itself representable.
-    const int shift = std::min(1023, std::max(-largest_exponent, -510 - smallest_exponent));
+    // Aim for unit scale while raising the smallest endpoint toward 2^-510.
+    // Bound the largest scaled magnitude so its square stays in range.
+    // The power of two used for scaling must also be representable.
+    const int shift = std::min({1023, 510 - largest_exponent,
+                                std::max(-largest_exponent, -510 - smallest_exponent)});
     const X up_scale(ExactDouble(std::ldexp(1.0, shift)), precision);
     const X down_scale(ExactDouble(std::ldexp(1.0, -shift)), precision);
     return NormalizedBinary64Block<X>{centered * up_scale, down_scale, translate ? a : scalar_zero};

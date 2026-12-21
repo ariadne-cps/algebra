@@ -1089,6 +1089,46 @@ Void test_small_and_degenerate_cases(PR precision) {
         check_triangular(std::ldexp(1.0, 1023));
         check_triangular(std::ldexp(1.0, -600));
 
+        // The coupling product underflows while its square root is representable.
+        // The second pair includes a subnormal coupling and limits the scaling
+        // to keep the larger coupling in range when squared.
+        const auto check_asymmetric = [&](int small_exponent, int large_exponent, Int center) {
+            const ExactDouble small_coupling(std::ldexp(1.0, small_exponent));
+            const ExactDouble large_coupling(std::ldexp(1.0, large_exponent));
+            const ExactDouble expected_offset(std::ldexp(1.0, (small_exponent + large_exponent) / 2));
+            for (const Int sign: {-1, 1}) {
+                Matrix<AX> point(2u, 2u, azero);
+                Matrix<VX> bounds(2u, 2u, vzero);
+                point[0u][0u] = point[1u][1u] = AX(center, precision);
+                bounds[0u][0u] = bounds[1u][1u] = VX(center, precision);
+                point[0u][1u] = AX(small_coupling, precision);
+                bounds[0u][1u] = VX(small_coupling, precision);
+                point[1u][0u] = AX(sign, precision) * AX(large_coupling, precision);
+                bounds[1u][0u] = VX(sign, precision) * VX(large_coupling, precision);
+                const auto point_roots = approximate(point);
+                const auto bounds_roots = validated(bounds);
+                ARIADNE_TESTING_REQUIRE_CTX(ctx, point_roots.status == Status::SUCCESS && point_roots.data);
+                ARIADNE_TESTING_REQUIRE_CTX(ctx, bounds_roots.status == Status::SUCCESS && bounds_roots.data);
+                for (SizeType i = 0u; i != 2u; ++i) {
+                    const Int direction = i == 0u ? -1 : 1;
+                    const AX point_offset = AX(direction, precision) * AX(expected_offset, precision);
+                    const VX bounds_offset = VX(direction, precision) * VX(expected_offset, precision);
+                    const auto& point_root = point_roots.data->eigenvalues[i];
+                    const auto& bounds_root = bounds_roots.data->eigenvalues[i];
+                    const AX point_real = sign > 0 ? AX(center, precision) + point_offset : AX(center, precision);
+                    const VX bounds_real = sign > 0 ? VX(center, precision) + bounds_offset : VX(center, precision);
+                    ARIADNE_TESTING_PROVE_CTX(ctx, point_root.real_part().raw() == point_real.raw());
+                    ARIADNE_TESTING_PROVE_CTX(ctx, point_root.imaginary_part().raw() == (sign < 0 ? point_offset : azero).raw());
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(bounds_real, bounds_root.real_part()));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(sign < 0 ? bounds_offset : vzero, bounds_root.imaginary_part()));
+                }
+            }
+        };
+        for (const Int center: {0, 1}) {
+            check_asymmetric(-700, -500, center);
+            check_asymmetric(-1070, -20, center);
+        }
+
         // The rotation has eigenvalues +/-i*s and the symmetric pair
         // has eigenvalues +/-s, even when s*s is below the binary64 range.
         for (const double scale: {std::ldexp(1.0, -600), 0x1p-1074}) {
