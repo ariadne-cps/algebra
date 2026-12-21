@@ -2827,3 +2827,47 @@ Python or apply-format changes. Concrete Function model dispatch,
 including its own Tanh override, remains a downstream gate. Continue
 audit of remaining elementary compositions and legacy helpers before
 closing Algebra; no Geometry propagation yet.
+
+
+## 2026-12-21 — EOP-83: consolidate legacy analytic composition certificates
+
+EOP-82 f0705bd passed all five functional workflows; Format failed and
+remains deferred. Audit the legacy free _compose1 and _compose2 helpers.
+Organization code search did not identify an active caller outside the
+Algebra header in the inspected source results; the index lagged current
+HEAD, and the reported Function taylor_model.tpl.hpp hit was not present
+as an invocation in the fetched revision. This is not a proof of absence
+of external callers. Retain the helper signatures and the existing
+error_bound overloads rather than delete compatibility surface. Function's
+separate compose implementation remains outside this increment.
+
+Route _compose1, _compose2 and _compose3 through one DP certified
+analytic kernel parameterized by first omitted order and compile-time
+sweeping policy. Retain orders 0,...,17 for _compose1 (formerly an
+interval-valued order-18 Taylor remainder term), 0,...,20 for _compose2
+(formerly a difference of order-20 coefficients in its remainder), and
+0,...,19 for _compose3. The common constant remainder uses the interval
+coefficient at the first omitted order times the maximum displacement
+raised to that order, on the hull including the centre. This is a
+Taylor certificate subject to the generator enclosing the derivative
+on the complete hull. All centre coefficients and the remainder must
+be finite and ordered. Use tm.create() and the native error ball;
+remove the legacy accuracy_ptr construction and warning-only fixed
+threshold. Retain explicit res.sweep(eps) after each Horner step in the
+two legacy wrappers, not in _compose3. A singleton uses its scalar
+value directly, with no derivative evaluation or sweeping. This changes
+the legacy remainder representation and _compose2 derivative order,
+not the public call signatures. It does not certify the requested eps
+as a bound on the total approximation error, nor introduce an MP
+AnalyticFunction interface. Do not silently remove the unused helpers.
+
+Add DP pointwise regressions of both legacy entries: exact displaced
+quadratics, sine/cosine against independent MP256 scalar enclosures,
+zero singleton sqrt, and rejection of a pole-crossing tangent domain.
+Record the number of sweeping calls and passed threshold in the
+pointwise probe (which has no polynomial coefficients to discard).
+Actual model sweeping semantics and performance remain downstream
+checks. Preserve all earlier assertions. No Gitlinks, workflows,
+Python, local native build, benchmark or apply-format changes. Next:
+audit the remaining normed elementary paths and graded traits before
+the Algebra gate; no Geometry propagation yet.

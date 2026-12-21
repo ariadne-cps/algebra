@@ -66,6 +66,8 @@ class PointwiseNormedProbe {
     F _centre;
     F _radius;
     F _tolerance;
+    Nat _sweep_calls = 0u;
+    double _last_sweep_threshold = 0.0;
 
   public:
     using NumericType = B;
@@ -81,6 +83,14 @@ class PointwiseNormedProbe {
     const F& radius() const { return _radius; }
     const F& tolerance() const { return _tolerance; }
     const B& enclosure() const { return _value; }
+    Nat sweep_calls() const { return _sweep_calls; }
+    double last_sweep_threshold() const { return _last_sweep_threshold; }
+    // This pointwise probe stores no expansion to sweep. Record the
+    // call and threshold without changing its validated enclosure.
+    void sweep(double eps) {
+        ++_sweep_calls;
+        _last_sweep_threshold = eps;
+    }
     PointwiseNormedProbe create() const {
         return PointwiseNormedProbe(B(0, _centre.precision()), _centre, _radius, _tolerance);
     }
@@ -124,6 +134,9 @@ class PointwiseNormedProbe {
     }
     friend PointwiseNormedProbe operator*(PointwiseNormedProbe a, const PointwiseNormedProbe& b) {
         a._value *= b._value;
+        a._sweep_calls += b._sweep_calls;
+        if (b._sweep_calls != 0u)
+            a._last_sweep_threshold = b._last_sweep_threshold;
         return a;
     }
     friend PointwiseNormedProbe operator+(const B& a, PointwiseNormedProbe b) {
@@ -766,6 +779,75 @@ int main(int argc, char** argv) {
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
+    });
+    suite.add("certified legacy analytic composition and sweeping", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        using B = FloatDPBounds;
+        using P = PointwiseNormedProbe<FloatDP>;
+        const FloatDP zero_value(0, dp);
+        const MultiplePrecision rp(256u);
+        constexpr double eps = 0x1p-12;
+        const AnalyticFunction square(Sqr{});
+        const B accuracy(-0x1p-10_x, 0x1p-10_x, dp);
+
+        // Independent exact quadratic oracle. Both legacy entry points
+        // now use the same centred displacement/remainder convention.
+        for (const FloatDP& c: {FloatDP(-2, dp), zero_value, FloatDP(2, dp)}) {
+            for (const FloatDP& rad: {zero_value, FloatDP(0.5_x, dp)}) {
+                for (const FloatDP& p: {sub(near, c, rad), c, add(near, c, rad)}) {
+                    const P argument(B(p), c, rad);
+                    const FloatDP expected = mul(near, p, p);
+                    const P a = _compose1(square, argument, eps);
+                    const P b = _compose2(square, argument, eps);
+                    const P d = _compose3(square, argument, zero_value);
+                    for (const P& result: {a, b, d}) {
+                        ARIADNE_TESTING_PROVE_CTX(ctx, result.enclosure().lower_raw() == expected &&
+                                                      result.enclosure().upper_raw() == expected);
+                    }
+                    ARIADNE_TESTING_PROVE_CTX(ctx, a.sweep_calls() == (rad == zero_value ? 0u : 17u));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, b.sweep_calls() == (rad == zero_value ? 0u : 20u));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, d.sweep_calls() == 0u);
+                    if (rad != zero_value) {
+                        ARIADNE_TESTING_PROVE_CTX(ctx, a.last_sweep_threshold() == eps);
+                        ARIADNE_TESTING_PROVE_CTX(ctx, b.last_sweep_threshold() == eps);
+                    }
+                }
+            }
+        }
+
+        // Exercise both orders with non-polynomial coefficients on
+        // displaced ranges, including ranges crossing a sine extremum.
+        const auto check_op = [&]<class OP>(OP op) {
+            const AnalyticFunction fn(op);
+            for (const FloatDP& c: {FloatDP(-2, dp), FloatDP(0.5_x, dp), FloatDP(1.5_x, dp)}) {
+                const FloatDP rad(1, dp);
+                for (const FloatDP& p: {sub(near, c, rad), c, add(near, c, rad)}) {
+                    const P argument(B(p), c, rad);
+                    const FloatMPBounds reference = op(FloatMPBounds(B(p), rp));
+                    for (const P& result: {_compose1(fn, argument, eps), _compose2(fn, argument, eps)}) {
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, FloatMPBounds(result.enclosure(), rp)));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(result.enclosure() - op(B(p)), accuracy));
+                    }
+                }
+            }
+        };
+        check_op(Sin{});
+        check_op(Cos{});
+
+        const P singleton(B(zero_value), zero_value, zero_value);
+        const AnalyticFunction root(Sqrt{});
+        for (const P& result: {_compose1(root, singleton, eps), _compose2(root, singleton, eps)}) {
+            ARIADNE_TESTING_PROVE_CTX(ctx, result.enclosure().lower_raw() == zero_value &&
+                                          result.enclosure().upper_raw() == zero_value);
+            ARIADNE_TESTING_PROVE_CTX(ctx, result.sweep_calls() == 0u);
+        }
+
+        // These ranges have finite centres, but no finite analytic
+        // derivative certificate on the hull across the singularity.
+        const P pole(B(FloatDP(1.5_x, dp)), FloatDP(1.5_x, dp), FloatDP(0.125_x, dp));
+        const AnalyticFunction tangent(Tan{});
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, _compose1(tangent, pole, eps));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, _compose2(tangent, pole, eps));
     });
     suite.add("certified normed inverse circular composition", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

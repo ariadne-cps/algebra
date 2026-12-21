@@ -63,74 +63,6 @@ A compose(const Series<typename A::NumericType>& x, const A& y) {
     return r;
 }
 
-// Compose using the Taylor formula directly. The final term is the Taylor series computed
-// over the range of the series. This method tends to suffer from blow-up of the
-// truncation error
-/** @brief Compose a unary differential expansion. */
-template<ANormedAlgebra A>
-A _compose1(const AnalyticFunction& fn, const A& tm, double eps) {
-    static const Nat DEGREE = 18;
-    static const ExactDouble TRUNCATION_ERROR = 1e-8_pr;
-    Nat d = DEGREE;
-    FloatDP c = tm.value();
-    FloatDPBounds r = tm.range();
-    Series<FloatDPBounds> centre_series = fn.series(FloatDPBounds(c));
-    Series<FloatDPBounds> range_series = fn.series(r);
-
-    FloatDPUpperBound truncation_error_estimate = mag(range_series[d]) * pow(mag(r - c), d);
-    if (truncation_error_estimate.raw() > TRUNCATION_ERROR) {
-        ARIADNE_WARN("Truncation error estimate " << truncation_error_estimate
-                                                  << " is greater than maximum allowable truncation error " << TRUNCATION_ERROR);
-    }
-
-    A x = tm - c;
-    A res(tm.argument_size(), tm.accuracy_ptr());
-    res += range_series[d];
-    for (Nat i = 0; i != d; ++i) {
-        // std::cerr<<"i="<<i<<" r="<<res<<"\n";
-        res = centre_series[d - i - 1] + x * res;
-        res.sweep(eps);
-    }
-    // std::cerr<<"i="<<d<<" r="<<res<<"\n";
-    return res;
-}
-
-// Compose using the Taylor formula with a constant truncation error. This method
-// is usually better than _compose1 since there is no blow-up of the trunction
-// error. The radius of convergence of this method is still quite low,
-// typically only half of the radius of convergence of the power series itself
-/** @brief Compose a binary differential expansion. */
-template<ANormedAlgebra A>
-A _compose2(const AnalyticFunction& fn, const A& tm, double eps) {
-    static const Nat DEGREE = 20;
-    static const ExactDouble TRUNCATION_ERROR = 1e-8_pr;
-    Nat d = DEGREE;
-    FloatDP c = tm.value();
-    FloatDPBounds r = tm.range();
-    Series<FloatDPBounds> centre_series = fn.series(FloatDPBounds(c));
-    Series<FloatDPBounds> range_series = fn.series(r);
-
-    // std::cerr<<"c="<<c<<" r="<<r<<" r-c="<<r-c<<" e="<<mag(r-c)<<"\n";
-    // std::cerr<<"cs[d]="<<centre_series[d]<<" rs[d]="<<range_series[d]<<"\n";
-    // std::cerr<<"cs="<<centre_series<<"\nrs="<<range_series<<"\n";
-    FloatDPError truncation_error = mag(range_series[d] - centre_series[d]) * pow(mag(r - c), d);
-    // std::cerr<<"te="<<truncation_error<<"\n";
-    if (truncation_error.raw() > TRUNCATION_ERROR) {
-        ARIADNE_WARN("Truncation error estimate " << truncation_error
-                                                  << " is greater than maximum allowable truncation error " << TRUNCATION_ERROR);
-    }
-
-    A x = tm - c;
-    A res(tm.argument_size(), tm.accuracy_ptr());
-    res += centre_series[d];
-    for (Nat i = 0; i != d; ++i) {
-        res = centre_series[d - i - 1] + x * res;
-        res.sweep(eps);
-    }
-    res += FloatDPBounds(-truncation_error, +truncation_error);
-    return res;
-}
-
 /** @brief Return a bound on the approximation error. */
 template<class F>
 Error<F> error_bound(const Bounds<F>& b, const F& c) {
@@ -143,25 +75,30 @@ Error<F> error_bound(const Bounds<F>& b, const Bounds<F>& c) {
     return Error<F>(max(b.upper() - c.lower(), c.upper() - b.lower()));
 }
 
-/** @brief Compose a DP analytic series with a normed algebra element.
- *  @details For nonconstant arguments, the series generator must provide
- *  an enclosure of f^(20)/20! on the hull of the centre and argument range.
- *  No monotonicity of the derivative is required.
+namespace {
+
+/** @brief Common certified DP analytic composition with optional sweeping.
+ *  @details The first omitted normalized derivative must be enclosed
+ *  on the hull of the centre and full argument range. The series
+ *  generator is responsible for a valid derivative enclosure on that
+ *  hull. Sweeping, when requested, must preserve the algebra enclosure.
  */
-template<ANormedAlgebra A>
-A _compose3(const AnalyticFunction& fn, const A& tm, FloatDP) {
-    constexpr DegreeType order = 20u;
+template<DegreeType order, bool sweep, ANormedAlgebra A>
+A compose_certified_analytic(const AnalyticFunction& fn, const A& tm, double eps) {
+    static_assert(order > 0u);
     const FloatDP c = tm.value();
     const FloatDPBounds r = tm.range();
-    if (!is_finite(c) || !is_finite(r.lower_raw()) ||
-        !is_finite(r.upper_raw()) || r.lower_raw() > r.upper_raw())
+    const auto finite_ordered = [](const FloatDPBounds& b) {
+        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
+               b.lower_raw() <= b.upper_raw();
+    };
+    if (!is_finite(c) || !finite_ordered(r))
         throw std::domain_error("analytic composition requires a finite ordered range and centre");
 
     const FloatDPBounds centre(c);
     const Series<FloatDPBounds> centre_series = fn.series(centre);
     const auto& constant = centre_series[0u];
-    if (!is_finite(constant.lower_raw()) || !is_finite(constant.upper_raw()) ||
-        constant.lower_raw() > constant.upper_raw())
+    if (!finite_ordered(constant))
         throw std::domain_error("analytic composition requires a finite centre value");
 
     A res = tm.create();
@@ -176,21 +113,47 @@ A _compose3(const AnalyticFunction& fn, const A& tm, FloatDP) {
                              r.upper_raw() > c ? r.upper_raw() : c);
     const Series<FloatDPBounds> range_series = fn.series(hull);
     const auto& coefficient = range_series[order];
-    if (!is_finite(coefficient.lower_raw()) || !is_finite(coefficient.upper_raw()) ||
-        coefficient.lower_raw() > coefficient.upper_raw())
+    if (!finite_ordered(coefficient))
         throw std::domain_error("analytic composition requires a finite Taylor coefficient enclosure");
     const auto truncation_error = mag(coefficient) * pow(mag(hull - centre), Nat(order));
     if (!is_finite(truncation_error.raw()))
         throw std::overflow_error("analytic composition Taylor remainder overflow");
+    for (DegreeType k = 1u; k < order; ++k) {
+        if (!finite_ordered(centre_series[k]))
+            throw std::domain_error("analytic composition requires finite centre coefficients");
+    }
 
-    // Retain orders 0,...,19. Horner must use exactly the displacement
-    // associated with the coefficients and with the remainder bound.
+    // Retain orders 0,...,order-1. Horner must use exactly the
+    // displacement associated with both coefficients and remainder.
     const A displacement = tm - c;
     res += centre_series[order - 1u];
-    for (DegreeType k = order - 1u; k != 0u; --k)
+    for (DegreeType k = order - 1u; k != 0u; --k) {
         res = centre_series[k - 1u] + displacement * res;
+        if constexpr (sweep)
+            res.sweep(eps);
+    }
     res += res.create_ball(Error<FloatDP>(truncation_error));
     return res;
+}
+
+} // namespace
+
+/** @brief Certified legacy composition with first omitted order 18 and explicit sweeping. */
+template<ANormedAlgebra A>
+A _compose1(const AnalyticFunction& fn, const A& tm, double eps) {
+    return compose_certified_analytic<18u, true>(fn, tm, eps);
+}
+
+/** @brief Certified legacy composition retaining degree 20 and explicit sweeping. */
+template<ANormedAlgebra A>
+A _compose2(const AnalyticFunction& fn, const A& tm, double eps) {
+    return compose_certified_analytic<21u, true>(fn, tm, eps);
+}
+
+/** @brief Certified DP analytic composition retaining orders 0,...,19. */
+template<ANormedAlgebra A>
+A _compose3(const AnalyticFunction& fn, const A& tm, FloatDP) {
+    return compose_certified_analytic<20u, false>(fn, tm, 0.0);
 }
 
 /** @brief Compose the outer object with the inner object. */
