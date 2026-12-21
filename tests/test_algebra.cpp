@@ -690,6 +690,83 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("certified normed hyperbolic tangent without exponential overflow", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const MultiplePrecision rp(256u);
+        using R = FloatMPBounds;
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const F one(1, pr);
+            const B accuracy(-0x1p-10_x, 0x1p-10_x, pr);
+
+            // Independent moderate-argument reference: use only the
+            // decaying exponential, with odd reflection for negative p.
+            // This does not invoke the tanh kernel or its series.
+            const auto reference = [&](const F& p) -> R {
+                const R unit(1, rp);
+                if (p == zero_value)
+                    return R(0, rp);
+                const R v(B(p < zero_value ? neg(p) : p), rp);
+                const R e = exp(-R(2, rp) * v);
+                const R t = (unit - e) / (unit + e);
+                return p < zero_value ? -t : t;
+            };
+            for (const F& c: {F(-4, pr), F(-1, pr), zero_value,
+                               F(1, pr), F(4, pr)}) {
+                for (const F& rad: {zero_value, F(0x1p-5_x, pr), F(0.125_x, pr)}) {
+                    for (const F& p: {sub(near, c, rad), c, add(near, c, rad)}) {
+                        const P argument(B(p), c, rad);
+                        const B enclosure = NormedAlgebraOperations<P>::apply(Tanh{}, argument).enclosure();
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference(p), R(enclosure, rp)));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure - tanh(B(p)), accuracy));
+                        if (rad == zero_value) {
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(tanh(B(p)), enclosure));
+                            ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure, tanh(B(p))));
+                        }
+                    }
+                }
+            }
+
+            // For p>=1008, 0 < 1-tanh(p) < 2*exp(-2*p)
+            // < 2^(1-2*p) < 2^-256, since e>2. The last MP256
+            // interval below one (reflected for negative p) therefore
+            // supplies an analytic saturation oracle without exp/tanh.
+            const FloatMP unit(1, rp);
+            const R positive_reference(next(down, unit), unit);
+            for (const F& c: {F(-1024, pr), F(1024, pr)}) {
+                const R saturated = c < zero_value ? -positive_reference : positive_reference;
+                for (const F& rad: {zero_value, F(1, pr), F(16, pr)}) {
+                    const B image = tanh(B(sub(down, c, rad), add(up, c, rad)));
+                    for (const F& p: {sub(near, c, rad), c, add(near, c, rad)}) {
+                        const P argument(B(p), c, rad);
+                        const B enclosure = NormedAlgebraOperations<P>::apply(Tanh{}, argument).enclosure();
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(saturated, R(enclosure, rp)));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(image, enclosure));
+                        ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure, image));
+                    }
+                }
+            }
+
+            // A wide interval crossing zero must not evaluate an
+            // overflowing exponential or attempt a reciprocal.
+            const F wide(1024, pr);
+            const B image = tanh(B(neg(wide), wide));
+            for (const F& p: {neg(wide), zero_value, wide}) {
+                const P argument(B(p), zero_value, wide);
+                const B enclosure = NormedAlgebraOperations<P>::apply(Tanh{}, argument).enclosure();
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(image, enclosure));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(enclosure, image));
+                ARIADNE_TESTING_PROVE_CTX(ctx, enclosure.lower_raw() >= neg(one) && enclosure.upper_raw() <= one);
+            }
+
+            const P invalid_radius(B(zero_value), zero_value, neg(one));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Tanh{}, invalid_radius));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     suite.add("certified normed inverse circular composition", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         const auto check = [&]<class F>(F zero_value) {

@@ -2791,3 +2791,39 @@ No local native build, performance benchmark, Gitlinks, workflows,
 Python or apply-format changes. Concrete Function model instantiations
 and performance still require downstream audit. Next: review remaining
 normed operations and legacy composition helpers before Algebra gate.
+
+
+## 2026-12-21 — EOP-82: certified hyperbolic tangent without exponential overflow
+
+EOP-81 6f34f1a: Ubuntu, macOS, Coverage and Sanitizers passed at
+preparation; both Windows Release jobs passed, Debug jobs running.
+Format remains deferred. The old normed Tanh formula formed exp(2*x)
+and then divided by exp(2*x)+1. Positive large arguments can overflow
+although tanh is bounded; a model denominator may also lose separation
+from zero through overestimation. Use the existing Series<Tanh>
+recurrence t'=1-t^2, with the order-20 interval coefficient on the
+full argument range and centred Horner through degree 19. Check
+finite centre, nonnegative finite radius and finite ordered image.
+Use Numeric's monotone tanh enclosure for singleton evaluation,
+scalar-resolution saturation near +/-1, unbounded rounded endpoints,
+nonfinite coefficients/remainder or remainder at least the scalar
+image width. The width comparison is a usefulness heuristic, not a
+claim of optimality or a tolerance guarantee. The constant enclosure
+preserves inclusion but loses nonconstant dependence. No exponential
+quotient or reciprocal of a composed model is used. No change to
+the scalar or Series kernels, or to the separate Function validated
+TaylorModel Tanh override.
+
+Add DP/MP128 pointwise tests with independent MP256 reference
+(1-exp(-2*abs(p)))/(1+exp(-2*abs(p))), odd reflection and exact zero,
+tightness and singleton equality on moderate centres. At |p|>=1008,
+0<1-tanh(|p|)<2^(1-2*|p|)<2^-256, so the adjacent MP256 interval
+at one (reflected for negative arguments) is an analytic saturation
+oracle, independent even of the exponential kernel. Cover positive
+and negative 1024 singletons and narrow intervals, a wide interval
+crossing zero and invalid radius. All previous assertions preserved.
+No native local build, performance benchmark, Gitlinks, workflows,
+Python or apply-format changes. Concrete Function model dispatch,
+including its own Tanh override, remains a downstream gate. Continue
+audit of remaining elementary compositions and legacy helpers before
+closing Algebra; no Geometry propagation yet.

@@ -553,8 +553,65 @@ A NormedAlgebraOperations<A>::apply(Tan, const A& x) {
 
 template<class A>
 A NormedAlgebraOperations<A>::apply(Tanh, const A& x) {
-    A e = exp(2 * x);
-    return (e - 1) / (e + 1);
+    constexpr DegreeType order = 20u;
+    const auto avg = cast_exact(x.average());
+    const auto rad = cast_exact(x.radius());
+    using F = std::remove_cvref_t<decltype(avg)>;
+    const auto pr = avg.precision();
+    const F zero_value(0, pr), one(1, pr);
+    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value)
+        throw std::domain_error("tanh composition requires a finite centre and nonnegative finite radius");
+
+    const Bounds<F> centre(avg);
+    const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
+    const Bounds<F> image = tanh(argument_range);
+    const auto finite_ordered = [](const Bounds<F>& b) {
+        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
+               b.lower_raw() <= b.upper_raw();
+    };
+    if (!finite_ordered(image))
+        throw std::domain_error("tanh composition requires a finite scalar enclosure");
+
+    const auto fallback = [&]() -> A {
+        A result = x.create();
+        result += image;
+        return result;
+    };
+    // A singleton needs only the scalar kernel. Once the whole image
+    // fits in the final representable interval next to +/-1, a Taylor
+    // polynomial cannot improve the scalar range at this precision.
+    const F below_one = next(down, one);
+    if (rad == zero_value || !finite_ordered(argument_range) ||
+        image.lower_raw() >= below_one || image.upper_raw() <= neg(below_one))
+        return fallback();
+
+    // The existing series recurrence follows t'=1-t^2. The normalized
+    // derivative is enclosed on the full argument range; unlike the
+    // exponential quotient, this construction has no growing exp(2*x)
+    // intermediate and needs no proof of separation of a model denominator.
+    const Series<Bounds<F>> range_series(Tanh{}, argument_range);
+    const auto& coefficient = range_series[order];
+    if (!finite_ordered(coefficient))
+        return fallback();
+    const auto error = mag(coefficient) * pow(mag(argument_range - centre), Nat(order));
+    const F width = sub(up, image.upper_raw(), image.lower_raw());
+    // The width comparison is a usefulness heuristic only. Both the
+    // Taylor remainder and the constant image are valid certificates.
+    if (!is_finite(error.raw()) || error.raw() >= width)
+        return fallback();
+
+    const Series<Bounds<F>> centre_series(Tanh{}, centre);
+    for (DegreeType k = 0u; k < order; ++k) {
+        if (!finite_ordered(centre_series[k]))
+            return fallback();
+    }
+    const A displacement = x - avg;
+    A result = x.create();
+    result += centre_series[order - 1u];
+    for (DegreeType k = order - 1u; k != 0u; --k)
+        result = centre_series[k - 1u] + displacement * result;
+    result += result.create_ball(error);
+    return result;
 }
 
 /** @brief Compose an elementary function with a certified Taylor remainder.
