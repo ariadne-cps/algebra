@@ -3931,3 +3931,17 @@ No apply-format, Gitlink or workflow changes. Continue the independent
 flow/calculus and residual mutation audits without waiting for CI;
 Geometry propagation and F3 remain suspended until their respective
 gates.
+
+## 2026-12-22 — EOP-108: differential flow coordinates and degree bounds
+
+The four value-based flow entry points reject overflow when raising the
+field degree by one. The jet-based entry point computes the cap in
+SizeType before narrowing. Explicit vector characteristics preserve
+empty state spaces. Composition retains its established positive
+outer-degree precondition. Autonomous parameters start after the independent time
+coordinate, matching the documented `(x0, t, a)` layout.
+
+DP and MP128 tests compare coefficients against the closed-form flows
+for autonomous parameterized and time-dependent parameterized
+fields. They also cover maximum-degree rejection, jet degree capping,
+and empty-state dimensions and precision. No dependency pins changed.

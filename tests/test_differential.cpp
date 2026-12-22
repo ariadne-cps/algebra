@@ -2915,5 +2915,68 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("sparse differential flow coordinates and degree bounds", [](Ariadne::Testing::Context& ctx) {
+        auto check = [&]<class F>(const F& prototype) {
+            using X = Bounds<F>;
+            using D = Differential<X>;
+            using V = Vector<D>;
+            const auto pr = prototype.precision();
+            const X zero(0u, pr), one(1u, pr), two(2u, pr), three(3u, pr), five(5u, pr);
+            const Vector<X> x0(1u, five), parameters(1u, three), empty(0u, zero);
+            const auto equal = [&](const X& actual, const X& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), pr);
+            };
+
+            // For x' = a, the solution is x0 + (3 + da) * dt.
+            const V autonomous = {D::variable(2u, 1u, three, 1u)};
+            const V autonomous_flow = flow(autonomous, x0, parameters);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, autonomous_flow.argument_size(), 3u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, autonomous_flow.degree(), DegreeType{2u});
+            equal(autonomous_flow[0u][MultiIndex({0u, 0u, 0u})], five);
+            equal(autonomous_flow[0u][MultiIndex({1u, 0u, 0u})], one);
+            equal(autonomous_flow[0u][MultiIndex({0u, 1u, 0u})], three);
+            equal(autonomous_flow[0u][MultiIndex({0u, 0u, 1u})], zero);
+            equal(autonomous_flow[0u][MultiIndex({0u, 1u, 1u})], one);
+            equal(autonomous_flow[0u][MultiIndex({0u, 2u, 0u})], zero);
+
+            // For x' = t + a at t0 = 2, the solution adds dt^2 / 2.
+            const V timed = {D::variable(3u, 1u, two, 1u) + D::variable(3u, 1u, three, 2u)};
+            const V timed_flow = flow(timed, x0, two, parameters);
+            equal(timed_flow[0u][MultiIndex({0u, 1u, 0u})], five);
+            equal(timed_flow[0u][MultiIndex({0u, 1u, 1u})], one);
+            equal(timed_flow[0u][MultiIndex({0u, 2u, 0u})], one / two);
+
+            constexpr DegreeType limit = std::numeric_limits<DegreeType>::max();
+            const V high(1u, 1u, limit, one), high_extra(1u, 2u, limit, one), high_both(1u, 3u, limit, one);
+            ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::overflow_error, (void)flow(high, x0));
+            ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::overflow_error, (void)flow(high_extra, x0, two));
+            ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::overflow_error, (void)flow(high_extra, x0, parameters));
+            ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::overflow_error, (void)flow(high_both, x0, two, parameters));
+
+            const V high_field = {D::constant(2u, limit, two)};
+            const V initial_jet = {D::variable(2u, 2u, five, 0u)};
+            const V time_jet = {D::variable(2u, limit, two, 1u)};
+            const V bounded_flow = V::_flow(high_field, initial_jet, time_jet);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, bounded_flow.degree(), DegreeType{2u});
+            equal(bounded_flow[0u][MultiIndex({1u, 0u})], one);
+            equal(bounded_flow[0u][MultiIndex({0u, 1u})], two);
+
+            const V empty_autonomous(0u, 0u, 1u, zero), empty_extra(0u, 1u, 1u, zero), empty_both(0u, 2u, 1u, zero);
+            const auto check_empty = [&](const V& result, SizeType argument_size) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, result.size(), 0u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, result.argument_size(), argument_size);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, result.degree(), DegreeType{2u});
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, result.zero_coefficient().precision(), pr);
+            };
+            check_empty(flow(empty_autonomous, empty), 1u);
+            check_empty(flow(empty_extra, empty, two), 1u);
+            check_empty(flow(empty_extra, empty, parameters), 2u);
+            check_empty(flow(empty_both, empty, two, parameters), 2u);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

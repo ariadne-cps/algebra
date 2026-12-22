@@ -914,18 +914,39 @@ Vector<Differential<X>>
     return dh;
 }
 
+namespace DifferentialFlowDetail {
+
+inline DegreeType flow_degree(DegreeType field_degree) {
+    if (field_degree == std::numeric_limits<DegreeType>::max()) {
+        throw std::overflow_error("differential flow degree overflow");
+    }
+    return static_cast<DegreeType>(field_degree + 1u);
+}
+
+template<class X>
+Vector<Differential<X>> variables(const Vector<X>& values, SizeType argument_size, DegreeType degree, SizeType offset) {
+    return Vector<Differential<X>>(values.size(), [&](SizeType i) {
+        return Differential<X>::variable(argument_size, degree, values[i], offset + i);
+    }, argument_size, degree, values.zero_element());
+}
+
+} // namespace DifferentialFlowDetail
+
 template<class X>
 Vector<Differential<X>>
     Vector<Differential<X>>::_flow(const Vector<Differential<X>>& df, const Vector<X>& x0) {
     ARIADNE_PRECONDITION(df.result_size() == df.argument_size());
     ARIADNE_PRECONDITION(x0.size() == df.argument_size());
     const SizeType n = df.result_size();
-    const DegreeType deg = df.degree();
+    const DegreeType degree = DifferentialFlowDetail::flow_degree(df.degree());
     const X z = df.zero_element().zero_coefficient();
-    Vector<Differential<X>> dx0 = Vector<Differential<X>>(n, [&](SizeType i) { return Differential<X>::variable(n + 1u, static_cast<DegreeType>(deg + 1u), x0[i], i); });
-    Vector<Differential<X>> dphi = Vector<Differential<X>>(n, n + 1u, 0u, z);
+    const auto dx0 = DifferentialFlowDetail::variables(x0, n + 1u, degree, 0u);
+    if (n == 0u) {
+        return dx0;
+    }
+    Vector<Differential<X>> dphi(n, n + 1u, 0u, z);
     // TODO: This iteration repeats computation of lower-degree terms, so could be made more efficient
-    for (SizeType i = 0; i < static_cast<DegreeType>(deg + 1u); ++i) {
+    for (SizeType i = 0; i < degree; ++i) {
         dphi = dx0 + antiderivative(compose(df, dphi), n);
     }
     return dphi;
@@ -937,10 +958,10 @@ Vector<Differential<X>>
     ARIADNE_PRECONDITION(df.result_size() == x0.size());
     ARIADNE_PRECONDITION(df.argument_size() == x0.size() + 1u);
     const SizeType n = x0.size(); // Number of state variables; also index of time variable
-    const DegreeType deg = df.degree();
+    const DegreeType degree = DifferentialFlowDetail::flow_degree(df.degree());
 
-    Vector<Differential<X>> dx0 = Vector<Differential<X>>(n, [&](SizeType i) { return Differential<X>::variable(n + 1u, static_cast<DegreeType>(deg + 1u), x0[i], i); });
-    Vector<Differential<X>> dt0 = Vector<Differential<X>>(1, Differential<X>::variable(n + 1u, static_cast<DegreeType>(deg + 1u), t0, n));
+    const auto dx0 = DifferentialFlowDetail::variables(x0, n + 1u, degree, 0u);
+    const Vector<Differential<X>> dt0(1u, Differential<X>::variable(n + 1u, degree, t0, n));
 
     return _flow(df, dx0, dt0);
 }
@@ -952,14 +973,11 @@ Vector<Differential<X>>
     ARIADNE_PRECONDITION(df.argument_size() == x0.size() + a.size());
     const SizeType n = x0.size(); // Number of state variables; also index of time variable
     const SizeType m = a.size();
-    const DegreeType deg = df.degree();
+    const DegreeType degree = DifferentialFlowDetail::flow_degree(df.degree());
 
-    Vector<Differential<X>> dx0 = Vector<Differential<X>>(n, [&](SizeType i) { return Differential<X>::variable(n + 1u + m, static_cast<DegreeType>(deg + 1u), x0[i], i); });
-    Vector<Differential<X>> da(m, n + 1u + m, static_cast<DegreeType>(deg + 1u), a.zero_element());
-    for (SizeType i = 0; i != m; ++i) {
-        da[i] = Differential<X>::variable(n + 1u + m, static_cast<DegreeType>(deg + 1u), a[i], n + i);
-    }
-
+    const SizeType argument_size = n + 1u + m;
+    const auto dx0 = DifferentialFlowDetail::variables(x0, argument_size, degree, 0u);
+    const auto da = DifferentialFlowDetail::variables(a, argument_size, degree, n + 1u);
     return _flow(df, dx0, da);
 }
 
@@ -970,12 +988,11 @@ Vector<Differential<X>>
     ARIADNE_PRECONDITION(df.argument_size() == x0.size() + 1u + a.size());
     const SizeType n = x0.size(); // Number of state variables; also index of time variable
     const SizeType m = a.size();
-    const DegreeType deg = df.degree();
+    const DegreeType degree = DifferentialFlowDetail::flow_degree(df.degree());
 
-    Vector<X> t0a = join(t0, a);
-    Vector<Differential<X>> dx0 = Vector<Differential<X>>(n, [&](SizeType i) { return Differential<X>::variable(n + 1u + m, static_cast<DegreeType>(deg + 1u), x0[i], i); }, n + 1u + m, static_cast<DegreeType>(deg + 1u), x0.element_characteristics());
-    Vector<Differential<X>> dt0a = Vector<Differential<X>>(m + 1, [&](SizeType i) { return Differential<X>::variable(n + 1u + m, static_cast<DegreeType>(deg + 1u), t0a[i], n + i); }, n + 1u + m, static_cast<DegreeType>(deg + 1u), a.element_characteristics());
-
+    const SizeType argument_size = n + 1u + m;
+    const auto dx0 = DifferentialFlowDetail::variables(x0, argument_size, degree, 0u);
+    const auto dt0a = DifferentialFlowDetail::variables(join(t0, a), argument_size, degree, n);
     return _flow(df, dx0, dt0a);
 }
 
@@ -989,11 +1006,15 @@ Vector<Differential<X>>
 
     const SizeType n = dx0.result_size();
     const SizeType p = dx0.argument_size();
-    const SizeType deg = min(min(df.degree(), dt0a.degree()) + 1u, dx0.degree());
-    const X z = dx0.zero_element().zero_coefficient();
+    const SizeType available_degree = std::min(df.degree(), dt0a.degree());
+    const auto degree = static_cast<DegreeType>(std::min<SizeType>(available_degree + 1u, dx0.degree()));
+    const X z = dx0.zero_coefficient();
+    if (n == 0u) {
+        return Vector<Differential<X>>(n, p, degree, z);
+    }
 
     Vector<Differential<X>> dphi = Vector<Differential<X>>(n, p, 0u, z);
-    for (SizeType i = 0; i < deg; ++i) {
+    for (SizeType i = 0; i < degree; ++i) {
         dphi = dx0 + antiderivative(compose(df, join(dphi, dt0a)), n);
     }
     return dphi;
