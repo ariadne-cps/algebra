@@ -29,12 +29,14 @@
 #define ARIADNE_DENSE_DIFFERENTIAL_HPP
 
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 #include "algebra/matrix.hpp"
 #include "algebra/multi_index.hpp"
 #include "algebra/series.hpp"
 #include "algebra/vector.hpp"
+#include "numeric/int.hpp"
 #include "numeric/numeric.hpp"
 #include "utility/array.hpp"
 #include "utility/macros.hpp"
@@ -267,7 +269,33 @@ OutputStream& operator<<(OutputStream& os, const DenseDifferential<X>& x);
 // template<class X> DenseDifferential<X>& acc(DenseDifferential<X>& r, const X& c, const DenseDifferential<X>& x);
 
 /** @brief Compute the polynomial data size. */
-inline SizeType compute_polynomial_data_size(SizeType rs, SizeType as, DegreeType d) { return rs * Ariadne::bin(d + as, as); }
+inline SizeType compute_polynomial_data_size(SizeType rs, SizeType as, DegreeType d) {
+    return rs * static_cast<SizeType>(Ariadne::bin(static_cast<std::uint64_t>(d + as), static_cast<std::uint64_t>(as)));
+}
+
+namespace DenseDifferentialDetail {
+
+/** @brief Rank a multi-index in the graded order used by MultiIndex::operator++. */
+inline SizeType coefficient_position(const MultiIndex& a, SizeType as, DegreeType degree) {
+    ARIADNE_PRECONDITION(a.number_of_variables() == as);
+    ARIADNE_PRECONDITION(a.degree() <= degree);
+    SizeType remaining = a.degree();
+    if (remaining == 0u) {
+        return 0u;
+    }
+    // Count lower total degrees, then preceding choices of each exponent.
+    SizeType result = static_cast<SizeType>(Ariadne::bin(static_cast<std::uint64_t>(remaining + as - 1u), static_cast<std::uint64_t>(as)));
+    for (SizeType i = 0u; i + 1u < as; ++i) {
+        remaining -= a[i];
+        const SizeType trailing = as - i - 1u;
+        if (remaining != 0u) {
+            result += static_cast<SizeType>(Ariadne::bin(static_cast<std::uint64_t>(remaining + trailing - 1u), static_cast<std::uint64_t>(trailing)));
+        }
+    }
+    return result;
+}
+
+} // namespace DenseDifferentialDetail
 
 template<class X>
 template<class XX>
@@ -368,7 +396,6 @@ Y evaluate(const DenseDifferential<X>& y, const Vector<Y>& x) {
 
     Y r(zero);
     for (MultiIndex j(ms); j.degree() <= d; ++j) {
-        Y sf = fac(j);
         Y t = one;
         for (SizeType k = 0; k != ms; ++k) {
             t = t * val[k][j[k]];
@@ -472,35 +499,35 @@ DenseDifferential<X>
 template<class X>
 DenseDifferential<X>
     pow(const DenseDifferential<X>& x, Int k) {
-    return compose(Series<X>::pow(x.degree(), x.value(), k), x);
+    return compose(Series<X>(Pow{}, x.value(), k), x);
 }
 
 /** @brief Return the multiplicative inverse. */
 template<class X>
 DenseDifferential<X>
     rec(const DenseDifferential<X>& x) {
-    return compose(Series<X>::rec(x.degree(), x.value()), x);
+    return compose(Series<X>(Rec{}, x.value()), x);
 }
 
 /** @brief Return the square root. */
 template<class X>
 DenseDifferential<X>
     sqrt(const DenseDifferential<X>& x) {
-    return compose(Series<X>::sqrt(x.degree(), x.value()), x);
+    return compose(Series<X>(Sqrt{}, x.value()), x);
 }
 
 /** @brief Return the exponential. */
 template<class X>
 DenseDifferential<X>
     exp(const DenseDifferential<X>& x) {
-    return compose(Series<X>::exp(x.degree(), x.value()), x);
+    return compose(Series<X>(Exp{}, x.value()), x);
 }
 
 /** @brief Return the natural logarithm. */
 template<class X>
 DenseDifferential<X>
     log(const DenseDifferential<X>& x) {
-    return compose(Series<X>::log(x.degree(), x.value()), x);
+    return compose(Series<X>(Log{}, x.value()), x);
 }
 
 /** @brief Return the sum or unary positive value. */
@@ -608,9 +635,12 @@ DenseDifferential<X>
 template<class X>
 DenseDifferential<X>
     DenseDifferential<X>::variable(SizeType as, DegreeType d, const X& x, SizeType i) {
+    ARIADNE_PRECONDITION(i < as);
     DenseDifferential<X> r(as, d);
     r._data[0] = x;
-    r._data[1 + i] = 1;
+    if (d != 0u) {
+        r._data[1 + i] = 1;
+    }
     return r;
 }
 
@@ -691,13 +721,13 @@ const Vector<X>&
 
 template<class X>
 X& DenseDifferential<X>::operator[](const MultiIndex& a) {
-    return this->_data[a.position()];
+    return this->_data[DenseDifferentialDetail::coefficient_position(a, this->argument_size(), this->degree())];
 }
 
 template<class X>
 const X&
     DenseDifferential<X>::operator[](const MultiIndex& a) const {
-    return this->_data[a.position()];
+    return this->_data[DenseDifferentialDetail::coefficient_position(a, this->argument_size(), this->degree())];
 }
 
 template<class X>
@@ -742,8 +772,8 @@ DenseDifferential<X>&
 template<class X>
 DenseDifferential<X>&
     acc(DenseDifferential<X>& r, const X& c, const DenseDifferential<X>& x) {
-    ARIADNE_ASSERT(r.argument_size() == x.argument_size());
-    SizeType n = std::max(r.data().size(), x.data().size());
+    ARIADNE_PRECONDITION(r.argument_size() == x.argument_size());
+    SizeType n = std::min(r.data().size(), x.data().size());
     for (SizeType i = 0; i != n; ++i) {
         r.data()[i] += c * x.data()[i];
     }
@@ -780,6 +810,8 @@ template<class X>
 Void compute_composition(DenseDifferential<X>& z,
                          const Series<X>& y,
                          const DenseDifferential<X>& x) {
+    ARIADNE_PRECONDITION(z.argument_size() == x.argument_size());
+    ARIADNE_PRECONDITION(z.degree() <= x.degree());
     SizeType as = x.argument_size();
     DegreeType d = z.degree();
 
@@ -791,7 +823,7 @@ Void compute_composition(DenseDifferential<X>& z,
         DenseDifferential<X> u(as, d);
         acc(u, t, w);
         t = u;
-        t += y[d - n];
+        t += y[static_cast<DegreeType>(d - n)];
     }
     z = t;
     return;
@@ -801,7 +833,7 @@ Void compute_composition(DenseDifferential<X>& z,
 template<class X>
 DenseDifferential<X>
     compose(const Series<X>& y, const DenseDifferential<X>& x) {
-    DenseDifferential<X> z(x.argument_size(), std::min(x.degree(), y.degree()));
+    DenseDifferential<X> z(x.argument_size(), x.degree());
     compute_composition(z, y, x);
     return z;
 }
@@ -810,10 +842,10 @@ DenseDifferential<X>
 template<class X>
 DenseDifferential<X>
     reduce(const DenseDifferential<X>& x, const DegreeType& d) {
-    assert(x.degree() >= d);
+    ARIADNE_PRECONDITION(x.degree() >= d);
     DenseDifferential<X> r(x.argument_size(), d);
-    for (MultiIndex i(x.argument_size()); i.degree() <= x.degree(); ++i) {
-        r[i] = x[i];
+    for (SizeType i = 0u; i != r.data().size(); ++i) {
+        r.data()[i] = x.data()[i];
     }
     return r;
 }

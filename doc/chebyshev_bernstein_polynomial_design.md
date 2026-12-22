@@ -3260,3 +3260,48 @@ still an audit item (including its legacy finite-Series interface);
 no claim of completed dense support or API removal. Remaining
 component mutation and normed contracts not closed. No apply-format,
 Gitlink, workflow, Geometry propagation or F3 activation.
+
+
+## 2026-12-22 — EOP-92: first qualification of legacy dense differential paths
+
+EOP-91 4490a87 passed Sanitizers 51034953668, Windows 51034953919,
+Ubuntu 51034953880, macOS 51034953687 and Coverage 51034953766.
+No Format run was returned for the SHA.
+
+Structural audit: DenseDifferential is not in the umbrella header,
+explicit differential instantiations or prior differential tests.
+Organization code search returned only its own header and this journal;
+this is not proof of absence of external clients. The header calls
+the removed MultiIndex::position member and a dead fac(j) expression.
+Retain the API, rather than remove or replace it with a sparse wrapper.
+Restore graded indexing with a combinatorial rank matching MultiIndex
+increment order, with dimension and degree checks. Use the existing
+numeric binomial implementation. Truncation copies the destination
+prefix; scalar accumulation uses the overlapping prefix and leaves
+higher destination terms unchanged. A degree-zero variable has only
+its constant coefficient. Update legacy Series factories to the current
+lazy constructors and use the inner jet degree for unlimited Series
+composition. Explicit compute_composition rejects incompatible
+dimensions or excessive requested degree before evaluation, retaining
+local displacement and result storage for aliasing.
+
+Include the dense header in the existing differential test target;
+use Rational exact independent oracles for the graded coefficient
+layout, truncation, both accumulation directions, quadratic series
+composition, explicitly truncated output, aliasing, degree zero,
+invalid contracts and reciprocal. Existing tests retained; inverse
+edits checked. This is initial qualification of selected dense paths,
+not a claim of full generic precision support, zero-argument support,
+all evaluation/derivative paths or large-degree storage bounds.
+No native build, benchmark, dependency, workflow or apply-format
+change. Geometry and F3 remain suspended.
+
+
+Pre-publication portability review: SizeType is std::size_t in the
+pinned Utility, while Numeric bin has fixed-width overloads and
+DegreeType is uint16_t. Select the uint64_t bin overload explicitly
+for size/rank calculations and explicitly convert the bounded
+Horner coefficient index (d-n) to DegreeType. These avoid depending
+on platform typedef equivalence and implicit narrowing; no changes
+to the candidate test blob or mathematical oracles. The inherited
+large-degree binomial/storage limits are still outside this increment.

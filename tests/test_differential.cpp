@@ -32,6 +32,7 @@
 #include <string>
 
 #include "algebra/covector.hpp"
+#include "algebra/dense_differential.hpp"
 #include "algebra/differential.hpp"
 #include "algebra/expansion.tpl.hpp"
 #include "algebra/fixed_differential.hpp"
@@ -1897,6 +1898,93 @@ int main(int argc, char** argv) {
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
+    });
+    suite.add("dense differential graded storage and series composition", [](Ariadne::Testing::Context& ctx) {
+        using X = Rational;
+        using D = DenseDifferential<X>;
+        const MultiIndex i00({0u, 0u}), i10({1u, 0u}), i01({0u, 1u});
+        const MultiIndex i20({2u, 0u}), i11({1u, 1u}), i02({0u, 2u});
+        const auto equal = [&](const X& actual, const X& expected) {
+            ARIADNE_TESTING_PROVE_CTX(ctx, actual == expected);
+        };
+        // Distinct coefficients detect a permutation of the dense indices.
+        D p(2u, 2u);
+        p[i00] = X(2);
+        p[i10] = X(3);
+        p[i01] = X(1);
+        p[i20] = X(5);
+        p[i11] = X(7);
+        p[i02] = X(11);
+        const D& source = p;
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, source.data().size(), 6u);
+        equal(source.data()[0u], X(2));
+        equal(source.data()[1u], X(3));
+        equal(source.data()[2u], X(1));
+        equal(source.data()[3u], X(5));
+        equal(source.data()[4u], X(7));
+        equal(source.data()[5u], X(11));
+        const D linear = reduce(source, DegreeType{1u});
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, linear.degree(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, linear.data().size(), 3u);
+        equal(linear[i00], X(2));
+        equal(linear[i10], X(3));
+        equal(linear[i01], X(1));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)linear[i20]);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)p[MultiIndex({1u})]);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)reduce(source, DegreeType{3u}));
+
+        D short_accumulator(2u, 1u);
+        acc(short_accumulator, X(2), source);
+        equal(short_accumulator[i00], X(4));
+        equal(short_accumulator[i10], X(6));
+        equal(short_accumulator[i01], X(2));
+        D long_accumulator(source);
+        acc(long_accumulator, X(2), linear);
+        equal(long_accumulator[i00], X(6));
+        equal(long_accumulator[i10], X(9));
+        equal(long_accumulator[i01], X(3));
+        equal(long_accumulator[i20], X(5));
+        equal(long_accumulator[i11], X(7));
+        equal(long_accumulator[i02], X(11));
+
+        // p=2+3*u+v+5*u^2+7*u*v+11*v^2.
+        // p^2=4+12*u+4*v+29*u^2+34*u*v+45*v^2+O(3).
+        const Series<X> square(Sqr{}, X(2));
+        const D composed = compose(square, source);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, composed.degree(), 2u);
+        equal(composed[i00], X(4));
+        equal(composed[i10], X(12));
+        equal(composed[i01], X(4));
+        equal(composed[i20], X(29));
+        equal(composed[i11], X(34));
+        equal(composed[i02], X(45));
+        D truncated(2u, 1u);
+        compute_composition(truncated, square, source);
+        const D& ct = truncated;
+        equal(ct[i00], X(4));
+        equal(ct[i10], X(12));
+        equal(ct[i01], X(4));
+        D aliased(source);
+        compute_composition(aliased, square, aliased);
+        const D& ca = aliased;
+        equal(ca[i20], X(29));
+        equal(ca[i11], X(34));
+        equal(ca[i02], X(45));
+        D invalid(2u, 3u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, compute_composition(invalid, square, source));
+        const D constant = D::variable(2u, DegreeType{0u}, X(2), 0u);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, constant.data().size(), 1u);
+        equal(compose(square, constant).value(), X(4));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)D::variable(2u, DegreeType{0u}, X(2), 2u));
+
+        const D reciprocal = rec(linear);
+        equal(reciprocal[i00], X(1) / X(2));
+        equal(reciprocal[i10], -X(3) / X(4));
+        equal(reciprocal[i01], -X(1) / X(4));
+        equal(source[i00], X(2));
+        equal(source[i20], X(5));
+        equal(source[i11], X(7));
+        equal(source[i02], X(11));
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
