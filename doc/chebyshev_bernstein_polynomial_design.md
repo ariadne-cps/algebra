@@ -3073,3 +3073,34 @@ inputs unchanged after successful and rejected compositions. Existing
 tests and assertions preserved by exact inverse edits. Native build and
 CI pending; no local timing measurement, Gitlink, workflow, Python or
 apply-format changes. Keep Geometry propagation and F3 suspended.
+
+
+## 2026-12-22 — EOP-87: preserve vector differential degree characteristics
+
+EOP-86 c0ce512 passed all five functional workflows: Coverage
+50903463594, Windows 50903463550, Ubuntu 50903463627, Sanitizers
+50903463649 and macOS 50903463820. Format 50903463759 failed before
+the maintainer checkpoint. Reconcile plan 0.245 with the subsequent
+EOP-85, its two corrections, and EOP-86 before resuming the audit.
+
+Vector<Differential<X>>::set_degree changed each component but left
+the UniformArray's stored degree unchanged. This affects degree(),
+zero_element(), element_characteristics(), restricted assignment and
+any operation relying on a uniform degree, including empty vectors.
+Construct a replacement vector with the requested characteristics and
+copy/resize each component before restricted assignment. Move-assign
+the complete UniformArray, whose pinned Utility implementation updates
+its characteristics; do not use its storage-only swap. A same-degree
+request is a no-op. Preserve scalar Differential::set_degree semantics:
+truncation discards higher coefficients, and raising the degree does
+not recover them. This introduces a copy/allocation when the vector
+degree changes; no performance improvement is claimed. No general
+UniformArray changes, no change to the scalar truncation contract.
+
+DP/MP128 regressions check the vector, component and zero-element degree,
+coefficient precision, dimensions, interval constants, exact polynomial
+coefficients, sparse zeros, lowering to degree zero, increasing degree
+without restoring discarded terms, compatible assignment and empty
+vectors. All earlier tests retained; verify both inverse edits. Native
+build and CI are pending; no apply-format, Gitlinks or workflows
+changed. No Geometry propagation or F3 activation.

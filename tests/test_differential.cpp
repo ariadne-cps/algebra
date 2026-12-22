@@ -1548,5 +1548,90 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("dynamic differential vector degree changes preserve characteristics", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using X = Bounds<F>;
+            using D = Differential<X>;
+            using V = Vector<D>;
+            const auto pr = zero_value.precision();
+            const X zero(0, pr);
+            const MultiIndex i00({0u, 0u}), i10({1u, 0u}), i01({0u, 1u});
+            const MultiIndex i20({2u, 0u}), i11({1u, 1u}), i02({0u, 2u});
+            const MultiIndex i30({3u, 0u});
+            D polynomial(2u, 3u, zero), sparse(2u, 3u, zero);
+            polynomial[i00] = X(2, 3, pr);
+            polynomial[i10] = X(-2, pr);
+            polynomial[i01] = X(5, pr);
+            polynomial[i20] = X(7, pr);
+            polynomial[i11] = X(-3, pr);
+            polynomial[i30] = X(11, pr);
+            V vector({polynomial, sparse});
+            const auto check_metadata = [&](const V& v, DegreeType degree, SizeType size) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.element_characteristics().degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.zero_element().degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.argument_size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.result_size(), size);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.zero_coefficient().precision(), pr);
+                for (SizeType i = 0u; i < size; ++i) {
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v[i].degree(), degree);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v[i].argument_size(), 2u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v[i].zero_coefficient().precision(), pr);
+                }
+            };
+            const auto equal = [&](const X& actual, const X& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), pr);
+            };
+            const auto coefficients = [&](const V& v, bool linear, bool quadratic, bool cubic) {
+                equal(v[0u][i00], X(2, 3, pr));
+                equal(v[0u][i10], linear ? X(-2, pr) : zero);
+                equal(v[0u][i01], linear ? X(5, pr) : zero);
+                equal(v[0u][i20], quadratic ? X(7, pr) : zero);
+                equal(v[0u][i11], quadratic ? X(-3, pr) : zero);
+                equal(v[0u][i02], zero);
+                equal(v[0u][i30], cubic ? X(11, pr) : zero);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v[1u].expansion().size(), 0u);
+            };
+            check_metadata(vector, DegreeType{3u}, 2u);
+            coefficients(vector, true, true, true);
+            vector.set_degree(DegreeType{2u});
+            check_metadata(vector, DegreeType{2u}, 2u);
+            coefficients(vector, true, true, false);
+            vector.set_degree(DegreeType{2u});
+            check_metadata(vector, DegreeType{2u}, 2u);
+            coefficients(vector, true, true, false);
+            vector.set_degree(DegreeType{1u});
+            check_metadata(vector, DegreeType{1u}, 2u);
+            coefficients(vector, true, false, false);
+            vector.set_degree(DegreeType{4u});
+            check_metadata(vector, DegreeType{4u}, 2u);
+            coefficients(vector, true, false, false);
+            // Assignment of a compatible element must use the new degree.
+            const D replacement(2u, 4u, zero);
+            vector.set(1u, replacement);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, vector[1u].expansion().size(), 0u);
+            vector.set_degree(DegreeType{0u});
+            check_metadata(vector, DegreeType{0u}, 2u);
+            coefficients(vector, false, false, false);
+            vector.set_degree(DegreeType{3u});
+            check_metadata(vector, DegreeType{3u}, 2u);
+            coefficients(vector, false, false, false);
+            // Degree changes on an empty vector still change its metadata.
+            V empty(0u, 2u, DegreeType{3u}, zero);
+            for (const DegreeType degree: {DegreeType{1u}, DegreeType{0u}, DegreeType{4u}, DegreeType{4u}}) {
+                empty.set_degree(degree);
+                check_metadata(empty, degree, 0u);
+            }
+            // The input scalar objects were copied, not modified.
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, polynomial.degree(), 3u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, sparse.degree(), 3u);
+            equal(static_cast<const D&>(polynomial)[i30], X(11, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, sparse.expansion().size(), 0u);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

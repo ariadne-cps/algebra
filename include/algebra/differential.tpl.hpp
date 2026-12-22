@@ -809,9 +809,19 @@ Void Vector<Differential<X>>::set_value(const Vector<X>& c) {
 
 template<class X>
 Void Vector<Differential<X>>::set_degree(DegreeType deg) {
-    for (SizeType i = 0; i != this->size(); ++i) {
-        (*this)[i].set_degree(deg);
+    if (deg == this->degree()) {
+        return;
     }
+    // UniformArray stores the common degree independently of its elements.
+    // Construct with the new characteristics, then assign truncated copies.
+    // Moving the array updates both its storage and its characteristics.
+    Vector<Differential<X>> result(this->size(), this->argument_size(), deg, this->zero_coefficient());
+    for (SizeType i = 0; i != this->size(); ++i) {
+        Differential<X> component(this->get(i));
+        component.set_degree(deg);
+        result[i] = component;
+    }
+    this->_ary = std::move(result._ary);
 }
 
 template<class X>
