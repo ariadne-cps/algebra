@@ -3494,3 +3494,20 @@ result. No performance claim. Vector factories, mixed-precision
 coefficient mutation and remaining normed contracts remain open.
 No apply-format, Gitlink or workflow changes; Geometry and F3 remain
 suspended.
+
+
+### EOP-97 follow-up: retain actual self-aliasing without Clang self-assignment warning
+
+Observed EOP-97 workflow states before correction: Ubuntu 51081149556: in_progress/pending; Sanitizers 51081152892: completed/failure; Coverage 51081152770: completed/success; macOS 51081149671: completed/success; Windows 51081149661: completed/success.
+The maintainer supplied the Clang 16 Sanitizers diagnostic at
+test_differential.cpp:2409: -Wself-assign-overloaded promoted to
+an error by -Werror for the intentional r -= r regression.
+
+Bind a const D& self to r, then exercise r += self and r -= self.
+The right operand is the very same object, not a copy; the
+independent coefficient oracles and both self-aliasing operations
+remain unchanged. This avoids the syntactic self-assignment warning
+without disabling diagnostics, modifying production code or weakening
+the regression. Exact inverse edit verified. No native build,
+apply-format, Gitlink or workflow changes. Require the corrected
+commit's functional CI before EOP-98. Geometry and F3 remain suspended.

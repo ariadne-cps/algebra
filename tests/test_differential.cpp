@@ -2404,9 +2404,10 @@ int main(int argc, char** argv) {
             Ariadne::operator+=(r, low);
             coefficients(r, DegreeType{1u}, 6, 2, 0);
             r = cp;
-            r += r;
+            const D& self = r;
+            r += self;
             coefficients(r, DegreeType{2u}, 4, 6, 10);
-            r -= r;
+            r -= self;
             coefficients(r, DegreeType{2u}, 0, 0, 0);
             r = cp;
             r.assign(low);
