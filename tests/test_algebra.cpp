@@ -71,6 +71,7 @@ class PointwiseNormedProbe {
     F _centre;
     F _radius;
     F _tolerance;
+    std::optional<F> _product_threshold;
     Nat _sweep_calls = 0u;
     double _last_sweep_threshold = 0.0;
 
@@ -94,6 +95,7 @@ class PointwiseNormedProbe {
     }
     const F& tolerance() const { return _tolerance; }
     const B& enclosure() const { return _value; }
+    void sweep_small_products(const F& threshold) { _product_threshold = threshold; }
     Nat sweep_calls() const { return _sweep_calls; }
     double last_sweep_threshold() const { return _last_sweep_threshold; }
     // This pointwise probe stores no expansion to sweep. Record the
@@ -145,6 +147,12 @@ class PointwiseNormedProbe {
     }
     friend PointwiseNormedProbe operator*(PointwiseNormedProbe a, const PointwiseNormedProbe& b) {
         a._value *= b._value;
+        if (a._product_threshold.has_value()) {
+            const F magnitude = mag(a._value).raw();
+            if (magnitude < *a._product_threshold) {
+                a._value = B(neg(magnitude), magnitude);
+            }
+        }
         a._sweep_calls += b._sweep_calls;
         if (b._sweep_calls != 0u)
             a._last_sweep_threshold = b._last_sweep_threshold;
@@ -331,7 +339,7 @@ int main(int argc, char** argv) {
                 // Include centres on both sides of multiples of pi.
                 for (const F& centre: {F(-4, pr), F(-0.5_x, pr), zero_value,
                                        F(0.5_x, pr), F(1.5_x, pr), F(4, pr)}) {
-                    for (const F& radius: {zero_value, F(0x1p-10_x, pr), F(0.125_x, pr)}) {
+                    for (const F& radius: {zero_value, F(0x1p-10_x, pr), F(0.125_x, pr), F(1.5_x, pr), F(2, pr)}) {
                         for (const F& point: {sub(near, centre, radius), centre,
                                               add(near, centre, radius)}) {
                             const P argument(B(point), centre, radius);
@@ -357,6 +365,27 @@ int main(int argc, char** argv) {
             };
             check_op(Sin{}, "sin");
             check_op(Cos{}, "cos");
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
+    suite.add("normed sine keeps small coefficients until scaled Horner evaluation", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(const F& zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const F threshold(0x1.5798ee2308c3ap-27_x, pr);
+            const B tolerance(-0x1p-22_x, 0x1p-22_x, pr);
+            for (const F& radius: {F(1.5_x, pr), F(2, pr)}) {
+                for (const F& point: {neg(radius), radius}) {
+                    P argument(B(point), zero_value, radius);
+                    argument.sweep_small_products(threshold);
+                    const B actual = NormedAlgebraOperations<P>::apply(Sin{}, argument).enclosure();
+                    const B reference = sin(B(point));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, actual));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual - reference, tolerance));
+                }
+            }
         };
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));

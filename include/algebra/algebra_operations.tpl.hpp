@@ -30,6 +30,7 @@
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "algebra/operations.hpp"
 #include "algebra/series.hpp"
@@ -175,9 +176,9 @@ bool finite_series_through(const Series<Bounds<F>>& series, DegreeType last) {
 }
 
 /** @brief Evaluate the retained Taylor polynomial by Horner, with optional sweeping. */
-template<DegreeType order, bool sweep, class A, class F>
+template<DegreeType order, bool sweep, class A, class Coefficients>
 void evaluate_certified_horner(A& result, const A& displacement,
-                               const Series<Bounds<F>>& coefficients, double eps) {
+                               const Coefficients& coefficients, double eps) {
     static_assert(order > 0u);
     result += coefficients[order - 1u];
     for (DegreeType k = order - 1u; k != 0u; --k) {
@@ -578,6 +579,37 @@ A normed_scalar_image(const A& x, const Bounds<F>& image) {
     return result;
 }
 
+/** @brief Evaluate a normed Taylor polynomial without amplifying intermediate sweeps.
+ *  @details For radius greater than one evaluate in h/radius, multiplying the
+ *  k-th coefficient by radius^k with outward rounding. The original Horner
+ *  path remains available if the scaled coefficients cannot be represented.
+ */
+template<DegreeType order, class A, class F>
+void evaluate_normed_horner(A& result, const A& displacement, const Series<Bounds<F>>& coefficients, const F& radius) {
+    if constexpr (requires { A(displacement / radius); }) {
+        if (radius > 1) {
+            std::vector<Bounds<F>> scaled;
+            scaled.reserve(order);
+            const Bounds<F> scale(radius);
+            Bounds<F> power(1, radius.precision());
+            for (DegreeType k = 0u; k != order; ++k) {
+                const Bounds<F> coefficient = coefficients[k] * power;
+                if (!finite_ordered_coefficient(coefficient))
+                    break;
+                scaled.push_back(coefficient);
+                if (k + 1u < order)
+                    power *= scale;
+            }
+            if (scaled.size() == order) {
+                const A scaled_displacement = displacement / radius;
+                evaluate_certified_horner<order, false>(result, scaled_displacement, scaled, 0.0);
+                return;
+            }
+        }
+    }
+    evaluate_certified_horner<order, false>(result, displacement, coefficients, 0.0);
+}
+
 /** @brief Shared fixed-order Taylor composition after the domain checks.
  *  @details The callers select the scalar image, any special endpoint
  *  or saturation fallback, and the usefulness cutoff. This kernel
@@ -610,7 +642,7 @@ A normed_taylor_or_image(OP op, const A& x, const F& avg,
         return fallback();
     const A displacement = x - avg;
     A result = x.create();
-    evaluate_certified_horner<order, false>(result, displacement, centre_series, 0.0);
+    evaluate_normed_horner<order>(result, displacement, centre_series, rho);
     result += result.create_ball(Error<F>(*error));
     return result;
 }
