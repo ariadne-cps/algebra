@@ -615,15 +615,13 @@ DenseDifferential<X>
 template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::operator+=(const DenseDifferential<X>& x) {
-    this->_data += x._data;
-    return *this;
+    return *this = add(*this, x);
 }
 
 template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::operator-=(const DenseDifferential<X>& x) {
-    this->_data -= x._data;
-    return *this;
+    return *this = sub(*this, x);
 }
 
 template<class X>
@@ -643,14 +641,16 @@ DenseDifferential<X>&
 template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::operator*=(const X& c) {
-    this->_data *= c;
+    const X factor = c;
+    this->_data *= factor;
     return *this;
 }
 
 template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::operator/=(const X& c) {
-    this->_data /= c;
+    const X divisor = c;
+    this->_data /= divisor;
     return *this;
 }
 
@@ -808,6 +808,16 @@ DenseDifferential<X>&
     acc(DenseDifferential<X>& r, const DenseDifferential<X>& x1, const DenseDifferential<X>& x2) {
     ARIADNE_PRECONDITION(r.argument_size() == x1.argument_size());
     ARIADNE_PRECONDITION(r.argument_size() == x2.argument_size());
+    // Snapshot aliased operands before modifying any coefficients.
+    // Reuse the same convolution, including its rounding order.
+    if (&r == &x1) {
+        const DenseDifferential<X> original(r);
+        return acc(r, original, &r == &x2 ? original : x2);
+    }
+    if (&r == &x2) {
+        const DenseDifferential<X> original(r);
+        return acc(r, x1, original);
+    }
     const SizeType as = r.argument_size();
     if (as == 0u) {
         r.value() += x1.value() * x2.value();
@@ -838,9 +848,10 @@ template<class X>
 DenseDifferential<X>&
     acc(DenseDifferential<X>& r, const X& c, const DenseDifferential<X>& x) {
     ARIADNE_PRECONDITION(r.argument_size() == x.argument_size());
+    const X factor = c;
     SizeType n = std::min(r.data().size(), x.data().size());
     for (SizeType i = 0; i != n; ++i) {
-        r.data()[i] += c * x.data()[i];
+        r.data()[i] += factor * x.data()[i];
     }
     return r;
 }
@@ -848,8 +859,8 @@ DenseDifferential<X>&
 template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::assign(const DenseDifferential<X>& x) {
-    ARIADNE_ASSERT(this->argument_size() == x.argument_size());
-    ARIADNE_ASSERT(this->degree() >= x.degree());
+    ARIADNE_PRECONDITION(this->argument_size() == x.argument_size());
+    ARIADNE_PRECONDITION(this->degree() >= x.degree());
     for (SizeType i = 0; i != x.data().size(); ++i) {
         this->_data[i] = x.data()[i];
     }
@@ -860,14 +871,7 @@ DenseDifferential<X>&
 template<class X>
 DenseDifferential<X>&
     operator+=(DenseDifferential<X>& r, const DenseDifferential<X>& x) {
-    ARIADNE_ASSERT(r.argument_size() == x.argument_size());
-    ARIADNE_ASSERT(r.degree() == x.degree());
-    for (SizeType i = 0; i != r.data().size(); ++i) {
-        r.data()[i] += x.data()[i];
-    }
-    // reinterpret_cast<LinearAlgebra::Vector&>(r._data)
-    //   += reinterpret_cast<LinearAlgebra::Vectorconst&>(x._data);
-    return r;
+    return r.operator+=(x);
 }
 
 /** @brief Compute the composition. */

@@ -3454,3 +3454,43 @@ The bounded convolution loops recompute counts, so performance is not
 claimed. Aliased product accumulation, vector factories, mixed precision
 mutation and the remaining normed contracts remain open. No apply-format,
 Gitlink or workflow changes; Geometry and F3 remain suspended.
+
+
+## 2026-12-22 — EOP-97: dense accumulation aliasing and compound assignment
+
+EOP-96 6fba1e7 passed Ubuntu 51076933626, macOS 51076933893,
+Windows 51076933912, Coverage 51076934189 and Sanitizers
+51076934033. No Format run returned for that SHA.
+
+Product accumulation into an operand previously read coefficients
+after they had been modified by the same convolution. Snapshot
+only an aliased source (one copy when both sources are the destination)
+and reuse the existing convolution and its rounding order. Snapshot
+the scalar operand in scalar accumulation and compound scaling/division
+so a reference to a destination coefficient remains the original
+factor throughout. Preserve the existing destination-degree truncation
+of accumulation; scalar accumulation over an aliased jet itself
+remains elementwise once the factor is stable.
+
+Member compound jet addition/subtraction previously compared only
+storage sizes through the underlying vector operations, not argument
+sizes or degrees. Reuse out-of-place add/sub and adopt the resulting
+common degree and coefficient characteristics. The existing free
+compound addition delegates to the member implementation, avoiding a
+second contract. Explicit assign retains its historical prefix-copy
+semantics (including the higher destination coefficients), but checks
+the dimensions and degrees with release-active preconditions.
+
+Add 110 lines of Rational, DP and MP128 tests with independent exact
+polynomial oracles for left/right/both product aliasing, mixed-degree
+accumulation, scalar-factor aliasing, scaling/division, member and
+free compound addition, subtraction, self-aliasing, prefix assignment,
+equal-size but incompatible dimensions, invalid degree and zero-argument
+aliasing. Check preservation of the original operands and old tests.
+Inverse edits and complete tree scope checked. No native build or
+benchmark; the extra copies occur on aliased convolution or scalar
+factor paths, and compound jet addition/subtraction materializes a
+result. No performance claim. Vector factories, mixed-precision
+coefficient mutation and remaining normed contracts remain open.
+No apply-format, Gitlink or workflow changes; Geometry and F3 remain
+suspended.

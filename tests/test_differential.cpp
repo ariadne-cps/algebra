@@ -2326,5 +2326,115 @@ int main(int argc, char** argv) {
         const Vector<Rational> point(1u, Rational(1) / Rational(2));
         ARIADNE_TESTING_PROVE_CTX(ctx, evaluate(p, point) == Rational(11) / Rational(4));
     });
+    suite.add("dense differential aliased accumulation and compound assignment", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class X>(const X& zero) {
+            using D = DenseDifferential<X>;
+            const auto number = [&](Int n) {
+                X result = zero;
+                result = n;
+                return result;
+            };
+            const auto equal = [&](const X& actual, const X& expected) {
+                if constexpr (Same<X, Rational>) {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, actual == expected);
+                } else {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), zero.precision());
+                }
+            };
+            const auto coefficients = [&](const D& d, DegreeType degree, Int c0, Int c1, Int c2) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.argument_size(), 1u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data().size(), static_cast<SizeType>(degree) + 1u);
+                equal(d.zero_coefficient(), zero);
+                equal(d.data()[0u], number(c0));
+                equal(d.data()[1u], number(c1));
+                if (degree >= 2u) {
+                    equal(d.data()[2u], number(c2));
+                }
+            };
+            // p=2+3*u+5*u^2, q=4-u (known through degree two).
+            D p(1u, DegreeType{2u}, zero), q(1u, DegreeType{2u}, zero);
+            p.data()[0u] = number(2);
+            p.data()[1u] = number(3);
+            p.data()[2u] = number(5);
+            q.data()[0u] = number(4);
+            q.data()[1u] = number(-1);
+            const D& cp = p;
+            const D& cq = q;
+            const D low = reduce(cq, DegreeType{1u});
+
+            // p*q=8+10*u+17*u^2, p^2=4+12*u+29*u^2.
+            D r(cp);
+            acc(r, r, cq);
+            coefficients(r, DegreeType{2u}, 10, 13, 22);
+            r = cq;
+            acc(r, cp, r);
+            coefficients(r, DegreeType{2u}, 12, 9, 17);
+            r = cp;
+            acc(r, r, r);
+            coefficients(r, DegreeType{2u}, 6, 15, 34);
+            r = low;
+            acc(r, cp, r);
+            coefficients(r, DegreeType{1u}, 12, 9, 0);
+
+            r = cp;
+            acc(r, r.value(), r);
+            coefficients(r, DegreeType{2u}, 6, 9, 15);
+            r = cp;
+            acc(r, r.value(), cq);
+            coefficients(r, DegreeType{2u}, 10, 1, 5);
+            r = cp;
+            r *= r.value();
+            coefficients(r, DegreeType{2u}, 4, 6, 10);
+            r /= r.value();
+            const D& scaled = r;
+            equal(scaled.data()[0u], number(1));
+            equal(scaled.data()[1u], number(3) / number(2));
+            equal(scaled.data()[2u], number(5) / number(2));
+
+            r = cp;
+            r += low;
+            coefficients(r, DegreeType{1u}, 6, 2, 0);
+            r = cp;
+            r -= low;
+            coefficients(r, DegreeType{1u}, -2, 4, 0);
+            r = cp;
+            Ariadne::operator+=(r, low);
+            coefficients(r, DegreeType{1u}, 6, 2, 0);
+            r = cp;
+            r += r;
+            coefficients(r, DegreeType{2u}, 4, 6, 10);
+            r -= r;
+            coefficients(r, DegreeType{2u}, 0, 0, 0);
+            r = cp;
+            r.assign(low);
+            coefficients(r, DegreeType{2u}, 4, -1, 5);
+
+            // Equal storage size is not sufficient for equal argument size.
+            const D wrong(2u, DegreeType{1u}, zero);
+            r = cp;
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, r += wrong);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, r -= wrong);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, r.assign(wrong));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, acc(r, r, wrong));
+            coefficients(r, DegreeType{2u}, 2, 3, 5);
+            r = low;
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, r.assign(cp));
+            coefficients(r, DegreeType{1u}, 4, -1, 0);
+
+            D scalar = D::constant(0u, DegreeType{3u}, number(2));
+            acc(scalar, scalar, scalar);
+            equal(scalar.value(), number(6));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, scalar.degree(), 3u);
+            coefficients(cp, DegreeType{2u}, 2, 3, 5);
+            coefficients(cq, DegreeType{2u}, 4, -1, 0);
+            coefficients(low, DegreeType{1u}, 4, -1, 0);
+        };
+        check(Rational(0));
+        check(FloatDPBounds(0, dp));
+        check(FloatMPBounds(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
