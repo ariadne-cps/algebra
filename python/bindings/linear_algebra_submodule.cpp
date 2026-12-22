@@ -394,8 +394,8 @@ Void define_covector(pybind11::module& module, pybind11::class_<Covector<X>>& co
 
     covector_class.def("__mul__", __mul__<Covector<X>, Vector<X>, Return<ProductType<X, X>>>, pybind11::is_operator());
 
-    module.def("transpose", (const Covector<X>& (*)(const Vector<X>&)) & transpose);
-    module.def("transpose", (const Vector<X>& (*)(const Covector<X>&)) & transpose);
+    module.def("transpose", (Covector<X> (*)(const Vector<X>&)) & transpose);
+    module.def("transpose", (Vector<X> (*)(const Covector<X>&)) & transpose);
 
     module.def("cojoin", &_cojoin_<Covector<X>, Covector<X>>);
     module.def("cojoin", &_cojoin_<Covector<X>, Scalar<X>>);

@@ -430,5 +430,39 @@ int main(int argc, char** argv) {
         ctx.check([&] { return difference.size() == 2u && difference[0u] == 2 && difference[1u] == -2; }, "matching covectors subtract componentwise");
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, static_cast<void>(short_operand - left));
     });
+    suite.add("transpose owns its components and preserves empty characteristics", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class X>(X zero_value) {
+            const auto pr = zero_value.precision();
+            Vector<X> column(2u, zero_value);
+            column[0u] = X(3, pr);
+            column[1u] = X(-5, pr);
+            const auto row = transpose(column);
+            static_assert(std::is_same_v<decltype(transpose(column)), Covector<X>>);
+            static_assert(std::is_same_v<decltype(transpose(row)), Vector<X>>);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, row.size(), 2u);
+            ARIADNE_TESTING_PROVE_CTX(ctx, decide(row[0u] == X(3, pr)));
+            ARIADNE_TESTING_PROVE_CTX(ctx, decide(row[1u] == X(-5, pr)));
+            column[0u] = X(7, pr);
+            ARIADNE_TESTING_PROVE_CTX(ctx, decide(row[0u] == X(3, pr)));
+            const auto restored = transpose(row);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, restored.size(), 2u);
+            ARIADNE_TESTING_PROVE_CTX(ctx, decide(restored[0u] == X(3, pr)));
+            ARIADNE_TESTING_PROVE_CTX(ctx, decide(restored[1u] == X(-5, pr)));
+
+            const auto temporary = transpose(Covector<X>(2u, X(4, pr)));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, temporary.size(), 2u);
+            ARIADNE_TESTING_PROVE_CTX(ctx, decide(temporary[1u] == X(4, pr)));
+            const auto empty_row = transpose(Vector<X>(0u, zero_value));
+            const auto empty_column = transpose(empty_row);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty_row.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty_column.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty_row.zero_element().precision(), pr);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty_column.zero_element().precision(), pr);
+        };
+        check(FloatDPApproximation(0, dp));
+        check(FloatMPApproximation(0, MultiplePrecision(128u)));
+        check(FloatDPBounds(0, dp));
+        check(FloatMPBounds(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

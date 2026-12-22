@@ -173,8 +173,7 @@ class Covector
     }
     /** @brief Return a zero with the element characteristics. */
     X zero_element() const {
-        ARIADNE_DEBUG_ASSERT(not _ary.empty());
-        return create_zero(_ary[0]);
+        return make_from_characteristics<X>(_ary.element_characteristics());
     }
     /** @brief Return the underlying array. */
     const UniformArray<X>& array() const { return _ary; }
@@ -198,16 +197,28 @@ class Covector
     }
 };
 
-/** @brief Return the transposed matrix. */
+/** @brief Materialize the row covector with the same components and characteristics.
+ *  @details Vector and Covector are distinct objects and need not share a
+ *  layout. In particular, Vector's policy base can change the storage offset
+ *  under MSVC. Return an owning value, also safe for temporary operands.
+ */
 template<class X>
-inline const Covector<X>& transpose(const Vector<X>& v) {
-    return reinterpret_cast<const Covector<X>&>(v);
+inline Covector<X> transpose(const Vector<X>& v) {
+    Covector<X> result(v.size(), v.zero_element());
+    for (SizeType i = 0u; i != v.size(); ++i) {
+        result._ary.set(i, v[i]);
+    }
+    return result;
 }
 
-/** @brief Return the transposed matrix. */
+/** @brief Materialize the column vector with the same components and characteristics. */
 template<class X>
-inline const Vector<X>& transpose(const Covector<X>& u) {
-    return reinterpret_cast<const Vector<X>&>(u);
+inline Vector<X> transpose(const Covector<X>& u) {
+    Vector<X> result(u.size(), u.zero_element());
+    for (SizeType i = 0u; i != u.size(); ++i) {
+        result.set(i, u[i]);
+    }
+    return result;
 }
 
 /** @brief View of a contiguous range of covector components. */
