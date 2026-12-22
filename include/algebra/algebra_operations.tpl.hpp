@@ -156,6 +156,36 @@ std::optional<F> certified_taylor_majorant(F coefficient, const F& rho, DegreeTy
     return coefficient;
 }
 
+/** @brief Test whether an interval coefficient is finite and ordered. */
+template<class F>
+bool finite_ordered_coefficient(const Bounds<F>& b) {
+    return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
+           b.lower_raw() <= b.upper_raw();
+}
+
+/** @brief Validate each lazy coefficient before generating its successors. */
+template<class F>
+bool finite_series_through(const Series<Bounds<F>>& series, DegreeType last) {
+    for (SizeType k = 0u; k <= last; ++k) {
+        if (!finite_ordered_coefficient(series[static_cast<DegreeType>(k)]))
+            return false;
+    }
+    return true;
+}
+
+/** @brief Evaluate the retained Taylor polynomial by Horner, with optional sweeping. */
+template<DegreeType order, bool sweep, class A, class F>
+void evaluate_certified_horner(A& result, const A& displacement,
+                               const Series<Bounds<F>>& coefficients, double eps) {
+    static_assert(order > 0u);
+    result += coefficients[order - 1u];
+    for (DegreeType k = order - 1u; k != 0u; --k) {
+        result = coefficients[k - 1u] + displacement * result;
+        if constexpr (sweep)
+            result.sweep(eps);
+    }
+}
+
 /** @brief Common certified DP analytic composition with optional sweeping.
  *  @details The first omitted normalized derivative must be enclosed
  *  on the hull of the centre and full argument range. The series
@@ -167,17 +197,13 @@ A compose_certified_analytic(const AnalyticFunction& fn, const A& tm, double eps
     static_assert(order > 0u);
     const FloatDP c = tm.value();
     const FloatDPBounds r = tm.range();
-    const auto finite_ordered = [](const FloatDPBounds& b) {
-        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
-               b.lower_raw() <= b.upper_raw();
-    };
-    if (!is_finite(c) || !finite_ordered(r))
+    if (!is_finite(c) || !finite_ordered_coefficient(r))
         throw std::domain_error("analytic composition requires a finite ordered range and centre");
 
     const FloatDPBounds centre(c);
     const Series<FloatDPBounds> centre_series = fn.series(centre);
     const auto& constant = centre_series[0u];
-    if (!finite_ordered(constant))
+    if (!finite_ordered_coefficient(constant))
         throw std::domain_error("analytic composition requires a finite centre value");
 
     A res = tm.create();
@@ -191,29 +217,22 @@ A compose_certified_analytic(const AnalyticFunction& fn, const A& tm, double eps
     const FloatDPBounds hull(r.lower_raw() < c ? r.lower_raw() : c,
                              r.upper_raw() > c ? r.upper_raw() : c);
     const Series<FloatDPBounds> range_series = fn.series(hull);
-    const auto& coefficient = range_series[order];
-    if (!finite_ordered(coefficient))
+    if (!finite_series_through(range_series, order))
         throw std::domain_error("analytic composition requires a finite Taylor coefficient enclosure");
+    const auto& coefficient = range_series[order];
     const FloatDP rho = mag(hull - centre).raw();
     if (!is_finite(rho))
         throw std::overflow_error("analytic composition displacement overflow");
     const auto truncation_error = certified_taylor_majorant(mag(coefficient).raw(), rho, order);
     if (!truncation_error)
         throw std::overflow_error("analytic composition Taylor remainder overflow");
-    for (DegreeType k = 1u; k < order; ++k) {
-        if (!finite_ordered(centre_series[k]))
-            throw std::domain_error("analytic composition requires finite centre coefficients");
-    }
+    if (!finite_series_through(centre_series, order - 1u))
+        throw std::domain_error("analytic composition requires finite centre coefficients");
 
     // Retain orders 0,...,order-1. Horner must use exactly the
     // displacement associated with both coefficients and remainder.
     const A displacement = tm - c;
-    res += centre_series[order - 1u];
-    for (DegreeType k = order - 1u; k != 0u; --k) {
-        res = centre_series[k - 1u] + displacement * res;
-        if constexpr (sweep)
-            res.sweep(eps);
-    }
+    evaluate_certified_horner<order, sweep>(res, displacement, centre_series, eps);
     res += res.create_ball(Error<FloatDP>(*truncation_error));
     return res;
 }
@@ -560,11 +579,7 @@ A normed_taylor_or_image(OP op, const A& x, const F& avg,
     constexpr DegreeType order = 20u;
     const F zero_value(0, avg.precision());
     const auto fallback = [&]() { return normed_scalar_image(x, image); };
-    const auto finite_ordered = [](const Bounds<F>& b) {
-        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
-               b.lower_raw() <= b.upper_raw();
-    };
-    if (!finite_ordered(argument_range) || cutoff == zero_value)
+    if (!finite_ordered_coefficient(argument_range) || cutoff == zero_value)
         return fallback();
     const Bounds<F> centre(avg);
     const F rho = mag(argument_range - centre).raw();
@@ -572,25 +587,19 @@ A normed_taylor_or_image(OP op, const A& x, const F& avg,
         return fallback();
 
     const Series<Bounds<F>> range_series(op, argument_range);
-    for (DegreeType k = 0u; k <= order; ++k) {
-        if (!finite_ordered(range_series[k]))
-            return fallback();
-    }
+    if (!finite_series_through(range_series, order))
+        return fallback();
     const auto error = certified_taylor_majorant(mag(range_series[order]).raw(), rho, order,
                                                 std::optional<F>(cutoff));
     if (!error)
         return fallback();
 
     const Series<Bounds<F>> centre_series(op, centre);
-    for (DegreeType k = 0u; k < order; ++k) {
-        if (!finite_ordered(centre_series[k]))
-            return fallback();
-    }
+    if (!finite_series_through(centre_series, order - 1u))
+        return fallback();
     const A displacement = x - avg;
     A result = x.create();
-    result += centre_series[order - 1u];
-    for (DegreeType k = order - 1u; k != 0u; --k)
-        result = centre_series[k - 1u] + displacement * result;
+    evaluate_certified_horner<order, false>(result, displacement, centre_series, 0.0);
     result += result.create_ball(Error<F>(*error));
     return result;
 }
@@ -611,11 +620,7 @@ A NormedAlgebraOperations<A>::apply(Tan, const A& x) {
     // mask. A pole, an unresolved reduction or an unbounded scalar
     // result cannot provide a finite analytic composition certificate.
     const Bounds<F> image = tan(argument_range);
-    const auto finite_ordered = [](const Bounds<F>& b) {
-        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
-               b.lower_raw() <= b.upper_raw();
-    };
-    if (!finite_ordered(image))
+    if (!finite_ordered_coefficient(image))
         throw std::domain_error("tan composition requires a certified finite pole-free range");
 
     // In particular, do not request high derivatives at a singleton
@@ -639,18 +644,14 @@ A NormedAlgebraOperations<A>::apply(Tanh, const A& x) {
 
     const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
     const Bounds<F> image = tanh(argument_range);
-    const auto finite_ordered = [](const Bounds<F>& b) {
-        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
-               b.lower_raw() <= b.upper_raw();
-    };
-    if (!finite_ordered(image))
+    if (!finite_ordered_coefficient(image))
         throw std::domain_error("tanh composition requires a finite scalar enclosure");
 
     // A singleton needs only the scalar kernel. Once the whole image
     // fits in the final representable interval next to +/-1, a Taylor
     // polynomial cannot improve the scalar range at this precision.
     const F below_one = next(down, one);
-    if (rad == zero_value || !finite_ordered(argument_range) ||
+    if (rad == zero_value || !finite_ordered_coefficient(argument_range) ||
         image.lower_raw() >= below_one || image.upper_raw() <= neg(below_one))
         return normed_scalar_image(x, image);
 
@@ -676,19 +677,15 @@ A compose_normed_elementary(OP op, const A& x) {
         throw std::domain_error("elementary composition requires a finite centre and nonnegative finite radius");
 
     const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
-    const auto finite_ordered = [](const Bounds<F>& b) {
-        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
-               b.lower_raw() <= b.upper_raw();
-    };
     if constexpr (Same<OP, Asin> || Same<OP, Acos>) {
         if (argument_range.lower_raw() < -1 || argument_range.upper_raw() > 1)
             throw std::domain_error("inverse circular composition requires an argument range within [-1,1]");
     }
 
     const Bounds<F> image = op(argument_range);
-    if (!finite_ordered(image))
+    if (!finite_ordered_coefficient(image))
         throw std::domain_error("elementary composition requires a finite ordered scalar image");
-    if (rad == zero_value || !finite_ordered(argument_range))
+    if (rad == zero_value || !finite_ordered_coefficient(argument_range))
         return normed_scalar_image(x, image);
     if constexpr (Same<OP, Asin> || Same<OP, Acos>) {
         if (argument_range.lower_raw() == -1 || argument_range.upper_raw() == 1)

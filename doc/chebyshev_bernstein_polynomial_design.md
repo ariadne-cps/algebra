@@ -3714,3 +3714,38 @@ No native build, benchmark, apply-format, Gitlink or workflow changes.
 Qualify the new commit through CI; remaining audit and maintainer
 format checkpoint precede closure of Algebra. Geometry and F3
 remain suspended.
+
+
+## 2026-12-22 — EOP-103: common certified Horner and lazy coefficient validation
+
+EOP-102 e93e93b passed Windows 51100837508, Sanitizers 51100837734,
+Ubuntu 51100837256, macOS 51100837180 and Coverage 51100837113.
+No Format run returned for that SHA.
+
+Audit the remaining overlap between legacy analytic composition and
+the common elementary normed kernel. Both use the same normalized
+Taylor coefficient semantics, outward majorant, centred displacement
+and Horner polynomial. Share finite/ordered coefficient validation,
+sequential lazy series validation, and the retained-polynomial
+Horner evaluator, parameterized only by omitted order and whether
+sweeping is enabled. Preserve the existing legacy orders 18, 21,
+20, the elementary order 20, and the existing sweep call counts,
+threshold and multiplication order. Keep the existing distinct
+domain, exception and scalar fallback policies. In the legacy
+range series validate each coefficient before requesting successors
+rather than generating the final order through potentially nonfinite
+intermediate coefficients. Preserve the optional engagement repair.
+
+Add 28 lines of DP/MP128 regressions for a finite polynomial series,
+a nonfinite reciprocal series on a zero-crossing range, finite
+and infinite interval validation, exact quadratic evaluation at
+displacement one, and swept/unswept execution and threshold. All
+existing tests, including legacy sweep counts and public dispatch
+oracles, remain intact. No new public API or duplicated numerical
+algorithm. The distinct normalized geometric and exponential tail
+algorithms remain distinct because their analytic bounds and scaling
+are method-specific; do not force them through the fixed-order
+Taylor certificate. No native build, benchmark, apply-format,
+Gitlink or workflow changes. CI qualification and final audit of
+remaining normed contracts precede the maintainer format checkpoint.
+Geometry and F3 remain suspended.

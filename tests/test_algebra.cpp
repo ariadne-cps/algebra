@@ -1251,5 +1251,33 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("certified Taylor coefficient validation and shared Horner", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const F one(1, pr), two(2, pr);
+            const Series<B> square(Sqr{}, B(two));
+            ARIADNE_TESTING_PROVE_CTX(ctx, finite_series_through(square, DegreeType{20u}));
+            const Series<B> reciprocal(Rec{}, B(neg(one), one));
+            ARIADNE_TESTING_PROVE_CTX(ctx, !finite_series_through(reciprocal, DegreeType{20u}));
+            ARIADNE_TESTING_PROVE_CTX(ctx, finite_ordered_coefficient(B(zero_value)));
+            ARIADNE_TESTING_PROVE_CTX(ctx, !finite_ordered_coefficient(B(F::inf(pr))));
+            const P displacement(B(one), two, one);
+            P unswept = displacement.create();
+            evaluate_certified_horner<3u, false>(unswept, displacement, square, 0.0);
+            ARIADNE_TESTING_PROVE_CTX(ctx, unswept.enclosure().lower_raw() == F(9, pr));
+            ARIADNE_TESTING_PROVE_CTX(ctx, unswept.enclosure().upper_raw() == F(9, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, unswept.sweep_calls(), 0u);
+            P swept = displacement.create();
+            evaluate_certified_horner<3u, true>(swept, displacement, square, 0x1p-12);
+            ARIADNE_TESTING_PROVE_CTX(ctx, swept.enclosure().lower_raw() == F(9, pr));
+            ARIADNE_TESTING_PROVE_CTX(ctx, swept.enclosure().upper_raw() == F(9, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, swept.sweep_calls(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, swept.last_sweep_threshold(), 0x1p-12);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
