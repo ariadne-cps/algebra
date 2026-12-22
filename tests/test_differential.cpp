@@ -1774,5 +1774,129 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("jet-valued in-place vector arithmetic preserves uniform characteristics", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using X = Bounds<F>;
+            using D = Differential<X>;
+            using V = Vector<D>;
+            const auto pr = zero_value.precision();
+            const X zero(0, pr);
+            const MultiIndex i0({0u}), i1({1u}), i2({2u});
+            // p = 2+3*u+5*u^2, s = 6+2*u, q = 4-u, r = 2.
+            D p(1u, 2u, zero), s(1u, 2u, zero);
+            D q(1u, 1u, zero), r(1u, 1u, zero);
+            p[i0] = X(2, pr);
+            p[i1] = X(3, pr);
+            p[i2] = X(5, pr);
+            s[i0] = X(6, pr);
+            s[i1] = X(2, pr);
+            q[i0] = X(4, pr);
+            q[i1] = X(-1, pr);
+            r[i0] = X(2, pr);
+            const V high({p, s}), low({q, r});
+            const auto equal = [&](const X& actual, const X& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), pr);
+            };
+            const auto metadata = [&](const V& v, SizeType size, DegreeType degree) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.size(), size);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.argument_size(), 1u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.element_characteristics().degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.zero_element().degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.zero_coefficient().precision(), pr);
+                for (SizeType i = 0u; i != size; ++i) {
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v[i].degree(), degree);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v[i].argument_size(), 1u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v[i].zero_coefficient().precision(), pr);
+                }
+            };
+            const auto coefficients = [&](const V& v, const X& a0, const X& a1, const X& b0, const X& b1) {
+                metadata(v, 2u, DegreeType{1u});
+                equal(v[0u][i0], a0);
+                equal(v[0u][i1], a1);
+                equal(v[1u][i0], b0);
+                equal(v[1u][i1], b1);
+                equal(v[0u][i2], zero);
+                equal(v[1u][i2], zero);
+            };
+
+            V result(high), low_copy(low);
+            // A restricted component cannot independently lower its degree.
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, result[0u] += q);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, result[0u] -= q);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, result[0u] *= q);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, result[0u] /= q);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, result[0u] = low_copy[0u]);
+            metadata(result, 2u, DegreeType{2u});
+            const V& unchanged = result;
+            equal(unchanged[0u][i0], X(2, pr));
+            equal(unchanged[0u][i1], X(3, pr));
+            equal(unchanged[0u][i2], X(5, pr));
+
+            // The higher-degree right operand may be truncated to the
+            // existing component degree, without changing its metadata.
+            low_copy[0u] += p;
+            coefficients(low_copy, X(6, pr), X(2, pr), X(2, pr), zero);
+            low_copy = low;
+            low_copy[0u] -= p;
+            coefficients(low_copy, X(2, pr), X(-4, pr), X(2, pr), zero);
+            low_copy = low;
+            low_copy[0u] *= p;
+            coefficients(low_copy, X(8, pr), X(10, pr), X(2, pr), zero);
+            low_copy = low;
+            low_copy[0u] /= p;
+            coefficients(low_copy, X(2, pr), X(-7, pr) / X(2, pr), X(2, pr), zero);
+
+            // Whole-vector operations must adopt the common result degree.
+            result += low;
+            coefficients(result, X(6, pr), X(2, pr), X(8, pr), X(2, pr));
+            result = high;
+            result -= low;
+            coefficients(result, X(-2, pr), X(4, pr), X(4, pr), X(2, pr));
+            result = high;
+            result *= q;
+            coefficients(result, X(8, pr), X(10, pr), X(24, pr), X(2, pr));
+            result = high;
+            result /= q;
+            coefficients(result, X(1, pr) / X(2, pr), X(7, pr) / X(8, pr),
+                         X(3, pr) / X(2, pr), X(7, pr) / X(8, pr));
+
+            result = low;
+            result *= result[0u];
+            coefficients(result, X(16, pr), X(-8, pr), X(8, pr), X(-2, pr));
+            result = low;
+            result /= result[0u];
+            coefficients(result, X(1, pr), zero, X(1, pr) / X(2, pr), X(1, pr) / X(8, pr));
+
+            V empty_high(0u, 1u, DegreeType{2u}, zero);
+            const V empty_low(0u, 1u, DegreeType{1u}, zero);
+            empty_high += empty_low;
+            metadata(empty_high, 0u, DegreeType{1u});
+            empty_high.set_degree(DegreeType{2u});
+            empty_high -= empty_low;
+            metadata(empty_high, 0u, DegreeType{1u});
+            empty_high.set_degree(DegreeType{2u});
+            empty_high *= q;
+            metadata(empty_high, 0u, DegreeType{1u});
+            empty_high.set_degree(DegreeType{2u});
+            empty_high /= q;
+            metadata(empty_high, 0u, DegreeType{1u});
+
+            const V wrong_size(1u, 1u, DegreeType{1u}, zero);
+            const V wrong_arguments(2u, 2u, DegreeType{1u}, zero);
+            result = high;
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, result += wrong_size);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, result -= wrong_arguments);
+            metadata(result, 2u, DegreeType{2u});
+            equal(unchanged[0u][i2], X(5, pr));
+            metadata(high, 2u, DegreeType{2u});
+            equal(high[0u][i2], X(5, pr));
+            coefficients(low, X(4, pr), X(-1, pr), X(2, pr), zero);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

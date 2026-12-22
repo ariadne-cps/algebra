@@ -3169,3 +3169,40 @@ retained. Native build and new CI pending. No apply-format, dependency
 or workflow changes. Continue the audit of component and vector
 in-place arithmetic, then the remaining normed composition contracts.
 Geometry propagation and F3 remain suspended.
+
+
+## 2026-12-22 — EOP-90: jet-valued in-place vector arithmetic
+
+EOP-89 e685afe passed all five functional workflows: Ubuntu
+51027924891, macOS 51027924967, Coverage 51027924931, Sanitizers
+51027924903 and Windows 51027924948. Format 51027924961 failed
+before the maintainer checkpoint.
+
+Restricted differential component assignment must preserve its
+argument size, degree and comparable coefficient characteristics.
+Explicitly forward restricted-component copy assignment to the
+checked scalar assignment; route jet-valued compound arithmetic
+through the same checked assignment of the computed result. A
+lower-degree right operand cannot independently lower a component's
+degree; a higher-degree operand can be truncated by scalar arithmetic
+to the existing component degree.
+
+For homogeneous whole-vector addition/subtraction and multiplication/
+division by a jet, use the existing out-of-place vector operations
+and replace the complete vector, adopting its result characteristics.
+Explicit restricted-component overloads for scaling preserve the
+source before replacement, including an operand aliased with the
+destination. Empty vectors retain the characteristics of the result.
+No new numerical arithmetic implementation or generic vector changes.
+Other inherited mutation paths remain subject to audit; the historical
+restricted-reference representation is not redesigned here.
+
+DP/MP128 independent polynomial coefficient tests cover all four
+jet-valued compound operators, checked component copy assignment,
+mixed degrees, aliased vector scaling, empty vectors, incompatible
+dimensions, precision and unchanged sources. Prior tests retained;
+inverse edits and complete tree scope checked. No native build or
+benchmark; the extra whole-vector materialization cost is not measured.
+No apply-format, Gitlink or workflow changes. Continue residual
+differential and normed composition audit before closing Algebra.
+Geometry propagation and F3 remain suspended.

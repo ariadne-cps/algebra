@@ -543,18 +543,36 @@ class NonAssignableDifferential
                                  "\n  self=" << *this << "\n  other=" << other << "\n"
                                              << std::flush);
         ARIADNE_PRECONDITION(this->degree() == other.degree());
+        if constexpr (EqualityComparable<CharacteristicsType<X>, CharacteristicsType<X>>) {
+            ARIADNE_PRECONDITION(this->coefficient_characteristics() == other.coefficient_characteristics());
+        }
         this->Differential<X>::operator=(other);
         return *this;
+    }
+    /** @brief Assign another restricted component without changing characteristics. */
+    NonAssignableDifferential<X>& operator=(const NonAssignableDifferential<X>& other) {
+        return *this = static_cast<const Differential<X>&>(other);
     }
     /** @brief Assign the supplied value and return this object. */
     NonAssignableDifferential<X>& operator=(const X& c) {
         this->Differential<X>::operator=(c);
         return *this;
     }
-    /** @brief Add the operand in place. */
+    /** @brief Add a jet in place, preserving the component characteristics. */
     NonAssignableDifferential<X>& operator+=(const Differential<X>& x) {
-        static_cast<Differential<X>&>(*this) += x;
-        return *this;
+        return *this = add(static_cast<const Differential<X>&>(*this), x);
+    }
+    /** @brief Subtract a jet in place, preserving the component characteristics. */
+    NonAssignableDifferential<X>& operator-=(const Differential<X>& x) {
+        return *this = sub(static_cast<const Differential<X>&>(*this), x);
+    }
+    /** @brief Multiply by a jet in place, preserving the component characteristics. */
+    NonAssignableDifferential<X>& operator*=(const Differential<X>& x) {
+        return *this = mul(static_cast<const Differential<X>&>(*this), x);
+    }
+    /** @brief Divide by a jet in place, preserving the component characteristics. */
+    NonAssignableDifferential<X>& operator/=(const Differential<X>& x) {
+        return *this = div(static_cast<const Differential<X>&>(*this), x);
     }
     // FIXME: Operators below should not be necessary
     /** @brief Return the sum or unary positive value. */
@@ -673,6 +691,23 @@ class Vector<Differential<X>>
         ARIADNE_PRECONDITION(this->argument_size() == x.argument_size());
         ARIADNE_PRECONDITION(this->degree() == x.degree());
         this->_ary.set(i, x);
+    }
+
+    /** @brief Add a vector of jets, updating the common characteristics. */
+    friend Vector& operator+=(Vector& v, const Vector& w) { return v = v + w; }
+    /** @brief Subtract a vector of jets, updating the common characteristics. */
+    friend Vector& operator-=(Vector& v, const Vector& w) { return v = v - w; }
+    /** @brief Multiply every component by a jet, updating the common characteristics. */
+    friend Vector& operator*=(Vector& v, const Differential<X>& x) { return v = v * x; }
+    /** @brief Divide every component by a jet, updating the common characteristics. */
+    friend Vector& operator/=(Vector& v, const Differential<X>& x) { return v = v / x; }
+    /** @brief Multiply by a possibly aliased restricted component. */
+    friend Vector& operator*=(Vector& v, const NonAssignableDifferential<X>& x) {
+        return v *= static_cast<const Differential<X>&>(x);
+    }
+    /** @brief Divide by a possibly aliased restricted component. */
+    friend Vector& operator/=(Vector& v, const NonAssignableDifferential<X>& x) {
+        return v /= static_cast<const Differential<X>&>(x);
     }
 
     /** @brief Return the number of elements. */
