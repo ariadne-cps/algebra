@@ -3206,3 +3206,25 @@ benchmark; the extra whole-vector materialization cost is not measured.
 No apply-format, Gitlink or workflow changes. Continue residual
 differential and normed composition audit before closing Algebra.
 Geometry propagation and F3 remain suspended.
+
+
+### EOP-90 follow-up: use the actual pinned Utility concept name
+
+All five EOP-90 functional workflows failed (Windows 51029677884,
+Sanitizers 51029677862, macOS 51029677903, Ubuntu 51029677953,
+Coverage 51029677918); Format 51029677889 failed. The maintainer
+provided the macOS ARM Release compiler diagnostic: undeclared
+EqualityComparable in differential.hpp:546, reached from Bernstein,
+monomial and Chebyshev polynomial translation units.
+
+Verified the actual dependency chain from Algebra: Interval
+d98f53e, Numeric 1b383b6, Foundation 6f8c411 and Utility 245c5fa.
+The pinned utility/uniform_array.hpp declares EqualityComparible
+(with an i), requiring operator== to return bool, and uses that
+same concept for checked UniformArray::set. Use the actual spelling
+in the restricted differential assignment. Do not rename the Utility
+API, add a duplicate concept or weaken the coefficient-characteristics
+check. Exact inverse edit verified; no other production changes,
+no test modifications (all 124 EOP-90 regression lines preserved).
+No native build, apply-format, Gitlink or workflow changes. Require
+the new CI before continuing EOP-91. Geometry and F3 remain suspended.

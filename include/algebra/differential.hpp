@@ -543,7 +543,7 @@ class NonAssignableDifferential
                                  "\n  self=" << *this << "\n  other=" << other << "\n"
                                              << std::flush);
         ARIADNE_PRECONDITION(this->degree() == other.degree());
-        if constexpr (EqualityComparable<CharacteristicsType<X>, CharacteristicsType<X>>) {
+        if constexpr (EqualityComparible<CharacteristicsType<X>, CharacteristicsType<X>>) {
             ARIADNE_PRECONDITION(this->coefficient_characteristics() == other.coefficient_characteristics());
         }
         this->Differential<X>::operator=(other);
