@@ -2024,5 +2024,107 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_PROVE_CTX(ctx, ch.data()[100u] == Rational(7));
         ARIADNE_TESTING_PROVE_CTX(ctx, ch[MultiIndex({DegreeType{100u}})] == Rational(7));
     });
+    suite.add("dense differential coefficient precision and series temporaries", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using X = Bounds<F>;
+            using D = DenseDifferential<X>;
+            const auto pr = zero_value.precision();
+            const X zero(0, pr);
+            const MultiIndex i00({0u, 0u}), i10({1u, 0u}), i01({0u, 1u});
+            const MultiIndex i20({2u, 0u}), i11({1u, 1u}), i02({0u, 2u});
+            const auto equal = [&](const X& actual, const X& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), pr);
+            };
+            const auto metadata = [&](const D& d, DegreeType degree) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.argument_size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.degree(), degree);
+                equal(d.zero_coefficient(), zero);
+                for (SizeType i = 0u; i != d.data().size(); ++i) {
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data()[i].precision(), pr);
+                }
+            };
+            // A nonzero interval prototype supplies characteristics, not values.
+            D p(2u, DegreeType{2u}, X(2, 3, pr));
+            metadata(p, DegreeType{2u});
+            for (SizeType i = 0u; i != p.data().size(); ++i) {
+                equal(p.data()[i], zero);
+            }
+            p[i00] = X(2, pr);
+            p[i10] = X(3, pr);
+            p[i01] = X(1, pr);
+            p[i20] = X(5, pr);
+            p[i11] = X(7, pr);
+            p[i02] = X(11, pr);
+            const D& source = p;
+            const D low = reduce(source, DegreeType{1u});
+            metadata(low, DegreeType{1u});
+            equal(low[i00], X(2, pr));
+            equal(low[i10], X(3, pr));
+            equal(low[i01], X(1, pr));
+            const D negative = -source;
+            metadata(negative, DegreeType{2u});
+            equal(negative[i20], X(-5, pr));
+            equal(negative[i11], X(-7, pr));
+            const D sum = source + low;
+            const D difference = source - low;
+            const D product = source * low;
+            for (const D& d: {sum, difference, product}) {
+                metadata(d, DegreeType{1u});
+            }
+            equal(sum[i00], X(4, pr));
+            equal(sum[i10], X(6, pr));
+            equal(sum[i01], X(2, pr));
+            equal(difference[i00], zero);
+            equal(difference[i10], zero);
+            equal(difference[i01], zero);
+            equal(product[i00], X(4, pr));
+            equal(product[i10], X(12, pr));
+            equal(product[i01], X(4, pr));
+
+            // Independent quadratic oracle, including all Horner coefficients.
+            const Series<X> square(Sqr{}, X(2, pr));
+            const D composed = compose(square, source);
+            metadata(composed, DegreeType{2u});
+            equal(composed[i00], X(4, pr));
+            equal(composed[i10], X(12, pr));
+            equal(composed[i01], X(4, pr));
+            equal(composed[i20], X(29, pr));
+            equal(composed[i11], X(34, pr));
+            equal(composed[i02], X(45, pr));
+            const D reciprocal = rec(low);
+            metadata(reciprocal, DegreeType{1u});
+            equal(reciprocal[i00], X(0.5_x, pr));
+            equal(reciprocal[i10], X(-0.75_x, pr));
+            equal(reciprocal[i01], X(-0.25_x, pr));
+
+            const D variable = D::variable(2u, DegreeType{2u}, X(2, 3, pr), 1u);
+            const D constant = D::constant(2u, DegreeType{2u}, X(2, 3, pr));
+            metadata(variable, DegreeType{2u});
+            metadata(constant, DegreeType{2u});
+            equal(variable[i00], X(2, 3, pr));
+            equal(variable[i01], X(1, pr));
+            equal(variable[i10], zero);
+            equal(variable[i02], zero);
+            equal(constant[i00], X(2, 3, pr));
+            equal(constant[i01], zero);
+            D assigned(source);
+            assigned = X(2, 3, pr);
+            const D& ca = assigned;
+            metadata(ca, DegreeType{2u});
+            equal(ca[i00], X(2, 3, pr));
+            for (SizeType i = 1u; i != ca.data().size(); ++i) {
+                equal(ca.data()[i], zero);
+            }
+            metadata(source, DegreeType{2u});
+            equal(source[i00], X(2, pr));
+            equal(source[i20], X(5, pr));
+            equal(source[i11], X(7, pr));
+            equal(source[i02], X(11, pr));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

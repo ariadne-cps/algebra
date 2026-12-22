@@ -3343,3 +3343,41 @@ workflow change. Precision-parametric dense coefficients,
 zero-argument arithmetic, gradient/derivative/evaluation
 contracts and remaining normed paths are still open. Geometry
 and F3 remain suspended.
+
+
+## 2026-12-22 — EOP-94: coefficient prototypes in dense differential arithmetic
+
+At candidate preparation EOP-93 ee73ca7 had macOS 51070374315,
+Ubuntu 51070374260, Sanitizers 51070374451 and Windows 51070374208
+successful; Coverage 51070374234 still running. Require the complete
+functional gate before publication; no Format run returned.
+
+The dense implementation constructed zero-filled outputs and Horner
+temporaries through X(0), which is unsuitable for coefficient types
+requiring explicit precision. Add an explicit coefficient prototype
+constructor (zero-fill, not value-fill) and a zero_coefficient accessor,
+using the existing create_zero helper. Preserve the legacy constructor
+for coefficient types constructible from zero. Use the prototype in
+constant and variable factories, negation, truncation, binary add/sub/mul
+results and the existing lazy Series composition kernel. Binary results
+derive their coefficient prototype from the operation on the input zeros;
+Horner retains the inner jet prototype, as in the sparse path. Scalar
+assignment uses the destination zero for the higher coefficients.
+No duplicate numerical algorithm or sparse wrapper.
+
+DP and MP128 regressions cover nonzero interval prototype zero-fill,
+coefficient precision throughout storage, mixed degrees, negation,
+sum/difference/product, independent exact quadratic composition and
+reciprocal oracles, constant and variable factories, scalar assignment
+and input preservation. Prior Rational and other tests retained; inverse
+edits checked. This qualifies only the tested same-precision scalar
+dense paths once CI succeeds. Mixed-precision coefficient mutation,
+raw pointer construction, vector factories, differentiation/evaluation,
+zero-argument arithmetic and remaining normed contracts remain open.
+No native build, benchmark, apply-format, Gitlink or workflow changes.
+Geometry and F3 remain suspended.
+
+
+Publication gate: EOP-93 Coverage 51070374234 completed successfully
+on both Linux and macOS. All five functional workflows now passed.
+Publish the EOP-94 candidate without changing its source or test blobs.

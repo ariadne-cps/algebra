@@ -68,6 +68,10 @@ class DenseDifferential {
     DenseDifferential();
     /// The constant zero of degree \a d in \a a arguments.
     DenseDifferential(SizeType a, DegreeType d);
+    /** @brief Construct a zero jet with the coefficient characteristics of the prototype. */
+    DenseDifferential(SizeType a, DegreeType d, const X& prototype);
+    /** @brief Return a zero with the stored coefficient characteristics. */
+    X zero_coefficient() const { return create_zero(this->value()); }
     /// A taylor variable of degree \a d in \a arguments, with values given by the Array based at \a ptr.
     template<class XX>
     DenseDifferential(SizeType a, DegreeType d, const XX* ptr);
@@ -369,9 +373,10 @@ DenseDifferential<X>::DenseDifferential(const DenseDifferential<XX>& x)
 template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::operator=(const X& c) {
+    const X zero = this->zero_coefficient();
     this->_data[0] = c;
     for (SizeType i = 1; i != this->_data.size(); ++i) {
-        this->_data[i] = 0;
+        this->_data[i] = zero;
     }
     return *this;
 }
@@ -491,7 +496,7 @@ DenseDifferential<X>
 template<class X>
 DenseDifferential<X>
     neg(const DenseDifferential<X>& x) {
-    DenseDifferential<X> y(x.argument_size(), x.degree());
+    DenseDifferential<X> y(x.argument_size(), x.degree(), x.zero_coefficient());
     for (SizeType n = 0; n < y.data().size(); ++n) {
         y.data()[n] = -x.data()[n];
     }
@@ -513,7 +518,7 @@ template<class X>
 DenseDifferential<X>
     add(const DenseDifferential<X>& x, const DenseDifferential<X>& y) {
     assert(x.argument_size() == y.argument_size());
-    DenseDifferential<X> z(x.argument_size(), std::min(x.degree(), y.degree()));
+    DenseDifferential<X> z(x.argument_size(), std::min(x.degree(), y.degree()), add(x.zero_coefficient(), y.zero_coefficient()));
     for (SizeType n = 0; n < z.data().size(); ++n) {
         z.data()[n] = x.data()[n] + y.data()[n];
     }
@@ -525,7 +530,7 @@ template<class X>
 DenseDifferential<X>
     sub(const DenseDifferential<X>& x, const DenseDifferential<X>& y) {
     assert(x.argument_size() == y.argument_size());
-    DenseDifferential<X> z(x.argument_size(), std::min(x.degree(), y.degree()));
+    DenseDifferential<X> z(x.argument_size(), std::min(x.degree(), y.degree()), sub(x.zero_coefficient(), y.zero_coefficient()));
     for (SizeType n = 0; n < z.data().size(); ++n) {
         z.data()[n] = x.data()[n] - y.data()[n];
     }
@@ -537,7 +542,7 @@ template<class X>
 DenseDifferential<X>
     mul(const DenseDifferential<X>& x, const DenseDifferential<X>& y) {
     assert(x.argument_size() == y.argument_size());
-    DenseDifferential<X> z(x.argument_size(), std::min(x.degree(), y.degree()));
+    DenseDifferential<X> z(x.argument_size(), std::min(x.degree(), y.degree()), mul(x.zero_coefficient(), y.zero_coefficient()));
     acc(z, x, y);
     return z;
 }
@@ -675,13 +680,18 @@ DenseDifferential<X>::DenseDifferential()
 
 template<class X>
 DenseDifferential<X>::DenseDifferential(SizeType a, DegreeType d)
-    : _argument_size(a), _degree(d), _data(DenseDifferentialDetail::checked_storage_size<X>(a, d), X(0)) {
+    : DenseDifferential(a, d, X(0)) {
+}
+
+template<class X>
+DenseDifferential<X>::DenseDifferential(SizeType a, DegreeType d, const X& prototype)
+    : _argument_size(a), _degree(d), _data(DenseDifferentialDetail::checked_storage_size<X>(a, d), create_zero(prototype)) {
 }
 
 template<class X>
 DenseDifferential<X>
     DenseDifferential<X>::constant(SizeType as, DegreeType d, const X& c) {
-    DenseDifferential<X> r(as, d);
+    DenseDifferential<X> r(as, d, c);
     r._data[0] = c;
     return r;
 }
@@ -690,10 +700,12 @@ template<class X>
 DenseDifferential<X>
     DenseDifferential<X>::variable(SizeType as, DegreeType d, const X& x, SizeType i) {
     ARIADNE_PRECONDITION(i < as);
-    DenseDifferential<X> r(as, d);
+    DenseDifferential<X> r(as, d, x);
     r._data[0] = x;
     if (d != 0u) {
-        r._data[1 + i] = 1;
+        X one = r.zero_coefficient();
+        one = 1;
+        r._data[1 + i] = one;
     }
     return r;
 }
@@ -869,12 +881,13 @@ Void compute_composition(DenseDifferential<X>& z,
     SizeType as = x.argument_size();
     DegreeType d = z.degree();
 
+    const X zero = x.zero_coefficient();
     DenseDifferential<X> w = x;
-    w.value() = 0;
-    DenseDifferential<X> t(as, d);
+    w.value() = zero;
+    DenseDifferential<X> t(as, d, zero);
     t.value() = y[d];
     for (SizeType n = 1; n <= d; ++n) {
-        DenseDifferential<X> u(as, d);
+        DenseDifferential<X> u(as, d, zero);
         acc(u, t, w);
         t = u;
         t += y[static_cast<DegreeType>(d - n)];
@@ -887,7 +900,7 @@ Void compute_composition(DenseDifferential<X>& z,
 template<class X>
 DenseDifferential<X>
     compose(const Series<X>& y, const DenseDifferential<X>& x) {
-    DenseDifferential<X> z(x.argument_size(), x.degree());
+    DenseDifferential<X> z(x.argument_size(), x.degree(), x.zero_coefficient());
     compute_composition(z, y, x);
     return z;
 }
@@ -897,7 +910,7 @@ template<class X>
 DenseDifferential<X>
     reduce(const DenseDifferential<X>& x, const DegreeType& d) {
     ARIADNE_PRECONDITION(x.degree() >= d);
-    DenseDifferential<X> r(x.argument_size(), d);
+    DenseDifferential<X> r(x.argument_size(), d, x.zero_coefficient());
     for (SizeType i = 0u; i != r.data().size(); ++i) {
         r.data()[i] = x.data()[i];
     }
