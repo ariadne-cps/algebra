@@ -64,7 +64,7 @@ using ValidatedAlgebraInterfaceStub = AlgebraInterfaceStub<ValidatedNumber>;
 // the selected point, while average/radius describe the full argument range.
 // It exercises the actual normed composition dispatch without depending on
 // TaylorModel (which is defined in the downstream Function repository).
-template<class F>
+template<class F, bool positive_radius = false>
 class PointwiseNormedProbe {
     using B = Bounds<F>;
     B _value;
@@ -85,7 +85,13 @@ class PointwiseNormedProbe {
     const F& average() const { return _centre; }
     const F& value() const { return _centre; }
     B range() const { return B(sub(down, _centre, _radius), add(up, _centre, _radius)); }
-    const F& radius() const { return _radius; }
+    auto radius() const {
+        if constexpr (positive_radius) {
+            return Positive<UpperBound<F>>(UpperBound<F>(_radius));
+        } else {
+            return _radius;
+        }
+    }
     const F& tolerance() const { return _tolerance; }
     const B& enclosure() const { return _value; }
     Nat sweep_calls() const { return _sweep_calls; }
@@ -1323,6 +1329,34 @@ int main(int argc, char** argv) {
                 ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Log{}, argument));
                 ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Sqrt{}, argument));
                 ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Exp{}, argument));
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
+    suite.add("normed composition accepts a positive wrapped radius", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F, true>;
+            const auto pr = zero_value.precision();
+            const F one(1, pr), half(0.5_x, pr), two(2, pr);
+            const P argument(B(two), two, half);
+            static_assert(std::is_same_v<std::remove_cvref_t<decltype(cast_exact(argument.radius()))>, Positive<F>>);
+            const auto verify = [&](auto op, const P& input, const B& point) {
+                const B actual = NormedAlgebraOperations<P>::apply(op, input).enclosure();
+                const B expected = op(point);
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+            };
+            verify(Rec{}, argument, B(two));
+            verify(Log{}, argument, B(two));
+            verify(Exp{}, argument, B(two));
+            verify(Sqrt{}, argument, B(two));
+
+            // Touching zero forces the scalar range fallback for sqrt.
+            // Test both endpoints as well as the centre of [0,2].
+            for (const F& point: {zero_value, one, two}) {
+                const P boundary(B(point), one, one);
+                verify(Sqrt{}, boundary, B(point));
             }
         };
         check(FloatDP(0, dp));

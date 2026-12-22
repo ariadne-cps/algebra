@@ -28,6 +28,7 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 #include "algebra/operations.hpp"
@@ -349,7 +350,7 @@ std::optional<std::pair<Nat, F>> normed_geometric_tail(const F& rho, F tolerance
 // budget cannot attain the hint. Retain the scalar centre and enclose
 // the difference to every value of the full argument range.
 template<class OP, class A, class F>
-A normed_geometric_range(OP op, const A& x, const F& avg, const F& rad) {
+A normed_geometric_range(OP op, const A& x, const F& avg, const std::type_identity_t<F>& rad) {
     using X = typename A::NumericType;
     const Bounds<F> centre(avg);
     const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));

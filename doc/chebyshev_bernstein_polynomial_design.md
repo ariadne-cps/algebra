@@ -3945,3 +3945,19 @@ DP and MP128 tests compare coefficients against the closed-form flows
 for autonomous parameterized and time-dependent parameterized
 fields. They also cover maximum-degree rejection, jet degree capping,
 and empty-state dimensions and precision. No dependency pins changed.
+
+### 2026-12-22 — preserve generic positive-radius compatibility
+
+Function's downstream explicit instantiations of NormedAlgebraOperations for
+TaylorModel exposed a template deduction regression after the Geometry/Algebra
+upgrade. cast_exact(average()) is a raw Float, whereas cast_exact(radius())
+is Positive<Float>. The newly introduced normed_geometric_range helper deduced
+F from both arguments, unlike the pre-refactoring implementation. The local
+PointwiseNormedProbe previously returned raw F for both and missed this case.
+Deduce F solely from the average using std::type_identity_t<F> for the radius;
+the lossless base conversion preserves the radius and directed endpoints.
+Keep the original probe scenarios, including invalid negative raw radii, and
+add DP/MP positive-upper-bound radius probes for reciprocal, logarithm,
+exponential and square root (including the touching-zero range fallback).
+No change to the recurrence, interval formulas, domain checks or Function
+contract. No local compilation or apply-format; CI qualification pending.
