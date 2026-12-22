@@ -391,78 +391,59 @@ Bool DenseDifferential<X>::operator!=(const DenseDifferential<X>& other) const {
     return !(*this == other);
 }
 
-/** @brief Evaluate at the supplied argument. */
-template<class X>
-X evaluate(const DenseDifferential<X>& y, const Vector<X>& x) {
-    // std::cerr<<ARIADNE_PRETTY_FUNCTION<<std::endl;
-    ARIADNE_ASSERT(y.argument_size() == x.size());
-    // std::cerr << "y=" << y << std::endl;
-    // std::cerr << "x=" << x << std::endl;
-    DegreeType d = y.degree();
-    SizeType ms = x.size();
-    ARIADNE_ASSERT(d >= 1);
+namespace DenseDifferentialDetail {
 
-    X zero = x.zero_element();
-    X one = zero;
+/** @brief Evaluate normalized coefficients with precomputed powers of the arguments. */
+template<class X, class Y>
+Y evaluate_coefficients(const DenseDifferential<X>& y, const Vector<Y>& x) {
+    ARIADNE_PRECONDITION(y.argument_size() == x.size());
+    const SizeType ms = x.size();
+    const SizeType d = y.degree();
+    const Y zero = x.zero_element();
+    Y one = zero;
     one += 1;
+    if (ms == 0u || d == 0u) {
+        one *= y.value();
+        return one;
+    }
 
-    // Use inefficient brute-force approach with lots of storage...
-    Array<Array<X> > val(ms, Array<X>(d + 1));
-    for (SizeType j = 0; j != ms; ++j) {
+    Array<Array<Y>> val(ms, Array<Y>(d + 1u, zero));
+    for (SizeType j = 0u; j != ms; ++j) {
         val[j][0] = one;
         val[j][1] = x[j];
-        for (SizeType k = 2; k <= d; ++k) {
-            val[j][k] = val[j][k - 1] * x[j];
+        for (SizeType k = 2u; k <= d; ++k) {
+            val[j][k] = val[j][k - 1u] * x[j];
         }
     }
 
-    X r(zero);
-    for (MultiIndex j(ms); j.degree() <= d; ++j) {
-        X t = one;
-        for (SizeType k = 0; k != ms; ++k) {
-            t = t * val[k][j[k]];
+    Y r = zero;
+    MultiIndex a(ms);
+    for (SizeType i = 0u; i != y.data().size(); ++i) {
+        Y t = one;
+        for (SizeType k = 0u; k != ms; ++k) {
+            t = t * val[k][a[k]];
         }
-        t *= y[j];
+        t *= y.data()[i];
         r += t;
+        if (i + 1u != y.data().size()) {
+            ++a;
+        }
     }
     return r;
 }
 
+} // namespace DenseDifferentialDetail
+
 /** @brief Evaluate at the supplied argument. */
+template<class X>
+X evaluate(const DenseDifferential<X>& y, const Vector<X>& x) {
+    return DenseDifferentialDetail::evaluate_coefficients(y, x);
+}
+
+/** @brief Evaluate at the supplied argument with a different coefficient type. */
 template<class X, class Y>
 Y evaluate(const DenseDifferential<X>& y, const Vector<Y>& x) {
-    // std::cerr<<ARIADNE_PRETTY_FUNCTION<<std::endl;
-    ARIADNE_ASSERT(y.argument_size() == x.size());
-    // std::cerr << "y=" << y << std::endl;
-    // std::cerr << "x=" << x << std::endl;
-    DegreeType d = y.degree();
-    SizeType ms = x.size();
-    ARIADNE_ASSERT(d >= 1);
-
-    Y zero = x.zero_element();
-    Y one = zero;
-    one += 1;
-
-    // Use inefficient brute-force approach with lots of storage...
-    Array<Array<Y> > val(ms, Array<Y>(d + 1));
-    for (SizeType j = 0; j != ms; ++j) {
-        val[j][0] = one;
-        val[j][1] = x[j];
-        for (SizeType k = 2; k <= d; ++k) {
-            val[j][k] = val[j][k - 1] * x[j];
-        }
-    }
-
-    Y r(zero);
-    for (MultiIndex j(ms); j.degree() <= d; ++j) {
-        Y t = one;
-        for (SizeType k = 0; k != ms; ++k) {
-            t = t * val[k][j[k]];
-        }
-        t *= y[j];
-        r += t;
-    }
-    return r;
+    return DenseDifferentialDetail::evaluate_coefficients(y, x);
 }
 
 /** @brief Return the minimum of the operands. */
@@ -517,7 +498,7 @@ DenseDifferential<X>
 template<class X>
 DenseDifferential<X>
     add(const DenseDifferential<X>& x, const DenseDifferential<X>& y) {
-    assert(x.argument_size() == y.argument_size());
+    ARIADNE_PRECONDITION(x.argument_size() == y.argument_size());
     DenseDifferential<X> z(x.argument_size(), std::min(x.degree(), y.degree()), add(x.zero_coefficient(), y.zero_coefficient()));
     for (SizeType n = 0; n < z.data().size(); ++n) {
         z.data()[n] = x.data()[n] + y.data()[n];
@@ -529,7 +510,7 @@ DenseDifferential<X>
 template<class X>
 DenseDifferential<X>
     sub(const DenseDifferential<X>& x, const DenseDifferential<X>& y) {
-    assert(x.argument_size() == y.argument_size());
+    ARIADNE_PRECONDITION(x.argument_size() == y.argument_size());
     DenseDifferential<X> z(x.argument_size(), std::min(x.degree(), y.degree()), sub(x.zero_coefficient(), y.zero_coefficient()));
     for (SizeType n = 0; n < z.data().size(); ++n) {
         z.data()[n] = x.data()[n] - y.data()[n];
@@ -541,7 +522,7 @@ DenseDifferential<X>
 template<class X>
 DenseDifferential<X>
     mul(const DenseDifferential<X>& x, const DenseDifferential<X>& y) {
-    assert(x.argument_size() == y.argument_size());
+    ARIADNE_PRECONDITION(x.argument_size() == y.argument_size());
     DenseDifferential<X> z(x.argument_size(), std::min(x.degree(), y.degree()), mul(x.zero_coefficient(), y.zero_coefficient()));
     acc(z, x, y);
     return z;
@@ -825,12 +806,28 @@ Bool operator<(const DenseDifferential<X>& x1, const DenseDifferential<X>& x2) {
 template<class X>
 DenseDifferential<X>&
     acc(DenseDifferential<X>& r, const DenseDifferential<X>& x1, const DenseDifferential<X>& x2) {
-    ARIADNE_ASSERT(r.argument_size() == x1.argument_size());
-    ARIADNE_ASSERT(r.argument_size() == x2.argument_size());
-    for (MultiIndex i1(x1.argument_size()); i1.degree() <= std::min(r.degree(), x1.degree()); ++i1) {
-        for (MultiIndex i2(x2.argument_size()); i2.degree() <= std::min(x2.degree(), DegreeType(r.degree() - i1.degree())); ++i2) {
-            MultiIndex i0 = i1 + i2;
-            r[i0] += x1[i1] * x2[i2];
+    ARIADNE_PRECONDITION(r.argument_size() == x1.argument_size());
+    ARIADNE_PRECONDITION(r.argument_size() == x2.argument_size());
+    const SizeType as = r.argument_size();
+    if (as == 0u) {
+        r.value() += x1.value() * x2.value();
+        return r;
+    }
+    const SizeType n1 = compute_polynomial_data_size(1u, as, std::min(r.degree(), x1.degree()));
+    MultiIndex i1(as);
+    for (SizeType j1 = 0u; j1 != n1; ++j1) {
+        const DegreeType d2 = std::min(x2.degree(), static_cast<DegreeType>(r.degree() - i1.degree()));
+        const SizeType n2 = compute_polynomial_data_size(1u, as, d2);
+        MultiIndex i2(as);
+        for (SizeType j2 = 0u; j2 != n2; ++j2) {
+            const MultiIndex i0 = i1 + i2;
+            r[i0] += x1.data()[j1] * x2.data()[j2];
+            if (j2 + 1u != n2) {
+                ++i2;
+            }
+        }
+        if (j1 + 1u != n1) {
+            ++i1;
         }
     }
     return r;
@@ -883,6 +880,12 @@ Void compute_composition(DenseDifferential<X>& z,
     SizeType as = x.argument_size();
     DegreeType d = z.degree();
 
+    if (as == 0u || d == 0u) {
+        DenseDifferential<X> t(as, d, x.zero_coefficient());
+        t.value() = y[0u];
+        z = t;
+        return;
+    }
     const X zero = x.zero_coefficient();
     DenseDifferential<X> w = x;
     w.value() = zero;
@@ -980,9 +983,10 @@ OutputStream&
     //  return os << "DenseDifferential<X>( argument_size=" << x.argument_size() << ", degree=" << x.degree() << ", data=" << x.data() << ")";
     // os << "DenseDifferential<X>(";
     os << "D(" << x.argument_size() << "," << x.degree() << ")";
-    DegreeType degree = 0;
-    for (MultiIndex i(x.argument_size()); i.degree() <= x.degree(); ++i) {
-        if (i.degree() == 0) {
+    DegreeType degree = 0u;
+    MultiIndex i(x.argument_size());
+    for (SizeType k = 0u; k != x.data().size(); ++k) {
+        if (k == 0u) {
             os << '[';
         } else if (i.degree() == degree) {
             os << ',';
@@ -990,7 +994,10 @@ OutputStream&
             degree = i.degree();
             os << ';';
         }
-        os << x[i];
+        os << x.data()[k];
+        if (k + 1u != x.data().size()) {
+            ++i;
+        }
     }
     os << ']';
     // os << ")";

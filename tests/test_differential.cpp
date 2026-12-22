@@ -2236,5 +2236,95 @@ int main(int argc, char** argv) {
         const DenseDifferential<Rational> maximal(1u, std::numeric_limits<DegreeType>::max());
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)antiderivative(maximal, 0u));
     });
+    suite.add("dense evaluation and zero-argument arithmetic", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class X>(const X& zero) {
+            using D = DenseDifferential<X>;
+            const auto number = [&](Int n) {
+                X result = zero;
+                result = n;
+                return result;
+            };
+            const auto equal = [&](const X& actual, const X& expected) {
+                if constexpr (Same<X, Rational>) {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, actual == expected);
+                } else {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), zero.precision());
+                }
+            };
+            const MultiIndex i00({0u, 0u}), i10({1u, 0u}), i01({0u, 1u});
+            const MultiIndex i20({2u, 0u}), i11({1u, 1u}), i02({0u, 2u});
+            D f(2u, DegreeType{2u}, zero);
+            f[i00] = number(2);
+            f[i10] = number(3);
+            f[i01] = number(1);
+            f[i20] = number(5);
+            f[i11] = number(7);
+            f[i02] = number(11);
+            const Vector<X> point({number(2), number(-1)});
+            // 2+6-1+20-14+11 = 24.
+            equal(evaluate(f, point), number(24));
+            equal(evaluate<X, X>(f, point), number(24));
+            const Vector<X> origin(2u, zero);
+            equal(evaluate(f, origin), number(2));
+            const D constant = D::constant(2u, DegreeType{0u}, number(7));
+            equal(evaluate(constant, point), number(7));
+            const Vector<X> empty(0u, zero);
+            const Vector<X> wrong(1u, zero);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)evaluate(f, wrong));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)evaluate(constant, empty));
+
+            const D a = D::constant(0u, DegreeType{4u}, number(2));
+            const D b = D::constant(0u, DegreeType{2u}, number(3));
+            const MultiIndex scalar(0u);
+            equal(evaluate(a, empty), number(2));
+            equal(a[scalar], number(2));
+            const D sum = a + b;
+            const D difference = a - b;
+            const D product = a * b;
+            const D quotient = a / a;
+            for (const D& d: {sum, difference, product}) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.argument_size(), 0u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.degree(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data().size(), 1u);
+                equal(d.zero_coefficient(), zero);
+            }
+            equal(sum.value(), number(5));
+            equal(difference.value(), number(-1));
+            equal(product.value(), number(6));
+            equal(quotient.value(), number(1));
+            D accumulated = D::constant(0u, DegreeType{3u}, number(5));
+            acc(accumulated, a, b);
+            equal(accumulated.value(), number(11));
+            const Series<X> square(Sqr{}, number(2));
+            const D composed = compose(square, a);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, composed.degree(), 4u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, composed.data().size(), 1u);
+            equal(composed.value(), number(4));
+            const D zero_degree = D::constant(2u, DegreeType{0u}, number(2));
+            equal(compose(square, zero_degree).value(), number(4));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(f + a));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(f - a));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)(f * a));
+            std::ostringstream stream;
+            stream << a;
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, stream.str().substr(0u, 7u), std::string("D(0,4)["));
+            equal(a.value(), number(2));
+            equal(b.value(), number(3));
+            equal(evaluate(f, point), number(24));
+        };
+        check(Rational(0));
+        check(FloatDPBounds(0, dp));
+        check(FloatMPBounds(0, MultiplePrecision(128u)));
+
+        // Distinct coefficient and argument types, with exact rational oracle.
+        DenseDifferential<Integer> p(1u, DegreeType{2u});
+        p[MultiIndex({0u})] = Integer(1);
+        p[MultiIndex({1u})] = Integer(2);
+        p[MultiIndex({2u})] = Integer(3);
+        const Vector<Rational> point(1u, Rational(1) / Rational(2));
+        ARIADNE_TESTING_PROVE_CTX(ctx, evaluate(p, point) == Rational(11) / Rational(4));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

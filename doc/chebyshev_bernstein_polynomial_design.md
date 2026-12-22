@@ -3420,3 +3420,37 @@ Publication gate: EOP-94 Windows 51073744337 and Coverage
 51073744431 completed successfully. All five functional workflows
 now passed. Publish the EOP-95 candidate without changing its source
 or regression test blobs.
+
+
+## 2026-12-22 — EOP-96: dense evaluation and zero-argument arithmetic
+
+EOP-95 886f159 passed macOS 51074923156, Windows 51074923206,
+Ubuntu 51074923116, Coverage 51074923136 and Sanitizers 51074923137.
+No Format run returned for that SHA.
+
+Consolidate the two public evaluation overloads in one implementation
+using the existing precomputed-power algorithm and normalized Taylor
+coefficients. Construct the power table with the argument coefficient
+prototype, validate dimensions before evaluating, and handle degree zero
+or zero arguments without stepping an empty multi-index. Enumerate
+the known dense coefficient count without incrementing beyond the
+last term. Multiplication accumulation now handles zero arguments
+directly and bounds both graded loops by their checked coefficient
+counts, including the maximum-degree termination case. Add/sub/mul
+dimension mismatches use checked preconditions. For degree-zero or
+zero-argument Series composition only the constant series coefficient
+is required; retain the inner coefficient prototype and requested
+degree. Printing uses the same finite storage traversal without
+incrementing empty or final indices.
+
+Add 90 lines of Rational, DP and MP128 tests with exact independent
+evaluation and arithmetic oracles, both public evaluation overloads,
+degree-zero and zero-argument evaluation, binary arithmetic, accumulation,
+composition, printing and invalid dimensions. Also instantiate the
+heterogeneous Integer-coefficient/Rational-argument evaluation path
+with an exact rational oracle. All old tests retained; inverse edits
+checked. No native build or benchmark; CI must qualify the changes.
+The bounded convolution loops recompute counts, so performance is not
+claimed. Aliased product accumulation, vector factories, mixed precision
+mutation and the remaining normed contracts remain open. No apply-format,
+Gitlink or workflow changes; Geometry and F3 remain suspended.
