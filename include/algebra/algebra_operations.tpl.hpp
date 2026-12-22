@@ -538,189 +538,46 @@ A NormedAlgebraOperations<A>::apply(Exp, const A& x) {
     return z;
 }
 
-template<class A>
-A NormedAlgebraOperations<A>::apply(Tan, const A& x) {
-    constexpr DegreeType order = 20u;
-    const auto avg = cast_exact(x.average());
-    const auto rad = cast_exact(x.radius());
-    using F = std::remove_cvref_t<decltype(avg)>;
-    const F zero_value(0, avg.precision());
-    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value)
-        throw std::domain_error("tan composition requires a finite centre and nonnegative finite radius");
+namespace {
 
-    const Bounds<F> centre(avg);
-    const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
-    // Numeric's interval tangent uses the certified critical-sector
-    // mask. A pole, an unresolved reduction or an unbounded scalar
-    // result cannot provide a finite analytic composition certificate.
-    const Bounds<F> image = tan(argument_range);
-    const auto finite_ordered = [](const Bounds<F>& b) {
-        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
-               b.lower_raw() <= b.upper_raw();
-    };
-    if (!finite_ordered(image))
-        throw std::domain_error("tan composition requires a certified finite pole-free range");
-
-    // In particular, do not request high derivatives at a singleton
-    // arbitrarily close to a pole.
-    const auto fallback = [&]() -> A {
-        A result = x.create();
-        result += image;
-        return result;
-    };
-    if (rad == zero_value)
-        return fallback();
-
-    // On a single pole-free branch the Taylor coefficient recurrence
-    // follows t'=1+t^2. The interval coefficient of order 20 encloses
-    // the normalized derivative on the complete segment from the centre.
-    const Series<Bounds<F>> range_series(Tan{}, argument_range);
-    const auto& coefficient = range_series[order];
-    if (!finite_ordered(coefficient))
-        return fallback();
-    const auto error = certified_taylor_majorant(mag(coefficient).raw(),
-                                                mag(argument_range - centre).raw(), order,
-                                                std::optional<F>(mag(image).raw()));
-    if (!error)
-        return fallback();
-
-    const Series<Bounds<F>> centre_series(Tan{}, centre);
-    for (DegreeType k = 0u; k < order; ++k) {
-        if (!finite_ordered(centre_series[k]))
-            return fallback();
-    }
-    const A displacement = x - avg;
+/** @brief Return a constant enclosure of the certified scalar image. */
+template<class A, class F>
+A normed_scalar_image(const A& x, const Bounds<F>& image) {
     A result = x.create();
-    result += centre_series[order - 1u];
-    for (DegreeType k = order - 1u; k != 0u; --k)
-        result = centre_series[k - 1u] + displacement * result;
-    result += result.create_ball(Error<F>(*error));
+    result += image;
     return result;
 }
 
-template<class A>
-A NormedAlgebraOperations<A>::apply(Tanh, const A& x) {
-    constexpr DegreeType order = 20u;
-    const auto avg = cast_exact(x.average());
-    const auto rad = cast_exact(x.radius());
-    using F = std::remove_cvref_t<decltype(avg)>;
-    const auto pr = avg.precision();
-    const F zero_value(0, pr), one(1, pr);
-    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value)
-        throw std::domain_error("tanh composition requires a finite centre and nonnegative finite radius");
-
-    const Bounds<F> centre(avg);
-    const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
-    const Bounds<F> image = tanh(argument_range);
-    const auto finite_ordered = [](const Bounds<F>& b) {
-        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
-               b.lower_raw() <= b.upper_raw();
-    };
-    if (!finite_ordered(image))
-        throw std::domain_error("tanh composition requires a finite scalar enclosure");
-
-    const auto fallback = [&]() -> A {
-        A result = x.create();
-        result += image;
-        return result;
-    };
-    // A singleton needs only the scalar kernel. Once the whole image
-    // fits in the final representable interval next to +/-1, a Taylor
-    // polynomial cannot improve the scalar range at this precision.
-    const F below_one = next(down, one);
-    if (rad == zero_value || !finite_ordered(argument_range) ||
-        image.lower_raw() >= below_one || image.upper_raw() <= neg(below_one))
-        return fallback();
-
-    // The existing series recurrence follows t'=1-t^2. The normalized
-    // derivative is enclosed on the full argument range; unlike the
-    // exponential quotient, this construction has no growing exp(2*x)
-    // intermediate and needs no proof of separation of a model denominator.
-    const Series<Bounds<F>> range_series(Tanh{}, argument_range);
-    const auto& coefficient = range_series[order];
-    if (!finite_ordered(coefficient))
-        return fallback();
-    const F width = sub(up, image.upper_raw(), image.lower_raw());
-    // The width comparison is a usefulness heuristic only. Both the
-    // Taylor remainder and the constant image are valid certificates.
-    const auto error = certified_taylor_majorant(mag(coefficient).raw(),
-                                                mag(argument_range - centre).raw(), order,
-                                                std::optional<F>(width));
-    if (!error)
-        return fallback();
-
-    const Series<Bounds<F>> centre_series(Tanh{}, centre);
-    for (DegreeType k = 0u; k < order; ++k) {
-        if (!finite_ordered(centre_series[k]))
-            return fallback();
-    }
-    const A displacement = x - avg;
-    A result = x.create();
-    result += centre_series[order - 1u];
-    for (DegreeType k = order - 1u; k != 0u; --k)
-        result = centre_series[k - 1u] + displacement * result;
-    result += result.create_ball(Error<F>(*error));
-    return result;
-}
-
-/** @brief Compose a supported elementary function with a certified Taylor remainder.
- *  @details The first omitted normalized derivative is enclosed on the
- *  full normed range. A singleton, a closed inverse-circular endpoint
- *  or an uninformative/unrepresentable derivative certificate uses
- *  the validated scalar image instead.
+/** @brief Shared fixed-order Taylor composition after the domain checks.
+ *  @details The callers select the scalar image, any special endpoint
+ *  or saturation fallback, and the usefulness cutoff. This kernel
+ *  validates each lazy coefficient before requesting the next one.
  */
-template<class OP, class A>
-A compose_normed_elementary(OP op, const A& x) {
+template<class OP, class A, class F>
+A normed_taylor_or_image(OP op, const A& x, const F& avg,
+                       const Bounds<F>& argument_range, const Bounds<F>& image,
+                       const F& cutoff) {
     constexpr DegreeType order = 20u;
-    const auto avg = cast_exact(x.average());
-    const auto rad = cast_exact(x.radius());
-    using F = std::remove_cvref_t<decltype(avg)>;
-    const auto pr = avg.precision();
-    const F zero_value(0, pr);
-    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value)
-        throw std::domain_error("elementary composition requires a finite centre and nonnegative finite radius");
-
-    const Bounds<F> centre(avg);
-    const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
+    const F zero_value(0, avg.precision());
+    const auto fallback = [&]() { return normed_scalar_image(x, image); };
     const auto finite_ordered = [](const Bounds<F>& b) {
         return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
                b.lower_raw() <= b.upper_raw();
     };
-    if constexpr (Same<OP, Asin> || Same<OP, Acos>) {
-        if (argument_range.lower_raw() < -1 || argument_range.upper_raw() > 1)
-            throw std::domain_error("inverse circular composition requires an argument range within [-1,1]");
-    }
-
-    const Bounds<F> image = op(argument_range);
-    if (!finite_ordered(image))
-        throw std::domain_error("elementary composition requires a finite ordered scalar image");
-    const auto fallback = [&]() -> A {
-        A result = x.create();
-        result += image;
-        return result;
-    };
-    if (rad == zero_value || !finite_ordered(argument_range))
+    if (!finite_ordered(argument_range) || cutoff == zero_value)
         return fallback();
-    if constexpr (Same<OP, Asin> || Same<OP, Acos>) {
-        if (argument_range.lower_raw() == -1 || argument_range.upper_raw() == 1)
-            return fallback();
-    }
-
-    const F width = sub(up, image.upper_raw(), image.lower_raw());
+    const Bounds<F> centre(avg);
     const F rho = mag(argument_range - centre).raw();
-    if (width == zero_value || !is_finite(rho))
+    if (!is_finite(rho))
         return fallback();
 
     const Series<Bounds<F>> range_series(op, argument_range);
-    // Inspect coefficients as they are generated. Do not feed a
-    // nonfinite derivative enclosure into subsequent recurrences.
-    for (DegreeType k = 1u; k <= order; ++k) {
+    for (DegreeType k = 0u; k <= order; ++k) {
         if (!finite_ordered(range_series[k]))
             return fallback();
     }
-
     const auto error = certified_taylor_majorant(mag(range_series[order]).raw(), rho, order,
-                                                std::optional<F>(width));
+                                                std::optional<F>(cutoff));
     if (!error)
         return fallback();
 
@@ -736,6 +593,110 @@ A compose_normed_elementary(OP op, const A& x) {
         result = centre_series[k - 1u] + displacement * result;
     result += result.create_ball(Error<F>(*error));
     return result;
+}
+
+} // namespace
+
+template<class A>
+A NormedAlgebraOperations<A>::apply(Tan, const A& x) {
+    const auto avg = cast_exact(x.average());
+    const auto rad = cast_exact(x.radius());
+    using F = std::remove_cvref_t<decltype(avg)>;
+    const F zero_value(0, avg.precision());
+    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value)
+        throw std::domain_error("tan composition requires a finite centre and nonnegative finite radius");
+
+    const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
+    // Numeric's interval tangent uses the certified critical-sector
+    // mask. A pole, an unresolved reduction or an unbounded scalar
+    // result cannot provide a finite analytic composition certificate.
+    const Bounds<F> image = tan(argument_range);
+    const auto finite_ordered = [](const Bounds<F>& b) {
+        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
+               b.lower_raw() <= b.upper_raw();
+    };
+    if (!finite_ordered(image))
+        throw std::domain_error("tan composition requires a certified finite pole-free range");
+
+    // In particular, do not request high derivatives at a singleton
+    // arbitrarily close to a pole.
+    if (rad == zero_value)
+        return normed_scalar_image(x, image);
+
+    // Retain the tangent-specific magnitude cutoff on the pole-free image.
+    return normed_taylor_or_image(Tan{}, x, avg, argument_range, image, F(mag(image).raw()));
+}
+
+template<class A>
+A NormedAlgebraOperations<A>::apply(Tanh, const A& x) {
+    const auto avg = cast_exact(x.average());
+    const auto rad = cast_exact(x.radius());
+    using F = std::remove_cvref_t<decltype(avg)>;
+    const auto pr = avg.precision();
+    const F zero_value(0, pr), one(1, pr);
+    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value)
+        throw std::domain_error("tanh composition requires a finite centre and nonnegative finite radius");
+
+    const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
+    const Bounds<F> image = tanh(argument_range);
+    const auto finite_ordered = [](const Bounds<F>& b) {
+        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
+               b.lower_raw() <= b.upper_raw();
+    };
+    if (!finite_ordered(image))
+        throw std::domain_error("tanh composition requires a finite scalar enclosure");
+
+    // A singleton needs only the scalar kernel. Once the whole image
+    // fits in the final representable interval next to +/-1, a Taylor
+    // polynomial cannot improve the scalar range at this precision.
+    const F below_one = next(down, one);
+    if (rad == zero_value || !finite_ordered(argument_range) ||
+        image.lower_raw() >= below_one || image.upper_raw() <= neg(below_one))
+        return normed_scalar_image(x, image);
+
+    // Preserve the width-based usefulness criterion and the saturation shortcut above.
+    const F width = sub(up, image.upper_raw(), image.lower_raw());
+    return normed_taylor_or_image(Tanh{}, x, avg, argument_range, image, width);
+}
+
+/** @brief Compose a supported elementary function with a certified Taylor remainder.
+ *  @details The first omitted normalized derivative is enclosed on the
+ *  full normed range. A singleton, a closed inverse-circular endpoint
+ *  or an uninformative/unrepresentable derivative certificate uses
+ *  the validated scalar image instead.
+ */
+template<class OP, class A>
+A compose_normed_elementary(OP op, const A& x) {
+    const auto avg = cast_exact(x.average());
+    const auto rad = cast_exact(x.radius());
+    using F = std::remove_cvref_t<decltype(avg)>;
+    const auto pr = avg.precision();
+    const F zero_value(0, pr);
+    if (!is_finite(avg) || !is_finite(rad) || rad < zero_value)
+        throw std::domain_error("elementary composition requires a finite centre and nonnegative finite radius");
+
+    const Bounds<F> argument_range(sub(down, avg, rad), add(up, avg, rad));
+    const auto finite_ordered = [](const Bounds<F>& b) {
+        return is_finite(b.lower_raw()) && is_finite(b.upper_raw()) &&
+               b.lower_raw() <= b.upper_raw();
+    };
+    if constexpr (Same<OP, Asin> || Same<OP, Acos>) {
+        if (argument_range.lower_raw() < -1 || argument_range.upper_raw() > 1)
+            throw std::domain_error("inverse circular composition requires an argument range within [-1,1]");
+    }
+
+    const Bounds<F> image = op(argument_range);
+    if (!finite_ordered(image))
+        throw std::domain_error("elementary composition requires a finite ordered scalar image");
+    if (rad == zero_value || !finite_ordered(argument_range))
+        return normed_scalar_image(x, image);
+    if constexpr (Same<OP, Asin> || Same<OP, Acos>) {
+        if (argument_range.lower_raw() == -1 || argument_range.upper_raw() == 1)
+            return normed_scalar_image(x, image);
+    }
+
+    const F width = sub(up, image.upper_raw(), image.lower_raw());
+    return normed_taylor_or_image(op, x, avg, argument_range, image, width);
 }
 
 // Expand about the actual average, not a multiple of pi: the remainder

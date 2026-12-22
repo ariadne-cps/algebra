@@ -3685,3 +3685,32 @@ The reported crash is a production-code defect, not an incorrect
 test oracle. Publish the repair separately before EOP-102; rebase
 that prepared candidate onto the corrected majorant, not the old
 blob. No local build or apply-format. Qualification remains pending.
+
+
+## 2026-12-22 — EOP-102: shared normed Taylor composition and scalar fallback
+
+EOP-101 follow-up fc6ed9b CI at preparation: Windows 51099772223: in_progress/pending; macOS 51099772184: completed/success; Ubuntu 51099772346: completed/success; Sanitizers 51099772123: completed/success; Coverage 51099772308: completed/success.
+Publication and qualification remain distinct, per maintainer instruction.
+
+Rebase the previously prepared EOP-102 source increment onto the
+actual corrected EOP-101 follow-up, using an exact replacement of
+the Tan/Tanh/elementary region only. Verify the optional engagement
+guards from the follow-up are preserved and that the inverse edit
+recovers the corrected parent. Share the complete fixed-order
+Taylor/Horner and scalar-image fallback algorithm across Tan, Tanh
+and the elementary operations, not just the remainder calculation.
+Keep the caller-specific domain checks, singleton and saturation
+shortcuts, closed inverse-circular endpoints and cutoff criteria.
+Check each lazy series coefficient before requesting the next.
+Reduce production source by 1560 bytes relative to the corrected
+parent (normalized line endings).
+
+Add 40 lines of direct DP/MP128 kernel regressions: exact quadratic
+pointwise oracle with positive cutoff, zero-cutoff scalar fallback
+at every selected point, positive but unattainable cutoff for
+Tanh and preservation of the input probe. Retain the previous
+public dispatch regressions and explicit absent-cutoff tests.
+No native build, benchmark, apply-format, Gitlink or workflow changes.
+Qualify the new commit through CI; remaining audit and maintainer
+format checkpoint precede closure of Algebra. Geometry and F3
+remain suspended.

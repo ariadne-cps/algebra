@@ -1211,5 +1211,45 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(FloatDP(1, dp),
                                        FloatDP(0x1p60_x, dp), DegreeType{20u}).has_value());
     });
+    suite.add("shared normed Taylor kernel exact polynomial and scalar fallback", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const F one(1, pr), two(2, pr);
+            const F radius(0.5_x, pr);
+            const B argument_range(sub(down, two, radius), add(up, two, radius));
+            const B image = sqr(argument_range);
+            for (const F& point: {argument_range.lower_raw(), two, argument_range.upper_raw()}) {
+                const P argument(B(point), two, radius);
+                // With a positive cutoff the quadratic has zero omitted
+                // coefficient and must retain the exact pointwise polynomial.
+                const B exact = normed_taylor_or_image(Sqr{}, argument, two, argument_range,
+                                                       image, one).enclosure();
+                const F expected = mul(near, point, point);
+                ARIADNE_TESTING_PROVE_CTX(ctx, exact.lower_raw() == expected);
+                ARIADNE_TESTING_PROVE_CTX(ctx, exact.upper_raw() == expected);
+                // A zero usefulness cutoff forces the constant image,
+                // independent of the selected point in the full range.
+                const B fallback = normed_taylor_or_image(Sqr{}, argument, two, argument_range,
+                                                          image, zero_value).enclosure();
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(image, fallback));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(fallback, image));
+                ARIADNE_TESTING_PROVE_CTX(ctx, argument.enclosure().lower_raw() == point);
+                ARIADNE_TESTING_PROVE_CTX(ctx, argument.enclosure().upper_raw() == point);
+            }
+            // A positive but unattainable cutoff must also choose
+            // the scalar image, not drop the nonzero remainder.
+            const B tanh_range(neg(two), two);
+            const B tanh_image = tanh(tanh_range);
+            const P wide(B(zero_value), zero_value, two);
+            const B fallback = normed_taylor_or_image(Tanh{}, wide, zero_value, tanh_range,
+                                                      tanh_image, F(0x1p-100_x, pr)).enclosure();
+            ARIADNE_TESTING_PROVE_CTX(ctx, refines(tanh_image, fallback));
+            ARIADNE_TESTING_PROVE_CTX(ctx, refines(fallback, tanh_image));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
