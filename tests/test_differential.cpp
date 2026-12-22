@@ -2598,5 +2598,58 @@ int main(int argc, char** argv) {
         coefficients(cp, hi, 2, 3, 5);
         coefficients(cq, lo, 4, -1, 0);
     });
+    suite.add("dense pointer construction preserves storage characteristics", [](Ariadne::Testing::Context& ctx) {
+        using X = FloatMPBounds;
+        using D = DenseDifferential<X>;
+        const MultiplePrecision hi(128u), lo(64u);
+        const X hz(0, hi), lz(0, lo);
+        const Rational third = Rational(1) / Rational(3);
+        const X high_third(third, hi), low_third(third, lo);
+        const X mixed[] = {X(2, lo), high_third, X(-5, hi)};
+        const auto metadata = [&](const D& d, MultiplePrecision pr) {
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.degree(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data().size(), 3u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data().element_characteristics(), pr);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.zero_coefficient().precision(), pr);
+            for (SizeType i = 0u; i != d.data().size(); ++i) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data()[i].precision(), pr);
+            }
+        };
+        const D inferred(1u, DegreeType{2u}, mixed);
+        metadata(inferred, lo);
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(X(2, lo), inferred.data()[0u]));
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(high_third, inferred.data()[1u]));
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(inferred.data()[1u], low_third));
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(X(-5, lo), inferred.data()[2u]));
+        const D explicit_hi(1u, DegreeType{2u}, mixed, hz);
+        metadata(explicit_hi, hi);
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(high_third, explicit_hi.data()[1u]));
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(explicit_hi.data()[1u], high_third));
+        const int integers[] = {2, 3, -5};
+        const D explicit_lo(1u, DegreeType{2u}, integers, lz);
+        metadata(explicit_lo, lo);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            const X expected(integers[i], lo);
+            ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, explicit_lo.data()[i]));
+            ARIADNE_TESTING_PROVE_CTX(ctx, refines(explicit_lo.data()[i], expected));
+        }
+        const DenseDifferential<Rational> exact(1u, DegreeType{2u}, integers);
+        for (SizeType i = 0u; i != 3u; ++i) {
+            ARIADNE_TESTING_PROVE_CTX(ctx, exact.data()[i] == Rational(integers[i]));
+        }
+        const D constant(0u, DegreeType{4u}, mixed, hz);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, constant.data().size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, constant.value().precision(), hi);
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(constant.value(), X(2, hi)));
+        const X* missing = nullptr;
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)D(1u, DegreeType{2u}, missing));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)D(1u, DegreeType{2u}, missing, hz));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)D(std::numeric_limits<SizeType>::max(), DegreeType{1u}, mixed));
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, mixed[0u].precision(), lo);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, mixed[1u].precision(), hi);
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(mixed[1u], high_third));
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(high_third, mixed[1u]));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

@@ -95,6 +95,9 @@ class DenseDifferential {
     /// A taylor variable of degree \a d in \a arguments, with values given by the Array based at \a ptr.
     template<class XX>
     DenseDifferential(SizeType a, DegreeType d, const XX* ptr);
+    /** @brief Copy normalized coefficients with explicit destination characteristics. */
+    template<class XX>
+    DenseDifferential(SizeType a, DegreeType d, const XX* ptr, const X& prototype);
     /// A taylor variable of degree \a d in \a arguments, with values given by the Array based at \a ptr.
     template<class XX>
     DenseDifferential(const DenseDifferential<XX>& x);
@@ -393,15 +396,46 @@ X storage_coefficient(const Vector<X>& storage, const X& value) {
     return value;
 }
 
+/** @brief Populate storage while preserving the chosen coefficient characteristics. */
+template<class X, class XX>
+void copy_pointer_coefficients(Vector<X>& storage, const XX* ptr) {
+    ARIADNE_PRECONDITION(ptr != nullptr);
+    for (SizeType i = 0u; i != storage.size(); ++i) {
+        X coefficient = storage.zero_element();
+        coefficient = ptr[i];
+        storage.set(i, storage_coefficient(storage, coefficient));
+    }
+}
+
+/** @brief Infer pointer storage characteristics without default-constructing a parametric coefficient. */
+template<class X, class XX>
+Vector<X> pointer_storage(SizeType count, const XX* ptr) {
+    ARIADNE_PRECONDITION(ptr != nullptr);
+    if constexpr (Constructible<X, const XX&>) {
+        Vector<X> storage(count, X(ptr[0]));
+        copy_pointer_coefficients(storage, ptr);
+        return storage;
+    } else {
+        Vector<X> storage(count);
+        copy_pointer_coefficients(storage, ptr);
+        return storage;
+    }
+}
+
 } // namespace DenseDifferentialDetail
 
 template<class X>
 template<class XX>
 DenseDifferential<X>::DenseDifferential(SizeType a, DegreeType d, const XX* ptr)
-    : _argument_size(a), _degree(d), _data(DenseDifferentialDetail::checked_storage_size<X>(a, d)) {
-    for (SizeType i = 0; i != this->_data.size(); ++i) {
-        this->_data[i] = ptr[i];
-    }
+    : _argument_size(a), _degree(d),
+      _data(DenseDifferentialDetail::pointer_storage<X>(DenseDifferentialDetail::checked_storage_size<X>(a, d), ptr)) {
+}
+
+template<class X>
+template<class XX>
+DenseDifferential<X>::DenseDifferential(SizeType a, DegreeType d, const XX* ptr, const X& prototype)
+    : DenseDifferential(a, d, prototype) {
+    DenseDifferentialDetail::copy_pointer_coefficients(this->_data, ptr);
 }
 
 template<class X>

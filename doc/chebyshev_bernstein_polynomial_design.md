@@ -3582,3 +3582,42 @@ explicit methods, not a general invariant guarantee under arbitrary
 external mutation. No native build or benchmark; CI must qualify it.
 No apply-format, Gitlink or workflow changes. Remaining dense mutation
 audit and normed composition audit open. Geometry and F3 suspended.
+
+
+## 2026-12-22 — EOP-100: dense pointer construction
+
+At candidate preparation EOP-99 e3acb94 had macOS 51089137842,
+Ubuntu 51089137639, Sanitizers 51089137611 and Windows 51089137470
+successful; Coverage 51089137411 still running (macOS succeeded,
+Linux at dependency setup). Require all five before publication.
+
+The legacy pointer constructor allocated default coefficient storage
+and then assigned each source coefficient directly. For parametric
+coefficients this can require an unavailable default characteristic or
+leave the coefficient precision inconsistent with the storage metadata.
+Infer characteristics from the first source coefficient where the
+destination type is constructible from it; otherwise retain the
+historical default-characteristics construction. Add an overload
+accepting an explicit destination coefficient prototype, including
+for exact integer input to parametric validated coefficients. Both
+paths share one copy loop, using the existing EOP-99 storage conversion
+helper and Vector::set. Null pointers are rejected before dereferencing;
+checked coefficient and byte counts remain in the allocation path.
+The caller still supplies a valid readable array of the required
+length; a raw pointer cannot communicate its extent.
+
+Add 53 lines of regressions for MP64/MP128 inference and explicit
+prototypes, mixed precision outward conversion of one third, exact
+integer input to Bounds and Rational, zero-argument constants, null
+pointers, overflowing dimensions and unchanged inputs. Inverse edits
+and complete tree scope checked. No native build or benchmark.
+The explicit prototype overload is additive; existing pointer API
+retained. Do not privatize public fields or change reference return
+types without a compatibility decision. Arbitrary external mutation
+through these legacy interfaces and generic dense vector component
+references remains outside the guaranteed invariant. Normed audit
+still open. No apply-format, Gitlink or workflow changes; Geometry
+and F3 suspended.
+
+
+Publication decision: the maintainer explicitly requested publication despite the pending EOP-99 Ubuntu Coverage job 51089137411 (dependency setup). Four other functional workflows and macOS Coverage succeeded. This overrides only the sequencing requirement, not the qualification requirement. EOP-100 is published, not yet CI-qualified. Preserve candidate source and regression blobs.
