@@ -1986,5 +1986,43 @@ int main(int argc, char** argv) {
         equal(source[i11], X(7));
         equal(source[i02], X(11));
     });
+    suite.add("dense differential checked combinatorial storage and index bounds", [](Ariadne::Testing::Context& ctx) {
+        using D = DenseDifferential<Rational>;
+        const SizeType limit = std::numeric_limits<SizeType>::max();
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, compute_polynomial_data_size(1u, 2u, DegreeType{2u}), 6u);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, compute_polynomial_data_size(3u, 2u, DegreeType{2u}), 18u);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, compute_polynomial_data_size(1u, 0u, DegreeType{100u}), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, compute_polynomial_data_size(1u, 1u, DegreeType{100u}), 101u);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, compute_polynomial_data_size(1u, 2u, DegreeType{100u}), 5151u);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, compute_polynomial_data_size(0u, limit, DegreeType{1u}), 0u);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)compute_polynomial_data_size(1u, limit, DegreeType{1u}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)compute_polynomial_data_size(limit, 1u, DegreeType{1u}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)compute_polynomial_data_size(1u, 100u, DegreeType{100u}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)D(limit - 1u, DegreeType{1u}));
+
+        // The narrow total degree of this index wraps to zero.
+        const MultiIndex wrapped({std::numeric_limits<DegreeType>::max(), DegreeType{1u}});
+        D p(2u, DegreeType{2u});
+        const D& cp = p;
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)p[wrapped]);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)cp[wrapped]);
+
+        // Verify ranks against independently enumerated graded order
+        // for three variables, not just the two-variable quadratic.
+        D q(3u, DegreeType{5u});
+        for (SizeType i = 0u; i != q.data().size(); ++i) {
+            q.data()[i] = Rational(i);
+        }
+        const D& cq = q;
+        MultiIndex a(3u);
+        for (SizeType i = 0u; i != q.data().size(); ++i, ++a) {
+            ARIADNE_TESTING_PROVE_CTX(ctx, cq[a] == Rational(i));
+        }
+        D high(1u, DegreeType{100u});
+        high[MultiIndex({DegreeType{100u}})] = Rational(7);
+        const D& ch = high;
+        ARIADNE_TESTING_PROVE_CTX(ctx, ch.data()[100u] == Rational(7));
+        ARIADNE_TESTING_PROVE_CTX(ctx, ch[MultiIndex({DegreeType{100u}})] == Rational(7));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

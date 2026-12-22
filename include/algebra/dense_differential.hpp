@@ -28,15 +28,16 @@
 #ifndef ARIADNE_DENSE_DIFFERENTIAL_HPP
 #define ARIADNE_DENSE_DIFFERENTIAL_HPP
 
+#include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <limits>
+#include <numeric>
+#include <stdexcept>
 
 #include "algebra/matrix.hpp"
 #include "algebra/multi_index.hpp"
 #include "algebra/series.hpp"
 #include "algebra/vector.hpp"
-#include "numeric/int.hpp"
 #include "numeric/numeric.hpp"
 #include "utility/array.hpp"
 #include "utility/macros.hpp"
@@ -268,28 +269,60 @@ OutputStream& operator<<(OutputStream& os, const DenseDifferential<X>& x);
 // template<class X> DenseDifferential<X>& acc(DenseDifferential<X>& r, const DenseDifferential<X>& x, const DenseDifferential<X>& y);
 // template<class X> DenseDifferential<X>& acc(DenseDifferential<X>& r, const X& c, const DenseDifferential<X>& x);
 
-/** @brief Compute the polynomial data size. */
-inline SizeType compute_polynomial_data_size(SizeType rs, SizeType as, DegreeType d) {
-    return rs * static_cast<SizeType>(Ariadne::bin(static_cast<std::uint64_t>(d + as), static_cast<std::uint64_t>(as)));
+namespace DenseDifferentialDetail {
+
+/** @brief Add storage sizes without unsigned wraparound. */
+inline SizeType checked_add(SizeType a, SizeType b) {
+    if (b > std::numeric_limits<SizeType>::max() - a) {
+        throw std::overflow_error("dense differential size addition overflow");
+    }
+    return a + b;
 }
 
-namespace DenseDifferentialDetail {
+/** @brief Multiply storage sizes without unsigned wraparound. */
+inline SizeType checked_mul(SizeType a, SizeType b) {
+    if (a != 0u && b > std::numeric_limits<SizeType>::max() / a) {
+        throw std::overflow_error("dense differential size multiplication overflow");
+    }
+    return a * b;
+}
+
+/** @brief Compute a binomial coefficient representable as a storage size.
+ *  @details Cancel the divisor before multiplying. The remaining
+ *  divisor divides the preceding binomial coefficient exactly.
+ */
+inline SizeType checked_binomial(SizeType n, SizeType k) {
+    ARIADNE_PRECONDITION(k <= n);
+    k = std::min(k, n - k);
+    SizeType result = 1u;
+    for (SizeType i = 1u; i <= k; ++i) {
+        const SizeType numerator = n - k + i;
+        const SizeType common = std::gcd(numerator, i);
+        result = checked_mul(result / (i / common), numerator / common);
+    }
+    return result;
+}
 
 /** @brief Rank a multi-index in the graded order used by MultiIndex::operator++. */
 inline SizeType coefficient_position(const MultiIndex& a, SizeType as, DegreeType degree) {
     ARIADNE_PRECONDITION(a.number_of_variables() == as);
-    ARIADNE_PRECONDITION(a.degree() <= degree);
-    SizeType remaining = a.degree();
+    // MultiIndex::degree() itself accumulates in DegreeType. Check
+    // the true total before it can wrap in that narrower type.
+    SizeType remaining = 0u;
+    for (SizeType i = 0u; i < as; ++i) {
+        ARIADNE_PRECONDITION(a[i] <= static_cast<SizeType>(degree) - remaining);
+        remaining += a[i];
+    }
     if (remaining == 0u) {
         return 0u;
     }
     // Count lower total degrees, then preceding choices of each exponent.
-    SizeType result = static_cast<SizeType>(Ariadne::bin(static_cast<std::uint64_t>(remaining + as - 1u), static_cast<std::uint64_t>(as)));
+    SizeType result = checked_binomial(checked_add(as, remaining - 1u), as);
     for (SizeType i = 0u; i + 1u < as; ++i) {
         remaining -= a[i];
         const SizeType trailing = as - i - 1u;
         if (remaining != 0u) {
-            result += static_cast<SizeType>(Ariadne::bin(static_cast<std::uint64_t>(remaining + trailing - 1u), static_cast<std::uint64_t>(trailing)));
+            result = checked_add(result, checked_binomial(checked_add(trailing, remaining - 1u), trailing));
         }
     }
     return result;
@@ -297,10 +330,31 @@ inline SizeType coefficient_position(const MultiIndex& a, SizeType as, DegreeTyp
 
 } // namespace DenseDifferentialDetail
 
+/** @brief Compute the polynomial data size, rejecting unrepresentable counts. */
+inline SizeType compute_polynomial_data_size(SizeType rs, SizeType as, DegreeType d) {
+    if (rs == 0u) {
+        return 0u;
+    }
+    using namespace DenseDifferentialDetail;
+    return checked_mul(rs, checked_binomial(checked_add(as, d), as));
+}
+
+namespace DenseDifferentialDetail {
+
+/** @brief Check the coefficient count and byte size before allocation. */
+template<class X>
+SizeType checked_storage_size(SizeType as, DegreeType d) {
+    const SizeType count = compute_polynomial_data_size(1u, as, d);
+    (void)checked_mul(count, sizeof(X));
+    return count;
+}
+
+} // namespace DenseDifferentialDetail
+
 template<class X>
 template<class XX>
 DenseDifferential<X>::DenseDifferential(SizeType a, DegreeType d, const XX* ptr)
-    : _argument_size(a), _degree(d), _data(compute_polynomial_data_size(1, a, d)) {
+    : _argument_size(a), _degree(d), _data(DenseDifferentialDetail::checked_storage_size<X>(a, d)) {
     for (SizeType i = 0; i != this->_data.size(); ++i) {
         this->_data[i] = ptr[i];
     }
@@ -621,7 +675,7 @@ DenseDifferential<X>::DenseDifferential()
 
 template<class X>
 DenseDifferential<X>::DenseDifferential(SizeType a, DegreeType d)
-    : _argument_size(a), _degree(d), _data(compute_polynomial_data_size(1, a, d), X(0)) {
+    : _argument_size(a), _degree(d), _data(DenseDifferentialDetail::checked_storage_size<X>(a, d), X(0)) {
 }
 
 template<class X>

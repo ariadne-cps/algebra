@@ -3305,3 +3305,41 @@ Horner coefficient index (d-n) to DegreeType. These avoid depending
 on platform typedef equivalence and implicit narrowing; no changes
 to the candidate test blob or mathematical oracles. The inherited
 large-degree binomial/storage limits are still outside this increment.
+
+
+## 2026-12-22 — EOP-93: checked dense coefficient counts and ranks
+
+EOP-92 7d72b78 passed Ubuntu 51067389520, macOS 51067389510,
+Sanitizers 51067389635, Coverage 51067389569 and Windows
+51067389423. No Format run returned for this SHA.
+
+The pinned Numeric bin(uint64_t,uint64_t) requires n<63 and
+multiplies before division. Its domain is insufficient even for
+a small univariate degree-100 storage. Dense storage additionally
+multiplies result count and allocator byte size without checked
+arithmetic. MultiIndex::degree accumulates in uint16_t, so a
+malformed large index can wrap to an apparently admissible degree.
+
+Use one dense-local checked size/rank binomial kernel: symmetry,
+gcd cancellation of each numerator/divisor pair, exact division of
+the preceding coefficient, then checked multiplication. After
+cancellation the remaining divisor divides the preceding binomial
+coefficient since it is coprime to the remaining numerator.
+Check addition and result-size multiplication, including byte size
+before both allocating constructors. A zero result count returns
+zero without computing a coefficient count. Validate the actual
+index degree against the jet bound before narrow accumulation.
+This intentionally replaces EOP-92's use of the limited Numeric
+bin API for storage sizing, without modifying Numeric or Utility.
+It does not guarantee allocation success for representable counts.
+
+Add Rational regressions for exact counts including degree 100,
+overflow in dimensions, result count, binomial and allocation
+bytes, wrapped index rejection through const and mutable access,
+and independent enumeration of every rank in a three-variable
+degree-five jet. Prior tests retained; inverse edits checked.
+No native build, performance claim, apply-format, Gitlink or
+workflow change. Precision-parametric dense coefficients,
+zero-argument arithmetic, gradient/derivative/evaluation
+contracts and remaining normed paths are still open. Geometry
+and F3 remain suspended.
