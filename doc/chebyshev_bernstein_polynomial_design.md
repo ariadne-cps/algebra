@@ -3138,3 +3138,34 @@ analytic overflow and the remaining vector assignment/degree contracts
 still require targeted inspection and tests. Preserve the explicitly
 tested degree-zero outer multivariate composition rejection from EOP-86.
 No Gitlink, workflow, Geometry or F3 change.
+
+
+## 2026-12-22 — EOP-89: differential vector expression assignment
+
+EOP-88 2f29e9d passed all five functional workflows: macOS
+51026584373, Ubuntu 51026584375, Sanitizers 51026584435, Coverage
+51026584371 and Windows 51026584637. Format 51026584398 failed
+before the maintainer checkpoint.
+
+Vector<Differential<X>>::operator=(VectorExpression) resized the
+destination before evaluating the source and assigned the components
+through the unrestricted scalar base, retaining the old UniformArray
+characteristics. A source subrange of the destination could also read
+destroyed elements after shrinking. Materialize a complete replacement
+using the source characteristics before moving its UniformArray into
+the destination. Initialize the expression constructor's storage before
+assigning components so exceptions do not leave unconstructed elements
+for the destructor. Check the degree in set() and use the pinned
+UniformArray::set contract for replacement. Keep the existing empty
+expression rejection; no change to explicit empty-vector construction.
+The materialization adds allocation/copy cost; no performance claim.
+
+New DP/MP128 independent coefficient regressions cover changing the
+argument size, degree and result size, sparse components, self-aliasing
+subrange assignment, rejection of wrong-degree set and empty expression
+assignment, compatible replacement and source preservation. Exact
+inverse edits and candidate tree scope were checked. Existing tests
+retained. Native build and new CI pending. No apply-format, dependency
+or workflow changes. Continue the audit of component and vector
+in-place arithmetic, then the remaining normed composition contracts.
+Geometry propagation and F3 remain suspended.

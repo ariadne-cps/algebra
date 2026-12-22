@@ -1706,5 +1706,73 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("differential vector expression assignment preserves source characteristics", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using X = Bounds<F>;
+            using D = Differential<X>;
+            using V = Vector<D>;
+            const auto pr = zero_value.precision();
+            const X zero(0, pr);
+            const MultiIndex i00({0u, 0u}), i10({1u, 0u}), i02({0u, 2u});
+            D first(2u, 2u, zero), second(2u, 2u, zero), sparse(2u, 2u, zero);
+            first[i00] = X(2, 3, pr);
+            first[i10] = X(4, pr);
+            first[i02] = X(5, pr);
+            second[i00] = X(-7, pr);
+            second[i02] = X(9, pr);
+            const V source({first, second, sparse});
+            V target(1u, 1u, DegreeType{1u}, zero);
+            target = source[Range(0u, 3u)];
+            const auto equal = [&](const X& actual, const X& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), pr);
+            };
+            const auto metadata = [&](const V& v, SizeType size) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.size(), size);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.argument_size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.degree(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.element_characteristics().degree(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.zero_element().argument_size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.zero_element().degree(), 2u);
+                for (SizeType i = 0; i != size; ++i) {
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v[i].argument_size(), 2u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v[i].degree(), 2u);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v[i].zero_coefficient().precision(), pr);
+                }
+            };
+            metadata(target, 3u);
+            const V& view = target;
+            equal(view[0u][i00], X(2, 3, pr));
+            equal(view[0u][i10], X(4, pr));
+            equal(view[0u][i02], X(5, pr));
+            equal(view[1u][i00], X(-7, pr));
+            equal(view[1u][i02], X(9, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, view[2u].expansion().size(), 0u);
+
+            // The source range aliases the destination and includes an
+            // element which a premature resize would destroy.
+            target = view[Range(1u, 3u)];
+            metadata(target, 2u);
+            equal(view[0u][i00], X(-7, pr));
+            equal(view[0u][i02], X(9, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, view[1u].expansion().size(), 0u);
+            const D wrong_degree(2u, 1u, zero);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, target.set(0u, wrong_degree));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, target = view[Range(0u, 0u)]);
+            metadata(target, 2u);
+            equal(view[0u][i00], X(-7, pr));
+            equal(view[0u][i02], X(9, pr));
+            target.set(1u, first);
+            equal(view[1u][i00], X(2, 3, pr));
+            equal(view[1u][i02], X(5, pr));
+            metadata(source, 3u);
+            equal(source[0u][i00], X(2, 3, pr));
+            equal(source[1u][i02], X(9, pr));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, source[2u].expansion().size(), 0u);
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

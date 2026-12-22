@@ -671,7 +671,8 @@ class Vector<Differential<X>>
     Void set(SizeType i, const Differential<X>& x) {
         ARIADNE_PRECONDITION(i < this->size());
         ARIADNE_PRECONDITION(this->argument_size() == x.argument_size());
-        this->_ary[i] = x;
+        ARIADNE_PRECONDITION(this->degree() == x.degree());
+        this->_ary.set(i, x);
     }
 
     /** @brief Return the number of elements. */
@@ -809,20 +810,19 @@ Vector<Differential<X>>::Vector(SizeType n, const G& g, PRS... prs)
 template<class X>
 template<class E>
 Vector<Differential<X>>::Vector(const VectorExpression<E>& ve)
-    : _ary(ve().size(), _checked_element_characteristics(ve), Uninitialised()) {
+    : _ary(ve().size(), _checked_element_characteristics(ve)) {
     for (SizeType i = 0; i != _ary.size(); ++i) {
-        new (&static_cast<Differential<X>&>(_ary[i])) Differential<X>(ve()[i]);
+        this->set(i, Differential<X>(ve()[i]));
     }
 }
 
 template<class X>
 template<class E>
 Vector<Differential<X>>& Vector<Differential<X>>::operator=(const VectorExpression<E>& ve) {
-    ARIADNE_PRECONDITION(ve().size() != 0);
-    _ary.resize(ve().size());
-    for (SizeType i = 0; i != _ary.size(); ++i) {
-        static_cast<Differential<X>&>(_ary[i]) = ve()[i];
-    }
+    // Evaluate before replacing the storage: the expression may refer
+    // to this vector, and its characteristics may differ from ours.
+    Vector<Differential<X>> result(ve);
+    this->_ary = std::move(result._ary);
     return *this;
 }
 
