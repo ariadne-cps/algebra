@@ -3779,3 +3779,66 @@ workflow changes. Legacy public raw dense mutation interfaces
 remain as previously decided. Geometry propagation and F3 remain
 suspended; finish the residual audit before the maintainer format
 checkpoint.
+
+
+## 2026-12-22 — EOP-105: dense scalar encapsulation (stage 1)
+
+EOP-104 61a4c9e passed macOS 51129254240, Ubuntu 51129254191,
+Coverage 51129254183, Sanitizers 51129254020 and Windows 51129254096.
+No Format run returned for that SHA.
+
+The maintainer explicitly authorizes removing uncontrolled dense
+mutation paths after auditing users and planning adaptation. This
+supersedes the previous compatibility deferral for public storage,
+mutable scalar coefficient references and mutable dense vector
+component references. Retain the pointer construction API as decided
+at EOP-100; its readable extent is a caller precondition, not a mutable
+storage export. Organization-wide code searches for DenseDifferential,
+dense_differential.hpp, DenseDifferentialCharacteristics, scalar_constant
+and scalar_variable found only the dense header, test_differential.cpp
+and this journal. This is indexed default-branch evidence, not proof
+of absence of private, unindexed or external users. No downstream
+source adaptation has been identified by this search.
+
+Stage 1: make dimension, degree and coefficient storage private.
+Remove mutable value, data and subscript access. Returning const
+Vector<X>& is insufficient: pinned Utility 245c5fa UniformArray::set
+is const and unchecked for index, and Vector::array exposes it.
+Expose std::span<const X> as a read-only graded coefficient view,
+and coefficient_characteristics() separately. Add checked
+set_coefficient_at and set_coefficient, routing set_value and
+set_gradient through the same existing characteristic-preserving
+conversion. All dense free algorithms and scalar initialization/
+assignment paths use controlled writes; pointer initialization
+retains its checked construction helper. Cross-coefficient conversion
+can access private storage through friendship of dense specializations.
+No new numerical or rank algorithm. Views borrow storage and are
+invalidated by replacement/destruction.
+
+Adapt all existing dense test writes without changing their independent
+oracles: multi-index writes use set_coefficient, graded position writes
+set_coefficient_at, first derivatives set_gradient and read metadata
+coefficient_characteristics. Preserve aliasing tests (value still
+returns a const reference). Add compile-time assertions of private
+fields and const read types and runtime MP64/MP128 outward inclusion,
+precision, bounds and invalid-dimension tests. Native build and CI
+qualification pending.
+
+Stage 2 (separate commit after functional gate): protect the homogeneous
+Vector<DenseDifferential<X>> boundary. The primary Vector currently
+returns mutable CheckedAssignable references (inheriting the scalar
+API), uses unchecked/release-assert-only writes in set and expression
+construction, and exposes const UniformArray with a mutating set.
+Inspect all constructors, range/view access, assignment, resize and
+compound operations; prefer a narrow opt-in checked component access
+policy reusing the generic Vector implementation rather than a duplicate
+vector algebra or unsafe derived-reference proxy. Validate construction
+and per-component replacement against common dimension, degree and
+coefficient characteristics; full-vector arithmetic may adopt the
+result characteristics. Preserve whole-jet scalar arithmetic and
+read access. Audit generic paths and add mixed degree/precision,
+aliasing, empty, rejection and negative compile-time access tests.
+Do not claim the vector invariant is closed until stage 2 is qualified.
+Separate remaining sparse/univariate calculus boundary audit from
+this dense representation migration. No apply-format, Gitlink or
+workflow change; Geometry propagation and F3 remain suspended.

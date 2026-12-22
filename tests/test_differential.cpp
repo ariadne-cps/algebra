@@ -30,6 +30,8 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <utility>
 
 #include "algebra/covector.hpp"
 #include "algebra/dense_differential.hpp"
@@ -1909,12 +1911,12 @@ int main(int argc, char** argv) {
         };
         // Distinct coefficients detect a permutation of the dense indices.
         D p(2u, 2u);
-        p[i00] = X(2);
-        p[i10] = X(3);
-        p[i01] = X(1);
-        p[i20] = X(5);
-        p[i11] = X(7);
-        p[i02] = X(11);
+        p.set_coefficient(i00, X(2));
+        p.set_coefficient(i10, X(3));
+        p.set_coefficient(i01, X(1));
+        p.set_coefficient(i20, X(5));
+        p.set_coefficient(i11, X(7));
+        p.set_coefficient(i02, X(11));
         const D& source = p;
         ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, source.data().size(), 6u);
         equal(source.data()[0u], X(2));
@@ -2004,14 +2006,14 @@ int main(int argc, char** argv) {
         const MultiIndex wrapped({std::numeric_limits<DegreeType>::max(), DegreeType{1u}});
         D p(2u, DegreeType{2u});
         const D& cp = p;
-        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)p[wrapped]);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, p.set_coefficient(wrapped, Rational(0)));
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)cp[wrapped]);
 
         // Verify ranks against independently enumerated graded order
         // for three variables, not just the two-variable quadratic.
         D q(3u, DegreeType{5u});
         for (SizeType i = 0u; i != q.data().size(); ++i) {
-            q.data()[i] = Rational(i);
+            q.set_coefficient_at(i, Rational(i));
         }
         const D& cq = q;
         MultiIndex a(3u);
@@ -2019,7 +2021,7 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_PROVE_CTX(ctx, cq[a] == Rational(i));
         }
         D high(1u, DegreeType{100u});
-        high[MultiIndex({DegreeType{100u}})] = Rational(7);
+        high.set_coefficient(MultiIndex({DegreeType{100u}}), Rational(7));
         const D& ch = high;
         ARIADNE_TESTING_PROVE_CTX(ctx, ch.data()[100u] == Rational(7));
         ARIADNE_TESTING_PROVE_CTX(ctx, ch[MultiIndex({DegreeType{100u}})] == Rational(7));
@@ -2051,12 +2053,12 @@ int main(int argc, char** argv) {
             for (SizeType i = 0u; i != p.data().size(); ++i) {
                 equal(p.data()[i], zero);
             }
-            p[i00] = X(2, pr);
-            p[i10] = X(3, pr);
-            p[i01] = X(1, pr);
-            p[i20] = X(5, pr);
-            p[i11] = X(7, pr);
-            p[i02] = X(11, pr);
+            p.set_coefficient(i00, X(2, pr));
+            p.set_coefficient(i10, X(3, pr));
+            p.set_coefficient(i01, X(1, pr));
+            p.set_coefficient(i20, X(5, pr));
+            p.set_coefficient(i11, X(7, pr));
+            p.set_coefficient(i02, X(11, pr));
             const D& source = p;
             const D low = reduce(source, DegreeType{1u});
             metadata(low, DegreeType{1u});
@@ -2158,12 +2160,12 @@ int main(int argc, char** argv) {
             const MultiIndex i30({3u, 0u}), i21({2u, 1u}), i12({1u, 2u}), i03({0u, 3u});
             // f = 6+8*u+10*v+12*u^2+14*u*v+18*v^2.
             D f(2u, DegreeType{2u}, zero);
-            f[i00] = number(6);
+            f.set_coefficient(i00, number(6));
             f.set_gradient(0u, number(8));
-            f[SizeType{1u}] = number(10);
-            f[i20] = number(12);
-            f[i11] = number(14);
-            f[i02] = number(18);
+            f.set_gradient(SizeType{1u}, number(10));
+            f.set_coefficient(i20, number(12));
+            f.set_coefficient(i11, number(14));
+            f.set_coefficient(i02, number(18));
             const D& cf = f;
             equal(cf.gradient(0u), number(8));
             equal(cf[SizeType{1u}], number(10));
@@ -2256,12 +2258,12 @@ int main(int argc, char** argv) {
             const MultiIndex i00({0u, 0u}), i10({1u, 0u}), i01({0u, 1u});
             const MultiIndex i20({2u, 0u}), i11({1u, 1u}), i02({0u, 2u});
             D f(2u, DegreeType{2u}, zero);
-            f[i00] = number(2);
-            f[i10] = number(3);
-            f[i01] = number(1);
-            f[i20] = number(5);
-            f[i11] = number(7);
-            f[i02] = number(11);
+            f.set_coefficient(i00, number(2));
+            f.set_coefficient(i10, number(3));
+            f.set_coefficient(i01, number(1));
+            f.set_coefficient(i20, number(5));
+            f.set_coefficient(i11, number(7));
+            f.set_coefficient(i02, number(11));
             const Vector<X> point({number(2), number(-1)});
             // 2+6-1+20-14+11 = 24.
             equal(evaluate(f, point), number(24));
@@ -2320,9 +2322,9 @@ int main(int argc, char** argv) {
 
         // Distinct coefficient and argument types, with exact rational oracle.
         DenseDifferential<Integer> p(1u, DegreeType{2u});
-        p[MultiIndex({0u})] = Integer(1);
-        p[MultiIndex({1u})] = Integer(2);
-        p[MultiIndex({2u})] = Integer(3);
+        p.set_coefficient(MultiIndex({0u}), Integer(1));
+        p.set_coefficient(MultiIndex({1u}), Integer(2));
+        p.set_coefficient(MultiIndex({2u}), Integer(3));
         const Vector<Rational> point(1u, Rational(1) / Rational(2));
         ARIADNE_TESTING_PROVE_CTX(ctx, evaluate(p, point) == Rational(11) / Rational(4));
     });
@@ -2356,11 +2358,11 @@ int main(int argc, char** argv) {
             };
             // p=2+3*u+5*u^2, q=4-u (known through degree two).
             D p(1u, DegreeType{2u}, zero), q(1u, DegreeType{2u}, zero);
-            p.data()[0u] = number(2);
-            p.data()[1u] = number(3);
-            p.data()[2u] = number(5);
-            q.data()[0u] = number(4);
-            q.data()[1u] = number(-1);
+            p.set_coefficient_at(0u, number(2));
+            p.set_coefficient_at(1u, number(3));
+            p.set_coefficient_at(2u, number(5));
+            q.set_coefficient_at(0u, number(4));
+            q.set_coefficient_at(1u, number(-1));
             const D& cp = p;
             const D& cq = q;
             const D low = reduce(cq, DegreeType{1u});
@@ -2526,7 +2528,7 @@ int main(int argc, char** argv) {
         const X hz(0, hi), lz(0, lo);
         const auto metadata = [&](const D& d, MultiplePrecision pr) {
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.zero_coefficient().precision(), pr);
-            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data().element_characteristics(), pr);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.coefficient_characteristics(), pr);
             for (SizeType i = 0u; i != d.data().size(); ++i) {
                 ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data()[i].precision(), pr);
             }
@@ -2542,11 +2544,11 @@ int main(int argc, char** argv) {
             }
         };
         D p(1u, DegreeType{2u}, hz), q(1u, DegreeType{2u}, lz);
-        p.data()[0u] = X(2, hi);
-        p.data()[1u] = X(3, hi);
-        p.data()[2u] = X(5, hi);
-        q.data()[0u] = X(4, lo);
-        q.data()[1u] = X(-1, lo);
+        p.set_coefficient_at(0u, X(2, hi));
+        p.set_coefficient_at(1u, X(3, hi));
+        p.set_coefficient_at(2u, X(5, hi));
+        q.set_coefficient_at(0u, X(4, lo));
+        q.set_coefficient_at(1u, X(-1, lo));
         const D& cp = p;
         const D& cq = q;
         coefficients(cp + cq, lo, 6, 2, 5);
@@ -2610,7 +2612,7 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.argument_size(), 1u);
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.degree(), 2u);
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data().size(), 3u);
-            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data().element_characteristics(), pr);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.coefficient_characteristics(), pr);
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.zero_coefficient().precision(), pr);
             for (SizeType i = 0u; i != d.data().size(); ++i) {
                 ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data()[i].precision(), pr);
@@ -2650,6 +2652,49 @@ int main(int argc, char** argv) {
         ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, mixed[1u].precision(), hi);
         ARIADNE_TESTING_PROVE_CTX(ctx, refines(mixed[1u], high_third));
         ARIADNE_TESTING_PROVE_CTX(ctx, refines(high_third, mixed[1u]));
+    });
+    suite.add("dense coefficient encapsulation and checked mutation", [](Ariadne::Testing::Context& ctx) {
+        using X = FloatMPBounds;
+        using D = DenseDifferential<X>;
+        static_assert(std::is_same_v<decltype(std::declval<D&>().data()), std::span<const X>>);
+        static_assert(std::is_same_v<decltype(std::declval<D&>().value()), const X&>);
+        static_assert(std::is_same_v<decltype(std::declval<D&>()[std::declval<const MultiIndex&>()]), const X&>);
+        static_assert(std::is_same_v<decltype(std::declval<D&>()[SizeType{0u}]), const X&>);
+        const auto exposes_storage = []<class T>() {
+            return requires(T& t) { t._data; } || requires(T& t) { t._degree; } ||
+                   requires(T& t) { t._argument_size; };
+        };
+        static_assert(!exposes_storage.template operator()<D>());
+        const MultiplePrecision hi(128u), lo(64u);
+        const X zero(0, lo);
+        const Rational third = Rational(1) / Rational(3);
+        const X high_third(third, hi);
+        const MultiIndex i0({0u}), i1({1u}), i2({2u});
+        D jet(1u, DegreeType{2u}, zero);
+        jet.set_value(high_third);
+        jet.set_gradient(0u, X(2, hi));
+        jet.set_coefficient(i2, high_third);
+        const auto coefficients = jet.data();
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, coefficients.size(), 3u);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, jet.coefficient_characteristics(), lo);
+        for (const X& coefficient: coefficients) {
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, coefficient.precision(), lo);
+        }
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(high_third, jet[i0]));
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(high_third, jet[i2]));
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(X(2, lo), jet[i1]));
+        jet.set_coefficient_at(1u, high_third);
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(high_third, jet[i1]));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, jet.set_coefficient_at(3u, X(7, hi)));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, jet.set_coefficient(MultiIndex({3u}), X(7, hi)));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, jet.set_coefficient(MultiIndex({0u, 0u}), X(7, hi)));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, jet.set_gradient(1u, X(7, hi)));
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, jet.argument_size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, jet.degree(), DegreeType{2u});
+        for (const X& coefficient: jet.data()) {
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, coefficient.precision(), lo);
+            ARIADNE_TESTING_PROVE_CTX(ctx, refines(high_third, coefficient));
+        }
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }
