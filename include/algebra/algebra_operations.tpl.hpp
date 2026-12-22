@@ -127,6 +127,29 @@ Error<F> error_bound(const Bounds<F>& b, const Bounds<F>& c) {
 
 namespace {
 
+/** @brief Accumulate a finite Taylor remainder majorant without forming an isolated power.
+ *  @details The optional cutoff is a usefulness criterion, not a change
+ *  to the certificate. For rho >= 1 an intermediate bound above the
+ *  cutoff cannot become smaller in subsequent multiplications.
+ */
+template<class F>
+std::optional<F> certified_taylor_majorant(F coefficient, const F& rho, DegreeType order,
+                                           const std::optional<F>& cutoff = std::nullopt) {
+    const F zero_value(0, rho.precision()), one(1, rho.precision());
+    if (!is_finite(coefficient) || !is_finite(rho) || coefficient < zero_value || rho < zero_value)
+        return std::nullopt;
+    for (DegreeType k = 0u; k < order; ++k) {
+        if (cutoff && rho >= one && coefficient >= *cutoff)
+            return std::nullopt;
+        coefficient = mul(up, coefficient, rho);
+        if (!is_finite(coefficient))
+            return std::nullopt;
+    }
+    if (cutoff && coefficient >= *cutoff)
+        return std::nullopt;
+    return coefficient;
+}
+
 /** @brief Common certified DP analytic composition with optional sweeping.
  *  @details The first omitted normalized derivative must be enclosed
  *  on the hull of the centre and full argument range. The series
@@ -165,18 +188,12 @@ A compose_certified_analytic(const AnalyticFunction& fn, const A& tm, double eps
     const auto& coefficient = range_series[order];
     if (!finite_ordered(coefficient))
         throw std::domain_error("analytic composition requires a finite Taylor coefficient enclosure");
-    // Accumulate the complete remainder bound with outward rounding.
-    // The displacement power alone may overflow even when its product
-    // with the derivative bound is finite (in particular, exactly zero).
     const FloatDP rho = mag(hull - centre).raw();
     if (!is_finite(rho))
         throw std::overflow_error("analytic composition displacement overflow");
-    FloatDP truncation_error = mag(coefficient).raw();
-    for (DegreeType k = 0u; k < order; ++k) {
-        truncation_error = mul(up, truncation_error, rho);
-        if (!is_finite(truncation_error))
-            throw std::overflow_error("analytic composition Taylor remainder overflow");
-    }
+    const auto truncation_error = certified_taylor_majorant(mag(coefficient).raw(), rho, order);
+    if (!truncation_error)
+        throw std::overflow_error("analytic composition Taylor remainder overflow");
     for (DegreeType k = 1u; k < order; ++k) {
         if (!finite_ordered(centre_series[k]))
             throw std::domain_error("analytic composition requires finite centre coefficients");
@@ -191,7 +208,7 @@ A compose_certified_analytic(const AnalyticFunction& fn, const A& tm, double eps
         if constexpr (sweep)
             res.sweep(eps);
     }
-    res += res.create_ball(Error<FloatDP>(truncation_error));
+    res += res.create_ball(Error<FloatDP>(*truncation_error));
     return res;
 }
 
@@ -555,8 +572,10 @@ A NormedAlgebraOperations<A>::apply(Tan, const A& x) {
     const auto& coefficient = range_series[order];
     if (!finite_ordered(coefficient))
         return fallback();
-    const auto error = mag(coefficient) * pow(mag(argument_range - centre), Nat(order));
-    if (!is_finite(error.raw()) || error.raw() >= mag(image).raw())
+    const auto error = certified_taylor_majorant(mag(coefficient).raw(),
+                                                mag(argument_range - centre).raw(), order,
+                                                std::optional<F>(mag(image).raw()));
+    if (!error)
         return fallback();
 
     const Series<Bounds<F>> centre_series(Tan{}, centre);
@@ -569,7 +588,7 @@ A NormedAlgebraOperations<A>::apply(Tan, const A& x) {
     result += centre_series[order - 1u];
     for (DegreeType k = order - 1u; k != 0u; --k)
         result = centre_series[k - 1u] + displacement * result;
-    result += result.create_ball(error);
+    result += result.create_ball(Error<F>(*error));
     return result;
 }
 
@@ -615,11 +634,13 @@ A NormedAlgebraOperations<A>::apply(Tanh, const A& x) {
     const auto& coefficient = range_series[order];
     if (!finite_ordered(coefficient))
         return fallback();
-    const auto error = mag(coefficient) * pow(mag(argument_range - centre), Nat(order));
     const F width = sub(up, image.upper_raw(), image.lower_raw());
     // The width comparison is a usefulness heuristic only. Both the
     // Taylor remainder and the constant image are valid certificates.
-    if (!is_finite(error.raw()) || error.raw() >= width)
+    const auto error = certified_taylor_majorant(mag(coefficient).raw(),
+                                                mag(argument_range - centre).raw(), order,
+                                                std::optional<F>(width));
+    if (!error)
         return fallback();
 
     const Series<Bounds<F>> centre_series(Tanh{}, centre);
@@ -632,7 +653,7 @@ A NormedAlgebraOperations<A>::apply(Tanh, const A& x) {
     result += centre_series[order - 1u];
     for (DegreeType k = order - 1u; k != 0u; --k)
         result = centre_series[k - 1u] + displacement * result;
-    result += result.create_ball(error);
+    result += result.create_ball(Error<F>(*error));
     return result;
 }
 
@@ -649,7 +670,7 @@ A compose_normed_elementary(OP op, const A& x) {
     const auto rad = cast_exact(x.radius());
     using F = std::remove_cvref_t<decltype(avg)>;
     const auto pr = avg.precision();
-    const F zero_value(0, pr), one(1, pr);
+    const F zero_value(0, pr);
     if (!is_finite(avg) || !is_finite(rad) || rad < zero_value)
         throw std::domain_error("elementary composition requires a finite centre and nonnegative finite radius");
 
@@ -692,20 +713,9 @@ A compose_normed_elementary(OP op, const A& x) {
             return fallback();
     }
 
-    // Multiply the derivative bound by the displacement factors with
-    // outward rounding. Forming rho^order first can overflow even
-    // when the product with the derivative coefficient is finite.
-    // For rho>=1, an intermediate bound already exceeding the image
-    // width cannot become smaller in subsequent multiplications.
-    F error = mag(range_series[order]).raw();
-    for (DegreeType k = 0u; k < order; ++k) {
-        if (rho >= one && error >= width)
-            return fallback();
-        error = mul(up, error, rho);
-        if (!is_finite(error))
-            return fallback();
-    }
-    if (error >= width)
+    const auto error = certified_taylor_majorant(mag(range_series[order]).raw(), rho, order,
+                                                std::optional<F>(width));
+    if (!error)
         return fallback();
 
     const Series<Bounds<F>> centre_series(op, centre);
@@ -718,7 +728,7 @@ A compose_normed_elementary(OP op, const A& x) {
     result += centre_series[order - 1u];
     for (DegreeType k = order - 1u; k != 0u; --k)
         result = centre_series[k - 1u] + displacement * result;
-    result += result.create_ball(Error<F>(error));
+    result += result.create_ball(Error<F>(*error));
     return result;
 }
 

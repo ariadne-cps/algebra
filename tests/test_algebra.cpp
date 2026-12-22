@@ -1164,5 +1164,47 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("shared certified Taylor majorant with and without usefulness cutoff", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            const auto pr = zero_value.precision();
+            const F one(1, pr), two(2, pr);
+            const auto exact = [&](const std::optional<F>& actual, const F& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, actual.has_value());
+                if (actual) {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, *actual == expected);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual->precision(), pr);
+                }
+            };
+            // The omitted derivative is exactly zero; the isolated
+            // displacement power 2^1200 overflows double precision.
+            const F wide(0x1p60_x, pr);
+            exact(certified_taylor_majorant(zero_value, wide, DegreeType{20u}), zero_value);
+            exact(certified_taylor_majorant(zero_value, wide, DegreeType{20u},
+                                           std::optional<F>(one)), zero_value);
+            // The isolated power also overflows for a nonzero derivative
+            // bound although the exact complete product is only 2^200.
+            const F small(0x1p-1000_x, pr), expected(0x1p200_x, pr);
+            exact(certified_taylor_majorant(small, wide, DegreeType{20u}), expected);
+            exact(certified_taylor_majorant(small, wide, DegreeType{20u},
+                                           std::optional<F>(F(0x1p201_x, pr))), expected);
+            ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(small, wide, DegreeType{20u},
+                                           std::optional<F>(expected)).has_value());
+            // With rho<1, an initially unhelpful bound may become useful.
+            exact(certified_taylor_majorant(F(8, pr), F(0.5_x, pr), DegreeType{4u},
+                                           std::optional<F>(one)), F(0.5_x, pr));
+            exact(certified_taylor_majorant(two, zero_value, DegreeType{1u}), zero_value);
+            exact(certified_taylor_majorant(two, zero_value, DegreeType{0u}), two);
+            ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(one, two, DegreeType{4u},
+                                           std::optional<F>(two)).has_value());
+            ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(neg(one), two, DegreeType{1u}).has_value());
+            ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(one, neg(two), DegreeType{1u}).has_value());
+            ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(one, F::inf(pr), DegreeType{1u}).has_value());
+            ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(F::inf(pr), one, DegreeType{1u}).has_value());
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+        ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(FloatDP(1, dp),
+                                       FloatDP(0x1p60_x, dp), DegreeType{20u}).has_value());
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

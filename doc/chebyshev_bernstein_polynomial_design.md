@@ -3621,3 +3621,41 @@ and F3 suspended.
 
 
 Publication decision: the maintainer explicitly requested publication despite the pending EOP-99 Ubuntu Coverage job 51089137411 (dependency setup). Four other functional workflows and macOS Coverage succeeded. This overrides only the sequencing requirement, not the qualification requirement. EOP-100 is published, not yet CI-qualified. Preserve candidate source and regression blobs.
+
+
+## 2026-12-22 — EOP-101: shared certified Taylor remainder majorant
+
+EOP-100 cb54f77 passed Ubuntu 51096397279, macOS 51096397302,
+Coverage 51096397502, Sanitizers 51096397280 and Windows 51096397209.
+This qualifies the cumulative EOP-99/EOP-100 code; EOP-99's own
+Ubuntu Coverage job 51089137411 remains pending at dependency setup.
+No Format run returned for EOP-100. The maintainer elected to retain
+the existing pointer construction API; no further redesign of that
+legacy interface is required for this campaign.
+
+Use a single certified_taylor_majorant helper for the legacy analytic
+kernel, Tan, Tanh and the elementary composition kernel. Multiply
+the derivative bound by each displacement factor with upward rounding,
+instead of computing the isolated power (which may overflow even for
+a representable complete product). Reject nonfinite or negative
+factors and nonfinite intermediate results. Preserve the existing
+caller-specific cutoff: magnitude of the scalar image for Tan, width
+for Tanh and other elementary functions, no cutoff for legacy.
+The cutoff is a usefulness criterion, not a certificate. An early
+cutoff is valid only when rho >= 1; smaller rho can shrink the bound.
+Legacy exceptions and elementary certified scalar-image fallbacks
+are retained.
+
+Add 42 lines of independent DP/MP128 regression oracles for the
+shared helper: zero and nonzero coefficients with an isolated power
+2^1200 and finite complete products 0 and 2^200, strict cutoff,
+shrinking displacement, zero order and zero displacement, negative
+and infinite factors, and actual DP overflow. Preserve the existing
+public composition regressions unchanged. Rebase the two prepared
+blobs onto the actual EOP-100 tree, with this journal entry.
+No native build, benchmark, apply-format, Gitlink or workflow changes.
+EOP-102 (shared fixed-order Horner/fallback kernel) is a separate
+prepared source increment and is not included here. CI qualification
+remains necessary, but an infrastructure-only pending job need not
+prevent publication on maintainer instruction. Geometry and F3
+remain suspended.
