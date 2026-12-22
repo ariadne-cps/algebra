@@ -56,6 +56,16 @@ class Series;
 template<class X>
 class DenseDifferential;
 
+/** @brief Construction characteristics of a homogeneous dense jet. */
+template<class X>
+struct DenseDifferentialCharacteristics {
+    SizeType argument_size;
+    DegreeType degree;
+    Ariadne::CharacteristicsType<X> coefficient_characteristics;
+
+    bool operator==(const DenseDifferentialCharacteristics&) const = default;
+};
+
 //! The partial derivatives of a variable with respect to other variables.
 template<class X>
 class DenseDifferential {
@@ -63,6 +73,16 @@ class DenseDifferential {
     typedef X ScalarType;
     typedef X ValueType;
     typedef MultiIndex IndexType;
+    using CharacteristicsType = DenseDifferentialCharacteristics<X>;
+
+    /** @brief Return the dimension, degree and common coefficient characteristics. */
+    CharacteristicsType characteristics() const {
+        return {this->argument_size(), this->degree(), this->data().element_characteristics()};
+    }
+    /** @brief Construct a zero jet from the stored characteristics. */
+    explicit DenseDifferential(const CharacteristicsType& chrs)
+        : DenseDifferential(chrs.argument_size, chrs.degree,
+                            make_from_characteristics<X>(chrs.coefficient_characteristics)) {}
 
     /// Default constructor constructs a constant of degree zero.
     DenseDifferential();
@@ -694,10 +714,10 @@ DenseDifferential<X>
 template<class X>
 Vector<DenseDifferential<X> >
     DenseDifferential<X>::constants(SizeType rs, SizeType as, DegreeType d, const Vector<X>& c) {
-    ARIADNE_ASSERT(c.size() == rs);
-    Vector<DenseDifferential<X> > result(rs, DenseDifferential(as, d));
-    for (SizeType i = 0; i != rs; ++i) {
-        result[i] = c[i];
+    ARIADNE_PRECONDITION(c.size() == rs);
+    Vector<DenseDifferential<X>> result(rs, DenseDifferential(as, d, c.zero_element()));
+    for (SizeType i = 0u; i != rs; ++i) {
+        result.set(i, DenseDifferential<X>::constant(as, d, c[i]));
     }
     return result;
 }
@@ -705,12 +725,11 @@ Vector<DenseDifferential<X> >
 template<class X>
 Vector<DenseDifferential<X> >
     DenseDifferential<X>::variables(SizeType rs, SizeType as, DegreeType d, const Vector<X>& x) {
-    ARIADNE_ASSERT(rs == x.size());
-    ARIADNE_ASSERT(as == x.size());
-    Vector<DenseDifferential<X> > r(rs, DenseDifferential(as, d));
-    for (SizeType i = 0; i != rs; ++i) {
-        r[i] = x[i];
-        r[i][i] = X(1.0);
+    ARIADNE_PRECONDITION(rs == x.size());
+    ARIADNE_PRECONDITION(as == x.size());
+    Vector<DenseDifferential<X>> r(rs, DenseDifferential(as, d, x.zero_element()));
+    for (SizeType i = 0u; i != rs; ++i) {
+        r.set(i, DenseDifferential<X>::variable(as, d, x[i], i));
     }
     return r;
 }

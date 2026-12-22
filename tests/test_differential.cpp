@@ -2437,5 +2437,87 @@ int main(int argc, char** argv) {
         check(FloatDPBounds(0, dp));
         check(FloatMPBounds(0, MultiplePrecision(128u)));
     });
+    suite.add("dense differential vector factories and characteristics", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class X>(const X& zero) {
+            using D = DenseDifferential<X>;
+            const auto number = [&](Int n) {
+                X result = zero;
+                result = n;
+                return result;
+            };
+            const auto equal = [&](const X& actual, const X& expected) {
+                if constexpr (Same<X, Rational>) {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, actual == expected);
+                } else {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), zero.precision());
+                }
+            };
+            const auto metadata = [&](const D& d, SizeType as, DegreeType degree) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.argument_size(), as);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.degree(), degree);
+                equal(d.zero_coefficient(), zero);
+                if constexpr (not Same<X, Rational>) {
+                    for (SizeType k = 0u; k != d.data().size(); ++k) {
+                        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data()[k].precision(), zero.precision());
+                    }
+                }
+            };
+            const Vector<X> point({number(2), number(-3)});
+            const auto constants = D::constants(2u, 3u, DegreeType{2u}, point);
+            const auto variables = D::variables(2u, 2u, DegreeType{2u}, point);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, constants.size(), 2u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, variables.size(), 2u);
+            for (SizeType i = 0u; i != 2u; ++i) {
+                metadata(constants[i], 3u, DegreeType{2u});
+                metadata(variables[i], 2u, DegreeType{2u});
+                equal(constants[i].value(), point[i]);
+                equal(variables[i].value(), point[i]);
+                for (SizeType k = 1u; k != constants[i].data().size(); ++k) {
+                    equal(constants[i].data()[k], zero);
+                }
+                for (SizeType k = 1u; k != variables[i].data().size(); ++k) {
+                    equal(variables[i].data()[k], number(k == i + 1u ? 1 : 0));
+                }
+            }
+            const auto check_zero = [&](const Vector<D>& v, SizeType as, DegreeType degree) {
+                const D z = v.zero_element();
+                metadata(z, as, degree);
+                for (SizeType k = 0u; k != z.data().size(); ++k) {
+                    equal(z.data()[k], zero);
+                }
+            };
+            check_zero(constants, 3u, DegreeType{2u});
+            check_zero(variables, 2u, DegreeType{2u});
+            const auto degree_zero = D::variables(2u, 2u, DegreeType{0u}, point);
+            check_zero(degree_zero, 2u, DegreeType{0u});
+            for (SizeType i = 0u; i != 2u; ++i) {
+                metadata(degree_zero[i], 2u, DegreeType{0u});
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, degree_zero[i].data().size(), 1u);
+                equal(degree_zero[i].value(), point[i]);
+            }
+            const Vector<X> empty(0u, zero);
+            const auto empty_constants = D::constants(0u, 3u, DegreeType{2u}, empty);
+            const auto empty_variables = D::variables(0u, 0u, DegreeType{3u}, empty);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty_constants.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty_variables.size(), 0u);
+            check_zero(empty_constants, 3u, DegreeType{2u});
+            check_zero(empty_variables, 0u, DegreeType{3u});
+            const auto scalar_constants = D::constants(2u, 0u, DegreeType{2u}, point);
+            check_zero(scalar_constants, 0u, DegreeType{2u});
+            equal(scalar_constants[0u].value(), number(2));
+            equal(scalar_constants[1u].value(), number(-3));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)D::constants(1u, 3u, DegreeType{2u}, point));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)D::variables(1u, 2u, DegreeType{2u}, point));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)D::variables(2u, 3u, DegreeType{2u}, point));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)D::variables(0u, 1u, DegreeType{0u}, empty));
+            equal(point[0u], number(2));
+            equal(point[1u], number(-3));
+        };
+        check(Rational(0));
+        check(FloatDPBounds(0, dp));
+        check(FloatMPBounds(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

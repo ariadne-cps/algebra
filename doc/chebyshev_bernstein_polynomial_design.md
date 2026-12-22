@@ -3511,3 +3511,35 @@ without disabling diagnostics, modifying production code or weakening
 the regression. Exact inverse edit verified. No native build,
 apply-format, Gitlink or workflow changes. Require the corrected
 commit's functional CI before EOP-98. Geometry and F3 remain suspended.
+
+
+## 2026-12-22 — EOP-98: dense vector factories and construction characteristics
+
+EOP-97 follow-up d280366 passed macOS 51083856056, Sanitizers
+51083856062, Windows 51083855936, Ubuntu 51083856212 and Coverage
+51083856245. No Format run returned for that SHA.
+
+Dense vector factories previously allocated components through X(0)
+and wrote first derivatives even at degree zero. Moreover the generic
+Vector/UniformArray had no dense jet construction characteristics,
+so its reconstructed zero could lose the jet dimension, degree and
+coefficient precision. Provide dense construction characteristics
+containing these three parameters, using the underlying coefficient
+vector's existing characteristics and Utility construction helpers.
+Reuse the scalar constant/variable factories for vector components,
+with the coefficient vector's zero as prototype, even for empty
+outputs. Use release-active dimension preconditions. Preserve the
+generic Vector representation; do not introduce a new specialization
+or duplicate the scalar initialization algorithm.
+
+Add 82 lines of Rational, DP and MP128 regression tests for constants,
+identity gradients, vanishing higher terms, degree zero, zero argument
+constants, empty vectors and reconstruction of zero elements with the
+original characteristics, invalid sizes and input preservation.
+Prior tests retained; inverse edits and recursive tree scope checked.
+The generic vector's historical mutable component references still
+permit changes to component metadata through inherited mutation paths;
+this increment does not establish a general restricted-reference
+contract. Mixed-precision mutation and residual normed contracts remain
+open. No native build, benchmark, apply-format, Gitlink or workflow
+changes. Geometry and F3 remain suspended.
