@@ -278,6 +278,20 @@ inline Int powm1(Nat k) { return (k % 2) ? -1 : +1; }
 
 namespace {
 
+/** @brief Validate the series hint and supply the default for a zero sweeping threshold. */
+template<class F>
+F normed_series_tolerance(F tolerance, const F& reference) {
+    const auto pr = reference.precision();
+    const F zero_value(0, pr);
+    if (!is_finite(tolerance))
+        throw std::invalid_argument("invalid normed composition tolerance");
+    if (tolerance < zero_value)
+        throw std::invalid_argument("invalid normed composition tolerance");
+    // A zero sweeping threshold means no coefficient discarding, not
+    // an exact finite expansion of a non-polynomial function.
+    return tolerance == zero_value ? F(0x1p-52_x, pr) : tolerance;
+}
+
 // With 0 <= rho < 1 and d >= 1, the normalized reciprocal tail is
 // bounded by rho^d/(1-rho), and the logarithmic and square-root tails
 // by that bound/d. Use only outward scalar arithmetic to select the
@@ -287,15 +301,15 @@ std::optional<std::pair<Nat, F>> normed_geometric_tail(const F& rho, F tolerance
                                                      bool divide_by_degree) {
     const auto pr = rho.precision();
     const F zero_value(0, pr), one(1, pr);
+    if (!is_finite(rho))
+        throw std::invalid_argument("invalid normalized geometric radius");
+    if (rho < zero_value)
+        throw std::invalid_argument("invalid normalized geometric radius");
+    tolerance = normed_series_tolerance(tolerance, rho);
+    // A radius rounded up to one has no useful geometric certificate.
+    // Validate the hint even when no series will be constructed.
     if (rho >= one)
         return std::nullopt;
-    // A zero sweeping threshold means no coefficient discarding, not
-    // an exact finite expansion of a non-polynomial function. Match
-    // the default series hint used by TaylorModel when none is supplied.
-    if (tolerance == zero_value)
-        tolerance = F(0x1p-52_x, pr);
-    if (!is_finite(tolerance) || tolerance < zero_value)
-        throw std::invalid_argument("invalid normed composition tolerance");
 
     const F gap = sub(down, one, rho);
     const auto bound = [&](Nat d) -> F {
@@ -486,11 +500,7 @@ A NormedAlgebraOperations<A>::apply(Exp, const A& x) {
         z += exp(static_cast<X>(avg));
         return z;
     }
-    F tol = cast_exact(x.tolerance());
-    if (tol == zero_value)
-        tol = F(0x1p-52_x, pr);
-    if (!is_finite(tol) || tol < zero_value)
-        throw std::invalid_argument("invalid normed composition tolerance");
+    const F tol = normed_series_tolerance(F(cast_exact(x.tolerance())), avg);
 
     // If the outer polynomial would exceed its representable degree,
     // a constant validated range enclosure is preferable to an

@@ -1279,5 +1279,44 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("normalized geometric tail degree and tolerance contracts", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const F one(1, pr), half(0.5_x, pr), quarter(0.25_x, pr);
+            const auto exact = [&](const std::optional<std::pair<Nat, F>>& tail,
+                                   Nat degree, const F& error) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, tail.has_value());
+                if (tail) {
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, tail->first, degree);
+                    ARIADNE_TESTING_PROVE_CTX(ctx, tail->second == error);
+                }
+            };
+            // At rho=1/2 the exact geometric majorant is 2^(1-d).
+            // Dividing by d changes the first admissible degree from 3 to 2.
+            exact(normed_geometric_tail(half, quarter, false), 3u, quarter);
+            exact(normed_geometric_tail(half, quarter, true), 2u, quarter);
+            exact(normed_geometric_tail(half, zero_value, false), 53u, F(0x1p-52_x, pr));
+            exact(normed_geometric_tail(zero_value, quarter, false), 1u, zero_value);
+            exact(normed_geometric_tail(zero_value, quarter, true), 1u, zero_value);
+            ARIADNE_TESTING_PROVE_CTX(ctx, !normed_geometric_tail(one, quarter, false).has_value());
+            ARIADNE_TESTING_PROVE_CTX(ctx, !normed_geometric_tail(one, quarter, true).has_value());
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, normed_geometric_tail(neg(half), quarter, false));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, normed_geometric_tail(F::inf(pr), quarter, true));
+            // An invalid hint must not be hidden by the radius fallback.
+            for (const F& invalid: {neg(one), F::inf(pr)}) {
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, normed_geometric_tail(half, invalid, false));
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, normed_geometric_tail(one, invalid, true));
+                const P argument(B(one), one, quarter, invalid);
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Rec{}, argument));
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Log{}, argument));
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Sqrt{}, argument));
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, NormedAlgebraOperations<P>::apply(Exp{}, argument));
+            }
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

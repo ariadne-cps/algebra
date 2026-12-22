@@ -3749,3 +3749,33 @@ Taylor certificate. No native build, benchmark, apply-format,
 Gitlink or workflow changes. CI qualification and final audit of
 remaining normed contracts precede the maintainer format checkpoint.
 Geometry and F3 remain suspended.
+
+
+## 2026-12-22 — EOP-104: normalized series tolerance and geometric tail contract
+
+EOP-103 56a2e56 passed Ubuntu 51102524376, macOS 51102524465,
+Coverage 51102524317, Sanitizers 51102524348 and Windows 51102524215.
+No Format run returned for that SHA. Continue from the actual tip,
+not the stale EOP-91 plan snapshot.
+
+The geometric degree selector returned the radius fallback before
+validating the hint; an invalid hint could be silently ignored if
+the normalized radius rounded up to one. Explicitly reject negative
+or nonfinite normalized radii and validate the hint before the
+radius fallback. Share the finite/nonnegative hint validation and
+zero-hint default (2^-52) with the scaled exponential. Keep the
+singleton and closed sqrt endpoint shortcuts, which require no
+series hint; do not change the geometric bound, search budget,
+Horner evaluation, exponential scaling or fallback enclosures.
+
+Add independent DP/MP128 exact dyadic tail tests (rho=1/2 gives
+2^(1-d), with or without division by d), minimal admissible degrees,
+zero-radius and zero-hint cases, radius-one fallback, invalid
+radii and invalid hints, including public Rec/Log/Sqrt/Exp
+non-singleton dispatch. Preserve all prior tests. Exact inverse
+edits and full tree scope checked. No native build or benchmark;
+qualification through CI required. No apply-format, Gitlink or
+workflow changes. Legacy public raw dense mutation interfaces
+remain as previously decided. Geometry propagation and F3 remain
+suspended; finish the residual audit before the maintainer format
+checkpoint.
