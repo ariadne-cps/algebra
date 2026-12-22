@@ -2126,5 +2126,115 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("dense differential checked gradients and calculus", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class X>(const X& zero) {
+            using D = DenseDifferential<X>;
+            const auto number = [&](Int n) {
+                X result = zero;
+                result = n;
+                return result;
+            };
+            const auto equal = [&](const X& actual, const X& expected) {
+                if constexpr (Same<X, Rational>) {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, actual == expected);
+                } else {
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), zero.precision());
+                }
+            };
+            const auto metadata = [&](const D& d, DegreeType degree) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.argument_size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.degree(), degree);
+                equal(d.zero_coefficient(), zero);
+                if constexpr (not Same<X, Rational>) {
+                    for (SizeType k = 0u; k != d.data().size(); ++k) {
+                        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data()[k].precision(), zero.precision());
+                    }
+                }
+            };
+            const MultiIndex i00({0u, 0u}), i10({1u, 0u}), i01({0u, 1u});
+            const MultiIndex i20({2u, 0u}), i11({1u, 1u}), i02({0u, 2u});
+            const MultiIndex i30({3u, 0u}), i21({2u, 1u}), i12({1u, 2u}), i03({0u, 3u});
+            // f = 6+8*u+10*v+12*u^2+14*u*v+18*v^2.
+            D f(2u, DegreeType{2u}, zero);
+            f[i00] = number(6);
+            f.set_gradient(0u, number(8));
+            f[SizeType{1u}] = number(10);
+            f[i20] = number(12);
+            f[i11] = number(14);
+            f[i02] = number(18);
+            const D& cf = f;
+            equal(cf.gradient(0u), number(8));
+            equal(cf[SizeType{1u}], number(10));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)cf.gradient(2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, f.set_gradient(2u, number(1)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)f[SizeType{2u}]);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)cf[SizeType{2u}]);
+
+            const D du = derivative(cf, 0u);
+            const D dv = derivative(cf, 1u);
+            metadata(du, DegreeType{1u});
+            metadata(dv, DegreeType{1u});
+            equal(du[i00], number(8));
+            equal(du[i10], number(24));
+            equal(du[i01], number(14));
+            equal(dv[i00], number(10));
+            equal(dv[i10], number(14));
+            equal(dv[i01], number(36));
+
+            const D integral = antiderivative(cf, 0u);
+            metadata(integral, DegreeType{3u});
+            equal(integral[i00], zero);
+            equal(integral[i10], number(6));
+            equal(integral[i01], zero);
+            equal(integral[i20], number(4));
+            equal(integral[i11], number(10));
+            equal(integral[i02], zero);
+            equal(integral[i30], number(4));
+            equal(integral[i21], number(7));
+            equal(integral[i12], number(18));
+            equal(integral[i03], zero);
+            const D recovered = derivative(integral, 0u);
+            metadata(recovered, DegreeType{2u});
+            for (SizeType k = 0u; k != cf.data().size(); ++k) {
+                equal(recovered.data()[k], cf.data()[k]);
+            }
+
+            D constant = D::constant(2u, DegreeType{0u}, number(6));
+            const D& cc = constant;
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)cc.gradient(0u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, constant.set_gradient(0u, number(1)));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)constant[SizeType{0u}]);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)cc[SizeType{0u}]);
+            const D dc = derivative(cc, 1u);
+            metadata(dc, DegreeType{0u});
+            equal(dc.value(), zero);
+            const D ic = antiderivative(cc, 1u);
+            metadata(ic, DegreeType{1u});
+            equal(ic[i00], zero);
+            equal(ic[i10], zero);
+            equal(ic[i01], number(6));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)derivative(cc, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)derivative(cf, 2u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)antiderivative(cf, 2u));
+            const D no_arguments(0u, DegreeType{0u}, zero);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)derivative(no_arguments, 0u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)antiderivative(no_arguments, 0u));
+            equal(cc.value(), number(6));
+            equal(cf[i00], number(6));
+            equal(cf[i10], number(8));
+            equal(cf[i01], number(10));
+            equal(cf[i20], number(12));
+            equal(cf[i11], number(14));
+            equal(cf[i02], number(18));
+        };
+        check(Rational(0));
+        check(FloatDPBounds(0, dp));
+        check(FloatMPBounds(0, MultiplePrecision(128u)));
+
+        const DenseDifferential<Rational> maximal(1u, std::numeric_limits<DegreeType>::max());
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)antiderivative(maximal, 0u));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

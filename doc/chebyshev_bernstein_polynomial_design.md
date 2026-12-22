@@ -3381,3 +3381,42 @@ Geometry and F3 remain suspended.
 Publication gate: EOP-93 Coverage 51070374234 completed successfully
 on both Linux and macOS. All five functional workflows now passed.
 Publish the EOP-94 candidate without changing its source or test blobs.
+
+
+## 2026-12-22 — EOP-95: checked dense gradient and calculus contracts
+
+At candidate preparation EOP-94 fc12b2e had macOS 51073744383,
+Ubuntu 51073744504 and Sanitizers 51073744423 successful; Windows
+51073744337 and Coverage 51073744431 still running. Require the
+complete functional gate before publication. No Format run returned.
+
+Route gradient and set_gradient through the checked first-degree
+index accessor, which requires a valid variable and degree >= 1.
+Reject missing gradient storage rather than fabricate an out-of-range
+reference. Both calculus operations validate the variable before
+any degree-zero shortcut; differentiation of a degree-zero jet
+returns a zero jet of the same coefficient characteristics.
+Antidifferentiation rejects maximum DegreeType before incrementing.
+Allocate all calculus results from the input coefficient prototype.
+Use the known dense storage count to enumerate coefficients, and
+avoid incrementing a MultiIndex beyond the last processed element.
+The integration constant is zero, including all terms independent
+of the integration variable. Preserve existing normalized Taylor
+coefficient semantics, without a second differentiation algorithm.
+
+Add 110 lines of exact independent Rational, DP and MP128 regression
+oracles for both partial derivatives, integration in one variable,
+zero integration constant, derivative of the integral, degree-zero
+calculus, invalid first-order access and variable indices, zero
+argument rejection for calculus, maximum-degree overflow and
+unchanged inputs. Inverse edits checked; no old tests removed.
+No native build, performance claim, apply-format, Gitlink or workflow
+change. Evaluation, zero-argument arithmetic, vector factories,
+mixed-precision mutation and residual normed contracts remain open.
+Geometry and F3 remain suspended.
+
+
+Publication gate: EOP-94 Windows 51073744337 and Coverage
+51073744431 completed successfully. All five functional workflows
+now passed. Publish the EOP-95 candidate without changing its source
+or regression test blobs.

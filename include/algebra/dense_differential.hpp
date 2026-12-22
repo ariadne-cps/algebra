@@ -765,12 +765,12 @@ Void DenseDifferential<X>::set_value(const X& x) {
 template<class X>
 const X&
     DenseDifferential<X>::gradient(SizeType j) const {
-    return this->_data[j + 1u];
+    return (*this)[j];
 }
 
 template<class X>
 Void DenseDifferential<X>::set_gradient(SizeType j, const X& x) {
-    this->_data[j + 1u] = x;
+    (*this)[j] = x;
 }
 
 template<class X>
@@ -798,15 +798,17 @@ const X&
 
 template<class X>
 X& DenseDifferential<X>::operator[](const SizeType& i) {
-    ARIADNE_ASSERT(i < this->argument_size());
-    return this->_data[i + 1];
+    ARIADNE_PRECONDITION(i < this->argument_size());
+    ARIADNE_PRECONDITION(this->degree() >= 1u);
+    return this->_data[i + 1u];
 }
 
 template<class X>
 const X&
     DenseDifferential<X>::operator[](const SizeType& i) const {
-    ARIADNE_ASSERT(i < this->argument_size());
-    return this->_data[i + 1];
+    ARIADNE_PRECONDITION(i < this->argument_size());
+    ARIADNE_PRECONDITION(this->degree() >= 1u);
+    return this->_data[i + 1u];
 }
 
 template<class X>
@@ -932,21 +934,21 @@ DenseDifferential<X> scalar_variable(SizeType as, DegreeType d, const X& x, Size
 /** @brief Return the derivative with respect to the selected argument. */
 template<class X>
 DenseDifferential<X> derivative(const DenseDifferential<X>& x, SizeType i) {
-    if (x.degree() == 0) {
-        return DenseDifferential<X>(x.argument_size(), 0u);
+    ARIADNE_PRECONDITION(i < x.argument_size());
+    const X zero = x.zero_coefficient();
+    if (x.degree() == 0u) {
+        return DenseDifferential<X>(x.argument_size(), 0u, zero);
     }
 
-    DenseDifferential<X> r(x.argument_size(), x.degree() - 1);
-    DegreeType d = r.degree();
-    MultiIndex da = MultiIndex::zero(x.argument_size());
-    MultiIndex ai = MultiIndex::unit(x.argument_size(), i);
+    DenseDifferential<X> r(x.argument_size(), static_cast<DegreeType>(x.degree() - 1u), zero);
+    const MultiIndex ai = MultiIndex::unit(x.argument_size(), i);
     MultiIndex a = MultiIndex::zero(x.argument_size());
-    while (a.degree() <= d) {
-        da = a + ai;
-        const X& xj = x[da];
-        DegreeType dai = da[i];
-        r[a] = xj * dai;
-        ++a;
+    for (SizeType k = 0u; k != r.data().size(); ++k) {
+        const MultiIndex da = a + ai;
+        r.data()[k] = x[da] * da[i];
+        if (k + 1u != r.data().size()) {
+            ++a;
+        }
     }
     return r;
 }
@@ -954,17 +956,19 @@ DenseDifferential<X> derivative(const DenseDifferential<X>& x, SizeType i) {
 /** @brief Return an antiderivative with respect to the selected argument. */
 template<class X>
 DenseDifferential<X> antiderivative(const DenseDifferential<X>& x, SizeType i) {
-    DenseDifferential<X> r(x.argument_size(), x.degree() + 1);
-    DegreeType d = x.degree();
-    MultiIndex da = MultiIndex::zero(x.argument_size());
-    MultiIndex ai = MultiIndex::unit(x.argument_size(), i);
+    ARIADNE_PRECONDITION(i < x.argument_size());
+    if (x.degree() == std::numeric_limits<DegreeType>::max()) {
+        throw std::overflow_error("dense differential antiderivative degree overflow");
+    }
+    DenseDifferential<X> r(x.argument_size(), static_cast<DegreeType>(x.degree() + 1u), x.zero_coefficient());
+    const MultiIndex ai = MultiIndex::unit(x.argument_size(), i);
     MultiIndex a = MultiIndex::zero(x.argument_size());
-    while (a.degree() <= d) {
-        const X& xj = x[a];
-        da = a + ai;
-        DegreeType dai = da[i];
-        r[da] = xj / dai;
-        ++a;
+    for (SizeType k = 0u; k != x.data().size(); ++k) {
+        const MultiIndex da = a + ai;
+        r[da] = x.data()[k] / da[i];
+        if (k + 1u != x.data().size()) {
+            ++a;
+        }
     }
     return r;
 }
