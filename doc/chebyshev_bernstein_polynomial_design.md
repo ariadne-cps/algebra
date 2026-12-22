@@ -3890,3 +3890,44 @@ does not close the sparse Differential specialization or other
 containers such as Matrix. No apply-format, Gitlink or workflow changes.
 Continue only after functional CI; then residual scalar calculus
 boundary and final audit. Geometry and F3 remain suspended.
+
+
+## 2026-12-22 — EOP-107: differential calculus degree and index boundaries
+
+The maintainer explicitly instructs us not to wait for intermediate CI
+completion when continuing development. Independent commits may be
+published while earlier CI is pending; prioritize observed failures
+and require complete functional qualification before downstream
+propagation. This supersedes intermediate-CI waiting instructions in
+earlier entries, not the final Algebra gate.
+
+EOP-106 e3bf1cb workflow snapshot at publication:
+- Ubuntu 51141781973: in_progress
+- Coverage 51141782010: completed, success
+- macOS 51141781748: completed, success
+- Sanitizers 51141782028: completed, success
+- Windows 51141781759: completed, success.
+No observed functional failure in this snapshot.
+
+Sparse scalar and vector derivative/antiderivative validate the
+coordinate before evaluating (including constant, empty-vector and
+zero-argument cases). Reject antiderivative degree overflow before
+constructing the result, as already done for DenseDifferential.
+Remove unused multi-indices. In the univariate differential, guard
+both antiderivative overloads against degree overflow. Use SizeType
+for inclusive coefficient loops that could wrap at the largest
+DegreeType (uint16_t); preserve arithmetic and truncation formulas.
+No change to the finite Series index type or lazy-series algorithms.
+
+Add independent sparse DP/MP128 calculus oracles, invalid coordinates,
+empty vectors and degree-overflow cases, including nonzero sparse
+integration to maximum degree without dense allocation. Univariate DP
+approximation tests exercise integration to degree 65535, both
+integration constants, derivative recovery, unary negation, addition,
+subtraction and scalar multiplication at that boundary, and overflow
+rejection. Previous tests preserved. Static source and test inspection
+only; native build, performance and functional CI remain unqualified.
+No apply-format, Gitlink or workflow changes. Continue the independent
+flow/calculus and residual mutation audits without waiting for CI;
+Geometry propagation and F3 remain suspended until their respective
+gates.

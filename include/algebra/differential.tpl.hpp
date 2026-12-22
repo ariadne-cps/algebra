@@ -25,7 +25,9 @@
 /** @file algebra/differential.tpl.hpp
  *  @brief Template implementations of differential algebra operations.
  */
+#include <limits>
 #include <map>
+#include <stdexcept>
 
 #include "algebra/covector.hpp"
 #include "algebra/expansion.hpp"
@@ -692,6 +694,7 @@ Vector<Differential<X>> Differential<X>::_compose(const Vector<Differential<X>>&
 
 template<class X>
 Differential<X> Differential<X>::_derivative(const Differential<X>& x, SizeType i) {
+    ARIADNE_PRECONDITION(i < x.argument_size());
     if (x.degree() == 0) {
         return Differential<X>(x.argument_size(), 0u, x.zero_coefficient());
     }
@@ -712,10 +715,12 @@ Differential<X> Differential<X>::_derivative(const Differential<X>& x, SizeType 
 
 template<class X>
 Differential<X> Differential<X>::_antiderivative(const Differential<X>& x, SizeType i) {
-    Differential<X> r(x.argument_size(), x.degree() + 1u, x.zero_coefficient());
+    ARIADNE_PRECONDITION(i < x.argument_size());
+    if (x.degree() == std::numeric_limits<DegreeType>::max()) {
+        throw std::overflow_error("differential antiderivative degree overflow");
+    }
+    Differential<X> r(x.argument_size(), static_cast<DegreeType>(x.degree() + 1u), x.zero_coefficient());
     MultiIndex a(x.argument_size());
-    MultiIndex ra = MultiIndex(x.argument_size());
-    MultiIndex ai = MultiIndex::unit(x.argument_size(), i);
     for (typename Differential<X>::ConstIterator iter = x.begin(); iter != x.end(); ++iter) {
         a = iter->index();
         const X& xc = x[a];
@@ -832,6 +837,7 @@ Vector<Differential<X>> Vector<Differential<X>>::_compose(const Vector<Different
 template<class X>
 Vector<Differential<X>>
     Vector<Differential<X>>::_derivative(const Vector<Differential<X>>& x, SizeType k) {
+    ARIADNE_PRECONDITION(k < x.argument_size());
     X z = x.zero_element().zero_coefficient();
     Vector<Differential<X>> r(x.size(), Differential<X>(x.argument_size(), max(x.degree(), (DegreeType)1u) - 1u, z));
     for (SizeType i = 0; i != r.size(); ++i) {
@@ -843,8 +849,12 @@ Vector<Differential<X>>
 template<class X>
 Vector<Differential<X>>
     Vector<Differential<X>>::_antiderivative(const Vector<Differential<X>>& x, SizeType k) {
+    ARIADNE_PRECONDITION(k < x.argument_size());
+    if (x.degree() == std::numeric_limits<DegreeType>::max()) {
+        throw std::overflow_error("vector differential antiderivative degree overflow");
+    }
     X z = x.zero_element().zero_coefficient();
-    Vector<Differential<X>> r(x.size(), Differential<X>(x.argument_size(), x.degree() + 1u, z));
+    Vector<Differential<X>> r(x.size(), Differential<X>(x.argument_size(), static_cast<DegreeType>(x.degree() + 1u), z));
     for (SizeType i = 0; i != r.size(); ++i) {
         r[i] = antiderivative(x[i], k);
     }

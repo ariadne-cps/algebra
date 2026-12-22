@@ -23,6 +23,9 @@
  */
 
 #include "algebra/differential.hpp"
+#include <limits>
+#include <stdexcept>
+
 #include "algebra/univariate_differential.tpl.hpp"
 #include "algebra_testing_context.hpp"
 #include "numeric/numeric.hpp"
@@ -192,6 +195,35 @@ int main(int argc, char** argv) {
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, logistic.hessian(), X(0u, dp));
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, smooth_relu.gradient(), X(0.5_x, dp));
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, smooth_relu.hessian(), X(0.25_x, dp));
+    });
+    suite.add("univariate calculus maximum representable degree", [](Ariadne::Testing::Context& ctx) {
+        constexpr DegreeType limit = std::numeric_limits<DegreeType>::max();
+        const X zero(0, dp), one(1, dp), two(2, dp);
+        D below(static_cast<DegreeType>(limit - 1u), two);
+        below[static_cast<SizeType>(limit) - 1u] = X(static_cast<Nat>(limit), dp);
+        const D primitive = antiderivative(below);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, primitive.degree(), limit);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, primitive[0u], zero);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, primitive[1u], two);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, primitive[limit], one);
+        const D shifted = antiderivative(below, one);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, shifted[0u], one);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, shifted[limit], one);
+        const D recovered = derivative(primitive);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, recovered.degree(), static_cast<DegreeType>(limit - 1u));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, recovered[0u], two);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, recovered[static_cast<SizeType>(limit) - 1u], X(static_cast<Nat>(limit), dp));
+        ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::overflow_error, (void)antiderivative(primitive));
+        ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::overflow_error, (void)antiderivative(primitive, one));
+        const D negative = -primitive;
+        const D sum = primitive + shifted;
+        const D difference = shifted - primitive;
+        const D scaled = primitive * two;
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, negative[limit], -one);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, sum[limit], two);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, difference[0u], one);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, difference[limit], zero);
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(ctx, scaled[limit], two);
     });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

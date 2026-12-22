@@ -2852,5 +2852,68 @@ int main(int argc, char** argv) {
         equal(high[0u].data()[2u], X(5, hi));
         coefficients(low, X(4, lo), X(-1, lo), X(2, lo), lz);
     });
+    suite.add("sparse differential calculus index and degree boundaries", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F prototype) {
+            using X = Bounds<F>;
+            using D = Differential<X>;
+            using V = Vector<D>;
+            const auto pr = prototype.precision();
+            const X zero(0, pr);
+            const auto equal = [&](const X& actual, const X& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), pr);
+            };
+            const MultiIndex i0({0u}), i1({1u}), i2({2u}), i3({3u});
+            D p(1u, 2u, zero);
+            p[i0] = X(2, pr);
+            p[i1] = X(4, pr);
+            p[i2] = X(6, pr);
+            const D primitive = antiderivative(p, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, primitive.degree(), DegreeType{3u});
+            equal(primitive[i0], zero);
+            equal(primitive[i1], X(2, pr));
+            equal(primitive[i2], X(2, pr));
+            equal(primitive[i3], X(2, pr));
+            const D recovered = derivative(primitive, 0u);
+            equal(recovered[i0], X(2, pr));
+            equal(recovered[i1], X(4, pr));
+            equal(recovered[i2], X(6, pr));
+            const V vector({p, p});
+            const V integrated = antiderivative(vector, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, integrated.degree(), DegreeType{3u});
+            equal(integrated[1u][i3], X(2, pr));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)derivative(p, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)antiderivative(p, 1u));
+            const D constant(1u, 0u, zero), no_arguments(0u, 0u, zero);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)derivative(constant, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)derivative(no_arguments, 0u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)antiderivative(no_arguments, 0u));
+            const V empty(0u, 1u, DegreeType{2u}, zero);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)derivative(empty, 1u));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)antiderivative(empty, 1u));
+            const V empty_derivative = derivative(empty, 0u);
+            const V empty_primitive = antiderivative(empty, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty_derivative.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty_derivative.degree(), DegreeType{1u});
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty_primitive.size(), 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, empty_primitive.degree(), DegreeType{3u});
+            constexpr DegreeType limit = std::numeric_limits<DegreeType>::max();
+            const D high(1u, limit, zero);
+            const V high_vector(1u, high), high_empty(0u, high);
+            ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::overflow_error, (void)antiderivative(high, 0u));
+            ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::overflow_error, (void)antiderivative(high_vector, 0u));
+            ARIADNE_TESTING_EXPECT_THROWS_CTX(ctx, std::overflow_error, (void)antiderivative(high_empty, 0u));
+            D below(1u, static_cast<DegreeType>(limit - 1u), zero);
+            below[i0] = X(2, pr);
+            const D maximal = antiderivative(below, 0u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, maximal.degree(), limit);
+            // The input remains sparse: no maximum-degree dense allocation.
+            equal(maximal[i1], X(2, pr));
+            equal(p[i2], X(6, pr));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

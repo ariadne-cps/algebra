@@ -242,7 +242,7 @@ struct AlgebraOperations<UnivariateDifferential<X>, X> {
 
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateDifferential<X> apply(Neg, UnivariateDifferential<X> x) {
-        for (DegreeType i = 0; i <= x.degree(); ++i) {
+        for (SizeType i = 0; i <= x.degree(); ++i) {
             x[i] = -x[i];
         }
         return x;
@@ -256,7 +256,7 @@ struct AlgebraOperations<UnivariateDifferential<X>, X> {
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateDifferential<X> apply(Add, const UnivariateDifferential<X>& x1, const UnivariateDifferential<X>& x2) {
         UnivariateDifferential<X> r(std::min(x1.degree(), x2.degree()), nul(x1[0] + x2[0]));
-        for (DegreeType i = 0; i <= r.degree(); ++i) {
+        for (SizeType i = 0; i <= r.degree(); ++i) {
             r[i] = x1[i] + x2[i];
         }
         return r;
@@ -265,7 +265,7 @@ struct AlgebraOperations<UnivariateDifferential<X>, X> {
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateDifferential<X> apply(Sub, const UnivariateDifferential<X>& x1, const UnivariateDifferential<X>& x2) {
         UnivariateDifferential<X> r(std::min(x1.degree(), x2.degree()), nul(x1[0] - x2[0]));
-        for (DegreeType i = 0; i <= r.degree(); ++i) {
+        for (SizeType i = 0; i <= r.degree(); ++i) {
             r[i] = x1[i] - x2[i];
         }
         return r;
@@ -274,9 +274,9 @@ struct AlgebraOperations<UnivariateDifferential<X>, X> {
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateDifferential<X> apply(Mul, const UnivariateDifferential<X>& x1, const UnivariateDifferential<X>& x2) {
         UnivariateDifferential<X> r(std::min(x1.degree(), x2.degree()), nul(x1[0] * x2[0]));
-        for (DegreeType i1 = 0; i1 <= r.degree(); ++i1) {
-            for (DegreeType i2 = 0; i2 <= r.degree() - i1; ++i2) {
-                r[static_cast<DegreeType>(i1 + i2)] += x1[i1] * x2[i2];
+        for (SizeType i1 = 0; i1 <= r.degree(); ++i1) {
+            for (SizeType i2 = 0; i2 <= r.degree() - i1; ++i2) {
+                r[i1 + i2] += x1[i1] * x2[i2];
             }
         }
         return r;
@@ -295,7 +295,7 @@ struct AlgebraOperations<UnivariateDifferential<X>, X> {
 
     /** @brief Apply the supplied operation to the operands. */
     static UnivariateDifferential<X> apply(Mul, UnivariateDifferential<X> x, const X& c) {
-        for (DegreeType i = 0; i <= x.degree(); ++i) {
+        for (SizeType i = 0; i <= x.degree(); ++i) {
             x[i] *= c;
         }
         return x;

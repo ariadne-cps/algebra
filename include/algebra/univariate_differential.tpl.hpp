@@ -26,6 +26,9 @@
  *  @brief Template implementations for univariate differentials.
  */
 
+#include <limits>
+#include <stdexcept>
+
 #include "algebra/univariate_differential.hpp"
 
 namespace Ariadne {
@@ -44,8 +47,8 @@ UnivariateDifferential<X>::UnivariateDifferential(DegreeType d, InitializerList<
 template<class X>
 UnivariateDifferential<X>::UnivariateDifferential(DegreeType d, const Series<X>& s)
     : _ary(d + 1u, nul(s[0])) {
-    for (DegreeType i = 0; i <= d; ++i) {
-        this->_ary[i] = s[i];
+    for (SizeType i = 0; i <= d; ++i) {
+        this->_ary[i] = s[static_cast<DegreeType>(i)];
     }
 }
 
@@ -104,9 +107,9 @@ template<class X>
 UnivariateDifferential<X> UnivariateDifferential<X>::apply(Rec) const {
     UnivariateDifferential<X> result(this->degree(), this->zero_coefficient());
     result[0u] = rec(this->_ary[0u]);
-    for (DegreeType n = 1u; n <= this->degree(); ++n) {
+    for (SizeType n = 1u; n <= this->degree(); ++n) {
         X sum = this->zero_coefficient();
-        for (DegreeType k = 1u; k <= n; ++k) {
+        for (SizeType k = 1u; k <= n; ++k) {
             sum += this->_ary[k] * result[n - k];
         }
         result[n] = -result[0u] * sum;
@@ -170,7 +173,7 @@ UnivariateDifferential<X> UnivariateDifferential<X>::_compose(const UnivariateDi
     w[0] = z;
     UnivariateDifferential<X> r(d, z);
     r[0] = x[d];
-    for (DegreeType n = 1; n <= d; ++n) {
+    for (SizeType n = 1; n <= d; ++n) {
         r = r * w;
         r[0] += x[static_cast<SizeType>(d - n)];
     }
@@ -195,8 +198,11 @@ UnivariateDifferential<X>
 template<class X>
 UnivariateDifferential<X>
     UnivariateDifferential<X>::_antiderivative(const UnivariateDifferential<X>& x) {
-    DegreeType n = x.degree();
-    UnivariateDifferential<X> r(n + 1u, nul(x[0]));
+    const DegreeType n = x.degree();
+    if (n == std::numeric_limits<DegreeType>::max()) {
+        throw std::overflow_error("univariate differential antiderivative degree overflow");
+    }
+    UnivariateDifferential<X> r(static_cast<DegreeType>(n + 1u), nul(x[0]));
     for (DegreeType i = 0; i <= n; ++i) {
         r[i + 1u] = x[i] / (i + 1u);
     }
@@ -206,8 +212,11 @@ UnivariateDifferential<X>
 template<class X>
 UnivariateDifferential<X>
     UnivariateDifferential<X>::_antiderivative(const UnivariateDifferential<X>& x, const X& c) {
-    DegreeType n = x.degree();
-    UnivariateDifferential<X> r(n + 1u, Ariadne::create_zero(x[0]));
+    const DegreeType n = x.degree();
+    if (n == std::numeric_limits<DegreeType>::max()) {
+        throw std::overflow_error("univariate differential antiderivative degree overflow");
+    }
+    UnivariateDifferential<X> r(static_cast<DegreeType>(n + 1u), Ariadne::create_zero(x[0]));
     r[0] = c;
     for (DegreeType i = 0; i <= n; ++i) {
         r[i + 1u] = x[i] / (i + 1u);
@@ -219,7 +228,7 @@ template<class X>
 OutputStream& UnivariateDifferential<X>::_write(OutputStream& os) const {
     const UnivariateDifferential<X>& x = *this;
     os << "D<" << x.degree() << ">";
-    for (DegreeType i = 0; i <= x.degree(); ++i) {
+    for (SizeType i = 0; i <= x.degree(); ++i) {
         os << (i == 0 ? '[' : ',') << x[i];
     }
     return os << "]";
