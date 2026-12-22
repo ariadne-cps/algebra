@@ -1633,5 +1633,78 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("Lie derivative preserves truncated vector characteristics", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value) {
+            using X = Bounds<F>;
+            using D = Differential<X>;
+            using V = Vector<D>;
+            const auto pr = zero_value.precision();
+            const X zero(0, pr);
+            const MultiIndex i00({0u, 0u}), i10({1u, 0u}), i01({0u, 1u});
+            const MultiIndex i20({2u, 0u}), i11({1u, 1u}), i02({0u, 2u});
+            // f = c + 2*u + 3*v + 5*u^2 + 7*u*v + 11*v^2.
+            // g = (1+u, 2-v). The exact Lie derivative is
+            // 8 + 26*u + 48*v + 10*u^2 - 22*v^2.
+            D f(2u, 3u, zero), sparse(2u, 3u, zero);
+            f[i00] = X(2, 3, pr);
+            f[i10] = X(2, pr);
+            f[i01] = X(3, pr);
+            f[i20] = X(5, pr);
+            f[i11] = X(7, pr);
+            f[i02] = X(11, pr);
+            D g0(2u, 3u, zero), g1(2u, 3u, zero);
+            g0[i00] = X(1, pr);
+            g0[i10] = X(1, pr);
+            g1[i00] = X(2, pr);
+            g1[i01] = X(-1, pr);
+            const V outer({f, sparse}), field({g0, g1});
+            const auto equal = [&](const X& actual, const X& expected) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, actual.precision(), pr);
+            };
+            const auto verify = [&](const V& r, DegreeType degree, bool constant_outer) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r.degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r.element_characteristics().degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r.zero_element().degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r.argument_size(), 2u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r.result_size(), 2u);
+                for (SizeType i = 0u; i != r.size(); ++i) {
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r[i].degree(), degree);
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, r[i].zero_coefficient().precision(), pr);
+                }
+                equal(r[0u][i00], constant_outer ? zero : X(8, pr));
+                equal(r[0u][i10], degree >= 1u ? X(26, pr) : zero);
+                equal(r[0u][i01], degree >= 1u ? X(48, pr) : zero);
+                equal(r[0u][i20], degree >= 2u ? X(10, pr) : zero);
+                equal(r[0u][i11], zero);
+                equal(r[0u][i02], degree >= 2u ? X(-22, pr) : zero);
+                for (const MultiIndex& index: {i00, i10, i01, i20, i11, i02}) {
+                    equal(r[1u][index], zero);
+                }
+            };
+            verify(lie_derivative(outer, field), DegreeType{2u}, false);
+            V low_field(field), low_outer(outer);
+            low_field.set_degree(DegreeType{1u});
+            verify(lie_derivative(outer, low_field), DegreeType{1u}, false);
+            low_outer.set_degree(DegreeType{2u});
+            verify(lie_derivative(low_outer, field), DegreeType{1u}, false);
+            low_field.set_degree(DegreeType{0u});
+            verify(lie_derivative(outer, low_field), DegreeType{0u}, false);
+            low_outer.set_degree(DegreeType{0u});
+            verify(lie_derivative(low_outer, field), DegreeType{0u}, true);
+            const V wrong_size(1u, 2u, DegreeType{3u}, zero);
+            const V wrong_arguments(2u, 1u, DegreeType{3u}, zero);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)lie_derivative(outer, wrong_size));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)lie_derivative(outer, wrong_arguments));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, outer.degree(), 3u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, field.degree(), 3u);
+            equal(outer[0u][i00], X(2, 3, pr));
+            equal(field[0u][i10], X(1, pr));
+            equal(field[1u][i01], X(-1, pr));
+        };
+        check(FloatDP(0, dp));
+        check(FloatMP(0, MultiplePrecision(128u)));
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

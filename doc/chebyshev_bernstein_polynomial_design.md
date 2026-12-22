@@ -3104,3 +3104,37 @@ without restoring discarded terms, compatible assignment and empty
 vectors. All earlier tests retained; verify both inverse edits. Native
 build and CI are pending; no apply-format, Gitlinks or workflows
 changed. No Geometry propagation or F3 activation.
+
+
+## 2026-12-22 — EOP-88: Lie derivative degree and dimension contracts
+
+EOP-87 cec048f passed all five functional workflows: macOS 51017441185,
+Ubuntu 51017441227, Coverage 51017441136, Sanitizers 51017441276,
+Windows 51017441159. Format 51017441261 failed before the maintainer
+checkpoint.
+
+The vector Lie derivative of df along dg used df.degree()-1 for
+the result and temporary even if the field has lower degree. The
+product/addition then truncates to the minimum degree, potentially
+leaving component and vector characteristics inconsistent. Degree zero
+also subtracts one from an unsigned degree; invalid dimensions were
+not rejected before accessing field components.
+
+Require matching argument sizes and a field result size equal to the
+argument size of df. Construct the result at
+min(max(df.degree()-1,0),dg.degree()) and match the existing scalar
+degree-zero derivative convention. Reuse scalar derivative and product
+instead of the duplicated differentiation loop. This is a contract
+repair, not a performance optimization. DP/MP128 independent polynomial
+oracles check exact coefficients, interval constant, sparse component,
+both mixed-degree directions, degree-zero field and outer jet,
+dimension rejection, characteristic consistency and input preservation.
+All existing tests retained. No native build or apply-format performed.
+
+Static normed audit resumed on the certified analytic path, geometric
+Rec/Log/Sqrt tails, scaled Exp, Tan/Tanh and the shared elementary
+kernel. No change to those algorithms in this increment; legacy DP
+analytic overflow and the remaining vector assignment/degree contracts
+still require targeted inspection and tests. Preserve the explicitly
+tested degree-zero outer multivariate composition rejection from EOP-86.
+No Gitlink, workflow, Geometry or F3 change.

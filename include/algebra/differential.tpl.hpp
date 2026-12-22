@@ -854,25 +854,19 @@ Vector<Differential<X>>
 template<class X>
 Vector<Differential<X>>
     Vector<Differential<X>>::_lie_derivative(const Vector<Differential<X>>& df, const Vector<Differential<X>>& dg) {
-    X z = dg.zero_element().zero_coefficient();
-    Vector<Differential<X>> r(df.result_size(), df.argument_size(), df.degree() - 1u, z);
-    Differential<X> t(df.argument_size(), df.degree() - 1u, z);
-    MultiIndex a(df.argument_size());
-    X c = z;
+    ARIADNE_PRECONDITION(df.argument_size() == dg.argument_size());
+    ARIADNE_PRECONDITION(df.argument_size() == dg.result_size());
+    const DegreeType derivative_degree = df.degree() == 0u ? DegreeType{0u} : static_cast<DegreeType>(df.degree() - 1u);
+    const DegreeType degree = min(derivative_degree, dg.degree());
+    const X z = dg.zero_coefficient();
+    Vector<Differential<X>> r(df.result_size(), df.argument_size(), degree, z);
+    // Match the scalar derivative convention for a degree-zero jet.
+    if (df.degree() == 0u) {
+        return r;
+    }
     for (SizeType i = 0; i != df.result_size(); ++i) {
-        const Expansion<MultiIndex, X>& dfi_expansion = df[i].expansion();
-        Expansion<MultiIndex, X>& t_expansion = t.expansion();
         for (SizeType j = 0; j != df.argument_size(); ++j) {
-            for (typename Expansion<MultiIndex, X>::ConstIterator iter = dfi_expansion.begin(); iter != dfi_expansion.end(); ++iter) {
-                if (iter->index()[j] != 0) {
-                    a = iter->index();
-                    c = iter->coefficient() * SizeType(a[j]);
-                    a[j] -= 1;
-                    t_expansion.append(a, c);
-                }
-            }
-            r[i] += t * dg[j];
-            t.clear();
+            r[i] += derivative(df[i], j) * dg[j];
         }
     }
     return r;
