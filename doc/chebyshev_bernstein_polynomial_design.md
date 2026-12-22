@@ -3543,3 +3543,42 @@ this increment does not establish a general restricted-reference
 contract. Mixed-precision mutation and residual normed contracts remain
 open. No native build, benchmark, apply-format, Gitlink or workflow
 changes. Geometry and F3 remain suspended.
+
+
+## 2026-12-22 — EOP-99: dense mixed-precision storage contracts
+
+EOP-98 7351b38 passed macOS 51086033349, Sanitizers 51086033560,
+Windows 51086033400, Coverage 51086033470 and Ubuntu 51086033465.
+No Format run returned for that SHA.
+
+The pinned Numeric FloatMP copy assignment adopts source precision,
+and Bounds arithmetic derives a result at the common lower precision.
+Writing such results directly into a dense coefficient vector can
+invalidate its recorded construction characteristics. Reconstruct
+zero_coefficient from the coefficient storage metadata rather than
+the potentially mutable constant. Use one storage conversion helper
+for explicit value/gradient setters, scalar assignment and constant
+addition/subtraction, prefix assign, both accumulators and the Series
+Horner coefficient writes. Fixed-destination paths retain the
+destination characteristics: use the existing characteristic-aware
+numeric conversion if available (Bounds conversion rounds outward),
+otherwise require compatible comparable characteristics. No new
+rounding algorithm. In contrast whole-jet scalar multiplication and
+division reuse out-of-place coefficient vector operations and adopt
+the resulting common characteristics; scalar division uses the
+actual division rather than a double reciprocal. A higher destination
+precision does not restore accuracy lost in lower-precision operands.
+
+Add 79 lines of MP64/MP128 independent exact coefficient regressions
+covering mixed-precision binary and compound operations, setters,
+prefix assignment, accumulation, Series composition, unchanged inputs
+and outward enclosure preservation for a non-dyadic rational. All
+prior tests retained; exact inverse edits and tree scope checked.
+The legacy mutable raw coefficient references, public storage fields,
+raw pointer constructor and generic Vector<DenseDifferential<X>>
+component references are not redesigned or fully protected by this
+increment. This is a fixed-destination/whole-result contract for the
+explicit methods, not a general invariant guarantee under arbitrary
+external mutation. No native build or benchmark; CI must qualify it.
+No apply-format, Gitlink or workflow changes. Remaining dense mutation
+audit and normed composition audit open. Geometry and F3 suspended.

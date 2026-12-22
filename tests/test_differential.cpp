@@ -2519,5 +2519,84 @@ int main(int argc, char** argv) {
         check(FloatDPBounds(0, dp));
         check(FloatMPBounds(0, MultiplePrecision(128u)));
     });
+    suite.add("dense mixed precision storage and arithmetic", [](Ariadne::Testing::Context& ctx) {
+        using X = FloatMPBounds;
+        using D = DenseDifferential<X>;
+        const MultiplePrecision hi(128u), lo(64u);
+        const X hz(0, hi), lz(0, lo);
+        const auto metadata = [&](const D& d, MultiplePrecision pr) {
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.zero_coefficient().precision(), pr);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data().element_characteristics(), pr);
+            for (SizeType i = 0u; i != d.data().size(); ++i) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data()[i].precision(), pr);
+            }
+        };
+        const auto coefficients = [&](const D& d, MultiplePrecision pr, Int a, Int b, Int c) {
+            metadata(d, pr);
+            const Int expected[] = {a, b, c};
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.data().size(), 3u);
+            for (SizeType i = 0u; i != 3u; ++i) {
+                const X exact(expected[i], pr);
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(d.data()[i], exact));
+                ARIADNE_TESTING_PROVE_CTX(ctx, refines(exact, d.data()[i]));
+            }
+        };
+        D p(1u, DegreeType{2u}, hz), q(1u, DegreeType{2u}, lz);
+        p.data()[0u] = X(2, hi);
+        p.data()[1u] = X(3, hi);
+        p.data()[2u] = X(5, hi);
+        q.data()[0u] = X(4, lo);
+        q.data()[1u] = X(-1, lo);
+        const D& cp = p;
+        const D& cq = q;
+        coefficients(cp + cq, lo, 6, 2, 5);
+        coefficients(cp - cq, lo, -2, 4, 5);
+        coefficients(cp * cq, lo, 8, 10, 17);
+        D r(cp);
+        r += cq;
+        coefficients(r, lo, 6, 2, 5);
+        r = cp;
+        r *= X(2, lo);
+        coefficients(r, lo, 4, 6, 10);
+        r = cp;
+        r /= X(1, lo);
+        coefficients(r, lo, 2, 3, 5);
+        coefficients(cp / X(1, lo), lo, 2, 3, 5);
+
+        r = cp;
+        r.set_value(X(7, lo));
+        r.set_gradient(0u, X(8, lo));
+        coefficients(r, hi, 7, 8, 5);
+        r += X(2, lo);
+        r -= X(1, lo);
+        coefficients(r, hi, 8, 8, 5);
+        r = X(4, lo);
+        coefficients(r, hi, 4, 0, 0);
+        r.assign(cq);
+        coefficients(r, hi, 4, -1, 0);
+
+        r = cp;
+        acc(r, cp, cq);
+        coefficients(r, hi, 10, 13, 22);
+        r = cp;
+        acc(r, X(2, lo), cq);
+        coefficients(r, hi, 10, 1, 5);
+        const Series<X> square(Sqr{}, X(2, lo));
+        coefficients(compose(square, cp), hi, 4, 12, 29);
+
+        // A non-dyadic exact rational is enclosed at both precisions.
+        // Narrowing the stored precision must not discard the high-precision enclosure.
+        const Rational third = Rational(1) / Rational(3);
+        const X high_third(third, hi);
+        D low_target(1u, DegreeType{2u}, lz);
+        low_target.set_value(high_third);
+        low_target.set_gradient(0u, high_third);
+        const D& cl = low_target;
+        metadata(cl, lo);
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(high_third, cl.value()));
+        ARIADNE_TESTING_PROVE_CTX(ctx, refines(high_third, cl.gradient(0u)));
+        coefficients(cp, hi, 2, 3, 5);
+        coefficients(cq, lo, 4, -1, 0);
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

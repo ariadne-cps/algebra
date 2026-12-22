@@ -91,7 +91,7 @@ class DenseDifferential {
     /** @brief Construct a zero jet with the coefficient characteristics of the prototype. */
     DenseDifferential(SizeType a, DegreeType d, const X& prototype);
     /** @brief Return a zero with the stored coefficient characteristics. */
-    X zero_coefficient() const { return create_zero(this->value()); }
+    X zero_coefficient() const { return create_zero(this->data().zero_element()); }
     /// A taylor variable of degree \a d in \a arguments, with values given by the Array based at \a ptr.
     template<class XX>
     DenseDifferential(SizeType a, DegreeType d, const XX* ptr);
@@ -284,7 +284,7 @@ DenseDifferential<X> operator*(const XX& c, const DenseDifferential<X>& x) {
 /** @brief Return the quotient. */
 template<class X, class XX>
 DenseDifferential<X> operator/(const DenseDifferential<X>& x, const XX& c) {
-    return DenseDifferential<X>(x) *= (1.0 / c);
+    return DenseDifferential<X>(x) /= c;
 }
 
 template<class X>
@@ -373,6 +373,26 @@ SizeType checked_storage_size(SizeType as, DegreeType d) {
     return count;
 }
 
+/** @brief Convert a coefficient to the destination storage characteristics.
+ *  @details For validated bounds the numeric conversion rounds outward.
+ *  Types without a characteristic-aware conversion must already agree.
+ */
+template<class X>
+X storage_coefficient(const Vector<X>& storage, const X& value) {
+    using C = Ariadne::CharacteristicsType<X>;
+    if constexpr (EqualityComparible<C, C>) {
+        const C chrs = storage.element_characteristics();
+        if (get_characteristics(value) != chrs) {
+            if constexpr (Constructible<X, const X&, C>) {
+                return X(value, chrs);
+            } else {
+                ARIADNE_PRECONDITION(get_characteristics(value) == chrs);
+            }
+        }
+    }
+    return value;
+}
+
 } // namespace DenseDifferentialDetail
 
 template<class X>
@@ -394,7 +414,7 @@ template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::operator=(const X& c) {
     const X zero = this->zero_coefficient();
-    this->_data[0] = c;
+    this->set_value(c);
     for (SizeType i = 1; i != this->_data.size(); ++i) {
         this->_data[i] = zero;
     }
@@ -647,14 +667,14 @@ DenseDifferential<X>&
 template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::operator+=(const X& c) {
-    this->_data[0] += c;
+    this->set_value(this->value() + c);
     return *this;
 }
 
 template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::operator-=(const X& c) {
-    this->_data[0] -= c;
+    this->set_value(this->value() - c);
     return *this;
 }
 
@@ -662,7 +682,7 @@ template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::operator*=(const X& c) {
     const X factor = c;
-    this->_data *= factor;
+    this->_data = this->_data * factor;
     return *this;
 }
 
@@ -670,7 +690,7 @@ template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::operator/=(const X& c) {
     const X divisor = c;
-    this->_data /= divisor;
+    this->_data = this->_data / divisor;
     return *this;
 }
 
@@ -759,7 +779,7 @@ X& DenseDifferential<X>::value() {
 
 template<class X>
 Void DenseDifferential<X>::set_value(const X& x) {
-    this->_data[0] = x;
+    this->_data[0] = DenseDifferentialDetail::storage_coefficient(this->_data, x);
 }
 
 template<class X>
@@ -770,7 +790,7 @@ const X&
 
 template<class X>
 Void DenseDifferential<X>::set_gradient(SizeType j, const X& x) {
-    (*this)[j] = x;
+    (*this)[j] = DenseDifferentialDetail::storage_coefficient(this->_data, x);
 }
 
 template<class X>
@@ -839,7 +859,7 @@ DenseDifferential<X>&
     }
     const SizeType as = r.argument_size();
     if (as == 0u) {
-        r.value() += x1.value() * x2.value();
+        r.set_value(r.value() + x1.value() * x2.value());
         return r;
     }
     const SizeType n1 = compute_polynomial_data_size(1u, as, std::min(r.degree(), x1.degree()));
@@ -850,7 +870,8 @@ DenseDifferential<X>&
         MultiIndex i2(as);
         for (SizeType j2 = 0u; j2 != n2; ++j2) {
             const MultiIndex i0 = i1 + i2;
-            r[i0] += x1.data()[j1] * x2.data()[j2];
+            r[i0] = DenseDifferentialDetail::storage_coefficient(
+                r.data(), X(r[i0] + x1.data()[j1] * x2.data()[j2]));
             if (j2 + 1u != n2) {
                 ++i2;
             }
@@ -870,7 +891,8 @@ DenseDifferential<X>&
     const X factor = c;
     SizeType n = std::min(r.data().size(), x.data().size());
     for (SizeType i = 0; i != n; ++i) {
-        r.data()[i] += factor * x.data()[i];
+        r.data()[i] = DenseDifferentialDetail::storage_coefficient(
+            r.data(), X(r.data()[i] + factor * x.data()[i]));
     }
     return r;
 }
@@ -881,7 +903,7 @@ DenseDifferential<X>&
     ARIADNE_PRECONDITION(this->argument_size() == x.argument_size());
     ARIADNE_PRECONDITION(this->degree() >= x.degree());
     for (SizeType i = 0; i != x.data().size(); ++i) {
-        this->_data[i] = x.data()[i];
+        this->_data[i] = DenseDifferentialDetail::storage_coefficient(this->_data, x.data()[i]);
     }
     return *this;
 }
@@ -905,7 +927,7 @@ Void compute_composition(DenseDifferential<X>& z,
 
     if (as == 0u || d == 0u) {
         DenseDifferential<X> t(as, d, x.zero_coefficient());
-        t.value() = y[0u];
+        t.set_value(y[0u]);
         z = t;
         return;
     }
@@ -913,7 +935,7 @@ Void compute_composition(DenseDifferential<X>& z,
     DenseDifferential<X> w = x;
     w.value() = zero;
     DenseDifferential<X> t(as, d, zero);
-    t.value() = y[d];
+    t.set_value(y[d]);
     for (SizeType n = 1; n <= d; ++n) {
         DenseDifferential<X> u(as, d, zero);
         acc(u, t, w);
