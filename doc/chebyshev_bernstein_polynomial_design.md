@@ -3842,3 +3842,51 @@ Do not claim the vector invariant is closed until stage 2 is qualified.
 Separate remaining sparse/univariate calculus boundary audit from
 this dense representation migration. No apply-format, Gitlink or
 workflow change; Geometry propagation and F3 remain suspended.
+
+
+## 2026-12-22 — EOP-106: controlled homogeneous dense vectors (stage 2)
+
+EOP-105 6d19851 passed Ubuntu 51137014132, macOS 51137014203,
+Sanitizers 51137014174, Coverage 51137014310 and Windows 51137014172.
+No Format run returned for that SHA. The stage-1 scalar read-only
+coefficient interface is qualified by these workflows.
+
+Continue the authorized migration with a single opt-in policy on the
+existing primary Vector, enabled only for DenseDifferential. Use const
+component references for subscript, at and get; export a span<const D>
+instead of UniformArray; make ranges read-only even when constructed
+via mutable project or directly. Bounds and characteristic checks are
+release-active. Imports from ordinary arrays, lists and UniformArray
+are copied and validated before the constructor completes; generated
+components are checked before storing, evaluate each index only once,
+and use fully constructed temporary storage for exception safety.
+Expression construction uses the same checked component replacement.
+An explicit prototype permits empty vectors with preserved metadata.
+The policy rejects moved-from empty dense scalar storage as a component;
+moved-from scalar usability itself is not redesigned.
+
+Reuse existing Vector arithmetic via ProvideVectorOperations for the
+opted-in type. Whole-vector compound operators replace a completed
+out-of-place result rather than altering components independently.
+Add dense jet compound multiply/divide by delegating to the existing
+scalar mul/div, needed by the generic compound type deduction. Constrain
+the existing scalar wrappers to scalar operands, so they do not
+accidentally match vectors. Concatenation uses checked writes and matching
+common characteristics, including empty inputs. Ordinary Vector access,
+arithmetic and generator behavior remain on the existing branches; no
+duplicate dense vector specialization or numerical kernel.
+
+Add MP64/MP128 independent polynomial coefficient tests: const-access
+types, read-only range/projection, heterogeneous import and generator
+rejection, once-only generation, empty prototype, checked replacement,
+mixed-degree/precision compound arithmetic and aliased jet scaling,
+range self-assignment, resize, concatenation and unchanged operands.
+Stage-1 and other tests preserved. Static inverse edits and recursive
+tree scope checked; no native build or benchmark, CI qualification
+required. Extra prototype copies in checked generation, whole-vector
+materialization and multi-argument join are not benchmarked. Generic
+Vector clients not opted in retain their existing legacy access; this
+does not close the sparse Differential specialization or other
+containers such as Matrix. No apply-format, Gitlink or workflow changes.
+Continue only after functional CI; then residual scalar calculus
+boundary and final audit. Geometry and F3 remain suspended.

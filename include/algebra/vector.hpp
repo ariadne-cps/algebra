@@ -31,6 +31,9 @@
 
 #define SIMPLE_VECTOR_OPERATORS
 
+#include <limits>
+#include <span>
+
 #include "algebra/declarations.hpp"
 #include "numeric/builtin.hpp"
 #include "slice.hpp"
@@ -264,6 +267,10 @@ struct VectorContainer : public VectorExpression<V> {};
 /** @brief Tag selecting default. */
 struct DefaultTag {};
 
+/** @brief Opt-in policy for vector elements requiring checked structural homogeneity. */
+template<class X>
+struct VectorAccessPolicy { static constexpr bool controlled = false; };
+
 //! \ingroup LinearAlgebraSubModule
 //! \brief Vectors over some type \a X.
 //! Corresponds to elements of a \em module over a mathematical \em ring, or a <em>vector space</em> over a field.
@@ -271,8 +278,76 @@ struct DefaultTag {};
 //! It must be possible to add and multiply any two elements of the vector.
 template<class X>
 class Vector
-    : public VectorContainer<Vector<X>> {
+    : public VectorContainer<Vector<X>>, private VectorAccessPolicy<X> {
     UniformArray<X> _ary;
+    static constexpr bool controlled = VectorAccessPolicy<X>::controlled;
+
+    /** @brief Check a fully constructed imported array before exposing it. */
+    Void _validate_components() const {
+        if constexpr (controlled) {
+            for (SizeType i = 0u; i != this->_ary.size(); ++i) {
+                VectorAccessPolicy<X>::validate(this->_ary[i], this->_ary.element_characteristics());
+            }
+        }
+    }
+
+    /** @brief Generate each component once, using a checked write before exposing the result. */
+    template<class G>
+    static UniformArray<X> _checked_generate(SizeType n, const G& g, const X& prototype, SizeType start = 0u) {
+        const auto chrs = get_characteristics(prototype);
+        VectorAccessPolicy<X>::validate(prototype, chrs);
+        UniformArray<X> result(n, prototype);
+        for (SizeType i = start; i != n; ++i) {
+            const X value(g(i));
+            VectorAccessPolicy<X>::validate(value, chrs);
+            result.set(i, value);
+        }
+        return result;
+    }
+
+    template<class G>
+    static UniformArray<X> _generate(SizeType n, const G& g) {
+        if constexpr (controlled) {
+            ARIADNE_PRECONDITION(n != 0u);
+            const X first(g(0u));
+            return _checked_generate(n, g, first, 1u);
+        } else {
+            return UniformArray<X>((assert(n != 0), n), g);
+        }
+    }
+
+    template<class G, class... PRS>
+    static UniformArray<X> _generate(SizeType n, const G& g, const PRS&... prs) {
+        if constexpr (controlled) {
+            return _checked_generate(n, g, X(prs...));
+        } else {
+            return UniformArray<X>(n, g, prs...);
+        }
+    }
+
+    template<class G, class... PRS>
+    static UniformArray<X> _generate(SizeType n, const G& g, const Tuple<PRS...>& prs) {
+        if constexpr (controlled) {
+            return _checked_generate(n, g, make_from_a_tuple<X>(prs));
+        } else {
+            return UniformArray<X>(n, g, prs);
+        }
+    }
+
+    template<class Y, class... PRS>
+    static UniformArray<X> _convert_vector(const Vector<Y>& v, const PRS&... prs) {
+        if constexpr (VectorAccessPolicy<Y>::controlled || controlled) {
+            const auto g = [&](SizeType i) { return X(v[i], prs...); };
+            const X prototype(v.zero_element(), prs...);
+            if constexpr (controlled) {
+                return _checked_generate(v.size(), g, prototype);
+            } else {
+                return UniformArray<X>(v.size(), g, prototype);
+            }
+        } else {
+            return UniformArray<X>(v.array(), prs...);
+        }
+    }
 
   public:
     //!@{
@@ -293,23 +368,23 @@ class Vector
     //! \brief Default constructor constructs a vector with no elements.
     Vector() : _ary() {}
     //! \brief Construct a vector of size \a n, with elements initialised to \a t.
-    explicit Vector(SizeType n, const X& t) : _ary(n, t) {}
+    explicit Vector(SizeType n, const X& t) : _ary(n, t) { this->_validate_components(); }
     //! Construct a vector from parameters of \a X.
     template<class... PRS>
         requires Constructible<X, PRS...>
     explicit Vector(SizeType n, PRS... prs) : Vector(n, X(prs...)) {}
     //! \brief Construct from an array of the same type.
-    explicit Vector(const Array<X>& ary) : _ary(ary) {}
+    explicit Vector(const Array<X>& ary) : _ary(ary) { this->_validate_components(); }
     /** @brief Move-construct the object from the supplied instance. */
-    explicit Vector(Array<X>&& ary) : _ary(ary) {}
+    explicit Vector(Array<X>&& ary) : _ary(ary) { this->_validate_components(); }
     //! \brief Construct from an array of the same type.
-    explicit Vector(const UniformArray<X>& ary) : _ary(ary) {}
+    explicit Vector(const UniformArray<X>& ary) : _ary(ary) { this->_validate_components(); }
     /** @brief Move-construct the object from the supplied instance. */
-    explicit Vector(UniformArray<X>&& ary) : _ary(ary) {}
+    explicit Vector(UniformArray<X>&& ary) : _ary(ary) { this->_validate_components(); }
     //! \brief Construct from a list of the same type.
-    explicit Vector(const List<X>& lst) : _ary(lst.begin(), lst.end()) {}
+    explicit Vector(const List<X>& lst) : _ary(lst.begin(), lst.end()) { this->_validate_components(); }
     //! \brief Convert from an initializer list of the same type.
-    Vector(InitializerList<X> lst) : _ary(lst.begin(), lst.end()) {}
+    Vector(InitializerList<X> lst) : _ary(lst.begin(), lst.end()) { this->_validate_components(); }
 
     //! \brief Construct from an initializer list of generic type and a precision parameter.
     template<class... PRS>
@@ -331,30 +406,34 @@ class Vector
     //! \brief Construct from an array of generic type and a precision parameter.
     template<class Y, class... PRS>
         requires Constructible<X, Y, PRS...>
-    explicit Vector(const Array<Y>& ary, PRS... prs) : _ary(ary, prs...) {}
+    explicit Vector(const Array<Y>& ary, PRS... prs) : _ary(ary, prs...) { this->_validate_components(); }
     //! \brief Construct from an vector of generic type and a precision parameter.
     template<class Y, class... PRS>
         requires Constructible<X, Y, PRS...>
-    explicit Vector(const Vector<Y>& v, PRS... prs) : _ary(v.array(), prs...) {}
+    explicit Vector(const Vector<Y>& v, PRS... prs) : _ary(_convert_vector(v, prs...)) { this->_validate_components(); }
     //! \brief Generate from a function (object) \a g of type \a G mapping an index to a value and precision parameters.
     template<class G>
         requires InvocableReturning<X, G, SizeType>
-    explicit Vector(SizeType n, const G& g) : _ary((assert(n != 0), n), g) {}
+    explicit Vector(SizeType n, const G& g) : _ary(_generate(n, g)) {}
     //! \brief Generate from a function (object) \a g of type \a G mapping an index to a value and precision parameters.
     template<class G, class... PRS>
         requires InvocableReturning<X, G, SizeType> and Constructible<X, PRS...>
-    explicit Vector(SizeType n, const G& g, PRS... prs) : _ary(n, g, prs...) {}
+    explicit Vector(SizeType n, const G& g, PRS... prs) : _ary(_generate(n, g, prs...)) {}
     //! \brief Construct from an array of generic type and a tuple of precision parameters.
     template<class G, class... PRS>
         requires InvocableReturning<X, G, SizeType> and Constructible<X, PRS...>
-    explicit Vector(SizeType n, const G& g, Tuple<PRS...> prs) : _ary(n, g, prs) {}
+    explicit Vector(SizeType n, const G& g, Tuple<PRS...> prs) : _ary(_generate(n, g, prs)) {}
 
     //! \brief Convert from an %VectorExpression of a different type.
     template<class VE>
         requires Convertible<typename VE::ScalarType, X>
     Vector(const VectorExpression<VE>& ve) : _ary(ve().size(), ve().zero_element()) {
         for (SizeType i = 0; i != this->size(); ++i) {
-            this->_ary[i] = ve()[i];
+            if constexpr (controlled) {
+                this->set(i, X(ve()[i]));
+            } else {
+                this->_ary[i] = ve()[i];
+            }
         }
     }
     //! \brief Construct from an %VectorExpression of a different type.
@@ -362,7 +441,11 @@ class Vector
         requires ExplicitlyConvertible<typename VE::ScalarType, X>
     explicit Vector(const VectorExpression<VE>& ve) : _ary(ve().size(), X(ve().zero_element())) {
         for (SizeType i = 0; i != this->size(); ++i) {
-            this->_ary[i] = X(ve()[i]);
+            if constexpr (controlled) {
+                this->set(i, X(ve()[i]));
+            } else {
+                this->_ary[i] = X(ve()[i]);
+            }
         }
     }
 
@@ -391,7 +474,11 @@ class Vector
     static Vector<X> unit(SizeType n, SizeType i, PRS... prs) {
         ARIADNE_ASSERT(i < n);
         Vector<X> result(n, X(0u, prs...));
-        result[i] = X(1u, prs...);
+        if constexpr (controlled) {
+            result.set(i, X(1u, prs...));
+        } else {
+            result[i] = X(1u, prs...);
+        }
         return result;
     }
     //! \brief The unit vector \f$e_i\f$ with value one in the \a i<sup>th</sup> entry, and zero otherwise.
@@ -415,7 +502,7 @@ class Vector
     //! \brief The number of elements of the vector.
     SizeType size() const { return this->_ary.size(); }
     //! \brief A reference to the value stored in the \a i<sup>th</sup> element.
-    ElementReference<X> at(SizeType i) {
+    ElementReference<X> at(SizeType i) requires (!controlled) {
         ARIADNE_PRECONDITION_MSG(i < this->size(), *this << "[" << i << "]");
         return this->_ary.at(i);
     }
@@ -425,15 +512,26 @@ class Vector
         return this->_ary.at(i);
     }
     //! \brief Get the value stored in the \a i<sup>th</sup> element.
-    const X& get(SizeType i) const { return this->_ary[i]; }
+    const X& get(SizeType i) const { return (*this)[i]; }
     //! \brief Set the value stored in the \a i<sup>th</sup> element to \a x.
-    Void set(SizeType i, const X& x) { this->_ary[i] = x; }
+    Void set(SizeType i, const X& x) {
+        if constexpr (controlled) {
+            ARIADNE_PRECONDITION(i < this->size());
+            VectorAccessPolicy<X>::validate(x, this->_ary.element_characteristics());
+            this->_ary.set(i, x);
+        } else {
+            this->_ary[i] = x;
+        }
+    }
     //! \brief Subscripting operator. Unchecked access.
-    ElementReference<X>& operator[](SizeType i) { return this->_ary[i]; }
+    ElementReference<X>& operator[](SizeType i) requires (!controlled) { return this->_ary[i]; }
     //! \brief Constant subscripting operator.
-    const X& operator[](SizeType i) const { return this->_ary[i]; }
+    const X& operator[](SizeType i) const {
+        if constexpr (controlled) { ARIADNE_PRECONDITION(i < this->size()); }
+        return this->_ary[i];
+    }
     //! \brief Range subscripting operator.
-    VectorRange<Vector<X>> operator[](Range rng); // { ARIADNE_PRECONDITION_MSG(rng.stop()<this->size(),*this<<"["<<r<<"]"); return VectorRange<X>(*this,rng); }
+    VectorRange<Vector<X>> operator[](Range rng) requires (!controlled);
     //! \brief Constant range subscripting operator.
     VectorRange<const Vector<X>> operator[](Range rng) const;
     //! \brief The class parameters of the ring containing the Vector's elements.
@@ -445,7 +543,13 @@ class Vector
         return make_from_characteristics<X>(this->element_characteristics());
     }
     //! \brief The raw data array.
-    const UniformArray<X>& array() const { return _ary; }
+    decltype(auto) array() const {
+        if constexpr (controlled) {
+            return std::span<const X>(_ary.begin(), _ary.size());
+        } else {
+            return (_ary);
+        }
+    }
     //!@}
 
 #ifdef DOXYGEN
@@ -549,21 +653,29 @@ class VectorRange
   public:
     typedef typename V::ScalarType ScalarType;
     /** @brief Construct a \c VectorRange from v, rng. */
-    VectorRange(const V& v, Range rng) : _v(v), _rng(rng) {}
+    VectorRange(const V& v, Range rng) : _v(v), _rng(rng) {
+        if constexpr (VectorAccessPolicy<ScalarType>::controlled) {
+            ARIADNE_PRECONDITION(rng.start() <= rng.stop());
+            ARIADNE_PRECONDITION(rng.stop() <= v.size());
+        }
+    }
     /** @brief Return the number of elements. */
     SizeType size() const { return _rng.size(); }
     /** @brief Return a zero with the element characteristics. */
     ScalarType zero_element() const { return _v.zero_element(); }
     /** @brief Return the selected element or component. */
-    ScalarType operator[](SizeType i) const { return _v[i + _rng.start()]; }
+    ScalarType operator[](SizeType i) const {
+        if constexpr (VectorAccessPolicy<ScalarType>::controlled) { ARIADNE_PRECONDITION(i < this->size()); }
+        return _v[i + _rng.start()];
+    }
 
     /** @brief Replace the selected value. */
-    Void set(SizeType i, const ScalarType& x) { _v[i + _rng.start()] = x; }
+    Void set(SizeType i, const ScalarType& x) requires (!VectorAccessPolicy<ScalarType>::controlled) { _v[i + _rng.start()] = x; }
     /** @brief Return the selected element or component. */
-    ScalarType& operator[](SizeType i) { return _v[i + _rng.start()]; }
+    ScalarType& operator[](SizeType i) requires (!VectorAccessPolicy<ScalarType>::controlled) { return _v[i + _rng.start()]; }
     /** @brief Assign the supplied value and return this object. */
     template<class VE>
-    VectorRange<V>& operator=(const VectorExpression<VE>& ve) {
+    VectorRange<V>& operator=(const VectorExpression<VE>& ve) requires (!VectorAccessPolicy<ScalarType>::controlled) {
         ARIADNE_PRECONDITION(this->size() == ve().size());
         for (SizeType i = 0; i != this->size(); ++i) {
             (*this)[i] = ve()[i];
@@ -583,7 +695,7 @@ inline VectorRange<V> project(VectorContainer<V>& v, Range rng) {
     return VectorRange<V>(v(), rng);
 }
 template<class X>
-inline VectorRange<Vector<X>> Vector<X>::operator[](Range rng) {
+inline VectorRange<Vector<X>> Vector<X>::operator[](Range rng) requires (!controlled) {
     return project(*this, rng);
 }
 template<class X>
@@ -650,8 +762,12 @@ struct ProvideVectorOperations {
     template<class X1, class X2>
     friend Vector<InplaceSumType<X1, X2>>& operator+=(Vector<X1>& v1, const Vector<X2>& v2) {
         ARIADNE_PRECONDITION(v1.size() == v2.size());
-        for (SizeType i = 0; i != v1.size(); ++i) {
-            v1[i] += v2[i];
+        if constexpr (VectorAccessPolicy<X1>::controlled) {
+            v1 = v1 + v2;
+        } else {
+            for (SizeType i = 0; i != v1.size(); ++i) {
+                v1[i] += v2[i];
+            }
         }
         return v1;
     }
@@ -660,8 +776,12 @@ struct ProvideVectorOperations {
     template<class X1, class X2>
     friend Vector<InplaceDifferenceType<X1, X2>>& operator-=(Vector<X1>& v1, const Vector<X2>& v2) {
         ARIADNE_PRECONDITION(v1.size() == v2.size());
-        for (SizeType i = 0; i != v1.size(); ++i) {
-            v1[i] -= v2[i];
+        if constexpr (VectorAccessPolicy<X1>::controlled) {
+            v1 = v1 - v2;
+        } else {
+            for (SizeType i = 0; i != v1.size(); ++i) {
+                v1[i] -= v2[i];
+            }
         }
         return v1;
     }
@@ -669,8 +789,12 @@ struct ProvideVectorOperations {
     /** @brief Multiply by the operand in place. */
     template<class X1, class X2>
     friend Vector<InplaceProductType<X1, X2>>& operator*=(Vector<X1>& v1, X2 const& s2) {
-        for (SizeType i = 0; i != v1.size(); ++i) {
-            v1[i] *= s2;
+        if constexpr (VectorAccessPolicy<X1>::controlled) {
+            v1 = v1 * s2;
+        } else {
+            for (SizeType i = 0; i != v1.size(); ++i) {
+                v1[i] *= s2;
+            }
         }
         return v1;
     }
@@ -678,8 +802,12 @@ struct ProvideVectorOperations {
     /** @brief Divide by the operand in place. */
     template<class X1, class X2>
     friend Vector<InplaceQuotientType<X1, X2>>& operator/=(Vector<X1>& v1, X2 const& s2) {
-        for (SizeType i = 0; i != v1.size(); ++i) {
-            v1[i] /= s2;
+        if constexpr (VectorAccessPolicy<X1>::controlled) {
+            v1 = v1 / s2;
+        } else {
+            for (SizeType i = 0; i != v1.size(); ++i) {
+                v1[i] /= s2;
+            }
         }
         return v1;
     }
@@ -930,67 +1058,92 @@ using ScalarType = typename V::ScalarType;
 /** @brief Join the operands in their natural order. */
 template<class X>
 Vector<X> join(const Vector<X>& v1, const Vector<X>& v2) {
-    Array<X> ra(v1.size() + v2.size(), Uninitialised());
-    X* rp = ra.begin();
-    for (const X* vp = v1.array().begin(); vp != v1.array().end(); ++rp, ++vp) {
-        new (rp) X(*vp);
+    if constexpr (VectorAccessPolicy<X>::controlled) {
+        ARIADNE_PRECONDITION(v1.element_characteristics() == v2.element_characteristics());
+        ARIADNE_PRECONDITION(v2.size() <= std::numeric_limits<SizeType>::max() - v1.size());
+        Vector<X> result(v1.size() + v2.size(), v1.zero_element());
+        for (SizeType i = 0u; i != v1.size(); ++i) { result.set(i, v1[i]); }
+        for (SizeType i = 0u; i != v2.size(); ++i) { result.set(v1.size() + i, v2[i]); }
+        return result;
+    } else {
+        Array<X> ra(v1.size() + v2.size(), Uninitialised());
+        X* rp = ra.begin();
+        for (const X* vp = v1.array().begin(); vp != v1.array().end(); ++rp, ++vp) {
+            new (rp) X(*vp);
+        }
+        for (const X* vp = v2.array().begin(); vp != v2.array().end(); ++rp, ++vp) {
+            new (rp) X(*vp);
+        }
+        return Vector<X>(std::move(ra));
     }
-    for (const X* vp = v2.array().begin(); vp != v2.array().end(); ++rp, ++vp) {
-        new (rp) X(*vp);
-    }
-    return Vector<X>(std::move(ra));
 }
 
 /** @brief Join the operands in their natural order. */
 template<class X>
 Vector<X> join(const Vector<X>& v1, const Vector<X>& v2, const Vector<X>& v3) {
-    Vector<X> r(v1.size() + v2.size() + v3.size(), v1.zero_element());
-    for (SizeType i = 0; i != v1.size(); ++i) {
-        r[i] = v1[i];
+    if constexpr (VectorAccessPolicy<X>::controlled) {
+        return join(join(v1, v2), v3);
+    } else {
+        Vector<X> r(v1.size() + v2.size() + v3.size(), v1.zero_element());
+        for (SizeType i = 0; i != v1.size(); ++i) {
+            r[i] = v1[i];
+        }
+        for (SizeType i = 0; i != v2.size(); ++i) {
+            r[v1.size() + i] = v2[i];
+        }
+        for (SizeType i = 0; i != v3.size(); ++i) {
+            r[v1.size() + v2.size() + i] = v3[i];
+        }
+        return r;
     }
-    for (SizeType i = 0; i != v2.size(); ++i) {
-        r[v1.size() + i] = v2[i];
-    }
-    for (SizeType i = 0; i != v3.size(); ++i) {
-        r[v1.size() + v2.size() + i] = v3[i];
-    }
-    return r;
 }
 
 /** @brief Join the operands in their natural order. */
 template<class X>
 Vector<X> join(const Vector<X>& v1, const typename Vector<X>::ScalarType& x2, const Vector<X>& v3) {
-    Vector<X> r(v1.size() + 1u + v3.size(), v1.zero_element());
-    for (SizeType i = 0; i != v1.size(); ++i) {
-        r[i] = v1[i];
+    if constexpr (VectorAccessPolicy<X>::controlled) {
+        return join(join(v1, x2), v3);
+    } else {
+        Vector<X> r(v1.size() + 1u + v3.size(), v1.zero_element());
+        for (SizeType i = 0; i != v1.size(); ++i) {
+            r[i] = v1[i];
+        }
+        r[v1.size()] = x2;
+        for (SizeType i = 0; i != v3.size(); ++i) {
+            r[v1.size() + 1u + i] = v3[i];
+        }
+        return r;
     }
-    r[v1.size()] = x2;
-    for (SizeType i = 0; i != v3.size(); ++i) {
-        r[v1.size() + 1u + i] = v3[i];
-    }
-    return r;
 }
 
 /** @brief Join the operands in their natural order. */
 template<class X>
 Vector<X> join(const typename Vector<X>::ScalarType& x1, const Vector<X>& v2) {
-    Vector<X> r(1u + v2.size(), v2.zero_element());
-    r[0u] = x1;
-    for (SizeType i = 0; i != v2.size(); ++i) {
-        r[1u + i] = v2[i];
+    if constexpr (VectorAccessPolicy<X>::controlled) {
+        return join(Vector<X>(1u, x1), v2);
+    } else {
+        Vector<X> r(1u + v2.size(), v2.zero_element());
+        r[0u] = x1;
+        for (SizeType i = 0; i != v2.size(); ++i) {
+            r[1u + i] = v2[i];
+        }
+        return r;
     }
-    return r;
 }
 
 /** @brief Join the operands in their natural order. */
 template<class X>
 Vector<X> join(const Vector<X>& v1, const typename Vector<X>::ScalarType& x2) {
-    Vector<X> r(v1.size() + 1u, v1.zero_element());
-    for (SizeType i = 0; i != v1.size(); ++i) {
-        r[i] = v1[i];
+    if constexpr (VectorAccessPolicy<X>::controlled) {
+        return join(v1, Vector<X>(1u, x2));
+    } else {
+        Vector<X> r(v1.size() + 1u, v1.zero_element());
+        for (SizeType i = 0; i != v1.size(); ++i) {
+            r[i] = v1[i];
+        }
+        r[v1.size()] = x2;
+        return r;
     }
-    r[v1.size()] = x2;
-    return r;
 }
 
 // template<AScalar X>
@@ -1005,15 +1158,19 @@ Vector<X> join(const Vector<X>& v1, const typename Vector<X>::ScalarType& x2) {
 /** @brief Join the operands in their natural order. */
 template<class X>
 Vector<X> join(const Vector<X>& v1, const Vector<X>& v2, const typename Vector<X>::ScalarType& x3) {
-    Vector<X> r(v1.size() + v2.size() + 1u, v1.zero_element());
-    for (SizeType i = 0; i != v1.size(); ++i) {
-        r[i] = v1[i];
+    if constexpr (VectorAccessPolicy<X>::controlled) {
+        return join(join(v1, v2), x3);
+    } else {
+        Vector<X> r(v1.size() + v2.size() + 1u, v1.zero_element());
+        for (SizeType i = 0; i != v1.size(); ++i) {
+            r[i] = v1[i];
+        }
+        for (SizeType i = 0; i != v2.size(); ++i) {
+            r[v1.size() + i] = v2[i];
+        }
+        r[v1.size() + v2.size()] = x3;
+        return r;
     }
-    for (SizeType i = 0; i != v2.size(); ++i) {
-        r[v1.size() + i] = v2[i];
-    }
-    r[v1.size() + v2.size()] = x3;
-    return r;
 }
 
 /** @brief Return a uniform upper bound on the model error. */
@@ -1181,6 +1338,7 @@ template<class... PRS>
     requires Constructible<X, ExactDouble, PRS...> and (not Constructible<X, Real, PRS...>)
 Vector<X>::Vector(const InitializerList<ExactDouble>& lst, PRS... prs)
     : _ary(Array<ExactDouble>(lst), prs...) {
+    this->_validate_components();
 }
 
 template<class X>
@@ -1188,6 +1346,7 @@ template<class... PRS>
     requires Constructible<X, Real, PRS...>
 Vector<X>::Vector(const InitializerList<Real>& lst, PRS... prs)
     : _ary(Array<Real>(lst), prs...) {
+    this->_validate_components();
 }
 
 template<class X>
@@ -1197,7 +1356,11 @@ Vector<X>::Vector(const InitializerList<Pair<ExactDouble, ExactDouble>>& lst, PR
     : _ary(lst.size(), X(prs...)) {
     SizeType i = 0;
     for (auto iter = lst.begin(); iter != lst.end(); ++iter) {
-        _ary[i] = X(iter->first, iter->second, prs...);
+        if constexpr (controlled) {
+            this->set(i, X(iter->first, iter->second, prs...));
+        } else {
+            _ary[i] = X(iter->first, iter->second, prs...);
+        }
         ++i;
     }
 }
@@ -1207,6 +1370,7 @@ template<class... PRS>
     requires Constructible<X, Dbl, PRS...>
 Vector<X>::Vector(const InitializerList<Dbl>& lst, PRS... prs)
     : _ary(Array<Dbl>(lst), prs...) {
+    this->_validate_components();
 }
 
 } // namespace Ariadne

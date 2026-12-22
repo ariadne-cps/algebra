@@ -2696,5 +2696,161 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_PROVE_CTX(ctx, refines(high_third, coefficient));
         }
     });
+    suite.add("dense vector controlled component access and construction", [](Ariadne::Testing::Context& ctx) {
+        using X = FloatMPBounds;
+        using D = DenseDifferential<X>;
+        using V = Vector<D>;
+        static_assert(std::is_same_v<decltype(std::declval<V&>()[SizeType{0u}]), const D&>);
+        static_assert(std::is_same_v<decltype(std::declval<V&>().at(0u)), const D&>);
+        static_assert(std::is_same_v<decltype(std::declval<V&>().get(0u)), const D&>);
+        static_assert(std::is_same_v<decltype(std::declval<const V&>().array()), std::span<const D>>);
+        // Range reads are values, not writable aliases. In particular
+        // there must be no set operation or lvalue component reference.
+        using R = decltype(std::declval<V&>()[Range(0u, 1u)]);
+        const auto has_range_set = []<class T>() {
+            return requires(T& r, const D& d) { r.set(0u, d); };
+        };
+        static_assert(!has_range_set.template operator()<R>());
+        static_assert(!std::is_lvalue_reference_v<decltype(std::declval<R&>()[0u])>);
+        using P = decltype(project(std::declval<V&>(), Range(0u, 1u)));
+        static_assert(!has_range_set.template operator()<P>());
+        static_assert(!std::is_lvalue_reference_v<decltype(std::declval<P&>()[0u])>);
+
+        const MultiplePrecision hi(128u), lo(64u);
+        const X hz(0, hi), lz(0, lo);
+        D p(1u, DegreeType{2u}, hz), s(1u, DegreeType{2u}, hz);
+        p.set_value(X(2, hi)); p.set_gradient(0u, X(3, hi)); p.set_coefficient_at(2u, X(5, hi));
+        s.set_value(X(6, hi)); s.set_gradient(0u, X(2, hi));
+        D q(1u, DegreeType{1u}, lz), t(1u, DegreeType{1u}, lz);
+        q.set_value(X(4, lo)); q.set_gradient(0u, X(-1, lo));
+        t.set_value(X(2, lo));
+        const D wrong_arguments(2u, DegreeType{1u}, hz);
+        const D wrong_degree(1u, DegreeType{1u}, hz);
+        const D wrong_precision(1u, DegreeType{2u}, lz);
+        const V high({p, s}), low({q, t});
+        V r(high);
+        struct InconsistentExpression : VectorExpression<InconsistentExpression> {
+            using ScalarType = D;
+            const D& first;
+            const D& second;
+            InconsistentExpression(const D& a, const D& b) : first(a), second(b) {}
+            SizeType size() const { return 2u; }
+            D zero_element() const { return D(first.characteristics()); }
+            const D& operator[](SizeType i) const { return i == 0u ? first : second; }
+        };
+        const auto metadata = [&](const V& v, SizeType n, DegreeType degree, MultiplePrecision pr) {
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.size(), n);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.element_characteristics().argument_size, 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.element_characteristics().degree, degree);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, v.element_characteristics().coefficient_characteristics, pr);
+            const D zero = v.zero_element();
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, zero.degree(), degree);
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, zero.coefficient_characteristics(), pr);
+            for (const D& d: v.array()) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.argument_size(), 1u);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.degree(), degree);
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.coefficient_characteristics(), pr);
+                for (const X& c: d.data()) { ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, c.precision(), pr); }
+            }
+        };
+        const auto equal = [&](const X& actual, const X& expected) {
+            ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual, expected));
+            ARIADNE_TESTING_PROVE_CTX(ctx, refines(expected, actual));
+        };
+        const auto coefficients = [&](const V& v, const X& a0, const X& a1, const X& b0, const X& b1) {
+            metadata(v, 2u, DegreeType{1u}, lo);
+            equal(v[0u].data()[0u], a0); equal(v[0u].data()[1u], a1);
+            equal(v[1u].data()[0u], b0); equal(v[1u].data()[1u], b1);
+        };
+
+        // Release-active checks, even for equal storage sizes but
+        // incompatible degree, dimension or coefficient precision.
+        for (const D& bad: {wrong_arguments, wrong_degree, wrong_precision}) {
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, r.set(0u, bad));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)V({p, bad}));
+            const Array<D> imported(InitializerList<D>{p, bad});
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)V(imported));
+            const UniformArray<D> raw(InitializerList<D>{p, bad});
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)V(raw));
+            const List<D> list({p, bad});
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)V(list));
+            const auto g = [&](SizeType i) { return i == 0u ? p : bad; };
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)V(2u, g));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)V(2u, g, p));
+            const InconsistentExpression expression(p, bad);
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)V(expression));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, r = expression);
+        }
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, r.set(2u, p));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)r[2u]);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)r[Range(1u, 3u)]);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)r[Range(2u, 1u)]);
+        metadata(r, 2u, DegreeType{2u}, hi);
+        equal(r[0u].data()[2u], X(5, hi));
+        r.set(0u, s);
+        equal(r[0u].value(), X(6, hi));
+
+        SizeType calls = 0u;
+        const auto generator = [&](SizeType i) { ++calls; return i == 0u ? p : s; };
+        const V inferred(2u, generator);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, calls, 2u);
+        metadata(inferred, 2u, DegreeType{2u}, hi);
+        const V explicit_prototype(2u, generator, p);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, calls, 4u);
+        metadata(explicit_prototype, 2u, DegreeType{2u}, hi);
+        const V tuple_prototype(2u, generator, Tuple<D>(p));
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, calls, 6u);
+        metadata(tuple_prototype, 2u, DegreeType{2u}, hi);
+        V empty(0u, generator, p);
+        ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, calls, 6u);
+        metadata(empty, 0u, DegreeType{2u}, hi);
+
+        // Whole-vector operations reuse scalar arithmetic and adopt the
+        // common result degree and precision, including aliased factors.
+        r = high; r += low;
+        coefficients(r, X(6, lo), X(2, lo), X(8, lo), X(2, lo));
+        r = high; r -= low;
+        coefficients(r, X(-2, lo), X(4, lo), X(4, lo), X(2, lo));
+        r = high; r *= q;
+        coefficients(r, X(8, lo), X(10, lo), X(24, lo), X(2, lo));
+        r = high; r /= q;
+        coefficients(r, X(1, lo)/X(2, lo), X(7, lo)/X(8, lo),
+                     X(3, lo)/X(2, lo), X(7, lo)/X(8, lo));
+        r = low; r *= r[0u];
+        coefficients(r, X(16, lo), X(-8, lo), X(8, lo), X(-2, lo));
+        r = low; r /= r[0u];
+        coefficients(r, X(1, lo), lz, X(1, lo)/X(2, lo), X(1, lo)/X(8, lo));
+        r = low; r *= X(2, hi);
+        coefficients(r, X(8, lo), X(-2, lo), X(4, lo), lz);
+        r /= X(2, hi);
+        coefficients(r, X(4, lo), X(-1, lo), X(2, lo), lz);
+
+        // Materialize an aliased range before replacing the container.
+        r = high;
+        const V& view = r;
+        r = view[Range(1u, 2u)];
+        metadata(r, 1u, DegreeType{2u}, hi);
+        equal(r[0u].value(), X(6, hi));
+        r.resize(2u);
+        metadata(r, 2u, DegreeType{2u}, hi);
+        equal(r[1u].value(), hz);
+        UniformArray<D> imported(InitializerList<D>{p, s});
+        const V copied(imported);
+        imported.set(0u, s);
+        equal(copied[0u].value(), X(2, hi));
+        const V joined = join(high, high);
+        metadata(joined, 4u, DegreeType{2u}, hi);
+        equal(joined[2u].data()[2u], X(5, hi));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)join(high, low));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, (void)join(high, wrong_precision, high));
+        const V empty_low(0u, q);
+        empty += empty_low;
+        metadata(empty, 0u, DegreeType{1u}, lo);
+        const V empty_joined = join(empty, empty_low);
+        metadata(empty_joined, 0u, DegreeType{1u}, lo);
+        metadata(high, 2u, DegreeType{2u}, hi);
+        equal(high[0u].data()[2u], X(5, hi));
+        coefficients(low, X(4, lo), X(-1, lo), X(2, lo), lz);
+    });
     return Ariadne::Testing::run_suite(suite, argc, argv);
 }

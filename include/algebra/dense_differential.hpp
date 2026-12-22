@@ -57,6 +57,20 @@ class Series;
 template<class X>
 class DenseDifferential;
 
+template<class X>
+struct DenseDifferentialCharacteristics;
+
+/** @brief Dense jets opt into the common controlled Vector interface and arithmetic. */
+template<class X>
+struct VectorAccessPolicy<DenseDifferential<X>> : ProvideVectorOperations {
+    static constexpr bool controlled = true;
+    static Void validate(const DenseDifferential<X>& value,
+                         const DenseDifferentialCharacteristics<X>& expected) {
+        ARIADNE_PRECONDITION(value.characteristics() == expected);
+        ARIADNE_PRECONDITION(!value.data().empty());
+    }
+};
+
 /** @brief Construction characteristics of a homogeneous dense jet. */
 template<class X>
 struct DenseDifferentialCharacteristics {
@@ -148,6 +162,10 @@ class DenseDifferential {
     DenseDifferential<X>& operator+=(const DenseDifferential<X>& x);
     /// Subtract another variable.
     DenseDifferential<X>& operator-=(const DenseDifferential<X>& x);
+    /** @brief Multiply by a jet and adopt the resulting characteristics. */
+    DenseDifferential<X>& operator*=(const DenseDifferential<X>& x);
+    /** @brief Divide by a jet and adopt the resulting characteristics. */
+    DenseDifferential<X>& operator/=(const DenseDifferential<X>& x);
     /// Add a constant.
     DenseDifferential<X>& operator+=(const X& c);
     /// Subtract a constant.
@@ -258,36 +276,43 @@ DenseDifferential<X> log(const DenseDifferential<X>& x);
 
 /** @brief Return the sum or unary positive value. */
 template<class X, class XX>
+    requires AScalar<XX>
 DenseDifferential<X> operator+(const XX& c, const DenseDifferential<X>& x) {
     return DenseDifferential<X>(x) += X(c);
 }
 /** @brief Return the sum or unary positive value. */
 template<class X, class XX>
+    requires AScalar<XX>
 DenseDifferential<X> operator+(const DenseDifferential<X>& x, const XX& c) {
     return DenseDifferential<X>(x) += X(c);
 }
 /** @brief Return the difference or additive inverse. */
 template<class X, class XX>
+    requires AScalar<XX>
 DenseDifferential<X> operator-(const XX& c, const DenseDifferential<X>& x) {
     return DenseDifferential<X>(-x) += X(c);
 }
 /** @brief Return the difference or additive inverse. */
 template<class X, class XX>
+    requires AScalar<XX>
 DenseDifferential<X> operator-(const DenseDifferential<X>& x, const XX& c) {
     return DenseDifferential<X>(x) -= X(c);
 }
 /** @brief Return the product. */
 template<class X, class XX>
+    requires AScalar<XX>
 DenseDifferential<X> operator*(const DenseDifferential<X>& x, const XX& c) {
     return DenseDifferential<X>(x) *= c;
 }
 /** @brief Return the product. */
 template<class X, class XX>
+    requires AScalar<XX>
 DenseDifferential<X> operator*(const XX& c, const DenseDifferential<X>& x) {
     return DenseDifferential<X>(x) *= X(c);
 }
 /** @brief Return the quotient. */
 template<class X, class XX>
+    requires AScalar<XX>
 DenseDifferential<X> operator/(const DenseDifferential<X>& x, const XX& c) {
     return DenseDifferential<X>(x) /= c;
 }
@@ -698,6 +723,18 @@ template<class X>
 DenseDifferential<X>&
     DenseDifferential<X>::operator-=(const DenseDifferential<X>& x) {
     return *this = sub(*this, x);
+}
+
+template<class X>
+DenseDifferential<X>&
+    DenseDifferential<X>::operator*=(const DenseDifferential<X>& x) {
+    return *this = mul(*this, x);
+}
+
+template<class X>
+DenseDifferential<X>&
+    DenseDifferential<X>::operator/=(const DenseDifferential<X>& x) {
+    return *this = div(*this, x);
 }
 
 template<class X>
