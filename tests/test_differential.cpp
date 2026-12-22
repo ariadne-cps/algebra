@@ -316,7 +316,7 @@ class TestDifferential {
     Void test_gradient() {
         // Regression test based on errors in Henon evaluation.
         Vector<FloatDPApproximation> x({0.875_x, -0.125_x}, pr);
-        Vector<Differential<FloatDPApproximation> > dx = Differential<FloatDPApproximation>::variables(1u, x);
+        Vector<Differential<FloatDPApproximation>> dx = Differential<FloatDPApproximation>::variables(1u, x);
         Differential<FloatDPApproximation> dfx = 1.5_x - dx[0] * dx[0] - 0.25_x * dx[1];
         ARIADNE_TESTING_INSPECT_CTX(AlgebraTesting::context(), "dfx", dfx);
         Covector<FloatDPApproximation> g = dfx.gradient();
@@ -333,7 +333,7 @@ class TestDifferential {
         ExactDouble y0 = 0.875_x;
         ExactDouble y1 = -1.25_x;
         Vector<FloatDPApproximation> x({y0, y1}, pr);
-        Vector<Differential<FloatDPApproximation> > dx = Differential<FloatDPApproximation>::variables(2u, x);
+        Vector<Differential<FloatDPApproximation>> dx = Differential<FloatDPApproximation>::variables(2u, x);
         Differential<FloatDPApproximation> dfx = a00 * dx[0] * dx[0] + a01 * dx[0] * dx[1] + a11 * dx[1] * dx[1];
         ARIADNE_TESTING_INSPECT_CTX(AlgebraTesting::context(), "dfx", dfx);
         Matrix<FloatDPApproximation> H = dfx.hessian();
@@ -1285,8 +1285,8 @@ int main(int argc, char** argv) {
         test_differential_tpl_compose_branch<FloatMPApproximation>(mp);
         test_differential_tpl_compose_branch<FloatMPBounds>(mp);
 
-        TestDifferential<Differential<FloatDPApproximation> > tf;
-        TestDifferentialVector<Differential<FloatDPApproximation> > tfv;
+        TestDifferential<Differential<FloatDPApproximation>> tf;
+        TestDifferentialVector<Differential<FloatDPApproximation>> tfv;
     });
     suite.add("disjoint support arithmetic", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
@@ -2719,10 +2719,14 @@ int main(int argc, char** argv) {
         const MultiplePrecision hi(128u), lo(64u);
         const X hz(0, hi), lz(0, lo);
         D p(1u, DegreeType{2u}, hz), s(1u, DegreeType{2u}, hz);
-        p.set_value(X(2, hi)); p.set_gradient(0u, X(3, hi)); p.set_coefficient_at(2u, X(5, hi));
-        s.set_value(X(6, hi)); s.set_gradient(0u, X(2, hi));
+        p.set_value(X(2, hi));
+        p.set_gradient(0u, X(3, hi));
+        p.set_coefficient_at(2u, X(5, hi));
+        s.set_value(X(6, hi));
+        s.set_gradient(0u, X(2, hi));
         D q(1u, DegreeType{1u}, lz), t(1u, DegreeType{1u}, lz);
-        q.set_value(X(4, lo)); q.set_gradient(0u, X(-1, lo));
+        q.set_value(X(4, lo));
+        q.set_gradient(0u, X(-1, lo));
         t.set_value(X(2, lo));
         const D wrong_arguments(2u, DegreeType{1u}, hz);
         const D wrong_degree(1u, DegreeType{1u}, hz);
@@ -2750,7 +2754,9 @@ int main(int argc, char** argv) {
                 ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.argument_size(), 1u);
                 ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.degree(), degree);
                 ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, d.coefficient_characteristics(), pr);
-                for (const X& c: d.data()) { ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, c.precision(), pr); }
+                for (const X& c: d.data()) {
+                    ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, c.precision(), pr);
+                }
             }
         };
         const auto equal = [&](const X& actual, const X& expected) {
@@ -2759,8 +2765,10 @@ int main(int argc, char** argv) {
         };
         const auto coefficients = [&](const V& v, const X& a0, const X& a1, const X& b0, const X& b1) {
             metadata(v, 2u, DegreeType{1u}, lo);
-            equal(v[0u].data()[0u], a0); equal(v[0u].data()[1u], a1);
-            equal(v[1u].data()[0u], b0); equal(v[1u].data()[1u], b1);
+            equal(v[0u].data()[0u], a0);
+            equal(v[0u].data()[1u], a1);
+            equal(v[1u].data()[0u], b0);
+            equal(v[1u].data()[1u], b1);
         };
 
         // Release-active checks, even for equal storage sizes but
@@ -2807,20 +2815,27 @@ int main(int argc, char** argv) {
 
         // Whole-vector operations reuse scalar arithmetic and adopt the
         // common result degree and precision, including aliased factors.
-        r = high; r += low;
+        r = high;
+        r += low;
         coefficients(r, X(6, lo), X(2, lo), X(8, lo), X(2, lo));
-        r = high; r -= low;
+        r = high;
+        r -= low;
         coefficients(r, X(-2, lo), X(4, lo), X(4, lo), X(2, lo));
-        r = high; r *= q;
+        r = high;
+        r *= q;
         coefficients(r, X(8, lo), X(10, lo), X(24, lo), X(2, lo));
-        r = high; r /= q;
-        coefficients(r, X(1, lo)/X(2, lo), X(7, lo)/X(8, lo),
-                     X(3, lo)/X(2, lo), X(7, lo)/X(8, lo));
-        r = low; r *= r[0u];
+        r = high;
+        r /= q;
+        coefficients(r, X(1, lo) / X(2, lo), X(7, lo) / X(8, lo),
+                     X(3, lo) / X(2, lo), X(7, lo) / X(8, lo));
+        r = low;
+        r *= r[0u];
         coefficients(r, X(16, lo), X(-8, lo), X(8, lo), X(-2, lo));
-        r = low; r /= r[0u];
-        coefficients(r, X(1, lo), lz, X(1, lo)/X(2, lo), X(1, lo)/X(8, lo));
-        r = low; r *= X(2, hi);
+        r = low;
+        r /= r[0u];
+        coefficients(r, X(1, lo), lz, X(1, lo) / X(2, lo), X(1, lo) / X(8, lo));
+        r = low;
+        r *= X(2, hi);
         coefficients(r, X(8, lo), X(-2, lo), X(4, lo), lz);
         r /= X(2, hi);
         coefficients(r, X(4, lo), X(-1, lo), X(2, lo), lz);

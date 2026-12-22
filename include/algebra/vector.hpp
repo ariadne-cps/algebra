@@ -269,7 +269,9 @@ struct DefaultTag {};
 
 /** @brief Opt-in policy for vector elements requiring checked structural homogeneity. */
 template<class X>
-struct VectorAccessPolicy { static constexpr bool controlled = false; };
+struct VectorAccessPolicy {
+    static constexpr bool controlled = false;
+};
 
 //! \ingroup LinearAlgebraSubModule
 //! \brief Vectors over some type \a X.
@@ -278,7 +280,8 @@ struct VectorAccessPolicy { static constexpr bool controlled = false; };
 //! It must be possible to add and multiply any two elements of the vector.
 template<class X>
 class Vector
-    : public VectorContainer<Vector<X>>, private VectorAccessPolicy<X> {
+    : public VectorContainer<Vector<X>>,
+      private VectorAccessPolicy<X> {
     UniformArray<X> _ary;
     static constexpr bool controlled = VectorAccessPolicy<X>::controlled;
 
@@ -502,7 +505,9 @@ class Vector
     //! \brief The number of elements of the vector.
     SizeType size() const { return this->_ary.size(); }
     //! \brief A reference to the value stored in the \a i<sup>th</sup> element.
-    ElementReference<X> at(SizeType i) requires (!controlled) {
+    ElementReference<X> at(SizeType i)
+        requires(!controlled)
+    {
         ARIADNE_PRECONDITION_MSG(i < this->size(), *this << "[" << i << "]");
         return this->_ary.at(i);
     }
@@ -524,14 +529,19 @@ class Vector
         }
     }
     //! \brief Subscripting operator. Unchecked access.
-    ElementReference<X>& operator[](SizeType i) requires (!controlled) { return this->_ary[i]; }
+    ElementReference<X>& operator[](SizeType i)
+        requires(!controlled)
+    { return this->_ary[i]; }
     //! \brief Constant subscripting operator.
     const X& operator[](SizeType i) const {
-        if constexpr (controlled) { ARIADNE_PRECONDITION(i < this->size()); }
+        if constexpr (controlled) {
+            ARIADNE_PRECONDITION(i < this->size());
+        }
         return this->_ary[i];
     }
     //! \brief Range subscripting operator.
-    VectorRange<Vector<X>> operator[](Range rng) requires (!controlled);
+    VectorRange<Vector<X>> operator[](Range rng)
+        requires(!controlled);
     //! \brief Constant range subscripting operator.
     VectorRange<const Vector<X>> operator[](Range rng) const;
     //! \brief The class parameters of the ring containing the Vector's elements.
@@ -665,17 +675,25 @@ class VectorRange
     ScalarType zero_element() const { return _v.zero_element(); }
     /** @brief Return the selected element or component. */
     ScalarType operator[](SizeType i) const {
-        if constexpr (VectorAccessPolicy<ScalarType>::controlled) { ARIADNE_PRECONDITION(i < this->size()); }
+        if constexpr (VectorAccessPolicy<ScalarType>::controlled) {
+            ARIADNE_PRECONDITION(i < this->size());
+        }
         return _v[i + _rng.start()];
     }
 
     /** @brief Replace the selected value. */
-    Void set(SizeType i, const ScalarType& x) requires (!VectorAccessPolicy<ScalarType>::controlled) { _v[i + _rng.start()] = x; }
+    Void set(SizeType i, const ScalarType& x)
+        requires(!VectorAccessPolicy<ScalarType>::controlled)
+    { _v[i + _rng.start()] = x; }
     /** @brief Return the selected element or component. */
-    ScalarType& operator[](SizeType i) requires (!VectorAccessPolicy<ScalarType>::controlled) { return _v[i + _rng.start()]; }
+    ScalarType& operator[](SizeType i)
+        requires(!VectorAccessPolicy<ScalarType>::controlled)
+    { return _v[i + _rng.start()]; }
     /** @brief Assign the supplied value and return this object. */
     template<class VE>
-    VectorRange<V>& operator=(const VectorExpression<VE>& ve) requires (!VectorAccessPolicy<ScalarType>::controlled) {
+    VectorRange<V>& operator=(const VectorExpression<VE>& ve)
+        requires(!VectorAccessPolicy<ScalarType>::controlled)
+    {
         ARIADNE_PRECONDITION(this->size() == ve().size());
         for (SizeType i = 0; i != this->size(); ++i) {
             (*this)[i] = ve()[i];
@@ -695,7 +713,9 @@ inline VectorRange<V> project(VectorContainer<V>& v, Range rng) {
     return VectorRange<V>(v(), rng);
 }
 template<class X>
-inline VectorRange<Vector<X>> Vector<X>::operator[](Range rng) requires (!controlled) {
+inline VectorRange<Vector<X>> Vector<X>::operator[](Range rng)
+    requires(!controlled)
+{
     return project(*this, rng);
 }
 template<class X>
@@ -1062,8 +1082,12 @@ Vector<X> join(const Vector<X>& v1, const Vector<X>& v2) {
         ARIADNE_PRECONDITION(v1.element_characteristics() == v2.element_characteristics());
         ARIADNE_PRECONDITION(v2.size() <= std::numeric_limits<SizeType>::max() - v1.size());
         Vector<X> result(v1.size() + v2.size(), v1.zero_element());
-        for (SizeType i = 0u; i != v1.size(); ++i) { result.set(i, v1[i]); }
-        for (SizeType i = 0u; i != v2.size(); ++i) { result.set(v1.size() + i, v2[i]); }
+        for (SizeType i = 0u; i != v1.size(); ++i) {
+            result.set(i, v1[i]);
+        }
+        for (SizeType i = 0u; i != v2.size(); ++i) {
+            result.set(v1.size() + i, v2[i]);
+        }
         return result;
     } else {
         Array<X> ra(v1.size() + v2.size(), Uninitialised());

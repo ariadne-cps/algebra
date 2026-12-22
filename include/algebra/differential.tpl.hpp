@@ -925,9 +925,7 @@ inline DegreeType flow_degree(DegreeType field_degree) {
 
 template<class X>
 Vector<Differential<X>> variables(const Vector<X>& values, SizeType argument_size, DegreeType degree, SizeType offset) {
-    return Vector<Differential<X>>(values.size(), [&](SizeType i) {
-        return Differential<X>::variable(argument_size, degree, values[i], offset + i);
-    }, argument_size, degree, values.zero_element());
+    return Vector<Differential<X>>(values.size(), [&](SizeType i) { return Differential<X>::variable(argument_size, degree, values[i], offset + i); }, argument_size, degree, values.zero_element());
 }
 
 } // namespace DifferentialFlowDetail

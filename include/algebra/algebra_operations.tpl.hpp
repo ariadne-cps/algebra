@@ -298,7 +298,7 @@ F normed_series_tolerance(F tolerance, const F& reference) {
 // first omitted degree.
 template<class F>
 std::optional<std::pair<Nat, F>> normed_geometric_tail(const F& rho, F tolerance,
-                                                     bool divide_by_degree) {
+                                                       bool divide_by_degree) {
     const auto pr = rho.precision();
     const F zero_value(0, pr), one(1, pr);
     if (!is_finite(rho))
@@ -584,8 +584,8 @@ A normed_scalar_image(const A& x, const Bounds<F>& image) {
  */
 template<class OP, class A, class F>
 A normed_taylor_or_image(OP op, const A& x, const F& avg,
-                       const Bounds<F>& argument_range, const Bounds<F>& image,
-                       const F& cutoff) {
+                         const Bounds<F>& argument_range, const Bounds<F>& image,
+                         const F& cutoff) {
     constexpr DegreeType order = 20u;
     const F zero_value(0, avg.precision());
     const auto fallback = [&]() { return normed_scalar_image(x, image); };
@@ -600,7 +600,7 @@ A normed_taylor_or_image(OP op, const A& x, const F& avg,
     if (!finite_series_through(range_series, order))
         return fallback();
     const auto error = certified_taylor_majorant(mag(range_series[order]).raw(), rho, order,
-                                                std::optional<F>(cutoff));
+                                                 std::optional<F>(cutoff));
     if (!error)
         return fallback();
 

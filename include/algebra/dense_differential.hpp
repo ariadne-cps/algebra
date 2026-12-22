@@ -180,9 +180,9 @@ class DenseDifferential {
     /// The \a i<sup>th</sup> variable of \a as at degree \a d with value \a x.
     static DenseDifferential<X> variable(SizeType as, DegreeType d, const X& x, SizeType i);
     /// A vector of constant differentials of size \a rs in \a as variables at degree \a d and value \a c.
-    static Vector<DenseDifferential<X> > constants(SizeType rs, SizeType as, DegreeType d, const Vector<X>& c);
+    static Vector<DenseDifferential<X>> constants(SizeType rs, SizeType as, DegreeType d, const Vector<X>& c);
     /// A vector of differential variables of size \a rs in \a as variables (with \a rs equal to \a as) at degree \a d and value \a x.
-    static Vector<DenseDifferential<X> > variables(SizeType rs, SizeType as, DegreeType d, const Vector<X>& x);
+    static Vector<DenseDifferential<X>> variables(SizeType rs, SizeType as, DegreeType d, const Vector<X>& x);
 
   public:
 #ifdef DOXYGEN
@@ -221,7 +221,8 @@ class DenseDifferential {
 #endif
 
   private:
-    template<class> friend class DenseDifferential;
+    template<class>
+    friend class DenseDifferential;
     SizeType _argument_size;
     DegreeType _degree;
     Vector<X> _data;
@@ -805,7 +806,7 @@ DenseDifferential<X>
 }
 
 template<class X>
-Vector<DenseDifferential<X> >
+Vector<DenseDifferential<X>>
     DenseDifferential<X>::constants(SizeType rs, SizeType as, DegreeType d, const Vector<X>& c) {
     ARIADNE_PRECONDITION(c.size() == rs);
     Vector<DenseDifferential<X>> result(rs, DenseDifferential(as, d, c.zero_element()));
@@ -816,7 +817,7 @@ Vector<DenseDifferential<X> >
 }
 
 template<class X>
-Vector<DenseDifferential<X> >
+Vector<DenseDifferential<X>>
     DenseDifferential<X>::variables(SizeType rs, SizeType as, DegreeType d, const Vector<X>& x) {
     ARIADNE_PRECONDITION(rs == x.size());
     ARIADNE_PRECONDITION(as == x.size());

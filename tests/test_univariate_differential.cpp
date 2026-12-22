@@ -22,10 +22,10 @@
  *  along with Ariadne Algebra.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "algebra/differential.hpp"
 #include <limits>
 #include <stdexcept>
 
+#include "algebra/differential.hpp"
 #include "algebra/univariate_differential.tpl.hpp"
 #include "algebra_testing_context.hpp"
 #include "numeric/numeric.hpp"

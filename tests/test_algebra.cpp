@@ -534,7 +534,7 @@ int main(int argc, char** argv) {
         // uncentred Horner path evaluates (p+c)^2, not p^2.
         const AnalyticFunction square(Sqr{});
         for (const FloatDP& c: {FloatDP(-2, dp), FloatDP(-0.5_x, dp),
-                               zero_value, FloatDP(0.5_x, dp), FloatDP(2, dp)}) {
+                                zero_value, FloatDP(0.5_x, dp), FloatDP(2, dp)}) {
             for (const FloatDP& rad: {zero_value, FloatDP(0.125_x, dp), FloatDP(0.5_x, dp)}) {
                 for (const FloatDP& p: {sub(near, c, rad), c, add(near, c, rad)}) {
                     const P argument(B(p), c, rad);
@@ -554,7 +554,7 @@ int main(int argc, char** argv) {
         const auto check_op = [&]<class OP>(OP op) {
             const AnalyticFunction function(op);
             for (const FloatDP& c: {FloatDP(-2, dp), FloatDP(-0.5_x, dp),
-                                   FloatDP(0.5_x, dp), FloatDP(1.5_x, dp), FloatDP(2, dp)}) {
+                                    FloatDP(0.5_x, dp), FloatDP(1.5_x, dp), FloatDP(2, dp)}) {
                 for (const FloatDP& rad: {zero_value, FloatDP(0.125_x, dp), FloatDP(1, dp)}) {
                     for (const FloatDP& p: {sub(near, c, rad), c, add(near, c, rad)}) {
                         const P argument(B(p), c, rad);
@@ -672,7 +672,7 @@ int main(int argc, char** argv) {
                 return sin(v) / cos(v);
             };
             for (const F& c: {F(-4, pr), F(-2, pr), F(-1, pr), zero_value,
-                               F(1, pr), F(2, pr), F(4, pr)}) {
+                              F(1, pr), F(2, pr), F(4, pr)}) {
                 for (const F& rad: {zero_value, F(0x1p-5_x, pr), F(0.125_x, pr)}) {
                     for (const F& p: {sub(near, c, rad), c, add(near, c, rad)}) {
                         const P argument(B(p), c, rad);
@@ -691,9 +691,10 @@ int main(int argc, char** argv) {
             // high-order Taylor remainder is much wider than the scalar
             // range. Use the latter instead of rejecting a valid branch.
             for (const F& c: {F(-1.578125_x, pr), F(-1.5625_x, pr),
-                               F(1.5625_x, pr), F(1.578125_x, pr)}) {
+                              F(1.5625_x, pr), F(1.578125_x, pr)}) {
                 const F rad = (c == F(1.5625_x, pr) || c == F(-1.5625_x, pr))
-                    ? F(0x1p-7_x, pr) : F(0x1.ep-8_x, pr);
+                                ? F(0x1p-7_x, pr)
+                                : F(0x1.ep-8_x, pr);
                 const B image = tan(B(sub(down, c, rad), add(up, c, rad)));
                 ARIADNE_TESTING_PROVE_CTX(ctx, is_finite(image.lower_raw()) && is_finite(image.upper_raw()));
                 for (const F& p: {sub(near, c, rad), c, add(near, c, rad)}) {
@@ -744,7 +745,7 @@ int main(int argc, char** argv) {
                 return p < zero_value ? -t : t;
             };
             for (const F& c: {F(-4, pr), F(-1, pr), zero_value,
-                               F(1, pr), F(4, pr)}) {
+                              F(1, pr), F(4, pr)}) {
                 for (const F& rad: {zero_value, F(0x1p-5_x, pr), F(0.125_x, pr)}) {
                     for (const F& p: {sub(near, c, rad), c, add(near, c, rad)}) {
                         const P argument(B(p), c, rad);
@@ -819,7 +820,7 @@ int main(int argc, char** argv) {
                     const P d = _compose3(square, argument, zero_value);
                     for (const P& result: {a, b, d}) {
                         ARIADNE_TESTING_PROVE_CTX(ctx, result.enclosure().lower_raw() == expected &&
-                                                      result.enclosure().upper_raw() == expected);
+                                                           result.enclosure().upper_raw() == expected);
                     }
                     ARIADNE_TESTING_PROVE_CTX(ctx, a.sweep_calls() == (rad == zero_value ? 0u : 17u));
                     ARIADNE_TESTING_PROVE_CTX(ctx, b.sweep_calls() == (rad == zero_value ? 0u : 20u));
@@ -845,7 +846,7 @@ int main(int argc, char** argv) {
             const P dispatch = _compose(square, argument, zero_value);
             for (const P& result: {a, b, d, dispatch}) {
                 ARIADNE_TESTING_PROVE_CTX(ctx, result.enclosure().lower_raw() == expected &&
-                                              result.enclosure().upper_raw() == expected);
+                                                   result.enclosure().upper_raw() == expected);
             }
             ARIADNE_TESTING_PROVE_CTX(ctx, a.sweep_calls() == 17u);
             ARIADNE_TESTING_PROVE_CTX(ctx, b.sweep_calls() == 20u);
@@ -876,7 +877,7 @@ int main(int argc, char** argv) {
         const AnalyticFunction root(Sqrt{});
         for (const P& result: {_compose1(root, singleton, eps), _compose2(root, singleton, eps)}) {
             ARIADNE_TESTING_PROVE_CTX(ctx, result.enclosure().lower_raw() == zero_value &&
-                                          result.enclosure().upper_raw() == zero_value);
+                                               result.enclosure().upper_raw() == zero_value);
             ARIADNE_TESTING_PROVE_CTX(ctx, result.sweep_calls() == 0u);
         }
 
@@ -983,7 +984,7 @@ int main(int argc, char** argv) {
                 const std::string label = precision + " " + name + " singleton";
                 ctx.note(label);
                 for (const F& c: {neg(one), F(-0.5_x, pr), zero_value,
-                                   F(0.5_x, pr), one}) {
+                                  F(0.5_x, pr), one}) {
                     const P argument(B(c), c, zero_value);
                     ctx.inspect("centre", c);
                     const B enclosure = timed(label + " composition", [&] {
@@ -1180,18 +1181,22 @@ int main(int argc, char** argv) {
             const F wide(0x1p60_x, pr);
             exact(certified_taylor_majorant(zero_value, wide, DegreeType{20u}), zero_value);
             exact(certified_taylor_majorant(zero_value, wide, DegreeType{20u},
-                                           std::optional<F>(one)), zero_value);
+                                            std::optional<F>(one)),
+                  zero_value);
             // The isolated power also overflows for a nonzero derivative
             // bound although the exact complete product is only 2^200.
             const F small(0x1p-1000_x, pr), expected(0x1p200_x, pr);
             exact(certified_taylor_majorant(small, wide, DegreeType{20u}), expected);
             exact(certified_taylor_majorant(small, wide, DegreeType{20u},
-                                           std::optional<F>(F(0x1p201_x, pr))), expected);
+                                            std::optional<F>(F(0x1p201_x, pr))),
+                  expected);
             ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(small, wide, DegreeType{20u},
-                                           std::optional<F>(expected)).has_value());
+                                                                      std::optional<F>(expected))
+                                                .has_value());
             // With rho<1, an initially unhelpful bound may become useful.
             exact(certified_taylor_majorant(F(8, pr), F(0.5_x, pr), DegreeType{4u},
-                                           std::optional<F>(one)), F(0.5_x, pr));
+                                            std::optional<F>(one)),
+                  F(0.5_x, pr));
             exact(certified_taylor_majorant(two, zero_value, DegreeType{1u}), zero_value);
             exact(certified_taylor_majorant(two, zero_value, DegreeType{0u}), two);
             // A disengaged cutoff must never be evaluated, even with
@@ -1200,7 +1205,8 @@ int main(int argc, char** argv) {
             exact(certified_taylor_majorant(two, two, DegreeType{0u}, absent), two);
             exact(certified_taylor_majorant(two, two, DegreeType{2u}, absent), F(8, pr));
             ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(one, two, DegreeType{4u},
-                                           std::optional<F>(two)).has_value());
+                                                                      std::optional<F>(two))
+                                                .has_value());
             ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(neg(one), two, DegreeType{1u}).has_value());
             ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(one, neg(two), DegreeType{1u}).has_value());
             ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(one, F::inf(pr), DegreeType{1u}).has_value());
@@ -1209,7 +1215,8 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
         ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(FloatDP(1, dp),
-                                       FloatDP(0x1p60_x, dp), DegreeType{20u}).has_value());
+                                                                  FloatDP(0x1p60_x, dp), DegreeType{20u})
+                                            .has_value());
     });
     suite.add("shared normed Taylor kernel exact polynomial and scalar fallback", [](Ariadne::Testing::Context& ctx) {
         const auto check = [&]<class F>(F zero_value) {
@@ -1225,14 +1232,16 @@ int main(int argc, char** argv) {
                 // With a positive cutoff the quadratic has zero omitted
                 // coefficient and must retain the exact pointwise polynomial.
                 const B exact = normed_taylor_or_image(Sqr{}, argument, two, argument_range,
-                                                       image, one).enclosure();
+                                                       image, one)
+                                    .enclosure();
                 const F expected = mul(near, point, point);
                 ARIADNE_TESTING_PROVE_CTX(ctx, exact.lower_raw() == expected);
                 ARIADNE_TESTING_PROVE_CTX(ctx, exact.upper_raw() == expected);
                 // A zero usefulness cutoff forces the constant image,
                 // independent of the selected point in the full range.
                 const B fallback = normed_taylor_or_image(Sqr{}, argument, two, argument_range,
-                                                          image, zero_value).enclosure();
+                                                          image, zero_value)
+                                       .enclosure();
                 ARIADNE_TESTING_PROVE_CTX(ctx, refines(image, fallback));
                 ARIADNE_TESTING_PROVE_CTX(ctx, refines(fallback, image));
                 ARIADNE_TESTING_PROVE_CTX(ctx, argument.enclosure().lower_raw() == point);
@@ -1244,7 +1253,8 @@ int main(int argc, char** argv) {
             const B tanh_image = tanh(tanh_range);
             const P wide(B(zero_value), zero_value, two);
             const B fallback = normed_taylor_or_image(Tanh{}, wide, zero_value, tanh_range,
-                                                      tanh_image, F(0x1p-100_x, pr)).enclosure();
+                                                      tanh_image, F(0x1p-100_x, pr))
+                                   .enclosure();
             ARIADNE_TESTING_PROVE_CTX(ctx, refines(tanh_image, fallback));
             ARIADNE_TESTING_PROVE_CTX(ctx, refines(fallback, tanh_image));
         };
