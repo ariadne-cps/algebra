@@ -1194,6 +1194,11 @@ int main(int argc, char** argv) {
                                            std::optional<F>(one)), F(0.5_x, pr));
             exact(certified_taylor_majorant(two, zero_value, DegreeType{1u}), zero_value);
             exact(certified_taylor_majorant(two, zero_value, DegreeType{0u}), two);
+            // A disengaged cutoff must never be evaluated, even with
+            // overloaded numeric logical operators (no short circuit).
+            const std::optional<F> absent;
+            exact(certified_taylor_majorant(two, two, DegreeType{0u}, absent), two);
+            exact(certified_taylor_majorant(two, two, DegreeType{2u}, absent), F(8, pr));
             ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(one, two, DegreeType{4u},
                                            std::optional<F>(two)).has_value());
             ARIADNE_TESTING_PROVE_CTX(ctx, !certified_taylor_majorant(neg(one), two, DegreeType{1u}).has_value());

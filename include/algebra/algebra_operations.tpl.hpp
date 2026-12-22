@@ -139,14 +139,20 @@ std::optional<F> certified_taylor_majorant(F coefficient, const F& rho, DegreeTy
     if (!is_finite(coefficient) || !is_finite(rho) || coefficient < zero_value || rho < zero_value)
         return std::nullopt;
     for (DegreeType k = 0u; k < order; ++k) {
-        if (cutoff && rho >= one && coefficient >= *cutoff)
-            return std::nullopt;
+        // Numeric comparisons can return Ariadne::Boolean, whose
+        // overloaded logical operators do not short-circuit.
+        if (cutoff.has_value()) {
+            if (rho >= one && coefficient >= cutoff.value())
+                return std::nullopt;
+        }
         coefficient = mul(up, coefficient, rho);
         if (!is_finite(coefficient))
             return std::nullopt;
     }
-    if (cutoff && coefficient >= *cutoff)
-        return std::nullopt;
+    if (cutoff.has_value()) {
+        if (coefficient >= cutoff.value())
+            return std::nullopt;
+    }
     return coefficient;
 }
 

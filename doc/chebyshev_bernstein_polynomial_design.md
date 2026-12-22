@@ -3659,3 +3659,29 @@ prepared source increment and is not included here. CI qualification
 remains necessary, but an infrastructure-only pending job need not
 prevent publication on maintainer instruction. Geometry and F3
 remain suspended.
+
+
+### EOP-101 follow-up: guard optional engagement before numeric comparisons
+
+The maintainer reported GCC 13 aborting test_algebra in certified
+generic analytic composition at displaced centres, after check 5.6,
+with std::optional<FloatDP>::_M_get asserting engagement. The
+new majorant combined an optional cutoff engagement test with
+Ariadne numeric comparisons in a single && expression. The pinned
+Numeric FloatDP comparison operators return Ariadne::Boolean;
+overloaded logical conjunction does not provide built-in short
+circuit evaluation. Thus dereferencing an absent cutoff is unsafe.
+
+Use an explicit outer has_value() guard at both cutoff checks,
+with value() only inside that branch. Retain the same mathematical
+conditions and outward arithmetic, including the no-cutoff legacy
+path. Add five lines of focused regression coverage for explicitly
+disengaged cutoff, order zero and positive order, independently
+expected products 2 and 8, for DP and MP128. Existing regressions
+unchanged. No diagnostics suppressed, no dependency/workflow changes.
+macOS 51097736615 and Sanitizers 51097736715 were green on EOP-101
+at the initial check; remaining workflow conclusions not yet complete.
+The reported crash is a production-code defect, not an incorrect
+test oracle. Publish the repair separately before EOP-102; rebase
+that prepared candidate onto the corrected majorant, not the old
+blob. No local build or apply-format. Qualification remains pending.
