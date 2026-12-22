@@ -3228,3 +3228,35 @@ check. Exact inverse edit verified; no other production changes,
 no test modifications (all 124 EOP-90 regression lines preserved).
 No native build, apply-format, Gitlink or workflow changes. Require
 the new CI before continuing EOP-91. Geometry and F3 remain suspended.
+
+
+## 2026-12-22 — EOP-91: avoid isolated displacement-power overflow
+
+EOP-90 follow-up 4a18d1a passed all five functional workflows:
+Coverage 51032599290, macOS 51032599395, Sanitizers 51032599423,
+Ubuntu 51032599401 and Windows 51032599430. No Format run was
+returned for that SHA in the observed workflow listing; Format
+remains a maintainer checkpoint.
+
+The common legacy DP analytic composition kernel formed rho^order
+before multiplying by the magnitude of the omitted normalized
+derivative. An isolated power can overflow even with an exactly
+zero omitted coefficient: for Sqr on [-2^60,2^60], orders 18, 20
+and 21 all overflow in DP, although the exact remainder is zero
+and every squared value is finite. Accumulate the full majorant
+from the derivative bound by repeated upward scalar multiplication,
+as already done in the elementary composition kernel. Require a
+finite displacement bound and reject a nonfinite accumulated
+remainder; no change to the mathematical order, Horner coefficients,
+domain contract or sweep policy. Preserve the existing exception
+for a genuinely nonrepresentable certificate. No new fallback.
+
+Add exact dyadic quadratic oracles at -2^60, 0 and 2^60 for all
+three legacy entry points and the default dispatcher, including
+unchanged sweep counts. Existing tests and their oracles retained;
+exact inverse edits and tree scope checked. No native build or
+benchmark; the CI must qualify this change. DenseDifferential is
+still an audit item (including its legacy finite-Series interface);
+no claim of completed dense support or API removal. Remaining
+component mutation and normed contracts not closed. No apply-format,
+Gitlink, workflow, Geometry propagation or F3 activation.

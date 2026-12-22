@@ -832,6 +832,27 @@ int main(int argc, char** argv) {
             }
         }
 
+        // All three omitted orders are above the quadratic degree.
+        // At rho=2^60 their isolated displacement powers overflow DP,
+        // but the exact omitted coefficient is zero and p^2 is finite.
+        const FloatDP wide_radius(0x1p60_x, dp);
+        for (const FloatDP& p: {neg(wide_radius), zero_value, wide_radius}) {
+            const P argument(B(p), zero_value, wide_radius);
+            const FloatDP expected = p == zero_value ? zero_value : FloatDP(0x1p120_x, dp);
+            const P a = _compose1(square, argument, eps);
+            const P b = _compose2(square, argument, eps);
+            const P d = _compose3(square, argument, zero_value);
+            const P dispatch = _compose(square, argument, zero_value);
+            for (const P& result: {a, b, d, dispatch}) {
+                ARIADNE_TESTING_PROVE_CTX(ctx, result.enclosure().lower_raw() == expected &&
+                                              result.enclosure().upper_raw() == expected);
+            }
+            ARIADNE_TESTING_PROVE_CTX(ctx, a.sweep_calls() == 17u);
+            ARIADNE_TESTING_PROVE_CTX(ctx, b.sweep_calls() == 20u);
+            ARIADNE_TESTING_PROVE_CTX(ctx, d.sweep_calls() == 0u);
+            ARIADNE_TESTING_PROVE_CTX(ctx, dispatch.sweep_calls() == 0u);
+        }
+
         // Exercise both orders with non-polynomial coefficients on
         // displaced ranges, including ranges crossing a sine extremum.
         const auto check_op = [&]<class OP>(OP op) {

@@ -165,9 +165,18 @@ A compose_certified_analytic(const AnalyticFunction& fn, const A& tm, double eps
     const auto& coefficient = range_series[order];
     if (!finite_ordered(coefficient))
         throw std::domain_error("analytic composition requires a finite Taylor coefficient enclosure");
-    const auto truncation_error = mag(coefficient) * pow(mag(hull - centre), Nat(order));
-    if (!is_finite(truncation_error.raw()))
-        throw std::overflow_error("analytic composition Taylor remainder overflow");
+    // Accumulate the complete remainder bound with outward rounding.
+    // The displacement power alone may overflow even when its product
+    // with the derivative bound is finite (in particular, exactly zero).
+    const FloatDP rho = mag(hull - centre).raw();
+    if (!is_finite(rho))
+        throw std::overflow_error("analytic composition displacement overflow");
+    FloatDP truncation_error = mag(coefficient).raw();
+    for (DegreeType k = 0u; k < order; ++k) {
+        truncation_error = mul(up, truncation_error, rho);
+        if (!is_finite(truncation_error))
+            throw std::overflow_error("analytic composition Taylor remainder overflow");
+    }
     for (DegreeType k = 1u; k < order; ++k) {
         if (!finite_ordered(centre_series[k]))
             throw std::domain_error("analytic composition requires finite centre coefficients");
