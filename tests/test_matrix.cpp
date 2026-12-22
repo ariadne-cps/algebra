@@ -440,14 +440,15 @@ Void TestMatrix::test_misc() {
     std::ostringstream empty_covector_stream;
     empty_covector_stream << empty_covector;
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), empty_covector_stream.str(), String("{}"));
-#ifndef NDEBUG
-    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), empty_covector.zero_element());
-#endif
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), empty_covector.zero_element(), FloatDPApproximation(0, pr));
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(AlgebraTesting::context(), empty_covector.zero_element().precision(), pr);
 
     Covector<FloatDP> empty_float_covector(0u, dp);
     std::ostringstream empty_float_covector_stream;
     empty_float_covector_stream << empty_float_covector;
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), empty_float_covector_stream.str(), String("{}"));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), empty_float_covector.zero_element(), FloatDP(0, dp));
+    ARIADNE_TESTING_EXPECT_EQUAL_CTX(AlgebraTesting::context(), empty_float_covector.zero_element().precision(), dp);
 
     Array<FloatDPApproximation> Aary(InitializerList<Dbl>{-1.0, 3.0, 1.0, -1.0, 1.0, 2.0, 2.0, 1.0, 1.0}, pr);
     Array<FloatDPBounds> iAary(InitializerList<ExactDouble>{-1.0_x, 3.0_x, -1.0_x, 1.0_x}, pr);
