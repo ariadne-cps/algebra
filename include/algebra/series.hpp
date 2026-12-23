@@ -229,13 +229,13 @@ namespace SeriesDetail {
  */
 template<class X>
 inline X inverse_circular_coefficient(DegreeType d, const X& c, const X* y) {
-    const Int order = static_cast<Int>(d);
+    const Int coefficient_order = static_cast<Int>(d);
     const X denominator = 1 - sqr(c);
-    X numerator = (2 * order - 3) * c * y[d - 1];
+    X numerator = (2 * coefficient_order - 3) * c * y[d - 1];
     if (d > 2u) {
-        numerator += (order - 2) * ((order - 2) * y[d - 2] / (order - 1));
+        numerator += (coefficient_order - 2) * ((coefficient_order - 2) * y[d - 2] / (coefficient_order - 1));
     }
-    return (numerator / denominator) / order;
+    return (numerator / denominator) / coefficient_order;
 }
 
 } // namespace SeriesDetail
