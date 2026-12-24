@@ -59,11 +59,12 @@ void export_sweepers(pybind11::module& module) {
 
     pybind11::class_<T> threshold_sweeper_class(module, python_class_name<T>().c_str());
     threshold_sweeper_class.def(pybind11::init([](PR precision, const F& threshold) {
-        if (!(threshold.precision() == precision)) {
-            throw std::invalid_argument("Sweeping threshold requires matching precision.");
-        }
-        return T(precision, threshold);
-    }), pybind11::arg("precision"), pybind11::arg("threshold").noconvert());
+                                    if (!(threshold.precision() == precision)) {
+                                        throw std::invalid_argument("Sweeping threshold requires matching precision.");
+                                    }
+                                    return T(precision, threshold);
+                                }),
+                                pybind11::arg("precision"), pybind11::arg("threshold").noconvert());
     threshold_sweeper_class.def(pybind11::init<PR, double>());
     threshold_sweeper_class.def("precision", &T::precision);
     threshold_sweeper_class.def("sweep_threshold", &T::sweep_threshold);
