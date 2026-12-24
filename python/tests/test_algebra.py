@@ -159,11 +159,14 @@ def test_nested_graded_bindings(number, generic, precision):
     (FloatMP, FloatMPBounds, SweeperMP, ThresholdSweeperMP, GradedSweeperMP, MultiplePrecision(128)),
 ))
 def test_native_sweeper_policy_parity(raw, bounds, base, threshold_type, graded_type, precision):
+    # Template lookup must resolve to the very same registered concrete classes.
+    assert ThresholdSweeper[raw] is threshold_type
+    assert GradedSweeper[raw] is graded_type
     # At MP128 this threshold differs from one by less than a DP ulp.
     delta = bounds(exact(2.0 ** (-80 if raw is FloatMP else -3)), precision)
     epsilon = (bounds(1, precision) + delta).upper().raw()
-    threshold = threshold_type(precision, epsilon)
-    graded = graded_type(precision, 3)
+    threshold = ThresholdSweeper[raw](precision, epsilon)
+    graded = GradedSweeper[raw](precision, 3)
     threshold_handle = base(threshold)
     graded_handle = base(graded)
     for policy in (threshold, graded, threshold_handle, graded_handle):

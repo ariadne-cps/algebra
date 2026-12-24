@@ -221,3 +221,17 @@ checks policy conversion, copy, capability values and a threshold
 with an MP-only dyadic perturbation, and rejects precision mismatch.
 Function adoption follows qualification and Geometry gitlink propagation.
 Full local build/test and formatting not performed; CI pending.
+
+## 2026-12-24 — Fix Python sweeping-policy class-name registration
+
+The first MP binding revision fails during module initialization:
+`template_<ThresholdSweeper>::instantiate<FloatMP>()` resolves the
+unspecialized class name `FloatMPThresholdSweeper`, while the concrete
+binding exports `ThresholdSweeperMP`. The same mismatch applies to the
+MP graded policy. Add the three MP `PythonClassName` customizations
+alongside the existing DP customizations and use `python_class_name`
+for concrete registration as well as template lookup. Preserve both
+DP and MP public names. Extend the existing precision-parametric
+regression to check template indexing identity and construct the
+policies through the indexed classes. No numerical or dependency
+changes. Build and runtime qualification remain pending.

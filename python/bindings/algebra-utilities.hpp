@@ -82,6 +82,25 @@ struct PythonClassName<GradedSweeper<FloatDP>> {
     static std::string get() { return "GradedSweeperDP"; }
 };
 
+/** @brief Compile-time Python class-name customization. */
+template<>
+struct PythonClassName<Sweeper<FloatMP>> {
+    /** @brief Return the registered Python class name. */
+    static std::string get() { return "SweeperMP"; }
+};
+/** @brief Compile-time Python class-name customization. */
+template<>
+struct PythonClassName<ThresholdSweeper<FloatMP>> {
+    /** @brief Return the registered Python class name. */
+    static std::string get() { return "ThresholdSweeperMP"; }
+};
+/** @brief Compile-time Python class-name customization. */
+template<>
+struct PythonClassName<GradedSweeper<FloatMP>> {
+    /** @brief Return the registered Python class name. */
+    static std::string get() { return "GradedSweeperMP"; }
+};
+
 /** @brief Write the value to the output stream. */
 inline OutputStream& operator<<(OutputStream& os, const PythonRepresentation<Sweeper<FloatDP>>& repr) {
     const Sweeper<FloatDP>& swp = repr.reference();

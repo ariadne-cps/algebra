@@ -44,20 +44,20 @@ namespace {
 
 //! \brief Register the same public Python sweeping policies for either native precision.
 template<class F>
-void export_sweepers(pybind11::module& module, const char* suffix) {
+void export_sweepers(pybind11::module& module) {
     using PR = typename F::PrecisionType;
     using S = Sweeper<F>;
     using T = ThresholdSweeper<F>;
     using G = GradedSweeper<F>;
 
-    pybind11::class_<S> sweeper_class(module, (std::string("Sweeper") + suffix).c_str());
+    pybind11::class_<S> sweeper_class(module, python_class_name<S>().c_str());
     sweeper_class.def(pybind11::init<S>());
     sweeper_class.def("precision", &S::precision);
     sweeper_class.def("hard_degree_cap", &S::hard_degree_cap);
     sweeper_class.def("absolute_sweep_threshold", &S::absolute_sweep_threshold);
     sweeper_class.def("__str__", &__cstr__<S>);
 
-    pybind11::class_<T> threshold_sweeper_class(module, (std::string("ThresholdSweeper") + suffix).c_str());
+    pybind11::class_<T> threshold_sweeper_class(module, python_class_name<T>().c_str());
     threshold_sweeper_class.def(pybind11::init([](PR precision, const F& threshold) {
         if (!(threshold.precision() == precision)) {
             throw std::invalid_argument("Sweeping threshold requires matching precision.");
@@ -71,7 +71,7 @@ void export_sweepers(pybind11::module& module, const char* suffix) {
     sweeper_class.def(pybind11::init<T>());
     pybind11::implicitly_convertible<T, S>();
 
-    pybind11::class_<G> graded_sweeper_class(module, (std::string("GradedSweeper") + suffix).c_str());
+    pybind11::class_<G> graded_sweeper_class(module, python_class_name<G>().c_str());
     graded_sweeper_class.def(pybind11::init<PR, DegreeType>());
     graded_sweeper_class.def("precision", &G::precision);
     graded_sweeper_class.def("degree", &G::degree);
@@ -241,8 +241,8 @@ void algebra_submodule(pybind11::module& module) {
     export_series<FloatMPApproximation>(module);
     export_series<FloatMPBounds>(module);
 
-    export_sweepers<FloatDP>(module, "DP");
-    export_sweepers<FloatMP>(module, "MP");
+    export_sweepers<FloatDP>(module);
+    export_sweepers<FloatMP>(module);
 
     template_<ThresholdSweeper> threshold_sweeper_template(module);
     threshold_sweeper_template.instantiate<FloatDP>();
