@@ -42,22 +42,42 @@ namespace Ariadne {
 
 namespace {
 
-void export_sweepers(pybind11::module& module) {
-    pybind11::class_<Sweeper<FloatDP>> sweeper_class(module, "SweeperDP");
-    sweeper_class.def(pybind11::init<Sweeper<FloatDP>>());
-    sweeper_class.def("__str__", &__cstr__<Sweeper<FloatDP>>);
+//! \brief Register the same public Python sweeping policies for either native precision.
+template<class F>
+void export_sweepers(pybind11::module& module, const char* suffix) {
+    using PR = typename F::PrecisionType;
+    using S = Sweeper<F>;
+    using T = ThresholdSweeper<F>;
+    using G = GradedSweeper<F>;
 
-    pybind11::class_<ThresholdSweeper<FloatDP>> threshold_sweeper_class(module, "ThresholdSweeperDP");
-    threshold_sweeper_class.def(pybind11::init<DoublePrecision, double>());
-    threshold_sweeper_class.def("__str__", &__cstr__<ThresholdSweeper<FloatDP>>);
-    sweeper_class.def(pybind11::init<ThresholdSweeper<FloatDP>>());
-    pybind11::implicitly_convertible<ThresholdSweeper<FloatDP>, Sweeper<FloatDP>>();
+    pybind11::class_<S> sweeper_class(module, (std::string("Sweeper") + suffix).c_str());
+    sweeper_class.def(pybind11::init<S>());
+    sweeper_class.def("precision", &S::precision);
+    sweeper_class.def("hard_degree_cap", &S::hard_degree_cap);
+    sweeper_class.def("absolute_sweep_threshold", &S::absolute_sweep_threshold);
+    sweeper_class.def("__str__", &__cstr__<S>);
 
-    pybind11::class_<GradedSweeper<FloatDP>> graded_sweeper_class(module, "GradedSweeperDP");
-    graded_sweeper_class.def(pybind11::init<DoublePrecision, int>());
-    graded_sweeper_class.def("__str__", &__cstr__<GradedSweeper<FloatDP>>);
-    sweeper_class.def(pybind11::init<GradedSweeper<FloatDP>>());
-    pybind11::implicitly_convertible<GradedSweeper<FloatDP>, Sweeper<FloatDP>>();
+    pybind11::class_<T> threshold_sweeper_class(module, (std::string("ThresholdSweeper") + suffix).c_str());
+    threshold_sweeper_class.def(pybind11::init([](PR precision, const F& threshold) {
+        if (!(threshold.precision() == precision)) {
+            throw std::invalid_argument("Sweeping threshold requires matching precision.");
+        }
+        return T(precision, threshold);
+    }), pybind11::arg("precision"), pybind11::arg("threshold").noconvert());
+    threshold_sweeper_class.def(pybind11::init<PR, double>());
+    threshold_sweeper_class.def("precision", &T::precision);
+    threshold_sweeper_class.def("sweep_threshold", &T::sweep_threshold);
+    threshold_sweeper_class.def("__str__", &__cstr__<T>);
+    sweeper_class.def(pybind11::init<T>());
+    pybind11::implicitly_convertible<T, S>();
+
+    pybind11::class_<G> graded_sweeper_class(module, (std::string("GradedSweeper") + suffix).c_str());
+    graded_sweeper_class.def(pybind11::init<PR, DegreeType>());
+    graded_sweeper_class.def("precision", &G::precision);
+    graded_sweeper_class.def("degree", &G::degree);
+    graded_sweeper_class.def("__str__", &__cstr__<G>);
+    sweeper_class.def(pybind11::init<G>());
+    pybind11::implicitly_convertible<G, S>();
 }
 
 MultiIndex multi_index_from_python(const pybind11::sequence& seq) {
@@ -221,13 +241,18 @@ void algebra_submodule(pybind11::module& module) {
     export_series<FloatMPApproximation>(module);
     export_series<FloatMPBounds>(module);
 
-    export_sweepers(module);
+    export_sweepers<FloatDP>(module, "DP");
+    export_sweepers<FloatMP>(module, "MP");
 
     template_<ThresholdSweeper> threshold_sweeper_template(module);
     threshold_sweeper_template.instantiate<FloatDP>();
+    threshold_sweeper_template.instantiate<FloatMP>();
     threshold_sweeper_template.def_new([](DP pr, ApproximateDouble eps) { return ThresholdSweeper<FloatDP>(pr, eps); });
+    threshold_sweeper_template.def_new([](MultiplePrecision pr, ApproximateDouble eps) { return ThresholdSweeper<FloatMP>(pr, eps); });
 
     template_<GradedSweeper> graded_sweeper_template(module);
     graded_sweeper_template.instantiate<FloatDP>();
+    graded_sweeper_template.instantiate<FloatMP>();
     graded_sweeper_template.def_new([](DP pr, DegreeType deg) { return GradedSweeper<FloatDP>(pr, deg); });
+    graded_sweeper_template.def_new([](MultiplePrecision pr, DegreeType deg) { return GradedSweeper<FloatMP>(pr, deg); });
 }

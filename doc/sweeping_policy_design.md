@@ -203,3 +203,21 @@ and support operations provide the geometric enclosure primitives;
 no additional Geometry source change is currently identified. Verify
 this Algebra revision before propagating it; no claim of functional CI
 yet.
+
+## 2026-12-24 — Python DP/MP parity for existing threshold and graded policies
+
+Function F2's explicit sweeper configuration is currently restricted to
+DP because Algebra only registers SweeperDP, ThresholdSweeperDP and
+GradedSweeperDP. This is a concrete blocker for the required Python
+parity, independent of the generic Function domain work. Register
+the corresponding MP types through the same precision-parametric
+binding function, retaining DP registrations and numeric-literal
+constructors. Both precisions accept an explicitly native threshold,
+with a precision check, and expose precision and the existing cap and
+threshold queries. Register MP template specializations and convenience
+factories. No new sweeping algorithms, policy families, kernel changes,
+dependency updates or unrelated refactoring. The binding regression
+checks policy conversion, copy, capability values and a threshold
+with an MP-only dyadic perturbation, and rejects precision mismatch.
+Function adoption follows qualification and Geometry gitlink propagation.
+Full local build/test and formatting not performed; CI pending.

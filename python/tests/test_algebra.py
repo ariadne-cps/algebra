@@ -153,3 +153,32 @@ def test_nested_graded_bindings(number, generic, precision):
     assert len(graded(x.coefficients())) == 3
     with pytest.raises(ValueError):
         r.append(differential.variable(2, 2, number(0, precision), 0))
+
+@pytest.mark.parametrize("raw, bounds, base, threshold_type, graded_type, precision", (
+    (FloatDP, FloatDPBounds, SweeperDP, ThresholdSweeperDP, GradedSweeperDP, DoublePrecision()),
+    (FloatMP, FloatMPBounds, SweeperMP, ThresholdSweeperMP, GradedSweeperMP, MultiplePrecision(128)),
+))
+def test_native_sweeper_policy_parity(raw, bounds, base, threshold_type, graded_type, precision):
+    # At MP128 this threshold differs from one by less than a DP ulp.
+    delta = bounds(exact(2.0 ** (-80 if raw is FloatMP else -3)), precision)
+    epsilon = (bounds(1, precision) + delta).upper().raw()
+    threshold = threshold_type(precision, epsilon)
+    graded = graded_type(precision, 3)
+    threshold_handle = base(threshold)
+    graded_handle = base(graded)
+    for policy in (threshold, graded, threshold_handle, graded_handle):
+        assert type(policy.precision()) is type(precision)
+        if raw is FloatMP:
+            assert policy.precision().bits() == 128
+    assert type(threshold.sweep_threshold()) is raw
+    assert threshold.sweep_threshold() == epsilon
+    assert threshold_handle.absolute_sweep_threshold() == epsilon
+    assert threshold_handle.hard_degree_cap() is None
+    assert graded.degree() == graded_handle.hard_degree_cap() == 3
+    assert graded_handle.absolute_sweep_threshold() is None
+    assert base(threshold_type(precision, 0.125)).absolute_sweep_threshold() == raw(exact(0.125), precision)
+    assert base(base(threshold)).absolute_sweep_threshold() == epsilon
+    if raw is FloatMP:
+        assert threshold_handle.absolute_sweep_threshold().precision().bits() == 128
+        with pytest.raises(ValueError, match="precision"):
+            threshold_type(precision, raw(1, MultiplePrecision(256)))
