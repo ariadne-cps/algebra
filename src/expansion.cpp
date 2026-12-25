@@ -54,11 +54,15 @@ template class Expansion<UniIndex, FloatDPApproximation>;
 template class Expansion<UniIndex, FloatMPApproximation>;
 template class Expansion<UniIndex, FloatDPBounds>;
 template class Expansion<UniIndex, FloatMPBounds>;
+template class Expansion<UniIndex, FloatDPUpperInterval>;
+template class Expansion<UniIndex, FloatMPUpperInterval>;
 
 template class SortedExpansion<UniIndex, FloatDPApproximation, ReverseLexicographicIndexLess>;
 template class SortedExpansion<UniIndex, FloatMPApproximation, ReverseLexicographicIndexLess>;
 template class SortedExpansion<UniIndex, FloatDPBounds, ReverseLexicographicIndexLess>;
 template class SortedExpansion<UniIndex, FloatMPBounds, ReverseLexicographicIndexLess>;
+template class SortedExpansion<UniIndex, FloatDPUpperInterval, ReverseLexicographicIndexLess>;
+template class SortedExpansion<UniIndex, FloatMPUpperInterval, ReverseLexicographicIndexLess>;
 
 template class Expansion<MultiIndex, double>;
 template class Expansion<MultiIndex, ExactDouble>;

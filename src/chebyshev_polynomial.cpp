@@ -54,4 +54,10 @@ template class ChebyshevPolynomial<UniIndex, FloatMPBounds>;
 template class ChebyshevPolynomial<MultiIndex, FloatDPBounds>;
 template class ChebyshevPolynomial<MultiIndex, FloatMPBounds>;
 
+// Native directed-interval coefficients, using the same kernels as Bounds.
+template class ChebyshevPolynomial<UniIndex, FloatDPUpperInterval>;
+template class ChebyshevPolynomial<UniIndex, FloatMPUpperInterval>;
+template class ChebyshevPolynomial<MultiIndex, FloatDPUpperInterval>;
+template class ChebyshevPolynomial<MultiIndex, FloatMPUpperInterval>;
+
 } // namespace Ariadne

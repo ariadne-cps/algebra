@@ -35,12 +35,16 @@ template class Polynomial<UniIndex, FloatDPApproximation>;
 template class Polynomial<UniIndex, FloatDPBounds>;
 template class Polynomial<UniIndex, FloatMPApproximation>;
 template class Polynomial<UniIndex, FloatMPBounds>;
+template class Polynomial<UniIndex, FloatDPUpperInterval>;
+template class Polynomial<UniIndex, FloatMPUpperInterval>;
 
 template struct AlgebraOperations<Polynomial<UniIndex, RoundedFloatDP>>;
 template struct AlgebraOperations<Polynomial<UniIndex, FloatDPApproximation>>;
 template struct AlgebraOperations<Polynomial<UniIndex, FloatDPBounds>>;
 template struct AlgebraOperations<Polynomial<UniIndex, FloatMPApproximation>>;
 template struct AlgebraOperations<Polynomial<UniIndex, FloatMPBounds>>;
+template struct AlgebraOperations<Polynomial<UniIndex, FloatDPUpperInterval>>;
+template struct AlgebraOperations<Polynomial<UniIndex, FloatMPUpperInterval>>;
 
 template class Polynomial<MultiIndex, RoundedFloatDP>;
 template class Polynomial<MultiIndex, FloatDPApproximation>;

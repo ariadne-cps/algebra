@@ -693,7 +693,13 @@ void test_validated_range(PrecisionType<X> precision) {
     const X third = one / X(3u, precision);
     const X exact_enclosure = X(2u, precision) / X(3u, precision);
     const X exact_upper = X(4u, precision) / X(3u, precision);
-    const X rational_range(exact_enclosure.lower_raw(), exact_upper.upper_raw());
+    const X rational_range = [&]() {
+        if constexpr (Same<X, FloatUpperInterval<PrecisionType<X>>>) {
+            return X(exact_enclosure.lower_bound(), exact_upper.upper_bound());
+        } else {
+            return X(exact_enclosure.lower_raw(), exact_upper.upper_raw());
+        }
+    }();
     const U non_dyadic = U::constant(one) + third * U::coordinate(precision);
     ARIADNE_ALGEBRA_DECIDED_BINARY_CTX(AlgebraTesting::context(), refines, rational_range, range(non_dyadic));
     const V non_dyadic_tensor = V::constant(2u, one) + third * V::basis(MultiIndex{1u, 1u}, precision);
@@ -1705,6 +1711,27 @@ int main(int argc, char** argv) {
     suite.add("certified normalized range MP128", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_validated_range<FloatMPBounds>(MultiplePrecision(128u));
+    });
+    // Exercise the same native kernels and independent expected enclosures for
+    // directed intervals, with no conversion of the stored polynomial to Bounds.
+    suite.add("native directed-interval coefficients DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_validated_coefficients<FloatDPUpperInterval>(dp);
+        test_validated_range<FloatDPUpperInterval>(dp);
+        test_native_calculus<FloatDPUpperInterval>(dp);
+        test_validated_univariate_composition<FloatDPUpperInterval>(dp);
+        test_validated_tensor_composition<FloatDPUpperInterval>(dp);
+        test_validated_chebyshev_simplification<FloatDPUpperInterval>(dp);
+    });
+    suite.add("native directed-interval coefficients MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        const MultiplePrecision precision(128u);
+        test_validated_coefficients<FloatMPUpperInterval>(precision);
+        test_validated_range<FloatMPUpperInterval>(precision);
+        test_native_calculus<FloatMPUpperInterval>(precision);
+        test_validated_univariate_composition<FloatMPUpperInterval>(precision);
+        test_validated_tensor_composition<FloatMPUpperInterval>(precision);
+        test_validated_chebyshev_simplification<FloatMPUpperInterval>(precision);
     });
     suite.add("univariate basis conversion approximate DP", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);

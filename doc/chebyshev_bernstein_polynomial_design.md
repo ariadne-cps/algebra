@@ -3961,3 +3961,31 @@ add DP/MP positive-upper-bound radius probes for reciprocal, logarithm,
 exponential and square root (including the touching-zero range fallback).
 No change to the recurrence, interval formulas, domain checks or Function
 contract. No local compilation or apply-format; CI qualification pending.
+
+## 2026-12-25 — F3 prerequisite: native directed-interval Chebyshev coefficients
+
+Function's certified division a6ee680 and native Bounds calculus 5aba4d6
+are qualified by all five functional workflows. To extend the native
+Chebyshev model to the validated Interval coefficient backend, provide the
+univariate and tensor Chebyshev instantiations with FloatDPUpperInterval
+and FloatMPUpperInterval. The univariate expansion and monomial
+instantiations are prerequisites of the existing tensor composition and
+basis conversion kernels. Do not duplicate those kernels or replace the
+stored Interval coefficients with Bounds coefficients. Individual directed
+interval operations retain their existing Interval-layer implementation.
+
+The normalized full-box enclosure uses the same constant-mode plus
+outward coefficient-magnitude sum as the Bounds implementation. Construct
+the two directed endpoints at the actual native precision. The range
+return type is the coefficient enclosure type. Existing approximate and
+Bounds algorithms and instantiations are retained.
+
+Reuse the native arithmetic, range, calculus, composition and certified
+sweep tests for both Interval precisions. Extend the public-header
+linkage test to cover the new scalar symbols and basis conversion.
+This is the Algebra prerequisite only; it does not yet enable the
+Function model or qualify Raw coefficient storage. Raw needs certified
+roundoff accounting, not an unchecked floating-point instantiation.
+No dependency pins, workflows, default strategies or apply-format
+changes. Local build not executed; downstream propagation requires
+the complete functional Algebra gate.

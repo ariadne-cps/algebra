@@ -116,5 +116,14 @@ int main(int argc, char** argv) {
     suite.add("public-header conversion validated MP128", [](Testing::Context& ctx) {
         test_conversion_linkage<FloatMPBounds>(ctx, MultiplePrecision(128u));
     });
+    suite.add("public-header directed intervals DP", [](Testing::Context& ctx) {
+        test_linkage<FloatDPUpperInterval>(ctx, dp);
+        test_conversion_linkage<FloatDPUpperInterval>(ctx, dp);
+    });
+    suite.add("public-header directed intervals MP128", [](Testing::Context& ctx) {
+        const MultiplePrecision precision(128u);
+        test_linkage<FloatMPUpperInterval>(ctx, precision);
+        test_conversion_linkage<FloatMPUpperInterval>(ctx, precision);
+    });
     return Testing::run_suite(suite, argc, argv);
 }

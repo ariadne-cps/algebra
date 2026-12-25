@@ -669,7 +669,7 @@ auto ChebyshevPolynomial<I, X>::create_constant(Number<P> c) -> ChebyshevPolynom
 
 template<class I, class X>
 X ChebyshevPolynomial<I, X>::range() const
-    requires Same<X, FloatBounds<PR>>
+    requires (Same<X, FloatBounds<PR>> || Same<X, FloatUpperInterval<PR>>)
 {
     X constant = this->zero_coefficient();
     MagType<X> radius = mag(this->zero_coefficient());
@@ -681,7 +681,12 @@ X ChebyshevPolynomial<I, X>::range() const
         }
     }
     // The radius is an outward-rounded positive upper bound.
-    return constant + X(-radius.raw(), radius.raw());
+    if constexpr (Same<X, FloatUpperInterval<PR>>) {
+        // Construct both directed endpoints at the polynomial's native precision.
+        return constant + X(-radius.raw(), radius.raw(), this->precision());
+    } else {
+        return constant + X(-radius.raw(), radius.raw());
+    }
 }
 
 template<class I, class X>
