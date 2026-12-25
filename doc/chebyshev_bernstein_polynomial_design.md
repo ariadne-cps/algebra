@@ -3989,3 +3989,38 @@ roundoff accounting, not an unchecked floating-point instantiation.
 No dependency pins, workflows, default strategies or apply-format
 changes. Local build not executed; downstream propagation requires
 the complete functional Algebra gate.
+
+## 2026-12-25 — F3 prerequisite: common tensor product with raw coefficient certificate
+
+Function native Interval 3b7276f is published. At entry Ubuntu and macOS
+passed; the remaining workflows were still in progress. Do not rely on
+a raw Chebyshev polynomial with unchecked rounded arithmetic. In
+particular, global addition of local roundoff is insufficient for a
+coefficient used in a later multiplication or recurrence.
+
+Extract the existing tensor product recurrence, ordering and checked
+total-degree logic into one coefficient-policy kernel. The Bounds,
+Interval and Approximation paths use their original multiplication,
+halving, accumulation and zero test. A raw input pair is read directly
+from its native sparse expansions; the shared kernel uses the existing
+numeric Ball<F,F> scalar arithmetic for local intermediate centres and
+radii, at identical native precision, not a converted polynomial.
+Ambient rounding is upward for the ball radius's half-width; halving
+a contribution uses multiplication by an exact half with its own
+roundoff certificate. A nonzero radius is not discarded when its
+centre is zero. At the output, store raw centres, sum coefficient radii
+outward once, using |T_alpha| <= 1 on the normalized box. The scalar
+ball arithmetic is reused rather than introducing a duplicate raw
+roundoff algorithm. Input model remainders and final sweeping are
+not part of this polynomial-product certificate.
+
+Tests cover exact tensor branch products, cancellation, a nonrepresentable
+product against an independent exact dyadic endpoint oracle, native MP
+precision, incompatible dimensions/precision, rounding-mode restoration,
+and subnormal branch halving for DP. Existing native arithmetic tests
+remain. This is a prerequisite, not a complete Raw model: extend the
+same coefficient-policy pattern to addition, scalar multiplication,
+composition and calculus, and qualify before exposing Raw in Function.
+Audit the ball arithmetic at the exponent boundaries before claiming
+full general Raw certification. No local build, apply-format, change
+to default strategy, downstream gitlink or workflow changes.

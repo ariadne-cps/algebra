@@ -51,6 +51,7 @@
 #include <map>
 #include <type_traits>
 
+#include "algebra/chebyshev_tensor_product.hpp"
 #include "algebra/covector.hpp"
 #include "algebra/declarations.hpp"
 #include "algebra/expansion.hpp"
@@ -372,13 +373,7 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
         if constexpr (Same<I, UniIndex>) {
             return static_cast<DegreeType>(index);
         } else {
-            SizeType result = 0u;
-            constexpr SizeType limit = std::numeric_limits<DegreeType>::max();
-            for (SizeType i = 0u; i != index.size(); ++i) {
-                ARIADNE_PRECONDITION(static_cast<SizeType>(index[i]) <= limit - result);
-                result += index[i];
-            }
-            return static_cast<DegreeType>(result);
+            return ChebyshevPolynomialDetail::checked_tensor_degree(index);
         }
     }
     /** @brief Workspace for lazily generated scalar basis values. */

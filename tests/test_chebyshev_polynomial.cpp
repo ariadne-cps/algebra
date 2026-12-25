@@ -1648,10 +1648,95 @@ void test_validated_chebyshev_simplification(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), roundoff_polynomial.number_of_terms(), 0u);
 }
 
+//! \brief Check the shared raw product, including branch collisions and rounding.
+template<class F>
+void test_certified_raw_tensor_product(typename F::PrecisionType pr) {
+    using E = Expansion<MultiIndex, F>;
+    const F one(1u, pr);
+    const F zero_value(0u, pr);
+    const MultiIndex i11{1u, 1u};
+    const MultiIndex i22{2u, 2u};
+    const MultiIndex i20{2u, 0u};
+    const MultiIndex i02{0u, 2u};
+    const MultiIndex i00{0u, 0u};
+    E x(2u, pr);
+    x.append(i11, one);
+    const auto rounding_before = F::get_rounding_mode();
+    const auto squared = ChebyshevPolynomialDetail::certified_raw_tensor_product(x, x);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), squared.expansion.number_of_terms(), 4u);
+    for (const auto& index: {i22, i20, i02, i00}) {
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), squared.expansion[index], F(0.25_x, pr));
+    }
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), squared.roundoff.raw(), zero_value);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), F::get_rounding_mode() == rounding_before);
+
+    // T1*T2 cancels between the two cross products; so do the constant modes.
+    E left(1u, pr);
+    E right(1u, pr);
+    left.append(MultiIndex{2u}, one);
+    left.append(MultiIndex{1u}, one);
+    right.append(MultiIndex{2u}, -one);
+    right.append(MultiIndex{1u}, one);
+    const auto cancellation = ChebyshevPolynomialDetail::certified_raw_tensor_product(left, right);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), cancellation.expansion.number_of_terms(), 2u);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), cancellation.expansion[MultiIndex{4u}], F(-0.5_x, pr));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), cancellation.expansion[MultiIndex{2u}], F(0.5_x, pr));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), cancellation.roundoff.raw(), zero_value);
+
+    // Exact dyadic input, nonrepresentable product: compare against an
+    // independent exact dyadic oracle at the unit-box endpoint.
+    const F third = div(near, one, F(3u, pr));
+    E non_dyadic(1u, pr);
+    non_dyadic.append(MultiIndex{1u}, third);
+    const auto rounded_product = ChebyshevPolynomialDetail::certified_raw_tensor_product(non_dyadic, non_dyadic);
+    const Dyadic exact = Dyadic(third) * Dyadic(third);
+    Dyadic computed(0);
+    for (auto term: rounded_product.expansion) {
+        computed += Dyadic(F(term.coefficient()));
+    }
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        abs(exact - computed) <= Dyadic(rounded_product.roundoff.raw()));
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), rounded_product.roundoff.raw() > 0);
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), rounded_product.roundoff.precision(), pr);
+    ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(),
+        ChebyshevPolynomialDetail::certified_raw_tensor_product(left, x));
+    if constexpr (Same<F, FloatMP>) {
+        const E other(1u, MultiplePrecision(256u));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(),
+            ChebyshevPolynomialDetail::certified_raw_tensor_product(left, other));
+    }
+    if constexpr (Same<F, FloatDP>) {
+        // Splitting the smallest subnormal in two must charge the error even
+        // if both nearest-rounded branch centres are zero.
+        const F tiny(ExactDouble(std::numeric_limits<double>::denorm_min()), pr);
+        E small(1u, pr);
+        small.append(MultiIndex{1u}, tiny);
+        E unit(1u, pr);
+        unit.append(MultiIndex{1u}, one);
+        const auto underflow = ChebyshevPolynomialDetail::certified_raw_tensor_product(small, unit);
+        Dyadic endpoint(0);
+        for (auto term: underflow.expansion) {
+            endpoint += Dyadic(F(term.coefficient()));
+        }
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+            abs(Dyadic(tiny) - endpoint) <= Dyadic(underflow.roundoff.raw()));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), underflow.roundoff.raw() > 0);
+    }
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), F::get_rounding_mode() == rounding_before);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     Ariadne::Testing::Suite suite("chebyshev_polynomial");
+    suite.add("certified raw tensor multiplication DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_certified_raw_tensor_product<FloatDP>(dp);
+    });
+    suite.add("certified raw tensor multiplication MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_certified_raw_tensor_product<FloatMP>(MultiplePrecision(128u));
+    });
     suite.add("legacy tests", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
 

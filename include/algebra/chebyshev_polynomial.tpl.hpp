@@ -871,47 +871,12 @@ auto ChebyshevPolynomial<I, X>::apply(Mul, const ChebyshevPolynomial& cm1, const
         ChebyshevPolynomial<I, X> result(n, pr);
         const X& z = result.zero_coefficient();
 
-        // T_i(t) T_j(t) = (T_{i+j}(t) + T_{|i-j|}(t))/2.
-        // If either degree is zero, the two contributions coincide.
-        std::map<MultiIndex, X, ReverseLexicographicLess> coefficients;
-        for (auto term1: cm1._terms) {
-            for (auto term2: cm2._terms) {
-                X product = term1.coefficient() * term2.coefficient();
-                if (same(product, z)) {
-                    continue;
-                }
-                auto a = term1.index();
-                auto b = term2.index();
-                // Every sum/difference branch is bounded by the all-sum total degree.
-                const SizeType first_degree = _checked_degree(a);
-                const SizeType second_degree = _checked_degree(b);
-                constexpr SizeType limit = std::numeric_limits<DegreeType>::max();
-                ARIADNE_PRECONDITION(second_degree <= limit - first_degree);
-                MultiIndex index(n);
-                auto accumulate = [&](auto&& self, SizeType k, const X& c) -> Void {
-                    if (k == n) {
-                        auto [iter, inserted] = coefficients.try_emplace(index, c);
-                        if (not inserted) {
-                            iter->second += c;
-                        }
-                        return;
-                    }
-                    DegreeType i = a[k];
-                    DegreeType j = b[k];
-                    if (i == 0u || j == 0u) {
-                        index[k] = static_cast<DegreeType>(i + j);
-                        self(self, k + 1u, c);
-                    } else {
-                        X half = c / 2;
-                        index[k] = static_cast<DegreeType>(i + j);
-                        self(self, k + 1u, half);
-                        index[k] = static_cast<DegreeType>(i >= j ? i - j : j - i);
-                        self(self, k + 1u, half);
-                    }
-                };
-                accumulate(accumulate, 0u, product);
-            }
-        }
+        const auto coefficients = ChebyshevPolynomialDetail::tensor_product_coefficients<X>(
+            cm1._terms, cm2._terms,
+            [](const X& a, const X& b) { return X(a * b); },
+            [](const X& c) { return X(c / 2); },
+            [](X& a, const X& b) { a += b; },
+            [&](const X& c) { return same(c, z); });
 
         for (const auto& [index, coefficient]: coefficients) {
             if (not same(coefficient, z)) {
