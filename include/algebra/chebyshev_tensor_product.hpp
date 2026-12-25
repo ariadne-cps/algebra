@@ -139,7 +139,7 @@ struct CertifiedRawTensorProduct {
 //! caller's rounding mode on every exit. Reject nonfinite certificates.
 template<ARawFloat F>
 CertifiedRawTensorProduct<F> certified_raw_tensor_product(const Expansion<MultiIndex, F>& left,
-                                                         const Expansion<MultiIndex, F>& right) {
+                                                          const Expansion<MultiIndex, F>& right) {
     const auto pr = left.zero_coefficient().precision();
     if (left.argument_size() != right.argument_size() ||
         !(right.zero_coefficient().precision() == pr)) {

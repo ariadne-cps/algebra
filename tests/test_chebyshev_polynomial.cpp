@@ -1695,15 +1695,15 @@ void test_certified_raw_tensor_product(typename F::PrecisionType pr) {
         computed += Dyadic(F(term.coefficient()));
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        abs(exact - computed) <= Dyadic(rounded_product.roundoff.raw()));
+                                      abs(exact - computed) <= Dyadic(rounded_product.roundoff.raw()));
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), rounded_product.roundoff.raw() > 0);
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), rounded_product.roundoff.precision(), pr);
     ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(),
-        ChebyshevPolynomialDetail::certified_raw_tensor_product(left, x));
+                                         ChebyshevPolynomialDetail::certified_raw_tensor_product(left, x));
     if constexpr (Same<F, FloatMP>) {
         const E other(1u, MultiplePrecision(256u));
         ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(),
-            ChebyshevPolynomialDetail::certified_raw_tensor_product(left, other));
+                                             ChebyshevPolynomialDetail::certified_raw_tensor_product(left, other));
     }
     if constexpr (Same<F, FloatDP>) {
         // Splitting the smallest subnormal in two must charge the error even
@@ -1719,7 +1719,7 @@ void test_certified_raw_tensor_product(typename F::PrecisionType pr) {
             endpoint += Dyadic(F(term.coefficient()));
         }
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-            abs(Dyadic(tiny) - endpoint) <= Dyadic(underflow.roundoff.raw()));
+                                          abs(Dyadic(tiny) - endpoint) <= Dyadic(underflow.roundoff.raw()));
         ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), underflow.roundoff.raw() > 0);
     }
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), F::get_rounding_mode() == rounding_before);
