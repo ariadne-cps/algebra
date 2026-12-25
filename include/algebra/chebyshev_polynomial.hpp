@@ -225,9 +225,9 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     const Expansion<I, X>& expansion() const { return _terms; }
     /** @brief Return a validated range enclosure on the unit box. */
     X range() const
-        requires (Same<X, FloatBounds<PR>> || Same<X, FloatUpperInterval<PR>>);
+        requires(Same<X, FloatBounds<PR>> || Same<X, FloatUpperInterval<PR>>);
     friend X range(const ChebyshevPolynomial& p)
-        requires (Same<X, FloatBounds<PR>> || Same<X, FloatUpperInterval<PR>>)
+        requires(Same<X, FloatBounds<PR>> || Same<X, FloatUpperInterval<PR>>)
     { return p.range(); }
     /** @brief Discard terms of total degree above the limit, returning their magnitude sum. */
     MagType<X> truncate(DegreeType max_degree);

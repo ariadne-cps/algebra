@@ -669,7 +669,7 @@ auto ChebyshevPolynomial<I, X>::create_constant(Number<NumberParadigm> c) -> Che
 
 template<class I, class X>
 X ChebyshevPolynomial<I, X>::range() const
-    requires (Same<X, FloatBounds<PR>> || Same<X, FloatUpperInterval<PR>>)
+    requires(Same<X, FloatBounds<PR>> || Same<X, FloatUpperInterval<PR>>)
 {
     X constant = this->zero_coefficient();
     MagType<X> radius = mag(this->zero_coefficient());
