@@ -583,11 +583,11 @@ auto ChebyshevPolynomial<I, X>::constant(const X& x) -> ChebyshevPolynomial<I, X
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::constant(Number<P> c, PR pr) -> ChebyshevPolynomial<I, X>
+auto ChebyshevPolynomial<I, X>::constant(Number<NumberParadigm> c, PR pr) -> ChebyshevPolynomial<I, X>
     requires Same<I, UniIndex>
 {
     ChebyshevPolynomial<I, X> cmr(pr);
-    cmr._terms.append(0u, X(c, pr));
+    cmr._terms.append(0u, _number_coefficient(c, pr));
     return cmr;
 }
 
@@ -620,11 +620,11 @@ auto ChebyshevPolynomial<I, X>::constant(SizeType as, const X& c) -> ChebyshevPo
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::constant(SizeType as, Number<P> c, PR pr) -> ChebyshevPolynomial<I, X>
+auto ChebyshevPolynomial<I, X>::constant(SizeType as, Number<NumberParadigm> c, PR pr) -> ChebyshevPolynomial<I, X>
     requires Same<I, MultiIndex>
 {
     ChebyshevPolynomial<I, X> cmr(as, pr);
-    cmr._terms.append(MultiIndex::zero(as), X(c, pr));
+    cmr._terms.append(MultiIndex::zero(as), _number_coefficient(c, pr));
     return cmr;
 }
 
@@ -659,7 +659,7 @@ auto ChebyshevPolynomial<I, X>::basis(const MultiIndex& index, PR pr) -> Chebysh
 }
 
 template<class I, class X>
-auto ChebyshevPolynomial<I, X>::create_constant(Number<P> c) -> ChebyshevPolynomial<I, X> {
+auto ChebyshevPolynomial<I, X>::create_constant(Number<NumberParadigm> c) -> ChebyshevPolynomial<I, X> {
     if constexpr (Same<I, UniIndex>) {
         return ChebyshevPolynomial<I, X>::constant(c, this->precision());
     } else {

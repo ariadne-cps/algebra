@@ -94,6 +94,30 @@ void test_conversion_linkage(Testing::Context& ctx, PrecisionType<X> precision) 
     ctx.check([&] { return same(P::_evaluate(reconstructed, X(0.5_x, precision)), X(0u, precision)); }, "reconstructed evaluation");
 }
 
+/** @brief Exercise generic validated scalars without treating UpperTag as a Number paradigm. */
+template<class X>
+void test_interval_number_linkage(Testing::Context& ctx, PrecisionType<X> precision) {
+    using U = UnivariateChebyshevPolynomial<X>;
+    using V = MultivariateChebyshevPolynomial<X>;
+    const ValidatedNumber value(Rational(1, 3));
+    const X expected = factory(X(precision)).create(value);
+    const U scalar = U::constant(value, precision);
+    U prototype(precision);
+    const U created = prototype.create_constant(value);
+    const V tensor = V::constant(2u, value, precision);
+    V tensor_prototype(2u, precision);
+    const V tensor_created = tensor_prototype.create_constant(value);
+    const V scaled = value * V::coordinate(2u, 0u, precision);
+    const MultiIndex zero = MultiIndex::zero(2u);
+    const MultiIndex first = MultiIndex::unit(2u, 0u);
+    ctx.check([&] { return same(scalar[0u], expected); }, "generic scalar enclosure");
+    ctx.check([&] { return same(created[0u], expected); }, "generic create_constant enclosure");
+    ctx.check([&] { return same(tensor[zero], expected); }, "generic tensor constant");
+    ctx.check([&] { return same(tensor_created[zero], expected); }, "generic tensor create_constant");
+    ctx.check([&] { return same(scaled[first], expected); }, "generic scalar multiplication");
+    ctx.check([&] { return scaled.precision() == precision && tensor_created.precision() == precision; }, "native precision");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -119,11 +143,13 @@ int main(int argc, char** argv) {
     suite.add("public-header directed intervals DP", [](Testing::Context& ctx) {
         test_linkage<FloatDPUpperInterval>(ctx, dp);
         test_conversion_linkage<FloatDPUpperInterval>(ctx, dp);
+        test_interval_number_linkage<FloatDPUpperInterval>(ctx, dp);
     });
     suite.add("public-header directed intervals MP128", [](Testing::Context& ctx) {
         const MultiplePrecision precision(128u);
         test_linkage<FloatMPUpperInterval>(ctx, precision);
         test_conversion_linkage<FloatMPUpperInterval>(ctx, precision);
+        test_interval_number_linkage<FloatMPUpperInterval>(ctx, precision);
     });
     return Testing::run_suite(suite, argc, argv);
 }

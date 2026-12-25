@@ -76,6 +76,15 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     static_assert(Same<I, UniIndex> || Same<I, MultiIndex>);
     using P = typename X::Paradigm;
     using PR = typename X::PrecisionType;
+    // Directed interval endpoints have UpperTag, not a Number paradigm.
+    using NumberParadigm = std::conditional_t<Same<X, FloatUpperInterval<PR>>, ValidatedTag, P>;
+    static X _number_coefficient(const Number<NumberParadigm>& value, PR pr) {
+        if constexpr (Same<X, FloatUpperInterval<PR>>) {
+            return factory(X(pr)).create(value);
+        } else {
+            return X(value, pr);
+        }
+    }
     using Terms = std::conditional_t<Same<I, UniIndex>, SortedExpansion<I, X, IndexLess>, Expansion<I, X>>;
     Terms _terms;
 
@@ -109,13 +118,13 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     }
 
     /** @brief Construct a scalar constant from a number and precision. */
-    static ChebyshevPolynomial constant(Number<P> y, PR pr)
+    static ChebyshevPolynomial constant(Number<NumberParadigm> y, PR pr)
         requires Same<I, UniIndex>;
     /** @brief Construct a scalar constant. */
     static ChebyshevPolynomial constant(const X& c)
         requires Same<I, UniIndex>;
     /** @brief Construct a tensor constant from a number and precision. */
-    static ChebyshevPolynomial constant(SizeType as, Number<P> y, PR pr)
+    static ChebyshevPolynomial constant(SizeType as, Number<NumberParadigm> y, PR pr)
         requires Same<I, MultiIndex>;
     /** @brief Construct a tensor constant. */
     static ChebyshevPolynomial constant(SizeType as, const X& c)
@@ -136,7 +145,7 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     static ChebyshevPolynomial basis(const MultiIndex& index, PR pr)
         requires Same<I, MultiIndex>;
     /** @brief Construct a constant compatible with this polynomial. */
-    ChebyshevPolynomial create_constant(Number<P> y);
+    ChebyshevPolynomial create_constant(Number<NumberParadigm> y);
 
     /** @brief Convert monomials in the same coordinates to Chebyshev form. */
     static ChebyshevPolynomial from_monomial(const Polynomial<I, X>& p);
@@ -282,10 +291,10 @@ class ChebyshevPolynomial : public DispatchAlgebraOperations<ChebyshevPolynomial
     }
 
     /** @brief Scale a tensor polynomial by a number. */
-    friend ChebyshevPolynomial operator*(const Number<P>& s, ChebyshevPolynomial p)
+    friend ChebyshevPolynomial operator*(const Number<NumberParadigm>& s, ChebyshevPolynomial p)
         requires Same<I, MultiIndex>
     {
-        return X(s, p.precision()) * p;
+        return _number_coefficient(s, p.precision()) * p;
     }
     /** @brief Write the polynomial to a stream. */
     friend OutputStream& operator<<(OutputStream& os, const ChebyshevPolynomial& p) { return p._write(os); }
