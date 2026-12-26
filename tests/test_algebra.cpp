@@ -383,8 +383,7 @@ int main(int argc, char** argv) {
                 const MultiplePrecision reference_precision(256u);
                 FloatMPBounds independent(1, reference_precision);
                 for (DegreeType d = 1u; d <= tail->first; ++d) {
-                    independent = independent * FloatMPBounds(0.0625_x, reference_precision)
-                                  / FloatMPBounds(d, reference_precision);
+                    independent = independent * FloatMPBounds(0.0625_x, reference_precision) / FloatMPBounds(d, reference_precision);
                 }
                 const FloatMPBounds certified(B(tail->second), reference_precision);
                 ARIADNE_TESTING_PROVE_CTX(ctx, independent.upper_raw() <= certified.lower_raw());

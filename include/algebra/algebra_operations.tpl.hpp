@@ -621,7 +621,7 @@ void evaluate_normed_horner(A& result, const A& displacement, const Series<Bound
  */
 template<class F>
 std::optional<std::pair<DegreeType, F>> normed_trigonometric_short_tail(
-        const F& rho, const F& cutoff, DegreeType maximum_order) {
+    const F& rho, const F& cutoff, DegreeType maximum_order) {
     const auto pr = rho.precision();
     const F zero_value(0, pr), one(1, pr);
     if (!is_finite(rho) || !is_finite(cutoff) || rho <= zero_value ||
@@ -672,7 +672,7 @@ A normed_taylor_or_image(OP op, const A& x, const F& avg,
         if (!finite_series_through(range_series, order))
             return fallback();
         error = certified_taylor_majorant(mag(range_series[order]).raw(), rho, order,
-                                         std::optional<F>(cutoff));
+                                          std::optional<F>(cutoff));
         if (!error)
             return fallback();
     }
