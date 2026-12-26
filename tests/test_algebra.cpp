@@ -348,7 +348,7 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, values.set(0u, different_degree));
             ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, values.set(values.size(), first));
             ARIADNE_TESTING_PROVE_CTX(ctx, characteristics(values.get(0u)) == characteristics(second));
-            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, values.get(0u).template extract<D>().value(), y.value());
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, values.get(0u).template extract<D>().value().raw(), y.value().raw());
             const Vector<A> empty(0u, first);
             ARIADNE_TESTING_PROVE_CTX(ctx, characteristics(empty.zero_element()) == characteristics(first));
             if constexpr (Same<F, FloatMP>) {
@@ -356,7 +356,7 @@ int main(int argc, char** argv) {
                 ARIADNE_TESTING_PROVE_CTX(ctx, !(characteristics(first) == characteristics(different_precision)));
                 ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, values.set(0u, different_precision));
                 ARIADNE_TESTING_PROVE_CTX(ctx, characteristics(values.get(0u)) == characteristics(second));
-                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, values.get(0u).template extract<D>().value(), y.value());
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, values.get(0u).template extract<D>().value().raw(), y.value().raw());
             }
         };
         check(FloatDP(0u, dp));
