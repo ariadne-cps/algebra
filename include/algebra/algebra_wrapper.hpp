@@ -229,11 +229,15 @@ class ElementaryAlgebraWrapper
     //! policies intentionally compare equal independently of working precision.
     Bool _same_characteristics(const ElementaryAlgebraInterface<X>& other) const override {
         const auto* rhs = dynamic_cast<const ElementaryAlgebraWrapper*>(&other);
-        if (!rhs) { return false; }
+        if (!rhs) {
+            return false;
+        }
         const A& left = static_cast<const A&>(*this);
         const A& right = static_cast<const A&>(*rhs);
         if constexpr (requires { { left.precision() == right.precision() } -> Same<bool>; }) {
-            if (!(left.precision() == right.precision())) { return false; }
+            if (!(left.precision() == right.precision())) {
+                return false;
+            }
         }
         if constexpr (requires { { get_characteristics(left) == get_characteristics(right) } -> Same<bool>; }) {
             return get_characteristics(left) == get_characteristics(right);
