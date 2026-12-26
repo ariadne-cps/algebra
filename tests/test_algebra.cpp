@@ -325,6 +325,37 @@ int main(int argc, char** argv) {
 
         TestAlgebra().test();
     });
+    suite.add("type-erased elementary algebra construction characteristics", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F raw_zero) {
+            using X = Approximation<F>;
+            using D = Differential<X>;
+            using A = ElementaryAlgebra<X>;
+            const auto pr = raw_zero.precision();
+            const auto x = D::variable(2u, 3u, X(1u, pr), 0u);
+            const auto y = D::variable(2u, 3u, X(2u, pr), 1u);
+            const A first(x), second(y);
+            ARIADNE_TESTING_PROVE_CTX(ctx, characteristics(first) == characteristics(second));
+            ARIADNE_TESTING_PROVE_CTX(ctx, characteristics(first) == characteristics(first.create_zero()));
+            const A different_dimension(D::variable(3u, 3u, X(1u, pr), 0u));
+            const A different_degree(D::variable(2u, 4u, X(1u, pr), 0u));
+            ARIADNE_TESTING_PROVE_CTX(ctx, !(characteristics(first) == characteristics(different_dimension)));
+            ARIADNE_TESTING_PROVE_CTX(ctx, !(characteristics(first) == characteristics(different_degree)));
+            Vector<A> values(2u, [&](SizeType i) { return i == 0u ? first : second; }, characteristics(first));
+            ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, values.size(), 2u);
+            ARIADNE_TESTING_PROVE_CTX(ctx, characteristics(values.zero_element()) == characteristics(first));
+            ARIADNE_TESTING_EXPECT_NO_THROW_CTX(ctx, values.set(0u, second));
+            ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, values.set(0u, different_dimension));
+            const Vector<A> empty(0u, first);
+            ARIADNE_TESTING_PROVE_CTX(ctx, characteristics(empty.zero_element()) == characteristics(first));
+            if constexpr (Same<F, FloatMP>) {
+                const A different_precision(D::variable(2u, 3u, X(1u, MultiplePrecision(256u)), 0u));
+                ARIADNE_TESTING_PROVE_CTX(ctx, !(characteristics(first) == characteristics(different_precision)));
+                ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(ctx, values.set(0u, different_precision));
+            }
+        };
+        check(FloatDP(0u, dp));
+        check(FloatMP(0u, MultiplePrecision(128u)));
+    });
     suite.add("certified normed sine and cosine at displaced centres", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         const auto check = [&]<class F>(F zero_value) {

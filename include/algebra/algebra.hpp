@@ -530,8 +530,8 @@ class PrototypeCharacteristics {
     /** @brief Convert to const t &. */
     operator const T&() const { return _prototype; }
     /** @brief Test equality of the operands. */
-    friend Bool operator==(const PrototypeCharacteristics<T>&, const PrototypeCharacteristics<T>&) {
-        ARIADNE_NOT_IMPLEMENTED;
+    friend Bool operator==(const PrototypeCharacteristics<T>& left, const PrototypeCharacteristics<T>& right) {
+        return left._prototype.reference()._same_characteristics(right._prototype.reference());
     }
 };
 

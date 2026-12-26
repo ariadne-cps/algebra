@@ -32,6 +32,7 @@
 #include "algebra/algebra_interface.hpp"
 #include "algebra/algebra_mixin.hpp"
 #include "numeric/operators.hpp"
+#include "utility/uniform_array.hpp"
 
 namespace Ariadne {
 
@@ -223,6 +224,23 @@ class ElementaryAlgebraWrapper
     using ElementaryAlgebraMixin<ElementaryAlgebraWrapper<A, X>, X>::_rapply;
     /** @brief Construct a \c ElementaryAlgebraWrapper from a. */
     ElementaryAlgebraWrapper(const A& a) : A(a) {}
+    //! \brief Compare the original concrete algebra's construction characteristics.
+    //! \details Check native precision separately because some construction
+    //! policies intentionally compare equal independently of working precision.
+    Bool _same_characteristics(const ElementaryAlgebraInterface<X>& other) const override {
+        const auto* rhs = dynamic_cast<const ElementaryAlgebraWrapper*>(&other);
+        if (!rhs) { return false; }
+        const A& left = static_cast<const A&>(*this);
+        const A& right = static_cast<const A&>(*rhs);
+        if constexpr (requires { { left.precision() == right.precision() } -> Same<bool>; }) {
+            if (!(left.precision() == right.precision())) { return false; }
+        }
+        if constexpr (requires { { get_characteristics(left) == get_characteristics(right) } -> Same<bool>; }) {
+            return get_characteristics(left) == get_characteristics(right);
+        } else {
+            return false;
+        }
+    }
     /** @brief Write the value to the output stream. */
     friend OutputStream& operator<<(OutputStream& os, const ElementaryAlgebraWrapper<A, X>& a) { return os << static_cast<const A&>(a); }
 };

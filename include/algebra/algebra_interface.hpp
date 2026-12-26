@@ -178,6 +178,13 @@ class ElementaryAlgebraInterface
     /** @brief Construct a constant object with the supplied value. */
     virtual ElementaryAlgebraInterface<X>* _create_constant(const X& c) const = 0;
 
+    //! \brief Compare construction characteristics, not algebra element values.
+    //! \details Concrete implementations must establish compatibility explicitly.
+    //! The default only recognizes the same object; it never assumes compatibility.
+    virtual Bool _same_characteristics(const ElementaryAlgebraInterface<X>& other) const {
+        return this == &other;
+    }
+
     //! FIXME: Remove this; currently used to allow copy of Handle
     virtual ElementaryAlgebraInterface<X>* _copy() const { return this->_create_copy(); }
 
