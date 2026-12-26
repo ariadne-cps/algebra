@@ -176,10 +176,9 @@ bool finite_series_through(const Series<Bounds<F>>& series, DegreeType last) {
 }
 
 /** @brief Evaluate the retained Taylor polynomial by Horner, with optional sweeping. */
-template<DegreeType order, bool sweep, class A, class Coefficients>
+template<bool sweep, class A, class Coefficients>
 void evaluate_certified_horner(A& result, const A& displacement,
-                               const Coefficients& coefficients, double eps) {
-    static_assert(order > 0u);
+                               const Coefficients& coefficients, DegreeType order, double eps) {
     result += coefficients[order - 1u];
     for (DegreeType k = order - 1u; k != 0u; --k) {
         result = coefficients[k - 1u] + displacement * result;
@@ -234,7 +233,7 @@ A compose_certified_analytic(const AnalyticFunction& fn, const A& tm, double eps
     // Retain orders 0,...,order-1. Horner must use exactly the
     // displacement associated with both coefficients and remainder.
     const A displacement = tm - c;
-    evaluate_certified_horner<order, sweep>(res, displacement, centre_series, eps);
+    evaluate_certified_horner<sweep>(res, displacement, centre_series, order, eps);
     res += res.create_ball(Error<FloatDP>(*truncation_error));
     return res;
 }
@@ -584,8 +583,9 @@ A normed_scalar_image(const A& x, const Bounds<F>& image) {
  *  k-th coefficient by radius^k with outward rounding. The original Horner
  *  path remains available if the scaled coefficients cannot be represented.
  */
-template<DegreeType order, class A, class F>
-void evaluate_normed_horner(A& result, const A& displacement, const Series<Bounds<F>>& coefficients, const F& radius) {
+template<class A, class F>
+void evaluate_normed_horner(A& result, const A& displacement, const Series<Bounds<F>>& coefficients,
+                            const F& radius, DegreeType order) {
     if constexpr (requires { A(displacement / radius); }) {
         if (radius > 1) {
             std::vector<Bounds<F>> scaled;
@@ -602,24 +602,54 @@ void evaluate_normed_horner(A& result, const A& displacement, const Series<Bound
             }
             if (scaled.size() == order) {
                 const A scaled_displacement = displacement / radius;
-                evaluate_certified_horner<order, false>(result, scaled_displacement, scaled, 0.0);
+                evaluate_certified_horner<false>(result, scaled_displacement, scaled, order, 0.0);
                 return;
             }
         }
     }
-    evaluate_certified_horner<order, false>(result, displacement, coefficients, 0.0);
+    evaluate_certified_horner<false>(result, displacement, coefficients, order, 0.0);
 }
 
-/** @brief Shared fixed-order Taylor composition after the domain checks.
+/** @brief Select a shorter certified trigonometric series on a narrow range.
+ *  @details Every derivative of sine and cosine has magnitude at most one.
+ *  Taylor's theorem therefore bounds the first omitted order d by rho^d/d!.
+ *  Accumulate this bound upward and compare with a downward-rounded target
+ *  of one native epsilon times min(1,image width). Only shorten the series
+ *  if the resulting analytic remainder is below the usefulness cutoff and
+ *  within this numerical accuracy target. Keep the existing fixed-order
+ *  derivative certificate whenever no shorter order is justified.
+ */
+template<class F>
+std::optional<std::pair<DegreeType, F>> normed_trigonometric_short_tail(
+        const F& rho, const F& cutoff, DegreeType maximum_order) {
+    const auto pr = rho.precision();
+    const F zero_value(0, pr), one(1, pr);
+    if (!is_finite(rho) || !is_finite(cutoff) || rho <= zero_value ||
+        rho >= one || cutoff <= zero_value)
+        return std::nullopt;
+    const F scale = cutoff < one ? cutoff : one;
+    const F target = mul(down, F::eps(pr), scale);
+    F term = rho;
+    for (DegreeType d = 1u; d < maximum_order; ++d) {
+        if (term <= target && term < cutoff)
+            return std::pair<DegreeType, F>(d, term);
+        term = div(up, mul(up, term, rho), F(d + 1u, pr));
+    }
+    return std::nullopt;
+}
+
+/** @brief Shared certified Taylor composition after the domain checks.
  *  @details The callers select the scalar image, any special endpoint
- *  or saturation fallback, and the usefulness cutoff. This kernel
- *  validates each lazy coefficient before requesting the next one.
+ *  or saturation fallback, and the usefulness cutoff. Sine and cosine
+ *  can shorten the retained series using their global derivative bound;
+ *  all operators share the same centre series and Horner evaluation.
  */
 template<class OP, class A, class F>
 A normed_taylor_or_image(OP op, const A& x, const F& avg,
                          const Bounds<F>& argument_range, const Bounds<F>& image,
                          const F& cutoff) {
-    constexpr DegreeType order = 20u;
+    constexpr DegreeType maximum_order = 20u;
+    DegreeType order = maximum_order;
     const F zero_value(0, avg.precision());
     const auto fallback = [&]() { return normed_scalar_image(x, image); };
     if (!finite_ordered_coefficient(argument_range) || cutoff == zero_value)
@@ -629,20 +659,30 @@ A normed_taylor_or_image(OP op, const A& x, const F& avg,
     if (!is_finite(rho))
         return fallback();
 
-    const Series<Bounds<F>> range_series(op, argument_range);
-    if (!finite_series_through(range_series, order))
-        return fallback();
-    const auto error = certified_taylor_majorant(mag(range_series[order]).raw(), rho, order,
-                                                 std::optional<F>(cutoff));
-    if (!error)
-        return fallback();
+    std::optional<F> error;
+    if constexpr (Same<OP, Sin> || Same<OP, Cos>) {
+        const auto shorter = normed_trigonometric_short_tail(rho, cutoff, maximum_order);
+        if (shorter) {
+            order = shorter->first;
+            error = shorter->second;
+        }
+    }
+    if (!error) {
+        const Series<Bounds<F>> range_series(op, argument_range);
+        if (!finite_series_through(range_series, order))
+            return fallback();
+        error = certified_taylor_majorant(mag(range_series[order]).raw(), rho, order,
+                                         std::optional<F>(cutoff));
+        if (!error)
+            return fallback();
+    }
 
     const Series<Bounds<F>> centre_series(op, centre);
     if (!finite_series_through(centre_series, order - 1u))
         return fallback();
     const A displacement = x - avg;
     A result = x.create();
-    evaluate_normed_horner<order>(result, displacement, centre_series, rho);
+    evaluate_normed_horner(result, displacement, centre_series, rho, order);
     result += result.create_ball(Error<F>(*error));
     return result;
 }

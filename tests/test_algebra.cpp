@@ -369,6 +369,47 @@ int main(int argc, char** argv) {
         check(FloatDP(0, dp));
         check(FloatMP(0, MultiplePrecision(128u)));
     });
+    suite.add("short certified trigonometric tails use the native precision", [](Ariadne::Testing::Context& ctx) {
+        const auto check = [&]<class F>(F zero_value, DegreeType expected_order) {
+            using B = Bounds<F>;
+            using P = PointwiseNormedProbe<F>;
+            const auto pr = zero_value.precision();
+            const F rho(0.0625_x, pr), cutoff(0.125_x, pr);
+            const auto tail = normed_trigonometric_short_tail(rho, cutoff, 20u);
+            ARIADNE_TESTING_PROVE_CTX(ctx, tail.has_value());
+            if (tail) {
+                ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, tail->first, expected_order);
+                ARIADNE_TESTING_PROVE_CTX(ctx, tail->second <= mul(down, F::eps(pr), cutoff));
+                const MultiplePrecision reference_precision(256u);
+                FloatMPBounds independent(1, reference_precision);
+                for (DegreeType d = 1u; d <= tail->first; ++d) {
+                    independent = independent * FloatMPBounds(0.0625_x, reference_precision)
+                                  / FloatMPBounds(d, reference_precision);
+                }
+                const FloatMPBounds certified(B(tail->second), reference_precision);
+                ARIADNE_TESTING_PROVE_CTX(ctx, independent.upper_raw() <= certified.lower_raw());
+            }
+            ARIADNE_TESTING_PROVE_CTX(ctx, !normed_trigonometric_short_tail(F(1, pr), cutoff, 20u).has_value());
+            ARIADNE_TESTING_PROVE_CTX(ctx, !normed_trigonometric_short_tail(rho, zero_value, 20u).has_value());
+            ARIADNE_TESTING_PROVE_CTX(ctx, !normed_trigonometric_short_tail(rho, cutoff, 2u).has_value());
+            const F centre(0.25_x, pr);
+            const MultiplePrecision reference_precision(256u);
+            const B tolerance(-0x1p-45_x, 0x1p-45_x, pr);
+            for (const F& point: {sub(near, centre, rho), centre, add(near, centre, rho)}) {
+                const P argument(B(point), centre, rho);
+                const auto check_op = [&]<class OP>(OP op) {
+                    const B actual = NormedAlgebraOperations<P>::apply(op, argument).enclosure();
+                    const FloatMPBounds reference = op(FloatMPBounds(B(point), reference_precision));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(reference, FloatMPBounds(actual, reference_precision)));
+                    ARIADNE_TESTING_PROVE_CTX(ctx, refines(actual - op(B(point)), tolerance));
+                };
+                check_op(Sin{});
+                check_op(Cos{});
+            }
+        };
+        check(FloatDP(0, dp), 10u);
+        check(FloatMP(0, MultiplePrecision(80u)), 13u);
+    });
     suite.add("normed sine keeps small coefficients until scaled Horner evaluation", [](Ariadne::Testing::Context& ctx) {
         const auto check = [&]<class F>(const F& zero_value) {
             using B = Bounds<F>;
