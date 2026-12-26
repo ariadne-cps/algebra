@@ -1351,12 +1351,12 @@ int main(int argc, char** argv) {
             ARIADNE_TESTING_PROVE_CTX(ctx, !finite_ordered_coefficient(B(F::inf(pr))));
             const P displacement(B(one), two, one);
             P unswept = displacement.create();
-            evaluate_certified_horner<3u, false>(unswept, displacement, square, 0.0);
+            evaluate_certified_horner<false>(unswept, displacement, square, 3u, 0.0);
             ARIADNE_TESTING_PROVE_CTX(ctx, unswept.enclosure().lower_raw() == F(9, pr));
             ARIADNE_TESTING_PROVE_CTX(ctx, unswept.enclosure().upper_raw() == F(9, pr));
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, unswept.sweep_calls(), 0u);
             P swept = displacement.create();
-            evaluate_certified_horner<3u, true>(swept, displacement, square, 0x1p-12);
+            evaluate_certified_horner<true>(swept, displacement, square, 3u, 0x1p-12);
             ARIADNE_TESTING_PROVE_CTX(ctx, swept.enclosure().lower_raw() == F(9, pr));
             ARIADNE_TESTING_PROVE_CTX(ctx, swept.enclosure().upper_raw() == F(9, pr));
             ARIADNE_TESTING_EXPECT_EQUAL_CTX(ctx, swept.sweep_calls(), 2u);
