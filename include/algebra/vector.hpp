@@ -519,14 +519,14 @@ class Vector
     //! \brief Get the value stored in the \a i<sup>th</sup> element.
     const X& get(SizeType i) const { return (*this)[i]; }
     //! \brief Set the value stored in the \a i<sup>th</sup> element to \a x.
+    //! \details Check bounds and the common construction characteristics
+    //! through UniformArray::set, independently of debug assertions.
     Void set(SizeType i, const X& x) {
+        ARIADNE_PRECONDITION(i < this->size());
         if constexpr (controlled) {
-            ARIADNE_PRECONDITION(i < this->size());
             VectorAccessPolicy<X>::validate(x, this->_ary.element_characteristics());
-            this->_ary.set(i, x);
-        } else {
-            this->_ary[i] = x;
         }
+        this->_ary.set(i, x);
     }
     //! \brief Subscripting operator. Unchecked access.
     ElementReference<X>& operator[](SizeType i)
