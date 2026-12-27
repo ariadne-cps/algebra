@@ -4072,3 +4072,32 @@ oracles and rounding restoration checks. No change to benchmark
 workloads, dependencies or CI workflows. Local OLD/NEW measurements and
 functional CI are required; do not propagate until qualified and Format
 is applied by the maintainer.
+
+## 2026-12-27 — F4 performance revisit: reuse checked tensor degrees
+
+Algebra 0270ca7 is functionally green on all five workflows. The local
+80-case comparison improved every median (median speedup 1.468x,
+aggregate ratio 1.805x); Bounds DP dense-sparse dimension 4 degree 14
+improved from 9826.792 to 3010.791 us. Preserve the existing indexed
+and sparse accumulator selection and the benchmark source.
+
+Hoist the left index view out of the inner pair loop. Cache the checked
+total degree of each left term for its row and the right term degrees
+by ordinal across rows, only when first used by a nonzero contribution.
+Keep the pair-specific sum overflow check. Skip allocation of the right
+cache for a single left term or more than 131072 right terms; the left
+degree is still reused. This adds bounded linear metadata storage and
+avoids repeated degree scans without changing coefficient arithmetic,
+branch order, accumulation order, zero semantics or output ordering.
+The ordinal advances even when a contribution is skipped. Do not
+prevalidate skipped products or use unchecked cached index degrees.
+
+Extend the existing six-backend differential suite with explicit
+stored zero modes, cached degree zero, maximum-degree products,
+overflow rejection in both operand orders and a small independent
+analytic product. Existing raw roundoff, subnormal and rounding-mode
+tests remain. No change to benchmark workload, production policy
+thresholds, dependencies, workflows or Raw storage status. Run the
+same local benchmark against 0270ca7 and 9a88474; gate further work on
+actual performance and functional CI. Format stays deferred within
+Algebra and must be applied by the maintainer before propagation.

@@ -1696,6 +1696,53 @@ void test_tensor_workspace(PrecisionType<X> pr) {
     // Independently exercise the hard workspace cap, even on a dense input.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
         tensor_product_layout(left.expansion(), right.expansion(), 4u).slots == 0u);
+
+    // Explicit stored zeros must advance the cached term ordinal, but must
+    // not cause a degree-overflow rejection. Exercise repeated left rows
+    // with an interposed zero right term and the maximum legal degree.
+    using E = Expansion<MultiIndex, X>;
+    constexpr DegreeType degree_limit = std::numeric_limits<DegreeType>::max();
+    const MultiIndex origin{0u, 0u};
+    const MultiIndex top{degree_limit, 0u};
+    const MultiIndex unit{1u, 0u};
+    const X one(1u, pr);
+    E high_left(2u, pr), zero_right(2u, pr);
+    high_left.append(top, one);
+    high_left.append(origin, one);
+    zero_right.append(unit, zero_value);
+    zero_right.append(origin, one);
+    const auto run = [&](const E& a, const E& b, bool indexed) {
+        return tensor_product_coefficients<X>(a, b, multiply, halve, add_to, is_zero, indexed);
+    };
+    for (bool indexed: {false, true}) {
+        for (const auto& result: {run(high_left, zero_right, indexed),
+                                  run(zero_right, high_left, indexed)}) {
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), result.size() == 2u);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(result.at(top), one));
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(result.at(origin), one));
+        }
+        E nonzero_right(2u, pr);
+        nonzero_right.append(unit, one);
+        nonzero_right.append(origin, one);
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), run(high_left, nonzero_right, indexed));
+        ARIADNE_TESTING_EXPECT_EXCEPTION_CTX(AlgebraTesting::context(), run(nonzero_right, high_left, indexed));
+    }
+
+    // Exercise a degree-zero cached entry and a skipped nonzero-degree
+    // entry in the indexed path with a small independently known result.
+    E small_left(2u, pr), small_right(2u, pr);
+    small_left.append(unit, one);
+    small_left.append(origin, one);
+    small_right.append(MultiIndex{2u, 0u}, zero_value);
+    small_right.append(origin, one);
+    small_right.append(unit, one);
+    for (bool indexed: {false, true}) {
+        const auto result = run(small_left, small_right, indexed);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), result.size() == 3u);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(result.at(origin), X(1.5_x, pr)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(result.at(unit), X(2u, pr)));
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(result.at(MultiIndex{2u, 0u}), X(0.5_x, pr)));
+    }
 }
 
 //! \brief Check the shared raw product, including branch collisions and rounding.

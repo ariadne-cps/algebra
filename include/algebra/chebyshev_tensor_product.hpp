@@ -156,19 +156,41 @@ auto tensor_product_coefficients(const Expansion<MultiIndex, X>& left,
     MultiIndex index(dimension);
     // Instantiate just the addressing choice outside the pair loop.
     // The coefficient arithmetic and tensor traversal are defined once.
+    // Cache checked degrees by stored-term ordinal, not by coefficient or
+    // mode. Keep the left index view for the whole inner loop. Validate a
+    // degree only on its first nonzero product, just as in the original
+    // traversal: zero contributions must not trigger overflow rejection.
+    const bool cache_right = left.number_of_terms() > 1u &&
+                             right.number_of_terms() <= maximum_slots;
+    std::vector<std::optional<DegreeType>> right_degrees(
+        cache_right ? right.number_of_terms() : 0u);
     auto multiply_all = [&]<bool Indexed>() {
         for (auto term1: left) {
+            const auto a = term1.index();
+            std::optional<DegreeType> first_degree;
+            SizeType ordinal = 0u;
             for (auto term2: right) {
+                const SizeType right_ordinal = ordinal++;
                 W contribution = product(term1.coefficient(), term2.coefficient());
                 if (is_zero(contribution)) {
                     continue;
                 }
-                auto a = term1.index();
-                auto b = term2.index();
-                const SizeType first_degree = checked_tensor_degree(a);
-                const SizeType second_degree = checked_tensor_degree(b);
+                const auto b = term2.index();
+                if (!first_degree) {
+                    first_degree = checked_tensor_degree(a);
+                }
+                DegreeType second_degree;
+                if (cache_right) {
+                    auto& cached = right_degrees[right_ordinal];
+                    if (!cached) {
+                        cached = checked_tensor_degree(b);
+                    }
+                    second_degree = *cached;
+                } else {
+                    second_degree = checked_tensor_degree(b);
+                }
                 constexpr SizeType limit = std::numeric_limits<DegreeType>::max();
-                ARIADNE_PRECONDITION(second_degree <= limit - first_degree);
+                ARIADNE_PRECONDITION(static_cast<SizeType>(second_degree) <= limit - *first_degree);
                 // T_i T_j = (T_(i+j) + T_|i-j|)/2. A zero mode needs no split.
                 auto accumulate = [&](auto&& self, SizeType k, SizeType key, const W& coefficient) -> Void {
                     if (k == dimension) {
