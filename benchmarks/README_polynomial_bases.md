@@ -159,3 +159,25 @@ samples and configured warmups); host metadata, batching and
 dispersion are not yet added. Twelve adaptive records per selected
 precision; no MP-specific adaptive optimization or changes to numerical
 kernels.
+
+## Native Chebyshev tensor product baseline (F4 performance revisit)
+
+    cmake --build build --target benchmark_chebyshev_tensor_product --parallel
+    build/benchmarks/benchmark_chebyshev_tensor_product --warmups 1 --summary median,min,max 2>&1 | tee chebyshev_tensor_product.log
+
+Use local Release builds and preserve executable/checkout hashes. The
+dense operand contains all total-degree modes with deterministic small
+nonzero dyadic coefficients; it is synthetic, not an exported Function
+model. The sparse operand is the exact normalized inner argument of
+Function's coupled tanh profiling workload. Cross dimension 2/4,
+grades 4/8/12/14, and native Bounds/Interval DP/MP128. Measure both
+operand orders; include a distinct dense-dense product at grades 4/8
+only, to control the baseline cost. 80 timing and quality rows, seven
+samples each. Input creation, output metadata, and exact dyadic
+point checks on {-1,0,1}^dimension are outside timing. The independent
+mode-sign evaluator avoids using the polynomial evaluation implementation
+as the oracle. These point checks are diagnostics, not a proof of
+general certified arithmetic; existing and future kernel tests cover
+uncertain coefficients, cancellation and raw roundoff independently.
+Raw model storage remains suspended. No CI measurements; preserve
+complete table lines by disabling Logger wrapping and capture stderr.

@@ -4024,3 +4024,21 @@ composition and calculus, and qualify before exposing Raw in Function.
 Audit the ball arithmetic at the exponent boundaries before claiming
 full general Raw certification. No local build, apply-format, change
 to default strategy, downstream gitlink or workflow changes.
+
+## 2026-12-27 — F4 performance revisit: tensor product baseline
+
+Function 813d650 profiling on the maintainer's machine identified the
+native tensor product as the dominant cost of representative Chebyshev
+model multiplication (97.21% ratio of separate medians at dimension 4,
+grade 14); sweeping and error propagation were much smaller.
+Algebra ef45b99 is the exact dependency and current qualified tip.
+Before changing the shared coefficient-policy kernel, add a local
+benchmark of its public native multiplication callers: synthetic full
+total-degree dyadic tensor, exact sparse normalized Function argument,
+both orders and smaller dense-dense cases, Bounds and Interval DP/MP128.
+Check metadata and exact independent mode-sign point references outside
+timing. Retain the existing production kernel and raw certificate path
+unchanged. No dependency or workflow changes; no local measurements
+by the assistant. Future optimization must preserve accumulation order
+or establish certified equivalence, keep a bounded sparse fallback and
+qualify every active backend before propagation through Geometry.
