@@ -139,11 +139,9 @@ void measure_product(const std::string& backend, const std::string& workload,
                                      backend + "/" + workload + "/" + grade_label + "/" + route);
         }
     }
-    const auto samples = runner.run(backend + "/" + workload + "/" + grade_label + "/" + route,
-        7u, [] {}, [&] {
+    const auto samples = runner.run(backend + "/" + workload + "/" + grade_label + "/" + route, 7u, [] {}, [&] {
             const auto result = left * right;
-            Bench::keep_alive(result);
-        }, [] {}, 1.0);
+            Bench::keep_alive(result); }, [] {}, 1.0);
     timings.add_row({backend, workload, grade_label, route}, Bench::summarize(samples));
     quality.add_row({backend, workload, grade_label, route,
                      std::to_string(left.number_of_terms()), std::to_string(right.number_of_terms()),
@@ -187,8 +185,7 @@ int main(int argc, const char* argv[]) {
         timings.set_table_options(style);
         timings.set_time_unit(Bench::ReportTimeUnit::Microseconds);
         timings.set_parameter_header("Bounds and Interval DP/MP128 | 7 samples | exact dyadic operands");
-        Bench::Table quality({{"Storage"}, {"Workload"}, {"Grade"}, {"Route"}, {"Left terms"},
-                              {"Right terms"}, {"Product degree"}, {"Product terms"}, {"Checked points"}}, style);
+        Bench::Table quality({{"Storage"}, {"Workload"}, {"Grade"}, {"Route"}, {"Left terms"}, {"Right terms"}, {"Product degree"}, {"Product terms"}, {"Checked points"}}, style);
         campaign<FloatDPBounds>("Bounds/DP", dp, runner, timings, quality);
         campaign<FloatMPBounds>("Bounds/MP128", MultiplePrecision(128u), runner, timings, quality);
         campaign<FloatDPUpperInterval>("Interval/DP", dp, runner, timings, quality);

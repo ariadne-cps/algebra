@@ -1695,7 +1695,7 @@ void test_tensor_workspace(PrecisionType<X> pr) {
     compare(empty, right, false);
     // Independently exercise the hard workspace cap, even on a dense input.
     ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
-        tensor_product_layout(left.expansion(), right.expansion(), 4u).slots == 0u);
+                                      tensor_product_layout(left.expansion(), right.expansion(), 4u).slots == 0u);
 
     // Explicit stored zeros must advance the cached term ordinal, but must
     // not cause a degree-overflow rejection. Exercise repeated left rows

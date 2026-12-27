@@ -148,7 +148,7 @@ auto tensor_product_coefficients(const Expansion<MultiIndex, X>& left,
     constexpr SizeType maximum_slots = 131072u;
     constexpr SizeType maximum_inline_bytes = 16u * 1024u * 1024u;
     constexpr SizeType slot_limit = std::min(maximum_slots,
-        maximum_inline_bytes / (sizeof(std::optional<W>) + sizeof(SizeType)));
+                                             maximum_inline_bytes / (sizeof(std::optional<W>) + sizeof(SizeType)));
     const auto layout = allow_indexed ? tensor_product_layout(left, right, slot_limit) : TensorProductLayout{};
     std::map<MultiIndex, W, ReverseLexicographicLess> coefficients;
     std::vector<std::optional<W>> indexed(layout.slots);
