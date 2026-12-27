@@ -1648,6 +1648,56 @@ void test_validated_chebyshev_simplification(PrecisionType<X> precision) {
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), roundoff_polynomial.number_of_terms(), 0u);
 }
 
+//! \brief Compare indexed and sparse addressing on identical arithmetic sequences.
+template<class X>
+void test_tensor_workspace(PrecisionType<X> pr) {
+    using P = MultivariateChebyshevPolynomial<X>;
+    using namespace ChebyshevPolynomialDetail;
+    const X zero_value(0u, pr);
+    const X third = X(1u, pr) / X(3u, pr);
+    P left(2u, pr), right(2u, pr);
+    left.set_coefficient(MultiIndex{0u, 0u}, third);
+    left.set_coefficient(MultiIndex{2u, 1u}, -third);
+    left.set_coefficient(MultiIndex{1u, 2u}, X(2u, pr));
+    right.set_coefficient(MultiIndex{0u, 0u}, third);
+    right.set_coefficient(MultiIndex{2u, 1u}, third);
+    right.set_coefficient(MultiIndex{1u, 2u}, X(-2, pr));
+    if constexpr (Same<X, FloatBounds<PrecisionType<X>>> || Same<X, FloatUpperInterval<PrecisionType<X>>>) {
+        // A zero midpoint with nonzero uncertainty is not an exact zero.
+        right.set_coefficient(MultiIndex{1u, 1u}, X(-0.25_x, 0.25_x, pr));
+    }
+    const auto multiply = [](const X& a, const X& b) { return X(a * b); };
+    const auto halve = [](const X& a) { return X(a / 2); };
+    const auto add_to = [](X& a, const X& b) { a += b; };
+    const auto is_zero = [&](const X& a) { return same(a, zero_value); };
+    const auto compare = [&](const P& a, const P& b, bool expect_indexed) {
+        const auto layout = tensor_product_layout(a.expansion(), b.expansion(), 131072u);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), (layout.slots != 0u) == expect_indexed);
+        const auto automatic = tensor_product_coefficients<X>(a.expansion(), b.expansion(), multiply, halve, add_to, is_zero);
+        const auto sparse = tensor_product_coefficients<X>(a.expansion(), b.expansion(), multiply, halve, add_to, is_zero, false);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), automatic.size() == sparse.size());
+        for (const auto& [index, coefficient]: automatic) {
+            const auto iter = sparse.find(index);
+            ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), iter != sparse.end());
+            if (iter != sparse.end()) {
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(coefficient, iter->second));
+                ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), coefficient.precision() == pr);
+            }
+        }
+    };
+    compare(left, right, true);
+    compare(right, left, true);
+    // A very sparse support must not allocate the enclosing rectangle.
+    P high(2u, pr);
+    high.set_coefficient(MultiIndex{32u, 0u}, third);
+    compare(high, high, false);
+    const P empty(2u, pr);
+    compare(empty, right, false);
+    // Independently exercise the hard workspace cap, even on a dense input.
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(),
+        tensor_product_layout(left.expansion(), right.expansion(), 4u).slots == 0u);
+}
+
 //! \brief Check the shared raw product, including branch collisions and rounding.
 template<class F>
 void test_certified_raw_tensor_product(typename F::PrecisionType pr) {
@@ -1663,6 +1713,9 @@ void test_certified_raw_tensor_product(typename F::PrecisionType pr) {
     x.append(i11, one);
     const auto rounding_before = F::get_rounding_mode();
     const auto squared = ChebyshevPolynomialDetail::certified_raw_tensor_product(x, x);
+    const auto sparse_squared = ChebyshevPolynomialDetail::certified_raw_tensor_product(x, x, false);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(squared.expansion, sparse_squared.expansion));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), squared.roundoff.raw(), sparse_squared.roundoff.raw());
     ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), squared.expansion.number_of_terms(), 4u);
     for (const auto& index: {i22, i20, i02, i00}) {
         ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), squared.expansion[index], F(0.25_x, pr));
@@ -1689,6 +1742,9 @@ void test_certified_raw_tensor_product(typename F::PrecisionType pr) {
     E non_dyadic(1u, pr);
     non_dyadic.append(MultiIndex{1u}, third);
     const auto rounded_product = ChebyshevPolynomialDetail::certified_raw_tensor_product(non_dyadic, non_dyadic);
+    const auto sparse_rounded = ChebyshevPolynomialDetail::certified_raw_tensor_product(non_dyadic, non_dyadic, false);
+    ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(rounded_product.expansion, sparse_rounded.expansion));
+    ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), rounded_product.roundoff.raw(), sparse_rounded.roundoff.raw());
     const Dyadic exact = Dyadic(third) * Dyadic(third);
     Dyadic computed(0);
     for (auto term: rounded_product.expansion) {
@@ -1714,6 +1770,9 @@ void test_certified_raw_tensor_product(typename F::PrecisionType pr) {
         E unit(1u, pr);
         unit.append(MultiIndex{1u}, one);
         const auto underflow = ChebyshevPolynomialDetail::certified_raw_tensor_product(small, unit);
+        const auto sparse_underflow = ChebyshevPolynomialDetail::certified_raw_tensor_product(small, unit, false);
+        ARIADNE_ALGEBRA_LEGACY_ASSERT_CTX(AlgebraTesting::context(), same(underflow.expansion, sparse_underflow.expansion));
+        ARIADNE_ALGEBRA_DECIDED_EQUAL_CTX(AlgebraTesting::context(), underflow.roundoff.raw(), sparse_underflow.roundoff.raw());
         Dyadic endpoint(0);
         for (auto term: underflow.expansion) {
             endpoint += Dyadic(F(term.coefficient()));
@@ -1729,6 +1788,30 @@ void test_certified_raw_tensor_product(typename F::PrecisionType pr) {
 
 int main(int argc, char** argv) {
     Ariadne::Testing::Suite suite("chebyshev_polynomial");
+    suite.add("tensor workspace Approximation DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_tensor_workspace<FloatDPApproximation>(dp);
+    });
+    suite.add("tensor workspace Approximation MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_tensor_workspace<FloatMPApproximation>(MultiplePrecision(128u));
+    });
+    suite.add("tensor workspace Bounds DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_tensor_workspace<FloatDPBounds>(dp);
+    });
+    suite.add("tensor workspace Bounds MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_tensor_workspace<FloatMPBounds>(MultiplePrecision(128u));
+    });
+    suite.add("tensor workspace Interval DP", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_tensor_workspace<FloatDPUpperInterval>(dp);
+    });
+    suite.add("tensor workspace Interval MP128", [](Ariadne::Testing::Context& ctx) {
+        AlgebraTesting::CaseScope capture(ctx);
+        test_tensor_workspace<FloatMPUpperInterval>(MultiplePrecision(128u));
+    });
     suite.add("certified raw tensor multiplication DP", [](Ariadne::Testing::Context& ctx) {
         AlgebraTesting::CaseScope capture(ctx);
         test_certified_raw_tensor_product<FloatDP>(dp);

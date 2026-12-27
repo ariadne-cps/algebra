@@ -45,9 +45,12 @@
 #ifndef ARIADNE_CHEBYSHEV_TENSOR_PRODUCT_HPP
 #define ARIADNE_CHEBYSHEV_TENSOR_PRODUCT_HPP
 
+#include <algorithm>
 #include <limits>
 #include <map>
+#include <optional>
 #include <stdexcept>
+#include <vector>
 
 #include "algebra/expansion.hpp"
 #include "algebra/multi_index.hpp"
@@ -68,55 +71,159 @@ DegreeType checked_tensor_degree(const J& index) {
     return static_cast<DegreeType>(result);
 }
 
+//! \brief Checked mixed-radix layout for a bounded tensor coefficient workspace.
+//! \details A zero slot count selects the ordered sparse accumulator instead.
+struct TensorProductLayout {
+    std::vector<SizeType> radices;
+    std::vector<SizeType> strides;
+    SizeType slots = 0u;
+};
+
+//! \brief Choose a layout without overflowing index or workspace sizes.
+//! \details The rectangular support encloses all sum/difference indices.
+//! Its size must fit the supplied limit and be commensurate with the number
+//! of input term pairs. This is a conservative structural heuristic,
+//! not an estimate of actual nonzero output occupancy.
+template<class X, class Y>
+TensorProductLayout tensor_product_layout(const Expansion<MultiIndex, X>& left,
+                                          const Expansion<MultiIndex, Y>& right,
+                                          SizeType slot_limit) {
+    const SizeType dimension = left.argument_size();
+    const SizeType left_count = left.number_of_terms();
+    const SizeType right_count = right.number_of_terms();
+    if (dimension == 0u || left_count == 0u || right_count == 0u || slot_limit == 0u) {
+        return {};
+    }
+    std::vector<SizeType> left_max(dimension, 0u), right_max(dimension, 0u);
+    for (auto term: left) {
+        for (SizeType k = 0u; k != dimension; ++k) {
+            left_max[k] = std::max(left_max[k], static_cast<SizeType>(term.index()[k]));
+        }
+    }
+    for (auto term: right) {
+        for (SizeType k = 0u; k != dimension; ++k) {
+            right_max[k] = std::max(right_max[k], static_cast<SizeType>(term.index()[k]));
+        }
+    }
+    TensorProductLayout layout;
+    layout.radices.resize(dimension);
+    layout.strides.resize(dimension);
+    layout.slots = 1u;
+    for (SizeType k = 0u; k != dimension; ++k) {
+        if (left_max[k] >= slot_limit || right_max[k] >= slot_limit - left_max[k]) {
+            return {};
+        }
+        const SizeType radix = left_max[k] + right_max[k] + 1u;
+        if (radix > slot_limit / layout.slots) {
+            return {};
+        }
+        layout.radices[k] = radix;
+        layout.strides[k] = layout.slots;
+        layout.slots *= radix;
+    }
+    // Reject more than sixteen slots per term pair, without multiplying counts.
+    if (left_count <= (layout.slots - 1u) / 16u / right_count) {
+        return {};
+    }
+    return layout;
+}
+
 //! \brief Accumulate the common tensor product into a native ordered coefficient workspace.
 //! \details The coefficient policy controls multiplication, halving, accumulation
 //! and the exact-zero test. Working coefficients need not be the stored type.
 //! In particular an exact zero centre with nonzero local error is not zero.
+//! The indexed path changes only the address of an accumulator; both paths
+//! visit pairs and branches in exactly the same order and initialize a
+//! coefficient from its first contribution, not from an artificial zero.
+//! The optional sparse-only switch is for internal differential tests.
 template<class W, class X, class Y, class Product, class Half, class Accumulate, class IsZero>
 auto tensor_product_coefficients(const Expansion<MultiIndex, X>& left,
                                  const Expansion<MultiIndex, Y>& right,
-                                 Product product, Half halve, Accumulate add_to, IsZero is_zero)
+                                 Product product, Half halve, Accumulate add_to, IsZero is_zero,
+                                 bool allow_indexed = true)
     -> std::map<MultiIndex, W, ReverseLexicographicLess> {
     ARIADNE_PRECONDITION(left.argument_size() == right.argument_size());
     const SizeType dimension = left.argument_size();
+    // Bound inline workspace storage; MP coefficient limbs are not included.
+    constexpr SizeType maximum_slots = 131072u;
+    constexpr SizeType maximum_inline_bytes = 16u * 1024u * 1024u;
+    constexpr SizeType slot_limit = std::min(maximum_slots,
+        maximum_inline_bytes / (sizeof(std::optional<W>) + sizeof(SizeType)));
+    const auto layout = allow_indexed ? tensor_product_layout(left, right, slot_limit) : TensorProductLayout{};
     std::map<MultiIndex, W, ReverseLexicographicLess> coefficients;
-    for (auto term1: left) {
-        for (auto term2: right) {
-            W contribution = product(term1.coefficient(), term2.coefficient());
-            if (is_zero(contribution)) {
-                continue;
-            }
-            auto a = term1.index();
-            auto b = term2.index();
-            const SizeType first_degree = checked_tensor_degree(a);
-            const SizeType second_degree = checked_tensor_degree(b);
-            constexpr SizeType limit = std::numeric_limits<DegreeType>::max();
-            ARIADNE_PRECONDITION(second_degree <= limit - first_degree);
-            MultiIndex index(dimension);
-            // T_i T_j = (T_(i+j) + T_|i-j|)/2. A zero mode needs no split.
-            auto accumulate = [&](auto&& self, SizeType k, const W& coefficient) -> Void {
-                if (k == dimension) {
-                    auto [iter, inserted] = coefficients.try_emplace(index, coefficient);
-                    if (not inserted) {
-                        add_to(iter->second, coefficient);
+    std::vector<std::optional<W>> indexed(layout.slots);
+    std::vector<SizeType> touched;
+    MultiIndex index(dimension);
+    // Instantiate just the addressing choice outside the pair loop.
+    // The coefficient arithmetic and tensor traversal are defined once.
+    auto multiply_all = [&]<bool Indexed>() {
+        for (auto term1: left) {
+            for (auto term2: right) {
+                W contribution = product(term1.coefficient(), term2.coefficient());
+                if (is_zero(contribution)) {
+                    continue;
+                }
+                auto a = term1.index();
+                auto b = term2.index();
+                const SizeType first_degree = checked_tensor_degree(a);
+                const SizeType second_degree = checked_tensor_degree(b);
+                constexpr SizeType limit = std::numeric_limits<DegreeType>::max();
+                ARIADNE_PRECONDITION(second_degree <= limit - first_degree);
+                // T_i T_j = (T_(i+j) + T_|i-j|)/2. A zero mode needs no split.
+                auto accumulate = [&](auto&& self, SizeType k, SizeType key, const W& coefficient) -> Void {
+                    if (k == dimension) {
+                        if constexpr (Indexed) {
+                            auto& slot = indexed[key];
+                            if (slot) {
+                                add_to(*slot, coefficient);
+                            } else {
+                                slot.emplace(coefficient);
+                                touched.push_back(key);
+                            }
+                        } else {
+                            auto [iter, inserted] = coefficients.try_emplace(index, coefficient);
+                            if (not inserted) {
+                                add_to(iter->second, coefficient);
+                            }
+                        }
+                        return;
                     }
-                    return;
-                }
-                const DegreeType i = a[k];
-                const DegreeType j = b[k];
-                if (i == 0u || j == 0u) {
-                    index[k] = static_cast<DegreeType>(i + j);
-                    self(self, k + 1u, coefficient);
-                } else {
-                    const W half = halve(coefficient);
-                    index[k] = static_cast<DegreeType>(i + j);
-                    self(self, k + 1u, half);
-                    index[k] = static_cast<DegreeType>(i >= j ? i - j : j - i);
-                    self(self, k + 1u, half);
-                }
-            };
-            accumulate(accumulate, 0u, contribution);
+                    const DegreeType i = a[k];
+                    const DegreeType j = b[k];
+                    const auto descend = [&](DegreeType mode, const W& value) {
+                        if constexpr (Indexed) {
+                            self(self, k + 1u, key + static_cast<SizeType>(mode) * layout.strides[k], value);
+                        } else {
+                            index[k] = mode;
+                            self(self, k + 1u, key, value);
+                        }
+                    };
+                    if (i == 0u || j == 0u) {
+                        descend(static_cast<DegreeType>(i + j), coefficient);
+                    } else {
+                        const W half = halve(coefficient);
+                        descend(static_cast<DegreeType>(i + j), half);
+                        descend(static_cast<DegreeType>(i >= j ? i - j : j - i), half);
+                    }
+                };
+                accumulate(accumulate, 0u, 0u, contribution);
+            }
         }
+    };
+    if (layout.slots != 0u) {
+        multiply_all.template operator()<true>();
+        // Reconstruct each touched index once. Preserve the existing
+        // ordered return contract, including cancelled/zero accumulators.
+        for (SizeType key: touched) {
+            SizeType remainder = key;
+            for (SizeType k = 0u; k != dimension; ++k) {
+                index[k] = static_cast<DegreeType>(remainder % layout.radices[k]);
+                remainder /= layout.radices[k];
+            }
+            coefficients.try_emplace(index, *indexed[key]);
+        }
+    } else {
+        multiply_all.template operator()<false>();
     }
     return coefficients;
 }
@@ -139,7 +246,8 @@ struct CertifiedRawTensorProduct {
 //! caller's rounding mode on every exit. Reject nonfinite certificates.
 template<ARawFloat F>
 CertifiedRawTensorProduct<F> certified_raw_tensor_product(const Expansion<MultiIndex, F>& left,
-                                                          const Expansion<MultiIndex, F>& right) {
+                                                          const Expansion<MultiIndex, F>& right,
+                                                          bool allow_indexed = true) {
     const auto pr = left.zero_coefficient().precision();
     if (left.argument_size() != right.argument_size() ||
         !(right.zero_coefficient().precision() == pr)) {
@@ -175,7 +283,7 @@ CertifiedRawTensorProduct<F> certified_raw_tensor_product(const Expansion<MultiI
     const auto is_zero = [](const Working& a) {
         return a.value_raw() == 0 && a.error_raw() == 0;
     };
-    const auto coefficients = tensor_product_coefficients<Working>(left, right, multiply, halve, add_to, is_zero);
+    const auto coefficients = tensor_product_coefficients<Working>(left, right, multiply, halve, add_to, is_zero, allow_indexed);
     CertifiedRawTensorProduct<F> result{Expansion<MultiIndex, F>(left.argument_size(), pr), Error<F>(0u, pr)};
     for (const auto& [index, coefficient]: coefficients) {
         if (coefficient.value_raw() != 0) {

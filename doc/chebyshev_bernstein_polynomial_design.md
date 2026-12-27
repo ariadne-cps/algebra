@@ -4042,3 +4042,33 @@ unchanged. No dependency or workflow changes; no local measurements
 by the assistant. Future optimization must preserve accumulation order
 or establish certified equivalence, keep a bounded sparse fallback and
 qualify every active backend before propagation through Geometry.
+
+## 2026-12-27 — F4 performance revisit: bounded indexed tensor accumulation
+
+The baseline 9a88474 is functionally green (5/5, Format deferred while
+editing Algebra); all 80 local configurations completed. The dimension 4,
+grade 8 dense-dense products dominate aggregate time. Replace repeated
+ordered-map lookup at each tensor leaf by mixed-radix direct addressing
+when the rectangular support fits 131072 slots and a 16 MiB inline
+workspace estimate (optional coefficients plus touched indices), and
+at most sixteen slots per input pair. Dynamic MP limbs and vector
+capacity overhead are excluded from this estimate. Otherwise use the
+original sparse map strategy. Checked multiplication of radices avoids
+overflow; sparse high-degree and empty supports do not allocate a dense
+workspace. Maintain a single pair/branch recurrence, coefficient
+policies, exact-zero semantics and degree preconditions. Preserve the
+first contribution and subsequent accumulation order for every mode.
+Reconstruct touched indices once and retain the ordered result map,
+including cancelled coefficients, so raw certificate summation order
+also remains unchanged. No change to public polynomial API, coefficient
+arithmetic or raw model status.
+
+Add differential indexed-versus-sparse tests for Approximation, Bounds
+and Interval DP/MP128, including non-dyadic coefficients, uncertainty,
+branch collisions, empty and sparse fallback and workspace cap. Extend
+the existing raw certificate tests with forced sparse comparisons,
+including subnormal cases; preserve independent dyadic soundness
+oracles and rounding restoration checks. No change to benchmark
+workloads, dependencies or CI workflows. Local OLD/NEW measurements and
+functional CI are required; do not propagate until qualified and Format
+is applied by the maintainer.
