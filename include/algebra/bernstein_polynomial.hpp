@@ -352,7 +352,9 @@ class BernsteinPolynomial {
     // Both validated coefficient families expose exact directed endpoints.
     static constexpr Bool _validated_coefficients = Same<X, FloatBounds<PrecisionType>> || Same<X, FloatUpperInterval<PrecisionType>>;
     /** @brief Access a lower endpoint without changing the coefficient family. */
-    static decltype(auto) _lower_endpoint(const X& value) {
+    static decltype(auto) _lower_endpoint(const X& value)
+        requires(_validated_coefficients)
+    {
         if constexpr (Same<X, FloatUpperInterval<PrecisionType>>) {
             return value.lower_bound().raw();
         } else {
@@ -360,7 +362,9 @@ class BernsteinPolynomial {
         }
     }
     /** @brief Access an upper endpoint without changing the coefficient family. */
-    static decltype(auto) _upper_endpoint(const X& value) {
+    static decltype(auto) _upper_endpoint(const X& value)
+        requires(_validated_coefficients)
+    {
         if constexpr (Same<X, FloatUpperInterval<PrecisionType>>) {
             return value.upper_bound().raw();
         } else {
