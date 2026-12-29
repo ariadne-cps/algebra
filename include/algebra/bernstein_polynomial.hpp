@@ -36,6 +36,7 @@
 #include "algebra/multi_index.hpp"
 #include "algebra/polynomial.hpp"
 #include "algebra/vector.hpp"
+#include "interval/interval.hpp"
 #include "numeric/numeric.hpp"
 
 namespace Ariadne {
@@ -174,7 +175,7 @@ class BernsteinPolynomial {
         return _elevate_degrees(_checked_index(target_degrees));
     }
     /** @brief Reduce one representation degree and bound the residual on the unit box.
-     *  Other degrees remain unchanged. For Bounds the error is certified;
+     *  Other degrees remain unchanged. For Bounds and Interval the error is certified;
      *  for Approximation it is an estimate.
      */
     std::pair<BernsteinPolynomial, MagType<X>>
@@ -199,7 +200,7 @@ class BernsteinPolynomial {
     }
     /** @brief Split one axis at t in [0,1], keeping all representation degrees.
      *  The children are pullbacks in that coordinate by t*s and t+(1-t)*s.
-     *  For Bounds, an interval split must be contained in [0,1].
+     *  For validated coefficients, an interval split must be contained in [0,1].
      *  Both children use minimum coefficient and split precision.
      */
     std::pair<BernsteinPolynomial, BernsteinPolynomial>
@@ -236,7 +237,7 @@ class BernsteinPolynomial {
     BernsteinPolynomial operator-(const X& scalar) const;
     /** @brief Scale every control coefficient, preserving multidegree. */
     BernsteinPolynomial operator*(const X& scalar) const;
-    /** @brief Divide by a nonzero scalar (a Bounds divisor must exclude zero at working precision). */
+    /** @brief Divide by a nonzero scalar (a validated divisor must exclude zero at working precision). */
     BernsteinPolynomial operator/(const X& scalar) const;
 
     /** @brief Add a scalar to the tensor. */
@@ -329,25 +330,44 @@ class BernsteinPolynomial {
 
     /** @brief Zero control coefficients whose whole magnitude is at most cutoff, retaining the multidegree.
      *  Return the maximum discarded magnitude: a uniform error certificate on
-     *  the unit box for Bounds, and an estimate for Approximation.
+     *  the unit box for validated coefficients, and an estimate for Approximation.
      */
     MagType<X> sweep(const MagType<X>& cutoff);
 
-    /** @brief Maximum coefficient magnitude, a certified bound on the unit box for Bounds. */
+    /** @brief Maximum coefficient magnitude, a certified bound on the unit box for validated coefficients. */
     MagType<X> sup_norm() const;
     /** @brief Return the coefficient-based norm bound or estimate. */
     friend MagType<X> sup_norm(const BernsteinPolynomial& p) { return p.sup_norm(); }
-    /** @brief Certified convex-hull enclosure on the unit box, for Bounds only. */
+    /** @brief Certified convex-hull enclosure on the unit box, for validated coefficients. */
     X range() const
-        requires Same<X, FloatBounds<PrecisionType>>;
+        requires(Same<X, FloatBounds<PrecisionType>> || Same<X, FloatUpperInterval<PrecisionType>>);
     /** @brief Return the certified coefficient hull. */
     friend X range(const BernsteinPolynomial& p)
-        requires Same<X, FloatBounds<PrecisionType>>
+        requires(Same<X, FloatBounds<PrecisionType>> || Same<X, FloatUpperInterval<PrecisionType>>)
     {
         return p.range();
     }
 
   private:
+    // Both validated coefficient families expose exact directed endpoints.
+    static constexpr Bool _validated_coefficients = Same<X, FloatBounds<PrecisionType>> || Same<X, FloatUpperInterval<PrecisionType>>;
+    /** @brief Access a lower endpoint without changing the coefficient family. */
+    static decltype(auto) _lower_endpoint(const X& value) {
+        if constexpr (Same<X, FloatUpperInterval<PrecisionType>>) {
+            return value.lower_bound().raw();
+        } else {
+            return value.lower_raw();
+        }
+    }
+    /** @brief Access an upper endpoint without changing the coefficient family. */
+    static decltype(auto) _upper_endpoint(const X& value) {
+        if constexpr (Same<X, FloatUpperInterval<PrecisionType>>) {
+            return value.upper_bound().raw();
+        } else {
+            return value.upper_raw();
+        }
+    }
+
     /** @brief Return the runtime number of axes of an index. */
     static SizeType _dimension(const I& index) {
         if constexpr (Same<I, UniIndex>) {
@@ -440,7 +460,7 @@ class BernsteinPolynomial {
             _evaluate_fibre(work.data(), work.size(), point, complement);
             return work.front();
         };
-        if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>) && requires { { argument.precision() } -> Same<PrecisionType>; }) {
+        if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatUpperInterval<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>) && requires { { argument.precision() } -> Same<PrecisionType>; }) {
             const auto pr = min(this->precision(), argument.precision());
             // Promote before reducing precision, in particular for raw Float -> Bounds.
             const R point(R(argument), pr);
@@ -489,7 +509,7 @@ class BernsteinPolynomial {
             return work.front();
         };
         const Y prototype = argument.zero_element();
-        if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>) && requires { { prototype.precision() } -> Same<PrecisionType>; }) {
+        if constexpr ((Same<R, FloatBounds<PrecisionType>> || Same<R, FloatUpperInterval<PrecisionType>> || Same<R, FloatApproximation<PrecisionType>>) && requires { { prototype.precision() } -> Same<PrecisionType>; }) {
             const auto pr = min(this->precision(), prototype.precision());
             // Promote before reducing precision, especially raw Float -> Bounds.
             return recurrence([&](const X& coefficient) { return R(R(coefficient), pr); },

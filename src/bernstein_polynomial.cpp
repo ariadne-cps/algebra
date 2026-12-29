@@ -38,4 +38,9 @@ template class BernsteinPolynomial<MultiIndex, FloatMPApproximation>;
 template class BernsteinPolynomial<MultiIndex, FloatDPBounds>;
 template class BernsteinPolynomial<MultiIndex, FloatMPBounds>;
 
+template class BernsteinPolynomial<UniIndex, FloatDPUpperInterval>;
+template class BernsteinPolynomial<UniIndex, FloatMPUpperInterval>;
+template class BernsteinPolynomial<MultiIndex, FloatDPUpperInterval>;
+template class BernsteinPolynomial<MultiIndex, FloatMPUpperInterval>;
+
 } // namespace Ariadne

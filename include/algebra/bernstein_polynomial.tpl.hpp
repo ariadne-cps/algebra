@@ -510,12 +510,12 @@ auto BernsteinPolynomial<I, X>::_reduce_degrees(const I& target_degrees) const -
 template<class I, class X>
 auto BernsteinPolynomial<I, X>::_subdivide_axis(SizeType coordinate, const X& split) const -> std::pair<BernsteinPolynomial<I, X>, BernsteinPolynomial<I, X>> {
     const SizeType stride = _axis_stride(coordinate);
-    using Raw = typename X::RawType;
+    using Raw = RawFloatType<PrecisionType>;
     const Raw zero(0u, split.precision());
     const Raw one(1u, split.precision());
-    if constexpr (Same<X, FloatBounds<PrecisionType>>) {
-        const auto& lower = split.lower_raw();
-        const auto& upper = split.upper_raw();
+    if constexpr (_validated_coefficients) {
+        const auto& lower = _lower_endpoint(split);
+        const auto& upper = _upper_endpoint(split);
         ARIADNE_PRECONDITION(zero <= lower && lower <= upper && upper <= one);
     } else {
         ARIADNE_PRECONDITION(zero <= split.raw() && split.raw() <= one);
@@ -617,8 +617,8 @@ template<class I, class X>
 auto BernsteinPolynomial<I, X>::operator/(const X& scalar) const -> BernsteinPolynomial<I, X> {
     const auto pr = min(this->precision(), scalar.precision());
     const X divisor(scalar, pr);
-    if constexpr (Same<X, FloatBounds<PrecisionType>>) {
-        ARIADNE_PRECONDITION(divisor.lower_raw() > 0 || divisor.upper_raw() < 0);
+    if constexpr (_validated_coefficients) {
+        ARIADNE_PRECONDITION(_lower_endpoint(divisor) > 0 || _upper_endpoint(divisor) < 0);
     } else {
         ARIADNE_PRECONDITION(divisor.raw() > 0 || divisor.raw() < 0);
     }
@@ -885,8 +885,8 @@ auto BernsteinPolynomial<I, X>::affine_restrict(const Argument<X>& offset, const
         // map with point parameters at working precision. Keep the general
         // composition contract for uncertain maps, reversal and extrapolation.
         const Bool contained = [&] {
-            if constexpr (Same<X, FloatBounds<PrecisionType>>) {
-                return left.lower_raw() == left.upper_raw() && slope.lower_raw() == slope.upper_raw() && left.lower_raw() >= 0 && slope.lower_raw() >= 0 && right.upper_raw() <= 1;
+            if constexpr (_validated_coefficients) {
+                return _lower_endpoint(left) == _upper_endpoint(left) && _lower_endpoint(slope) == _upper_endpoint(slope) && _lower_endpoint(left) >= 0 && _lower_endpoint(slope) >= 0 && _upper_endpoint(right) <= 1;
             } else {
                 return left.raw() >= 0 && slope.raw() >= 0 && right.raw() <= 1;
             }
@@ -937,8 +937,8 @@ auto BernsteinPolynomial<I, X>::affine_restrict(const Argument<X>& offset, const
             // retain the unrestricted affine composition path.
             const X relative = left / right;
             const Bool valid_split = [&] {
-                if constexpr (Same<X, FloatBounds<PrecisionType>>) {
-                    return relative.lower_raw() >= 0 && relative.upper_raw() <= 1;
+                if constexpr (_validated_coefficients) {
+                    return _lower_endpoint(relative) >= 0 && _upper_endpoint(relative) <= 1;
                 } else {
                     return relative.raw() >= 0 && relative.raw() <= 1;
                 }
@@ -1007,15 +1007,19 @@ auto BernsteinPolynomial<I, X>::sup_norm() const -> MagType<X> {
 
 template<class I, class X>
 X BernsteinPolynomial<I, X>::range() const
-    requires Same<X, FloatBounds<PrecisionType>>
+    requires(Same<X, FloatBounds<PrecisionType>> || Same<X, FloatUpperInterval<PrecisionType>>)
 {
-    auto lower = _coefficients.front().lower_raw();
-    auto upper = _coefficients.front().upper_raw();
+    auto lower = _lower_endpoint(_coefficients.front());
+    auto upper = _upper_endpoint(_coefficients.front());
     for (const X& coefficient: _coefficients) {
-        lower = min(lower, coefficient.lower_raw());
-        upper = max(upper, coefficient.upper_raw());
+        lower = min(lower, _lower_endpoint(coefficient));
+        upper = max(upper, _upper_endpoint(coefficient));
     }
-    return X(lower, upper);
+    if constexpr (Same<X, FloatUpperInterval<PrecisionType>>) {
+        return X(lower, upper, this->precision());
+    } else {
+        return X(lower, upper);
+    }
 }
 
 } // namespace Ariadne

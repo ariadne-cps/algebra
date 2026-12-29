@@ -2303,5 +2303,33 @@ int main(int argc, char** argv) {
         test_tensor_sweeping<FloatMPBounds>(ctx, MultiplePrecision(128u));
         test_tensor_validated_sweeping<FloatMPBounds>(ctx, MultiplePrecision(128u));
     });
+    suite.add("native Bernstein Interval DP", [](Testing::Context& ctx) {
+        const auto precision = dp;
+        test_validated<FloatDPUpperInterval>(ctx, precision);
+        test_validated_elevation_subdivision<FloatDPUpperInterval>(ctx, precision);
+        test_validated_arithmetic<FloatDPUpperInterval>(ctx, precision);
+        test_validated_products<FloatDPUpperInterval>(ctx, precision);
+        test_validated_basis_conversion<FloatDPUpperInterval>(ctx, precision);
+        test_validated_composition_restriction<FloatDPUpperInterval>(ctx, precision);
+        test_tensor_validated<FloatDPUpperInterval>(ctx, precision);
+        test_tensor_validated_products<FloatDPUpperInterval>(ctx, precision);
+        test_tensor_validated_basis_conversion<FloatDPUpperInterval>(ctx, precision);
+        test_tensor_validated_calculus<FloatDPUpperInterval>(ctx, precision);
+        test_tensor_validated_composition<FloatDPUpperInterval>(ctx, precision);
+    });
+    suite.add("native Bernstein Interval MP128", [](Testing::Context& ctx) {
+        const auto precision = MultiplePrecision(128u);
+        test_validated<FloatMPUpperInterval>(ctx, precision);
+        test_validated_elevation_subdivision<FloatMPUpperInterval>(ctx, precision);
+        test_validated_arithmetic<FloatMPUpperInterval>(ctx, precision);
+        test_validated_products<FloatMPUpperInterval>(ctx, precision);
+        test_validated_basis_conversion<FloatMPUpperInterval>(ctx, precision);
+        test_validated_composition_restriction<FloatMPUpperInterval>(ctx, precision);
+        test_tensor_validated<FloatMPUpperInterval>(ctx, precision);
+        test_tensor_validated_products<FloatMPUpperInterval>(ctx, precision);
+        test_tensor_validated_basis_conversion<FloatMPUpperInterval>(ctx, precision);
+        test_tensor_validated_calculus<FloatMPUpperInterval>(ctx, precision);
+        test_tensor_validated_composition<FloatMPUpperInterval>(ctx, precision);
+    });
     return Testing::run_suite(suite, argc, argv);
 }

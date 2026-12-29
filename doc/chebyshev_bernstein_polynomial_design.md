@@ -4101,3 +4101,7 @@ thresholds, dependencies, workflows or Raw storage status. Run the
 same local benchmark against 0270ca7 and 9a88474; gate further work on
 actual performance and functional CI. Format stays deferred within
 Algebra and must be applied by the maintainer before propagation.
+
+## Native Interval Bernstein coefficients (F5a prerequisite, 2026-12-29)
+
+Instantiate the existing scalar and tensor Bernstein kernels for FloatDPUpperInterval and FloatMPUpperInterval. Share the endpoint checks for subdivision, division, affine restriction and the coefficient hull with Bounds; keep directed interval arithmetic and the original coefficient family. The promoted de Casteljau path also uses the selected interval precision. Existing analytic tests are reused for interval hulls, evaluation, uncertain subdivision, arithmetic, products, outward basis conversions, calculus and composition. Additional simplification and precision qualification remains part of F5a. No changes to the existing Bounds or Approximation algorithms or default policies. Function's normalized chart adapter and uniform remainder model are subsequent increments.
