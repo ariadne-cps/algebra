@@ -609,6 +609,26 @@ void test_mixed_precision_composition_restriction(Testing::Context& ctx) {
     }
 }
 
+/** @brief Embed a certified uniform residual in the original coefficient family. */
+template<class X>
+X bernstein_test_remainder(const MagType<X>& error_bound) {
+    if constexpr (Same<X, FloatUpperInterval<PrecisionType<X>>>) {
+        return X(-error_bound.raw(), error_bound.raw(), error_bound.raw().precision());
+    } else {
+        return X(-error_bound.raw(), error_bound.raw());
+    }
+}
+
+/** @brief Read the outward upper endpoint of a validated reference. */
+template<class X>
+auto bernstein_test_upper(const X& value) {
+    if constexpr (Same<X, FloatUpperInterval<PrecisionType<X>>>) {
+        return value.upper_bound().raw();
+    } else {
+        return value.upper_raw();
+    }
+}
+
 /** @brief Check degree reduction candidates and analytic residual magnitudes. */
 template<class X>
 void test_degree_reduction(Testing::Context& ctx, PrecisionType<X> precision) {
@@ -665,7 +685,7 @@ void test_validated_degree_reduction(Testing::Context& ctx, PrecisionType<X> pre
     const auto reduced = uncertain.reduce_degree(1u);
     ctx.check([&] { return same(reduced.first[0u], uncertain[0u]) && same(reduced.first[1u], uncertain[2u]) && same(reduced.second, mag(X(4u, precision))); }, "independent interval residual coefficient bound");
     ctx.check([&] { return same(sup_norm(uncertain), mag(X(4u, precision))); }, "whole interval coefficient magnitude");
-    const X remainder(-reduced.second.raw(), reduced.second.raw());
+    const X remainder = bernstein_test_remainder<X>(reduced.second);
     for (const X& point: {zero_value, X(0.25_x, precision), half, one}) {
         ctx.check([&] { return refines(uncertain(point), reduced.first(point) + remainder); }, "uncertain residual point inclusion");
     }
@@ -674,7 +694,7 @@ void test_validated_degree_reduction(Testing::Context& ctx, PrecisionType<X> pre
     const auto quadratic = non_dyadic.reduce_degree(2u);
     // Exact candidate coefficients are 0, 1/4, 0; the residual is 0, 1/6, -1/6, 0.
     const X reference_error(Rational(1, 6), precision);
-    ctx.check([&] { return refines(X(Rational(1, 4), precision), quadratic.first[1u]) && quadratic.second.raw() >= reference_error.upper_raw(); }, "non-dyadic candidate and outward residual certificate");
+    ctx.check([&] { return refines(X(Rational(1, 4), precision), quadratic.first[1u]) && quadratic.second.raw() >= bernstein_test_upper(reference_error); }, "non-dyadic candidate and outward residual certificate");
 }
 
 /** @brief Check dense coefficient sweeping and the maximum discarded magnitude. */
@@ -730,7 +750,7 @@ void test_validated_sweeping(Testing::Context& ctx, PrecisionType<X> precision) 
     const auto error = p.sweep(mag(quarter));
     ctx.check([&] { return same(error, mag(quarter)) && same(p[1u], original[1u]); }, "whole magnitude retains wide zero-centered interval");
     ctx.check([&] { return same(p[0u], zero_value) && same(p[2u], zero_value) && same(p[3u], zero_value); }, "discard entire small intervals");
-    const X remainder(-error.raw(), error.raw());
+    const X remainder = bernstein_test_remainder<X>(error);
     // The independently known residual control coefficients are small, zero, small, small.
     B residual(3u, precision);
     residual.set_coefficient(0u, original[0u]);
@@ -743,7 +763,7 @@ void test_validated_sweeping(Testing::Context& ctx, PrecisionType<X> precision) 
     const X third(Rational(1, 3), precision);
     B non_dyadic = B::constant(1u, third);
     const auto non_dyadic_error = non_dyadic.sweep(mag(third));
-    ctx.check([&] { return non_dyadic_error.raw() >= third.upper_raw() && same(non_dyadic[0u], zero_value) && same(non_dyadic[1u], zero_value); }, "outward non-dyadic discarded magnitude");
+    ctx.check([&] { return non_dyadic_error.raw() >= bernstein_test_upper(third) && same(non_dyadic[0u], zero_value) && same(non_dyadic[1u], zero_value); }, "outward non-dyadic discarded magnitude");
 }
 
 /** @brief Check raw Float evaluation for both coefficient paradigms. */
@@ -1782,7 +1802,7 @@ void test_tensor_validated_degree_reduction(Testing::Context& ctx, PrecisionType
     ctx.check([&] { return same(unchanged.first[MultiIndex{0u, 1u}], uncertain[MultiIndex{0u, 1u}]) && same(unchanged.second, mag(zero_value)); }, "identity is not independent interval subtraction");
     const auto reduced = uncertain.reduce_degree(1u, 1u);
     ctx.check([&] { return same(reduced.first[MultiIndex{0u, 0u}], uncertain[MultiIndex{0u, 0u}]) && same(reduced.first[MultiIndex{0u, 1u}], uncertain[MultiIndex{0u, 2u}]) && same(reduced.second, mag(X(4u, precision))); }, "analytic uncertain residual certificate");
-    const X remainder(-reduced.second.raw(), reduced.second.raw());
+    const X remainder = bernstein_test_remainder<X>(reduced.second);
     const B residual = uncertain - reduced.first.elevate_degree(degrees);
     ctx.check([&] { return refines(range(residual), remainder); }, "whole-box residual hull included in certificate");
     for (const X& v: {zero_value, half, one}) {
@@ -1793,9 +1813,9 @@ void test_tensor_validated_degree_reduction(Testing::Context& ctx, PrecisionType
     const B non_dyadic = B::basis(MultiIndex{0u, 3u}, MultiIndex{0u, 1u}, precision) * x * X(Rational(1, 3), precision);
     const auto candidate = non_dyadic.reduce_degree(1u, 2u);
     const X reference_error(Rational(1, 6), precision);
-    ctx.check([&] { return candidate.first.degrees() == MultiIndex{1u, 2u} && refines(X(Rational(1, 4), precision), candidate.first[MultiIndex{1u, 1u}]) && candidate.second.raw() >= reference_error.upper_raw(); }, "outward non-dyadic tensor residual");
+    ctx.check([&] { return candidate.first.degrees() == MultiIndex{1u, 2u} && refines(X(Rational(1, 4), precision), candidate.first[MultiIndex{1u, 1u}]) && candidate.second.raw() >= bernstein_test_upper(reference_error); }, "outward non-dyadic tensor residual");
     const auto both = non_dyadic.reduce_degree(MultiIndex{0u, 2u});
-    const X both_remainder(-both.second.raw(), both.second.raw());
+    const X both_remainder = bernstein_test_remainder<X>(both.second);
     ctx.check([&] { return refines(range(non_dyadic - both.first), both_remainder); }, "final multi-axis residual certificate");
 }
 
@@ -1847,7 +1867,7 @@ void test_validated_reduction_arity_parity(Testing::Context& ctx, PrecisionType<
             ctx.check([&] { return same(a.first[i], b.first[MultiIndex{0u, static_cast<DegreeType>(i)}]); },
                       "uncertain candidate coefficient parity");
         }
-        const X remainder(-b.second.raw(), b.second.raw());
+        const X remainder = bernstein_test_remainder<X>(b.second);
         const X half(0.5_x, precision);
         ctx.check([&] { return refines(tensor(Vector<X>{half, half}), b.first(Vector<X>{half, half}) + remainder); },
                   "certified tensor midpoint inclusion");
@@ -1958,7 +1978,7 @@ void test_tensor_validated_sweeping(Testing::Context& ctx, PrecisionType<X> prec
     const auto error = p.sweep(mag(quarter));
     ctx.check([&] { return same(error, mag(quarter)) && same(p[MultiIndex{1u, 0u, 0u}], original[MultiIndex{1u, 0u, 0u}]); }, "whole magnitude retains wide zero-centered interval");
     ctx.check([&] { return same(p[MultiIndex{0u, 0u, 0u}], zero_value) && same(p[MultiIndex{0u, 0u, 1u}], zero_value); }, "discard entire small intervals");
-    const X remainder(-error.raw(), error.raw());
+    const X remainder = bernstein_test_remainder<X>(error);
     // Unchanged uncertain coefficients cancel as the same coefficient, not as independent intervals.
     B residual(degrees, precision);
     residual.set_coefficient(MultiIndex{0u, 0u, 0u}, original[MultiIndex{0u, 0u, 0u}]);
@@ -1973,7 +1993,7 @@ void test_tensor_validated_sweeping(Testing::Context& ctx, PrecisionType<X> prec
     const X third(Rational(1, 3), precision);
     B non_dyadic = B::constant(degrees, third);
     const auto non_dyadic_error = non_dyadic.sweep(mag(third));
-    ctx.check([&] { return non_dyadic_error.raw() >= third.upper_raw() && same(non_dyadic[MultiIndex{1u, 0u, 1u}], zero_value); }, "outward non-dyadic discarded magnitude");
+    ctx.check([&] { return non_dyadic_error.raw() >= bernstein_test_upper(third) && same(non_dyadic[MultiIndex{1u, 0u, 1u}], zero_value); }, "outward non-dyadic discarded magnitude");
 }
 
 } // namespace
@@ -2316,6 +2336,14 @@ int main(int argc, char** argv) {
         test_tensor_validated_basis_conversion<FloatDPUpperInterval>(ctx, precision);
         test_tensor_validated_calculus<FloatDPUpperInterval>(ctx, precision);
         test_tensor_validated_composition<FloatDPUpperInterval>(ctx, precision);
+        test_degree_reduction<FloatDPUpperInterval>(ctx, precision);
+        test_validated_degree_reduction<FloatDPUpperInterval>(ctx, precision);
+        test_tensor_degree_reduction<FloatDPUpperInterval>(ctx, precision);
+        test_tensor_validated_degree_reduction<FloatDPUpperInterval>(ctx, precision);
+        test_reduction_arity_parity<FloatDPUpperInterval>(ctx, precision);
+        test_validated_reduction_arity_parity<FloatDPUpperInterval>(ctx, precision);
+        test_validated_sweeping<FloatDPUpperInterval>(ctx, precision);
+        test_tensor_validated_sweeping<FloatDPUpperInterval>(ctx, precision);
     });
     suite.add("native Bernstein Interval MP128", [](Testing::Context& ctx) {
         const auto precision = MultiplePrecision(128u);
@@ -2330,6 +2358,21 @@ int main(int argc, char** argv) {
         test_tensor_validated_basis_conversion<FloatMPUpperInterval>(ctx, precision);
         test_tensor_validated_calculus<FloatMPUpperInterval>(ctx, precision);
         test_tensor_validated_composition<FloatMPUpperInterval>(ctx, precision);
+        test_degree_reduction<FloatMPUpperInterval>(ctx, precision);
+        test_validated_degree_reduction<FloatMPUpperInterval>(ctx, precision);
+        test_tensor_degree_reduction<FloatMPUpperInterval>(ctx, precision);
+        test_tensor_validated_degree_reduction<FloatMPUpperInterval>(ctx, precision);
+        test_reduction_arity_parity<FloatMPUpperInterval>(ctx, precision);
+        test_validated_reduction_arity_parity<FloatMPUpperInterval>(ctx, precision);
+        test_validated_sweeping<FloatMPUpperInterval>(ctx, precision);
+        test_tensor_validated_sweeping<FloatMPUpperInterval>(ctx, precision);
+        test_mixed_precision_arithmetic<FloatMPUpperInterval>(ctx);
+        test_mixed_precision_products<FloatMPUpperInterval>(ctx);
+        test_mixed_evaluation_precision<FloatMPUpperInterval>(ctx);
+        test_tensor_precision<FloatMPUpperInterval>(ctx);
+        test_tensor_subdivision_precision<FloatMPUpperInterval>(ctx);
+        test_tensor_mixed_precision<FloatMPUpperInterval>(ctx);
+        test_tensor_composition_precision<FloatMPUpperInterval>(ctx);
     });
     return Testing::run_suite(suite, argc, argv);
 }
