@@ -1,0 +1,9 @@
+/** \page algebra_background_page Algebra background
+
+Historical mathematical chapters owned by Algebra. These pages retain the
+original mathematical material pending review; use the API reference and
+current design documents for implementation contracts.
+
+- \subpage linear_algebra_page
+- \subpage differential_algebra_page
+*/

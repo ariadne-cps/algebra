@@ -480,7 +480,7 @@ enum class PositiveDefinitenessStatus {
 //! definite. The method does not certify positive semidefiniteness
 //! with zero pivots, and it does not compute eigenvalues.
 //! \par Reference
-//! G. H. Golub and C. F. Van Loan, \em Matrix \em Computations,
+//! G. H. Golub and C. F. Van Loan \cite GolubVanLoan2013, \em Matrix \em Computations,
 //! 4th ed., Johns Hopkins University Press, 2013, LDL^T factorization
 //! and symmetric Schur complements.
 PositiveDefinitenessStatus validated_positive_definiteness(
@@ -566,7 +566,7 @@ struct ValidatedCholeskyResult {
 //! yield INDETERMINATE even for a family of positive-definite matrices.
 //! An empty matrix is positive definite by convention.
 //! \par Reference
-//! G. H. Golub and C. F. Van Loan, \em Matrix \em Computations,
+//! G. H. Golub and C. F. Van Loan \cite GolubVanLoan2013, \em Matrix \em Computations,
 //! 4th ed., Johns Hopkins University Press, 2013, Cholesky factorization.
 ValidatedCholeskyResult validated_cholesky_decomposition(
     const SymmetricMatrix<FloatDPBounds>& A);
@@ -603,7 +603,7 @@ struct ValidatedPositiveDefiniteSolveResult {
 //! Zero-dimensional matrices and a zero-column right-hand side are valid.
 //! A non-SPD status does not imply that AX=B is inconsistent.
 //! \par Reference
-//! G. H. Golub and C. F. Van Loan, \em Matrix \em Computations,
+//! G. H. Golub and C. F. Van Loan \cite GolubVanLoan2013, \em Matrix \em Computations,
 //! 4th ed., Johns Hopkins University Press, 2013, Cholesky factorization
 //! and triangular substitution.
 ValidatedPositiveDefiniteSolveResult<Matrix<FloatDPBounds>>
@@ -679,7 +679,7 @@ struct ValidatedSaddlePointResult {
 //! is admissible. No numerical tolerance or explicit inverse is used.
 //! This overload delegates to the multiple-right-hand-side version.
 //! \par Reference
-//! M. Benzi, G. H. Golub and J. Liesen, Numerical solution of saddle
+//! M. Benzi, G. H. Golub and J. Liesen \cite BenziGolubLiesen2005, Numerical solution of saddle
 //! point problems, \em Acta \em Numerica 14 (2005), pp. 1--137.
 ValidatedSaddlePointResult validated_saddle_point_solve(
     const SymmetricMatrix<FloatDPBounds>& H,
@@ -719,7 +719,7 @@ struct ValidatedSaddlePointMatrixResult {
 //! dependent coupling rows. Supports p=0, m=0 and n=m=0.
 //! No numerical rank threshold or explicit inverse is introduced.
 //! \par Reference
-//! M. Benzi, G. H. Golub and J. Liesen, Numerical solution of saddle
+//! M. Benzi, G. H. Golub and J. Liesen \cite BenziGolubLiesen2005, Numerical solution of saddle
 //! point problems, \em Acta \em Numerica 14 (2005), pp. 1--137.
 ValidatedSaddlePointMatrixResult validated_saddle_point_solve(
     const SymmetricMatrix<FloatDPBounds>& H,
@@ -744,7 +744,7 @@ ValidatedSaddlePointMatrixResult validated_saddle_point_solve(
 //! of A do not prove singularity when C is nonzero. The augmentation
 //! H+A^T*A is attempted only if C is identically zero.
 //! \par Reference
-//! M. Benzi, G. H. Golub and J. Liesen, Numerical solution of saddle
+//! M. Benzi, G. H. Golub and J. Liesen \cite BenziGolubLiesen2005, Numerical solution of saddle
 //! point problems, \em Acta \em Numerica 14 (2005), pp. 1--137.
 ValidatedSaddlePointResult validated_saddle_point_solve(
     const SymmetricMatrix<FloatDPBounds>& H,

@@ -138,6 +138,9 @@ class BernsteinPolynomial {
     Void set_coefficient(DegreeArgument index, const X& coefficient);
 
     /** @brief Evaluate by successive native de Casteljau fibre reductions.
+     *  @details For the classical Bernstein basis and de Casteljau evaluation
+     *  see Farouki \cite Farouki2012. Tensor traversal and the validated
+     *  arithmetic are implementation choices of Ariadne.
      *  Use minimum coefficient and argument precision. Polynomial evaluation
      *  is also defined outside the unit box; interval dependency loss is possible.
      */

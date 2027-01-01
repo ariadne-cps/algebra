@@ -40,6 +40,9 @@
 
 /** @file algebra/chebyshev_polynomial.tpl.hpp
  *  @brief Template implementations for Chebyshev polynomial operations.
+ *  @details Multiplication uses the first-kind Chebyshev product identity
+ *  (NIST DLMF, Eq. 18.18.21 \cite NISTDLMFChebyshev), extended coordinatewise
+ *  for tensor products. Sparse storage and coefficient arithmetic are local.
  */
 #include <iomanip>
 #include <limits>

@@ -87,9 +87,9 @@ struct MatrixExponentialResult {
 //! budget, or arithmetic overflow returns INCONCLUSIVE.
 //!
 //! \par Mathematical and algorithmic references
-//! - N. J. Higham, Functions of Matrices: Theory and Computation,
+//! - N. J. Higham \cite Higham2008, Functions of Matrices: Theory and Computation,
 //!   SIAM (2008), Chapter 10, matrix exponential and scaling/squaring.
-//! - N. J. Higham, "The Scaling and Squaring Method for the Matrix
+//! - N. J. Higham \cite Higham2005, "The Scaling and Squaring Method for the Matrix
 //!   Exponential Revisited", SIAM J. Matrix Anal. Appl. 26(4),
 //!   1179-1193 (2005), https://doi.org/10.1137/04061101X.
 //!   The present backend uses Taylor polynomials and the explicit

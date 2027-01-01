@@ -107,14 +107,14 @@ struct MatrixPhiFunctionsResult {
 //! width. Allocation failures propagate.
 //!
 //! \par Mathematical and algorithmic reference
-//! - A. H. Al-Mohy and N. J. Higham, "Computing the Action of the
+//! - A. H. Al-Mohy and N. J. Higham \cite AlMohyHigham2011, "Computing the Action of the
 //!   Matrix Exponential, with an Application to Exponential Integrators",
 //!   SIAM J. Sci. Comput. 33(2), 488-511 (2011), Section 2,
 //!   https://doi.org/10.1137/100788860.
 //!   The block identity above is the full-matrix analogue of their
 //!   augmented exponential for linear combinations of phi actions;
 //!   their action algorithm and backward-error selection are not used.
-//! - M. Hochbruck and A. Ostermann, "Exponential integrators",
+//! - M. Hochbruck and A. Ostermann \cite HochbruckOstermann2010, "Exponential integrators",
 //!   Acta Numerica 19, 209-286 (2010), for the phi functions and
 //!   their integral representations, https://doi.org/10.1017/S0962492910000048.
 //!   The direct doubling formula above is derived from that integral;

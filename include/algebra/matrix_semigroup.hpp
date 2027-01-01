@@ -134,9 +134,9 @@ auto weighted_log_norm(const Matrix<X>& A,
 //! no specified final tolerance is promised.
 //! \pre A is square, nonempty, and has finite ordered bounds.
 //! \par References
-//! - G. Dahlquist, Stability and Error Bounds in the Numerical
+//! - G. Dahlquist \cite Dahlquist1959, Stability and Error Bounds in the Numerical
 //!   Integration of Ordinary Differential Equations, 1959.
-//! - G. H. Golub and C. F. Van Loan, Matrix Computations, 4th ed.,
+//! - G. H. Golub and C. F. Van Loan \cite GolubVanLoan2013, Matrix Computations, 4th ed.,
 //!   Johns Hopkins University Press, 2013 (symmetric eigenvalues,
 //!   Gershgorin bounds and LDL^T).
 template<class PR>
@@ -256,7 +256,7 @@ FloatUpperBound<PR> semigroup_bound(const FloatUpperBound<PR>& mu,
 //! zero; the trapezoidal excess is second order in H mu relative to H.
 //! \pre mu and time have the same precision and satisfy the contract above.
 //! \par Reference
-//! G. Dahlquist, Stability and Error Bounds in the Numerical Integration
+//! G. Dahlquist \cite Dahlquist1959, Stability and Error Bounds in the Numerical Integration
 //! of Ordinary Differential Equations, 1959 (logarithmic norm bound).
 template<class PR>
 FloatUpperBound<PR> semigroup_integral_bound(const FloatUpperBound<PR>& mu,

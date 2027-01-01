@@ -61,6 +61,8 @@ Vector<X> interval_newton_image(const Vector<X>& center,
 }
 
 //! \brief Compute one Krawczyk image using a caller-supplied preconditioner.
+//! \details The interval fixed-point operator originates with Krawczyk
+//! \cite Krawczyk1969; this helper implements the image, not a complete solver.
 //! \details K(X) = x0 - C*f(x0) + (I-C*J(X))*(X-x0).
 //! The matrix C is chosen by the caller, typically as an approximate inverse
 //! to the midpoint Jacobian; it need not itself be a validated inverse for

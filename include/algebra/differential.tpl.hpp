@@ -24,6 +24,11 @@
 
 /** @file algebra/differential.tpl.hpp
  *  @brief Template implementations of differential algebra operations.
+ *  @details Truncated Taylor coefficients propagate derivative information
+ *  through algebraic operations and composition; see Griewank and Walther
+ *  \cite GriewankWalther2008 for algorithmic differentiation and Taylor
+ *  arithmetic. The sparse representation and precision-aware operations
+ *  are Ariadne's own implementation.
  */
 #include <limits>
 #include <map>

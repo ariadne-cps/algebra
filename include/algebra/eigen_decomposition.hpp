@@ -392,7 +392,7 @@ class RealEigenDecomposition {
     //! off-diagonal entries of a real symmetric matrix. The same rotations
     //! are accumulated into an approximate orthogonal eigenvector basis.
     //! Symmetry is checked; no non-symmetric input is silently symmetrized.
-    //! See J. H. Wilkinson, The Algebraic Eigenvalue Problem (1965),
+    //! See J. H. Wilkinson \cite Wilkinson1965, The Algebraic Eigenvalue Problem (1965),
     //! Chapter 5 (symmetric/Hermitian eigenproblems).
     //! Other paradigms or inconclusive numerical convergence report failure.
     ResultType _symmetric(const Matrix<NumericType>& A) const;
@@ -429,7 +429,7 @@ class RealEigenDecomposition {
     //! interval arithmetic, certified linear solves, and strict
     //! column-diagonal-dominance establish a real eigenbasis for all
     //! matrices in the input interval family when successful.
-    //! See S. Gerschgorin, "Ueber die Abgrenzung der Eigenwerte einer
+    //! See S. Gerschgorin \cite Gerschgorin1931, "Ueber die Abgrenzung der Eigenwerte einer
     //! Matrix", Bulletin de l'Academie des Sciences de l'URSS,
     //! no. 6, 749-754 (1931), https://www.mathnet.ru/eng/im5235.
     ResultType _gershgorin(const Matrix<NumericType>& A) const;
@@ -452,7 +452,7 @@ class RealEigenDecomposition {
     //! interval Jacobian and approximate inverse enter Krawczyk's
     //! inclusion test. Only a verified inclusion yields SUCCESS.
     //! The seeds come from the preceding similarity attempt on the same input.
-    //! The interval fixed-point method originates with R. Krawczyk,
+    //! The interval fixed-point method originates with R. Krawczyk \cite Krawczyk1969,
     //! "Newton-Algorithmen zur Bestimmung von Nullstellen mit
     //! Fehlerschranken", Computing 4, 187-201 (1969).
     //! Uncertified candidates remain INCONCLUSIVE.

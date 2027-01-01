@@ -388,9 +388,9 @@ bool certifies_rouche_monomial(const std::vector<FloatBounds<PR>>& magnitudes,
 //! Inconclusive never proves that the spectrum or an eigenbasis is absent.
 //!
 //! \par Mathematical and algorithmic sources
-//! - S. Warshall, "A Theorem on Boolean Matrices", Journal of the ACM
+//! - S. Warshall \cite Warshall1962, "A Theorem on Boolean Matrices", Journal of the ACM
 //!   9(1), 11-12 (1962), https://doi.org/10.1145/321105.321107.
-//! - D. Kressner, Numerical Methods for General and Structured
+//! - D. Kressner \cite Kressner2005, Numerical Methods for General and Structured
 //!   Eigenvalue Problems, Springer (2005), Section 3.3.1:
 //!   irreducible forms and SCC topological ordering.
 //!   https://doi.org/10.1007/3-540-28502-4.

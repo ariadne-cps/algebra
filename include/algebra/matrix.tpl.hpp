@@ -173,7 +173,11 @@ decltype(mag(declval<X>())) sup_norm(const Matrix<X>& A) {
     return result;
 }
 
-/** @brief Compute the matrix inverse using LU decomposition. */
+/** @brief Compute the matrix inverse using LU decomposition.
+ *  @details Pivoted elimination follows classical linear-system methods
+ *  described by Golub and Van Loan \cite GolubVanLoan1996.
+ *  Ariadne's pivot selection and validated coefficient arithmetic are local choices.
+ */
 template<class X>
 Matrix<X>
     lu_inverse(const Matrix<X>& M) {

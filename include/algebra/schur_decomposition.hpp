@@ -844,14 +844,14 @@ struct SchurDecompositionResult {
 //! ValidatedTag currently always returns INCONCLUSIVE.
 //!
 //! \par Historical sources
-//! - A. S. Householder, "Unitary Triangularization of a Nonsymmetric
+//! - A. S. Householder \cite Householder1958, "Unitary Triangularization of a Nonsymmetric
 //!   Matrix", Journal of the ACM 5(4), 339-342 (1958).
 //!   https://doi.org/10.1145/320941.320947
-//! - J. G. F. Francis, "The QR Transformation", Parts 1 and 2,
+//! - J. G. F. Francis, "The QR Transformation", Parts 1 and 2 \cite Francis1961 \cite Francis1962,
 //!   The Computer Journal 4(3), 265-271 (1961) and 4(4), 332-345 (1962).
 //!   https://doi.org/10.1093/comjnl/4.3.265
 //!   https://doi.org/10.1093/comjnl/4.4.332
-//! - J. H. Wilkinson, The Algebraic Eigenvalue Problem, Clarendon
+//! - J. H. Wilkinson \cite Wilkinson1965, The Algebraic Eigenvalue Problem, Clarendon
 //!   Press, Oxford (1965), Chapters 6 and 8 (Hessenberg and QR).
 //!
 //! \see Spectrum for the complete eigenvalue multiset, including

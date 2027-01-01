@@ -110,8 +110,8 @@ struct CertifiedCoordinateInvariantSubspaceData {
 //! returned. Finite bounds are required throughout the input.
 //!
 //! This is an elementary block-invariance theorem (see the reducible
-//! block triangular forms in Wilkinson, The Algebraic Eigenvalue
-//! Problem, 1965, and Stewart & Sun, Matrix Perturbation Theory,
+//! block triangular forms in Wilkinson \cite Wilkinson1965, The Algebraic Eigenvalue
+//! Problem, 1965, and Stewart & Sun \cite StewartSun1990, Matrix Perturbation Theory,
 //! 1990, for the broader invariant-subspace context). It is distinct
 //! from the approximate Schur invariant subspaces, which cannot be
 //! promoted to validated certificates by checking small residuals.
@@ -383,7 +383,7 @@ struct CertifiedInvariantGraphEnclosureData {
 //! The matrix Riccati graph equation is standard in invariant
 //! subspace perturbation theory (G. W. Stewart and J.-G. Sun,
 //! Matrix Perturbation Theory, Academic Press, 1990).
-//! The validated fixed-point step builds on R. Krawczyk,
+//! The validated fixed-point step builds on R. Krawczyk \cite Krawczyk1969,
 //! "Newton-Algorithmen zur Bestimmung von Nullstellen mit
 //! Fehlerschranken", Computing 4, 187-201 (1969).
 //! The shared contraction-and-inclusion theorem is documented

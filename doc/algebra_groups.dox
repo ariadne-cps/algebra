@@ -1,0 +1,14 @@
+/** \defgroup AlgebraModule Algebra Module
+ *  \brief Linear algebra, polynomial and differential algebra representations.
+ *  \see algebra_background_page
+ */
+/** \defgroup LinearAlgebraSubModule Linear Algebra Submodule
+ *  \ingroup AlgebraModule
+ *  \brief Matrices, vectors and linear algebra operations.
+ *  \see linear_algebra_page
+ */
+/** \defgroup DifferentiationSubModule Differentiation Submodule
+ *  \ingroup AlgebraModule
+ *  \brief Differential algebra and automatic differentiation.
+ *  \see differential_algebra_page
+ */
