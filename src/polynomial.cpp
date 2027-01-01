@@ -30,6 +30,7 @@
 
 namespace Ariadne {
 
+//! \cond POLYNOMIAL_EXPLICIT_INSTANTIATIONS
 template class Polynomial<UniIndex, RoundedFloatDP>;
 template class Polynomial<UniIndex, FloatDPApproximation>;
 template class Polynomial<UniIndex, FloatDPBounds>;
@@ -69,6 +70,7 @@ template class Polynomial<MultiIndex, FloatMPUpperInterval>;
 template struct AlgebraOperations<Polynomial<MultiIndex, FloatMPApproximation>>;
 template struct AlgebraOperations<Polynomial<MultiIndex, FloatMPBounds>>;
 template struct AlgebraOperations<Polynomial<MultiIndex, FloatMPUpperInterval>>;
+//! \endcond
 
 } // namespace Ariadne
 

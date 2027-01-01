@@ -83,40 +83,42 @@ struct CertifiedCoordinateInvariantSubspaceData {
     std::vector<SizeType> coordinates; //!< Basis-column coordinate indices.
 };
 
-//! \brief Certify a coordinate invariant subspace for an interval family.
-//! \param A Square interval matrix describing independent entry bounds.
-//! \param coordinates Nonempty distinct coordinate indices, in the
-//! requested order. Ordering changes the coordinate basis, not its span.
-//! \param precision Precision for EXACT zero and one basis entries.
-//! \return Certified basis and interval restriction if the whole family
-//! preserves the subspace; no value otherwise.
-//!
-//! \details For a set of coordinates S, let U consist of the columns
-//! e_j of the identity for j in S, in the requested order. Then
-//! \f[ A U = U B \quad\Longleftrightarrow\quad
-//!     A_{S^c,S}=0,\qquad B=A_{S,S}. \f]
-//! The equality is algebraic and requires no eigenvalue separation,
-//! no diagonalizability, no Schur computation and NO floating tolerance.
-//! It holds uniformly for EVERY point matrix in the input interval
-//! family exactly when all cross-block coefficients A(i,j), with
-//! i outside S and j inside S, are the singleton interval [0,0].
-//! If a cross-block interval merely CONTAINS zero, invariance for
-//! the whole family is NOT proven and the function returns no result.
-//!
-//! This works for nonconsecutive coordinate sets, repeated eigenvalues,
-//! defective Jordan matrices and blocks with nonreal conjugate spectra.
-//! A full coordinate set always spans the full real space, provided
-//! the supplied matrix is finite. An empty set is deliberately not
-//! returned. Finite bounds are required throughout the input.
-//!
-//! This is an elementary block-invariance theorem (see the reducible
-//! block triangular forms in Wilkinson \cite Wilkinson1965, The Algebraic Eigenvalue
-//! Problem, 1965, and Stewart & Sun \cite StewartSun1990, Matrix Perturbation Theory,
-//! 1990, for the broader invariant-subspace context). It is distinct
-//! from the approximate Schur invariant subspaces, which cannot be
-//! promoted to validated certificates by checking small residuals.
-//! Arbitrary NON-coordinate invariant subspace certificates and
-//! rigorous spectral cluster projectors remain future work.
+/**
+ * \brief Certify a coordinate invariant subspace for an interval family.
+ * \param A Square interval matrix describing independent entry bounds.
+ * \param coordinates Nonempty distinct coordinate indices, in the
+ * requested order. Ordering changes the coordinate basis, not its span.
+ * \param precision Precision for EXACT zero and one basis entries.
+ * \return Certified basis and interval restriction if the whole family
+ * preserves the subspace; no value otherwise.
+ *
+ * \details For a set of coordinates S, let U consist of the columns
+ * e_j of the identity for j in S, in the requested order. Then
+ * \f[ A U = U B \quad\Longleftrightarrow\quad
+ *     A_{S^c,S}=0,\qquad B=A_{S,S}. \f]
+ * The equality is algebraic and requires no eigenvalue separation,
+ * no diagonalizability, no Schur computation and NO floating tolerance.
+ * It holds uniformly for EVERY point matrix in the input interval
+ * family exactly when all cross-block coefficients A(i,j), with
+ * i outside S and j inside S, are the singleton interval [0,0].
+ * If a cross-block interval merely CONTAINS zero, invariance for
+ * the whole family is NOT proven and the function returns no result.
+ *
+ * This works for nonconsecutive coordinate sets, repeated eigenvalues,
+ * defective Jordan matrices and blocks with nonreal conjugate spectra.
+ * A full coordinate set always spans the full real space, provided
+ * the supplied matrix is finite. An empty set is deliberately not
+ * returned. Finite bounds are required throughout the input.
+ *
+ * This is an elementary block-invariance theorem (see the reducible
+ * block triangular forms in Wilkinson \cite Wilkinson1965, The Algebraic Eigenvalue
+ * Problem, 1965, and Stewart & Sun \cite StewartSun1990, Matrix Perturbation Theory,
+ * 1990, for the broader invariant-subspace context). It is distinct
+ * from the approximate Schur invariant subspaces, which cannot be
+ * promoted to validated certificates by checking small residuals.
+ * Arbitrary NON-coordinate invariant subspace certificates and
+ * rigorous spectral cluster projectors remain future work.
+ */
 template<class PR>
 std::optional<CertifiedCoordinateInvariantSubspaceData<PR>>
     certified_coordinate_invariant_subspace(
@@ -188,52 +190,54 @@ struct CertifiedInvariantGraphData {
     Matrix<X> graph;       //!< Fixed singleton (n-k)-by-k graph.
 };
 
-//! \brief Certify that a prescribed non-coordinate graph is invariant.
-//! \param A Finite n-by-n real interval matrix representing a family.
-//! \param graph Finite singleton (n-k)-by-k matrix, with 0<k<n.
-//! \param precision Precision used to build the exact identity basis.
-//! \return A rigorous, full-column-rank graph subspace and interval
-//! restriction, or no value if the interval proof is inconclusive.
-//!
-//! \details Split the coordinates into the first k and the last n-k:
-//! \f[ A=\begin{pmatrix}A_{11}&A_{12}\\A_{21}&A_{22}\end{pmatrix},
-//! \qquad U=\begin{pmatrix}I_k\\X\end{pmatrix}. \f]
-//! For a FIXED real point matrix X, define
-//! \f[ B(A)=A_{11}+A_{12}X. \f]
-//! The graph is invariant for each A precisely when
-//! \f[ A_{21}+A_{22}X-X(A_{11}+A_{12}X)=0. \f]
-//! Evaluate this expression with directed-rounding interval arithmetic
-//! on the ORIGINAL input family, using no midpoint or floating Schur
-//! residual. SUCCESS requires the interval enclosure of EVERY entry
-//! to be the exact singleton [0,0]. That condition implies the
-//! equation for every represented A, including all dependent uses
-//! of the same coefficient within the expression. The converse need
-//! not be detected: natural interval evaluation loses correlations,
-//! so valid graphs may be reported INCONCLUSIVE.
-//!
-//! The fixed graph is supplied as singleton intervals, not an interval
-//! family of candidate bases. If graph entries are uncertain, returning
-//! an invariant subspace for ALL matrices would require a quantified
-//! existence proof and a coherent X(A); this routine never makes
-//! that unsupported assertion. U has full column rank independently
-//! of the spectrum because it contains I_k. B(A) may vary with A.
-//!
-//! In contrast to coordinate-subspace certification, this method can
-//! establish non-axis-aligned invariant lines and higher-dimensional
-//! graphs without requiring real eigenvalue simplicity, complex
-//! eigenvectors or diagonalizability. It is nevertheless a SUFFICIENT,
-//! conservative proof for a caller-provided FIXED graph, not a
-//! validated algorithm for discovering unknown invariant graphs or
-//! spectral-cluster enclosures.
-//!
-//! \par Mathematical provenance
-//! Graph subspaces and the matrix Riccati invariance equation are
-//! standard in invariant-subspace perturbation theory; see
-//! G. W. Stewart and J.-G. Sun, Matrix Perturbation Theory,
-//! Academic Press (1990), chapters on invariant subspaces; see
-//! also J. H. Wilkinson, The Algebraic Eigenvalue Problem (1965).
-//! The rigorous certificate here is the exact graph-block identity
-//! combined with outward interval evaluation of its residual.
+/**
+ * \brief Certify that a prescribed non-coordinate graph is invariant.
+ * \param A Finite n-by-n real interval matrix representing a family.
+ * \param graph Finite singleton (n-k)-by-k matrix, with 0<k<n.
+ * \param precision Precision used to build the exact identity basis.
+ * \return A rigorous, full-column-rank graph subspace and interval
+ * restriction, or no value if the interval proof is inconclusive.
+ *
+ * \details Split the coordinates into the first k and the last n-k:
+ * \f[ A=\begin{pmatrix}A_{11}&A_{12}\\A_{21}&A_{22}\end{pmatrix},
+ * \qquad U=\begin{pmatrix}I_k\\X\end{pmatrix}. \f]
+ * For a FIXED real point matrix X, define
+ * \f[ B(A)=A_{11}+A_{12}X. \f]
+ * The graph is invariant for each A precisely when
+ * \f[ A_{21}+A_{22}X-X(A_{11}+A_{12}X)=0. \f]
+ * Evaluate this expression with directed-rounding interval arithmetic
+ * on the ORIGINAL input family, using no midpoint or floating Schur
+ * residual. SUCCESS requires the interval enclosure of EVERY entry
+ * to be the exact singleton [0,0]. That condition implies the
+ * equation for every represented A, including all dependent uses
+ * of the same coefficient within the expression. The converse need
+ * not be detected: natural interval evaluation loses correlations,
+ * so valid graphs may be reported INCONCLUSIVE.
+ *
+ * The fixed graph is supplied as singleton intervals, not an interval
+ * family of candidate bases. If graph entries are uncertain, returning
+ * an invariant subspace for ALL matrices would require a quantified
+ * existence proof and a coherent X(A); this routine never makes
+ * that unsupported assertion. U has full column rank independently
+ * of the spectrum because it contains I_k. B(A) may vary with A.
+ *
+ * In contrast to coordinate-subspace certification, this method can
+ * establish non-axis-aligned invariant lines and higher-dimensional
+ * graphs without requiring real eigenvalue simplicity, complex
+ * eigenvectors or diagonalizability. It is nevertheless a SUFFICIENT,
+ * conservative proof for a caller-provided FIXED graph, not a
+ * validated algorithm for discovering unknown invariant graphs or
+ * spectral-cluster enclosures.
+ *
+ * \par Mathematical provenance
+ * Graph subspaces and the matrix Riccati invariance equation are
+ * standard in invariant-subspace perturbation theory; see
+ * G. W. Stewart and J.-G. Sun, Matrix Perturbation Theory,
+ * Academic Press (1990), chapters on invariant subspaces; see
+ * also J. H. Wilkinson, The Algebraic Eigenvalue Problem (1965).
+ * The rigorous certificate here is the exact graph-block identity
+ * combined with outward interval evaluation of its residual.
+ */
 template<class PR>
 std::optional<CertifiedInvariantGraphData<PR>>
     certified_invariant_graph(const Matrix<FloatBounds<PR>>& A,
@@ -342,52 +346,54 @@ struct CertifiedInvariantGraphEnclosureData {
     Matrix<X> restriction_enclosure; //!< A11+A12*X(A), enclosed for all A.
 };
 
-//! \brief Prove local existence of an invariant graph for each interval A.
-//! \param A Original square interval family, with independent entries.
-//! \param graph_center Singleton (n-k)-by-k approximate graph matrix.
-//! \param graph_box Finite interval search box, containing every center
-//! entry in its STRICT interior; each graph entry is a separate unknown.
-//! \param preconditioner k(n-k)-by-k(n-k) interval enclosure of a
-//! fixed numerical approximate inverse of the graph Riccati Jacobian.
-//! \param precision Precision for verified interval arithmetic.
-//! \return Uniformly verified graph enclosures, or inconclusive.
-//!
-//! \details The unknown X is a real (n-k)-by-k matrix, vectorized in
-//! row-major order, and
-//! \f[ F_A(X)=A_{21}+A_{22}X-X(A_{11}+A_{12}X). \f]
-//! For a variable X_ab, the (i,j) Jacobian component is
-//! \f[ \frac{\partial F_{ij}}{\partial X_{ab}}=
-//!   \delta_{jb}(A_{22,ia}-(XA_{12})_{ia})
-//!   -\delta_{ia}(A_{11}+A_{12}X)_{bj}. \f]
-//! These formulas generate interval enclosures of F_A(X0), and of
-//! D_X F_A throughout the whole graph_box, for EVERY input A.
-//! The existing krawczyk_certifies_unique_root operation then checks
-//! (a) strict enclosure of the Krawczyk image inside the graph box
-//! and (b) strict infinity-norm contraction ||I-C*J|| < 1.
-//! By the parameter-uniform interval fixed-point argument, every
-//! represented A admits ONE real graph X(A) in the specified box,
-//! and that graph is unique IN THIS BOX. No spectral simplicity,
-//! eigenvector basis or non-defectiveness is assumed.
-//!
-//! The graph is NOT asserted to be the same for different A, and
-//! neither this proof nor the point-graph structural certificate
-//! establishes spectral-cluster separation or eigenvalue multiplicity.
-//! All failures are inconclusive (never a nonexistence proof).
-//! Input graph boxes are caller-provided: this routine CERTIFIES
-//! candidates but does not yet discover or optimize a midpoint graph.
-//! This preserves the conceptual separation of candidate generation
-//! and rigorous interval proof, as in the existing validated eigenpair
-//! Krawczyk pipeline.
-//!
-//! \par Mathematical provenance
-//! The matrix Riccati graph equation is standard in invariant
-//! subspace perturbation theory (G. W. Stewart and J.-G. Sun,
-//! Matrix Perturbation Theory, Academic Press, 1990).
-//! The validated fixed-point step builds on R. Krawczyk \cite Krawczyk1969,
-//! "Newton-Algorithmen zur Bestimmung von Nullstellen mit
-//! Fehlerschranken", Computing 4, 187-201 (1969).
-//! The shared contraction-and-inclusion theorem is documented
-//! on krawczyk_certifies_unique_root.
+/**
+ * \brief Prove local existence of an invariant graph for each interval A.
+ * \param A Original square interval family, with independent entries.
+ * \param graph_center Singleton (n-k)-by-k approximate graph matrix.
+ * \param graph_box Finite interval search box, containing every center
+ * entry in its STRICT interior; each graph entry is a separate unknown.
+ * \param preconditioner k(n-k)-by-k(n-k) interval enclosure of a
+ * fixed numerical approximate inverse of the graph Riccati Jacobian.
+ * \param precision Precision for verified interval arithmetic.
+ * \return Uniformly verified graph enclosures, or inconclusive.
+ *
+ * \details The unknown X is a real (n-k)-by-k matrix, vectorized in
+ * row-major order, and
+ * \f[ F_A(X)=A_{21}+A_{22}X-X(A_{11}+A_{12}X). \f]
+ * For a variable X_ab, the (i,j) Jacobian component is
+ * \f[ \frac{\partial F_{ij}}{\partial X_{ab}}=
+ *   \delta_{jb}(A_{22,ia}-(XA_{12})_{ia})
+ *   -\delta_{ia}(A_{11}+A_{12}X)_{bj}. \f]
+ * These formulas generate interval enclosures of F_A(X0), and of
+ * D_X F_A throughout the whole graph_box, for EVERY input A.
+ * The existing krawczyk_certifies_unique_root operation then checks
+ * (a) strict enclosure of the Krawczyk image inside the graph box
+ * and (b) strict infinity-norm contraction ||I-C*J|| < 1.
+ * By the parameter-uniform interval fixed-point argument, every
+ * represented A admits ONE real graph X(A) in the specified box,
+ * and that graph is unique IN THIS BOX. No spectral simplicity,
+ * eigenvector basis or non-defectiveness is assumed.
+ *
+ * The graph is NOT asserted to be the same for different A, and
+ * neither this proof nor the point-graph structural certificate
+ * establishes spectral-cluster separation or eigenvalue multiplicity.
+ * All failures are inconclusive (never a nonexistence proof).
+ * Input graph boxes are caller-provided: this routine CERTIFIES
+ * candidates but does not yet discover or optimize a midpoint graph.
+ * This preserves the conceptual separation of candidate generation
+ * and rigorous interval proof, as in the existing validated eigenpair
+ * Krawczyk pipeline.
+ *
+ * \par Mathematical provenance
+ * The matrix Riccati graph equation is standard in invariant
+ * subspace perturbation theory (G. W. Stewart and J.-G. Sun,
+ * Matrix Perturbation Theory, Academic Press, 1990).
+ * The validated fixed-point step builds on R. Krawczyk \cite Krawczyk1969,
+ * "Newton-Algorithmen zur Bestimmung von Nullstellen mit
+ * Fehlerschranken", Computing 4, 187-201 (1969).
+ * The shared contraction-and-inclusion theorem is documented
+ * on krawczyk_certifies_unique_root.
+ */
 template<class PR>
 std::optional<CertifiedInvariantGraphEnclosureData<PR>>
     certified_invariant_graph_near(

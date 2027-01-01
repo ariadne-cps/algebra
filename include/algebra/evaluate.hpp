@@ -38,17 +38,17 @@ class Vector;
 class ReverseGradedLexicographicLess;
 class ReverseLexicographicKeyLess;
 
-//! \ingroup FunctionModule
+//! \ingroup AlgebraModule
 //! \brief Evaluate a power series on an algebra using Horner's rule.
 template<class X, class A>
 ArithmeticType<X, A> horner_evaluate(const Expansion<MultiIndex, X>& e, const Vector<A>& y);
 
-//! \ingroup FunctionModule
+//! \ingroup AlgebraModule
 //! \brief Evaluate a power series on an algebra using Horner's rule.
 template<class X, class A>
 ArithmeticType<X, A> horner_evaluate(const Expansion<DegreeType, X>& e, const A& y);
 
-//! \ingroup FunctionModule
+//! \ingroup AlgebraModule
 //! \brief Evaluate a power series on an algebra using termwise expansion (slow).
 template<class X, class A>
 ArithmeticType<X, A> power_evaluate(const Expansion<MultiIndex, X>& e, const Vector<A>& y);

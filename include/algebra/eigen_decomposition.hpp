@@ -332,7 +332,8 @@ struct RealEigenSeedCache {
 //! real QR with Newton refinement for nonsymmetric inputs having a
 //! resolvable simple real spectrum.
 //! ValidatedTag supports matrices with
-//! rigorously isolated Gershgorin disks, possibly after a certified
+//! rigorously isolated Gershgorin disks (see \cite Gerschgorin1931),
+//! possibly after a certified
 //! similarity using a point-matrix basis seeded by approximate Jacobi
 //! rotations, or through a Krawczyk certificate on individually normalized
 //! eigenpair equations. This also applies to some nonsymmetric matrices.

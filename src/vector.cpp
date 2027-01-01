@@ -22,8 +22,8 @@
  *  along with Ariadne Algebra.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-/*! \file algebra/vector.cpp
- *  \brief
+/*! \file
+ *  \brief Vector implementation translation unit.
  */
 
 #include "utility/module.hpp"

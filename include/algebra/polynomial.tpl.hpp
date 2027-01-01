@@ -405,12 +405,12 @@ X Polynomial<I, X>::_evaluate(const Polynomial<I, X>& p, const Argument<X>& x) {
 }
 
 template<class I, class X>
-Polynomial<UniIndex, X> Polynomial<I, X>::_compose(const Polynomial<I, X>& p, const Argument<Polynomial<UniIndex, X>>& q) {
+Polynomial<UniIndex, X> Polynomial<I, X>::_compose(const Polynomial<I, X>& p, const ArgumentOf<I, Polynomial<UniIndex, X>>& q) {
     return evaluate(p, q);
 }
 
 template<class I, class X>
-Polynomial<MultiIndex, X> Polynomial<I, X>::_compose(const Polynomial<I, X>& p, const Argument<Polynomial<MultiIndex, X>>& q) {
+Polynomial<MultiIndex, X> Polynomial<I, X>::_compose(const Polynomial<I, X>& p, const ArgumentOf<I, Polynomial<MultiIndex, X>>& q) {
     auto r = evaluate(p, q);
     return r;
 }

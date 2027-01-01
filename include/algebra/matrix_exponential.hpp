@@ -58,42 +58,44 @@ struct MatrixExponentialResult {
     std::optional<Matrix<FloatType<P, PR>>> data; //!< Exponential matrix on success.
 };
 
-//! \brief Compute the exponential of a real square matrix.
-//! \details Diagonal inputs use the scalar exponential. Other inputs use
-//! scaling and squaring: choose s so that B=A/2^s has infinity norm at most
-//! 1/2, approximate exp(B) by a Taylor polynomial, then square s times.
-//! For r >= ||B||_infinity and r <= 1/2, the series tail after degree m obeys
-//! \f[
-//! \left\|\exp(B)-\sum_{k=0}^m B^k/k!\right\|_\infty
-//! \leq \sum_{k=m+1}^\infty \frac{r^k}{k!}
-//! \leq 2\frac{r^{m+1}}{(m+1)!}.
-//! \f]
-//! The last inequality follows by bounding each successive term ratio by
-//! 1/2. In ValidatedTag the norm bound, polynomial, tail inflation, and
-//! all squarings use outward-rounded arithmetic. This proves inclusion
-//! for every input point matrix; it does not assert that every output
-//! interval matrix is an exponential. In ApproximateTag the same
-//! polynomial selection is heuristic, without outward tail inflation.
-//! Triangular inputs preserve their exact structural zeros; their
-//! diagonal is evaluated by the scalar exponential at every squaring
-//! stage, rather than losing accuracy through repeated multiplication.
-//! No inverse, eigenbasis, or diagonalizability assumption is needed.
-//!
-//! The series-tail target is a working-precision criterion at the scaled
-//! argument, not a promised final error tolerance. Interval dependency
-//! during squaring can produce wide enclosures, particularly for broad
-//! interval families or highly nonnormal matrices. SUCCESS does not
-//! imply a narrow enclosure. A nonfinite result, exhausted scale/degree
-//! budget, or arithmetic overflow returns INCONCLUSIVE.
-//!
-//! \par Mathematical and algorithmic references
-//! - N. J. Higham \cite Higham2008, Functions of Matrices: Theory and Computation,
-//!   SIAM (2008), Chapter 10, matrix exponential and scaling/squaring.
-//! - N. J. Higham \cite Higham2005, "The Scaling and Squaring Method for the Matrix
-//!   Exponential Revisited", SIAM J. Matrix Anal. Appl. 26(4),
-//!   1179-1193 (2005), https://doi.org/10.1137/04061101X.
-//!   The present backend uses Taylor polynomials and the explicit
-//!   norm tail bound above, not Higham's Pade parameter selection.
+/**
+ * \brief Compute the exponential of a real square matrix.
+ * \details Diagonal inputs use the scalar exponential. Other inputs use
+ * scaling and squaring: choose s so that B=A/2^s has infinity norm at most
+ * 1/2, approximate exp(B) by a Taylor polynomial, then square s times.
+ * For r >= ||B||_infinity and r <= 1/2, the series tail after degree m obeys
+ * \f[
+ * \left\|\exp(B)-\sum_{k=0}^m B^k/k!\right\|_\infty
+ * \leq \sum_{k=m+1}^\infty \frac{r^k}{k!}
+ * \leq 2\frac{r^{m+1}}{(m+1)!}.
+ * \f]
+ * The last inequality follows by bounding each successive term ratio by
+ * 1/2. In ValidatedTag the norm bound, polynomial, tail inflation, and
+ * all squarings use outward-rounded arithmetic. This proves inclusion
+ * for every input point matrix; it does not assert that every output
+ * interval matrix is an exponential. In ApproximateTag the same
+ * polynomial selection is heuristic, without outward tail inflation.
+ * Triangular inputs preserve their exact structural zeros; their
+ * diagonal is evaluated by the scalar exponential at every squaring
+ * stage, rather than losing accuracy through repeated multiplication.
+ * No inverse, eigenbasis, or diagonalizability assumption is needed.
+ *
+ * The series-tail target is a working-precision criterion at the scaled
+ * argument, not a promised final error tolerance. Interval dependency
+ * during squaring can produce wide enclosures, particularly for broad
+ * interval families or highly nonnormal matrices. SUCCESS does not
+ * imply a narrow enclosure. A nonfinite result, exhausted scale/degree
+ * budget, or arithmetic overflow returns INCONCLUSIVE.
+ *
+ * \par Mathematical and algorithmic references
+ * - N. J. Higham \cite Higham2008, Functions of Matrices: Theory and Computation,
+ *   SIAM (2008), Chapter 10, matrix exponential and scaling/squaring.
+ * - N. J. Higham \cite Higham2005, "The Scaling and Squaring Method for the Matrix
+ *   Exponential Revisited", SIAM J. Matrix Anal. Appl. 26(4),
+ *   1179-1193 (2005), https://doi.org/10.1137/04061101X.
+ *   The present backend uses Taylor polynomials and the explicit
+ *   norm tail bound above, not Higham's Pade parameter selection.
+ */
 template<class P, class PR>
 class MatrixExponential {
   public:

@@ -452,7 +452,7 @@ class Vector
         }
     }
 
-    //! \b*rief Copy constructor.
+    //! \brief Copy constructor.
     Vector(const Vector<X>& v) = default;
     //! \brief Move constructor.
     Vector(Vector<X>&& v) = default;
@@ -1293,14 +1293,14 @@ decltype(auto) generate_vector(SizeType n, const G& g) {
 
 /** @brief Apply the supplied operation independently to corresponding elements. */
 template<class F, class X>
-Vector<ResultOf<F(X)>> elementwise(const F& f, const Vector<X>& v) {
+auto elementwise(const F& f, const Vector<X>& v) -> Vector<ResultOf<F(X)>> {
     typedef ResultOf<F(X)> R;
     return Vector<R>(v.size(), [&](SizeType i) { return f(v[i]); }, f(v.zero_element()));
 }
 
 /** @brief Apply the supplied operation independently to corresponding elements. */
 template<class F, class X1, class X2>
-Vector<ResultOf<F(X1, X2)>> elementwise(const F& f, const Vector<X1>& v1, const Vector<X2>& v2) {
+auto elementwise(const F& f, const Vector<X1>& v1, const Vector<X2>& v2) -> Vector<ResultOf<F(X1, X2)>> {
     ARIADNE_PRECONDITION(v1.size() == v2.size());
     typedef ResultOf<F(X1, X2)> R;
     return Vector<R>(v1.size(), [&](SizeType i) { return f(v1[i], v2[i]); });

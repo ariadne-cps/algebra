@@ -56,70 +56,72 @@ struct MatrixPhiFunctionsResult {
     std::optional<std::vector<Matrix<FloatType<P, PR>>>> data; //!< Matrices indexed by order.
 };
 
-//! \brief Compute matrix phi functions without inverting the argument.
-//! \details The entire functions used by exponential integrators are
-//! \f[
-//! \varphi_k(A)=\sum_{j=0}^{\infty}\frac{A^j}{(j+k)!},
-//! \qquad k\geq0.
-//! \f]
-//! In particular, phi_0(A)=exp(A) and phi_k(0)=I/k!.
-//! Form the block matrix M of order (p+1)n with M_00=A,
-//! M_(i,i+1)=I for i=0,...,p-1, and all other blocks zero.
-//! The (0,k) block of M^j equals A^(j-k) for j>=k and is zero
-//! otherwise (including the identity term for k=0).
-//! Summing the exponential series therefore gives
-//! \f[ (\exp M)_{0k}=\varphi_k(A),\quad 0\leq k\leq p. \f]
-//! This identity is valid for singular, defective, and nonnormal A.
-//! MatrixExponential supplies the approximate or outward-rounded
-//! exponential of the augmented matrix; block extraction preserves
-//! its entrywise enclosure guarantee. Order zero delegates directly
-//! to MatrixExponential. The input is converted to the requested
-//! precision, outward in ValidatedTag.
-//!
-//! The direct backend instead scales B=A/2^s until its infinity norm
-//! is at most 1/2. All Taylor polynomials share powers B^j/j!, and their
-//! certified tails are bounded by
-//! \f[
-//! \left\|\varphi_k(B)-\sum_{j=0}^m B^j/(j+k)!\right\|_\infty
-//! \leq 2r^{m+1}/(m+1+k)!,\qquad r\geq\|B\|_\infty.
-//! \f]
-//! Then use the doubling identities
-//! \f[
-//! \varphi_0(2B)=\varphi_0(B)^2,\quad
-//! \varphi_k(2B)=2^{-k}\left(\varphi_0(B)\varphi_k(B)
-//! +\sum_{j=1}^k\frac{\varphi_j(B)}{(k-j)!}\right),\ k\geq1.
-//! \f]
-//! The second identity follows by splitting the defining integral
-//! of phi_k at 1/2 and expanding the polynomial weight on the second
-//! half. Every update uses values at the old scale. In ValidatedTag
-//! the tail inflation and recurrence use outward arithmetic, so
-//! induction proves enclosure at each scale. Exact triangular zeros
-//! are retained in every phi function; the exponential diagonal is
-//! restored independently at each scale.
-//!
-//! The direct backend is the default based on comparative benchmarks.
-//! The augmented backend is retained as a reference. Its dense
-//! products cost O(((p+1)n)^3); direct products cost O(n^3) each,
-//! with one shared product per Taylor degree and p+1 per doubling.
-//! Direct storage is O((p+1)n^2), plus scalar coefficients.
-//! Both backends are full-matrix algorithms, not action methods.
-//! SUCCESS promises finite data, not final accuracy or enclosure
-//! width. Allocation failures propagate.
-//!
-//! \par Mathematical and algorithmic reference
-//! - A. H. Al-Mohy and N. J. Higham \cite AlMohyHigham2011, "Computing the Action of the
-//!   Matrix Exponential, with an Application to Exponential Integrators",
-//!   SIAM J. Sci. Comput. 33(2), 488-511 (2011), Section 2,
-//!   https://doi.org/10.1137/100788860.
-//!   The block identity above is the full-matrix analogue of their
-//!   augmented exponential for linear combinations of phi actions;
-//!   their action algorithm and backward-error selection are not used.
-//! - M. Hochbruck and A. Ostermann \cite HochbruckOstermann2010, "Exponential integrators",
-//!   Acta Numerica 19, 209-286 (2010), for the phi functions and
-//!   their integral representations, https://doi.org/10.1017/S0962492910000048.
-//!   The direct doubling formula above is derived from that integral;
-//!   no particular time integration scheme is implemented here.
-//! \see MatrixExponential for the validated exponential backend.
+/**
+ * \brief Compute matrix phi functions without inverting the argument.
+ * \details The entire functions used by exponential integrators are
+ * \f[
+ * \varphi_k(A)=\sum_{j=0}^{\infty}\frac{A^j}{(j+k)!},
+ * \qquad k\geq0.
+ * \f]
+ * In particular, phi_0(A)=exp(A) and phi_k(0)=I/k!.
+ * Form the block matrix M of order (p+1)n with M_00=A,
+ * M_(i,i+1)=I for i=0,...,p-1, and all other blocks zero.
+ * The (0,k) block of M^j equals A^(j-k) for j>=k and is zero
+ * otherwise (including the identity term for k=0).
+ * Summing the exponential series therefore gives
+ * \f[ (\exp M)_{0k}=\varphi_k(A),\quad 0\leq k\leq p. \f]
+ * This identity is valid for singular, defective, and nonnormal A.
+ * MatrixExponential supplies the approximate or outward-rounded
+ * exponential of the augmented matrix; block extraction preserves
+ * its entrywise enclosure guarantee. Order zero delegates directly
+ * to MatrixExponential. The input is converted to the requested
+ * precision, outward in ValidatedTag.
+ *
+ * The direct backend instead scales B=A/2^s until its infinity norm
+ * is at most 1/2. All Taylor polynomials share powers B^j/j!, and their
+ * certified tails are bounded by
+ * \f[
+ * \left\|\varphi_k(B)-\sum_{j=0}^m B^j/(j+k)!\right\|_\infty
+ * \leq 2r^{m+1}/(m+1+k)!,\qquad r\geq\|B\|_\infty.
+ * \f]
+ * Then use the doubling identities
+ * \f[
+ * \varphi_0(2B)=\varphi_0(B)^2,\quad
+ * \varphi_k(2B)=2^{-k}\left(\varphi_0(B)\varphi_k(B)
+ * +\sum_{j=1}^k\frac{\varphi_j(B)}{(k-j)!}\right),\ k\geq1.
+ * \f]
+ * The second identity follows by splitting the defining integral
+ * of phi_k at 1/2 and expanding the polynomial weight on the second
+ * half. Every update uses values at the old scale. In ValidatedTag
+ * the tail inflation and recurrence use outward arithmetic, so
+ * induction proves enclosure at each scale. Exact triangular zeros
+ * are retained in every phi function; the exponential diagonal is
+ * restored independently at each scale.
+ *
+ * The direct backend is the default based on comparative benchmarks.
+ * The augmented backend is retained as a reference. Its dense
+ * products cost O(((p+1)n)^3); direct products cost O(n^3) each,
+ * with one shared product per Taylor degree and p+1 per doubling.
+ * Direct storage is O((p+1)n^2), plus scalar coefficients.
+ * Both backends are full-matrix algorithms, not action methods.
+ * SUCCESS promises finite data, not final accuracy or enclosure
+ * width. Allocation failures propagate.
+ *
+ * \par Mathematical and algorithmic reference
+ * - A. H. Al-Mohy and N. J. Higham \cite AlMohyHigham2011, "Computing the Action of the
+ *   Matrix Exponential, with an Application to Exponential Integrators",
+ *   SIAM J. Sci. Comput. 33(2), 488-511 (2011), Section 2,
+ *   https://doi.org/10.1137/100788860.
+ *   The block identity above is the full-matrix analogue of their
+ *   augmented exponential for linear combinations of phi actions;
+ *   their action algorithm and backward-error selection are not used.
+ * - M. Hochbruck and A. Ostermann \cite HochbruckOstermann2010, "Exponential integrators",
+ *   Acta Numerica 19, 209-286 (2010), for the phi functions and
+ *   their integral representations, https://doi.org/10.1017/S0962492910000048.
+ *   The direct doubling formula above is derived from that integral;
+ *   no particular time integration scheme is implemented here.
+ * \see MatrixExponential for the validated exponential backend.
+ */
 template<class P, class PR>
 class MatrixPhiFunctions {
   public:
