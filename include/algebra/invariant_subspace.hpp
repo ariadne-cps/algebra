@@ -552,6 +552,8 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
 //! \param selected_blocks Complete diagonal Schur blocks, indexed in
 //! their original real Schur ordering.
 //! \param precision Working double or multiple precision.
+//! \param coordinate_order Optional output of the chart-to-original row
+//! permutation on success; if null, use the leading coordinate chart.
 //! \return Approximate (n-k)-by-k graph X, or no value if selection
 //! is unstable, the leading chart is singular, or the residual fails.
 //!
@@ -858,9 +860,11 @@ std::optional<CertifiedInvariantGraphEnclosureData<PR>>
 }
 
 //! \brief Discover and certify a local real invariant graph using Schur.
-//! \param A Original n-by-n interval family.
+//! \param input Original n-by-n interval family.
 //! \param selected_blocks Complete blocks in the midpoint real Schur form.
 //! \param precision Arithmetic precision for candidate and certificate.
+//! \param coordinate_order Optional output of the certified chart-to-original
+//! row permutation on success; if null, use the leading coordinate chart.
 //! \return A locally unique graph enclosure for EACH represented A,
 //! or no result when numerical generation or rigorous proof fails.
 //!
